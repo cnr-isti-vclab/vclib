@@ -10,11 +10,22 @@
 #include <vclib/qt/application.h>
 #include <vclib/qt/viewer_widget.h>
 
+#include <QHBoxLayout>
+#include <QWidget>
+
 int main(int argc, char** argv)
 {
     auto app = vcl::qt::Application(argc, argv);
 
-    vcl::qt::ViewerWidget viewer1("Viewer Qt 1");
+    QWidget window1;
+    window1.setWindowTitle("Viewer Qt 1");
+    window1.resize(1200, 600);
+    auto* layout       = new QHBoxLayout(&window1);
+    auto* viewer1      = new vcl::qt::ViewerWidget(&window1);
+    auto* viewer1Right = new vcl::qt::ViewerWidget(&window1);
+    layout->addWidget(viewer1);
+    layout->addWidget(viewer1Right);
+
     vcl::qt::ViewerWidget viewer2("Viewer Qt 2");
 
     // load and set up a drawable mesh
@@ -31,15 +42,15 @@ int main(int argc, char** argv)
 
     // add the drawable mesh to the scene
     // the viewer will own **a copy** of the drawable mesh
-    viewer1.pushDrawableObject(drawable);
-
-    viewer1.fitScene();
-
-    viewer1.show();
+    viewer1->pushDrawableObject(drawable);
+    viewer1->fitScene();
 
     mrs.setSurface(vcl::MeshRenderInfo::Surface::SHADING_SMOOTH);
     mrs.setSurface(vcl::MeshRenderInfo::Surface::COLOR_VERTEX);
     drawable.setRenderSettings(mrs);
+
+    viewer1Right->pushDrawableObject(drawable);
+    viewer1Right->fitScene();
 
     // add the drawable mesh to the scene
     // the viewer will own **a copy** of the drawable mesh
@@ -47,6 +58,7 @@ int main(int argc, char** argv)
 
     viewer2.fitScene();
 
+    window1.show();
     viewer2.show();
 
     return app.exec();
