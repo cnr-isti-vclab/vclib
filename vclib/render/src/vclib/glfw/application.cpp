@@ -27,7 +27,12 @@ Application* Application::s_instance = nullptr;
 // Centralized static GLFW callbacks
 void Application::framebufferSizeCallback(GLFWwindow* window, int width, int height) {
     auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwFramebufferSize(width, height);
+    if (wm) {
+        wm->onGlfwFramebufferSize(width, height);
+        // Event polling can block during an interactive resize.
+        if (width > 0 && height > 0)
+            wm->paint();
+    }
 }
 
 void Application::contentScaleCallback(GLFWwindow* window, float xscale, float yscale) {

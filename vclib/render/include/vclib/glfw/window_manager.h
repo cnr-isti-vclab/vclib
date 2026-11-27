@@ -223,6 +223,7 @@ public:
     void destroyWindow() override
     {
         if (mWindow) {
+            glfwSetFramebufferSizeCallback(mWindow, nullptr);
             // the render resources must be released while the window is valid
             DerivedRenderApp::WM::close(derived());
 #ifdef VCLIB_RENDER_BACKEND_BGFX
@@ -398,6 +399,7 @@ private:
     void cleanup()
     {
         if (mWindow) {
+            glfwSetFramebufferSizeCallback(mWindow, nullptr);
             glfwDestroyWindow(mWindow);
             mWindow = nullptr;
         }

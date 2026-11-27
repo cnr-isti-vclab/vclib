@@ -6,15 +6,75 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 #include <vclib/glfw/application.h>
-#include <vclib/glfw/viewer_window.h>
+#include <vclib/glfw/window_manager.h>
+#include <vclib/render/canvas.h>
+#include <vclib/render/drawers/plain_drawer.h>
+#include <vclib/render/drawers/viewer_drawer.h>
+#include <vclib/render/render_app.h>
 
 #include <cstdlib>
 #include <iostream>
 
+template<typename App>
+class PaintCounter : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+    unsigned paints          = 0;
+    unsigned lastWidth       = 0;
+    unsigned lastHeight      = 0;
+    unsigned lastPaintWidth  = 0;
+    unsigned lastPaintHeight = 0;
+
+    void onResize(vcl::uint w, vcl::uint h) override
+    {
+        lastWidth  = w;
+        lastHeight = h;
+    }
+
+    void onDraw(vcl::uint) override
+    {
+        ++paints;
+        lastPaintWidth  = lastWidth;
+        lastPaintHeight = lastHeight;
+    }
+};
+
+using Window = vcl::RenderApp<
+    vcl::glfw::WindowManager,
+    vcl::Canvas,
+    vcl::ViewerDrawer,
+    PaintCounter>;
+
+bool testResizeCallback(Window& window)
+{
+    GLFWwindow* native = window.glfwWindow();
+    auto        callback = glfwSetFramebufferSizeCallback(native, nullptr);
+    glfwSetFramebufferSizeCallback(native, callback);
+    if (!callback) {
+        std::cerr << "Framebuffer resize callback not registered\n";
+        return false;
+    }
+
+    int width, height;
+    glfwGetFramebufferSize(native, &width, &height);
+    width += 10;
+    height += 10;
+    const unsigned before = window.paints;
+    callback(native, width, height);
+    if (window.paints != before + 1 || window.lastWidth != unsigned(width) ||
+        window.lastHeight != unsigned(height) ||
+        window.lastPaintWidth != unsigned(width) ||
+        window.lastPaintHeight != unsigned(height)) {
+        std::cerr << "Framebuffer resize did not resize and repaint the window\n";
+        return false;
+    }
+    return true;
+}
+
 /**
- * @brief Stress test for GLFW window resize handling.
- * Creates two glfw  windows, destroys the first, and repeatedlyresizes the
- * second to test framebuffer handling.
+ * @brief Test repainting on resize and repeated swap-chain updates after
+ * closing the default window.
  */
 int main(int argc, char** argv)
 {
@@ -24,16 +84,23 @@ int main(int argc, char** argv)
     }
 
     vcl::glfw::Application app(argc, argv);
-    vcl::glfw::ViewerWindow first("First", 400, 300);
-    vcl::glfw::ViewerWindow second("Second", 400, 300);
+    Window first("First", 400, 300);
+    Window second("Second", 400, 300);
     first.show();
     second.show();
     glfwPollEvents();
     first.paint();
     second.paint();
 
+    if (!testResizeCallback(first) || !testResizeCallback(second))
+        return 1;
+
     first.destroyWindow();
     app.unregisterWindow(&first);
+    if (glfwSetFramebufferSizeCallback(first.glfwWindow(), nullptr)) {
+        std::cerr << "The closed window still has a resize callback\n";
+        return 1;
+    }
     if (glfwGetWindowAttrib(first.glfwWindow(), GLFW_VISIBLE)) {
         std::cerr << "The closed default window is still visible\n";
         return 1;
