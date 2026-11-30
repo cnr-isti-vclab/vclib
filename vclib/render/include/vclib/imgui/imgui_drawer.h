@@ -36,7 +36,9 @@ class ImGuiDrawer : public BlockerEventDrawer<DerivedRenderApp>
     bgfx::ViewId mImguiViewId = BGFX_INVALID_VIEW;
 #endif
 
-    bool mInitialized = false;
+    // each drawer owns its own context, backends operate on the current one
+    ImGuiContext* mContext     = nullptr;
+    bool          mInitialized = false;
 
 protected:
     using DRA = DerivedRenderApp;
@@ -66,7 +68,9 @@ public:
     {
         // setup ImGui context
         IMGUI_CHECKVERSION();
-        ImGui::CreateContext();
+        mContext = ImGui::CreateContext();
+        // CreateContext() makes the new context current only if there is none
+        ImGui::SetCurrentContext(mContext);
         mInitialized = true;
         ImGuiIO& io = ImGui::GetIO();
         // Enable Keyboard Controls
@@ -111,6 +115,8 @@ public:
             return;
         }
 
+        ImGui::SetCurrentContext(mContext);
+
         // imgui frame
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
         ImGui_ImplOpenGL2_NewFrame();
@@ -144,6 +150,8 @@ public:
         if (!mInitialized) {
             return;
         }
+
+        ImGui::SetCurrentContext(mContext);
 
         // imgui rendering
         ImGui::Render();
@@ -222,6 +230,7 @@ private:
     void release()
     {
         if (mInitialized) {
+            ImGui::SetCurrentContext(mContext);
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
             ImGui_ImplOpenGL2_Shutdown();
 #elif defined(VCLIB_RENDER_BACKEND_BGFX)
@@ -239,7 +248,8 @@ private:
                 ImGui_ImplQt_Shutdown();
             }
 #endif // VCLIB_WITH_QT
-            ImGui::DestroyContext();
+            ImGui::DestroyContext(mContext);
+            mContext     = nullptr;
             mInitialized = false;
         }
 #ifdef VCLIB_RENDER_BACKEND_BGFX
@@ -256,6 +266,7 @@ private:
             return false;
         }
 
+        ImGui::SetCurrentContext(mContext);
         const auto& io = ImGui::GetIO();
         return mouse ? io.WantCaptureMouse : io.WantCaptureKeyboard;
     }

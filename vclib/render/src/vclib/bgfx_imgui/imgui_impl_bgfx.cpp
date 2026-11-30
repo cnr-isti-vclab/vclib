@@ -383,7 +383,8 @@ struct OcornutImguiContext
 		// NO style
 		// setupStyle(true);
 
-		io.BackendRendererName = "imgui_impl_bgfx";
+		io.BackendRendererName     = "imgui_impl_bgfx";
+		io.BackendRendererUserData = this;
 		
 		io.BackendFlags |= 0
 			| ImGuiBackendFlags_RendererHasVtxOffset
@@ -599,6 +600,14 @@ struct OcornutImguiContext
 		// No destory context
 		// ImGui::DestroyContext(m_imgui);
 
+		ImGuiIO& io = ImGui::GetIO();
+		io.BackendRendererName     = NULL;
+		io.BackendRendererUserData = NULL;
+		io.BackendFlags &= ~(0
+			| ImGuiBackendFlags_RendererHasVtxOffset
+			| ImGuiBackendFlags_RendererHasTextures
+			);
+
 		bgfx::destroy(s_tex);
 
 		bgfx::destroy(u_imageLodEnabled);
@@ -800,7 +809,7 @@ struct OcornutImguiContext
 	bgfx::ProgramHandle m_imageProgram;
 	bgfx::UniformHandle s_tex;
 	bgfx::UniformHandle u_imageLodEnabled;
-	// bgfx::UniformHandle u_imguiOutput;
+	// bgfx::UniformHandle u_imguiOutput; // TODO: handle color space
 	// float m_output[4];
 	// ImFont* m_font[ImGui::Font::Count];
 	// int64_t m_last;
@@ -813,27 +822,37 @@ struct OcornutImguiContext
 #endif // USE_ENTRY
 };
 
-static OcornutImguiContext s_ctx;
+// Upstream uses a single global instance (static OcornutImguiContext s_ctx).
+// VCLib creates one ImGui context per window, so the backend state is bound to
+// the current ImGui context through io.BackendRendererUserData, like the
+// official ImGui backends do. The GPU resources it uses are shared by name or
+// owned by vcl::Context::ProgramManager.
+static OcornutImguiContext* getBackendData()
+{
+	return ImGui::GetCurrentContext()
+		? (OcornutImguiContext*)ImGui::GetIO().BackendRendererUserData
+		: NULL;
+}
 
 // static void rendererCreateWindow(ImGuiViewport* _viewport)
 // {
-// 	s_ctx.viewportCreate(_viewport);
+// 	getBackendData()->viewportCreate(_viewport);
 // }
 //
 // static void rendererDestroyWindow(ImGuiViewport* _viewport)
 // {
-// 	s_ctx.viewportDestroy(_viewport);
+// 	getBackendData()->viewportDestroy(_viewport);
 // }
 //
 // static void rendererSetWindowSize(ImGuiViewport* _viewport, ImVec2 _size)
 // {
-// 	s_ctx.viewportSetSize(_viewport, _size);
+// 	getBackendData()->viewportSetSize(_viewport, _size);
 // }
 //
 // static void rendererRenderWindow(ImGuiViewport* _viewport, void* _userData)
 // {
 // 	BX_UNUSED(_userData);
-// 	s_ctx.viewportRender(_viewport);
+// 	getBackendData()->viewportRender(_viewport);
 // }
 
 // NO custom allocator
@@ -871,12 +890,12 @@ static OcornutImguiContext s_ctx;
 
 // void imguiSetOutput(ImguiOutput::Enum _output, float _white)
 // {
-// 	s_ctx.setOutput(_output, _white);
+// 	getBackendData()->setOutput(_output, _white);
 // }
 //
 // void imguiSetSwapChainFlags(uint32_t _flags)
 // {
-// 	s_ctx.m_swapChainFlags = _flags;
+// 	getBackendData()->m_swapChainFlags = _flags;
 // }
 //
 // bgfx::FrameBufferHandle imguiGetFrameBuffer(const ImGuiViewport* _viewport)
@@ -888,24 +907,40 @@ static OcornutImguiContext s_ctx;
 
 
 // General API *****************************************************************
+// All the functions operate on the current ImGui context: with multiple
+// windows, call ImGui::SetCurrentContext() on the window's context first.
 void ImGui_ImplBgfx_Init()
 {
-	s_ctx.create();
+	IM_ASSERT(NULL != ImGui::GetCurrentContext() && "No current ImGui context!");
+	IM_ASSERT(NULL == getBackendData() && "Already initialized for this context!");
+
+	OcornutImguiContext* ctx = new OcornutImguiContext();
+	ctx->create();
 }
 
 void ImGui_ImplBgfx_Shutdown()
 {
-	s_ctx.destroy();
+	OcornutImguiContext* ctx = getBackendData();
+	IM_ASSERT(NULL != ctx && "No renderer backend to shutdown, or already shutdown?");
+
+	ctx->destroy();
+	delete ctx;
 }
 
 void ImGui_ImplBgfx_NewFrame(bgfx::ViewId viewId)
 {
-	s_ctx.beginFrameAlt(viewId);
+	OcornutImguiContext* ctx = getBackendData();
+	IM_ASSERT(NULL != ctx && "Context or backend not initialized! Did you call ImGui_ImplBgfx_Init()?");
+
+	ctx->beginFrameAlt(viewId);
 }
 
 void ImGui_ImplBgfx_RenderDrawData(ImDrawData* draw_data)
 {
-	s_ctx.render(draw_data);
+	OcornutImguiContext* ctx = getBackendData();
+	IM_ASSERT(NULL != ctx && "Context or backend not initialized! Did you call ImGui_ImplBgfx_Init()?");
+
+	ctx->render(draw_data);
 }
 // ***************************************************************** General API
 
