@@ -6,9 +6,9 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 #include <vclib/bindings/render/mesh_viewer.h>
-#include <vclib/bindings/utils.h>
-#include <vclib/render/drawable/drawable_mesh.h>
 #include <vclib/render/mesh_viewer.h>
+
+#include <pybind11/stl.h>
 
 namespace vcl::bind {
 
@@ -20,25 +20,25 @@ void initMeshViewer(pybind11::module& m)
 
     c.def(py::init<>());
 
-    auto bindMeshFunctions = []<MeshConcept MeshType>(
-                                 auto& c, MeshType = MeshType()) {
-        c.def(
-            "push_drawable_object",
-            [](MeshViewer& self, std::shared_ptr<DrawableMesh<MeshType>> mesh) {
-                return self.pushDrawableObject(std::move(mesh));
-            },
-            py::arg("obj"));
-        c.def(
-            "insert_drawable_object",
-            [](MeshViewer&                             self,
-               uint                                    pos,
-               std::shared_ptr<DrawableMesh<MeshType>> mesh) {
-                return self.insertDrawableObject(pos, std::move(mesh));
-            },
-            py::arg("pos"),
-            py::arg("obj"));
-    };
-    defForAllMeshTypes(c, bindMeshFunctions);
+    c.def(
+        "push_drawable_object",
+        [](MeshViewer& self, std::shared_ptr<DrawableObject> obj) {
+            return self.pushDrawableObject(std::move(obj));
+        },
+        py::arg("obj"));
+    c.def(
+        "push_drawable_objects",
+        [](MeshViewer& self, std::vector<std::shared_ptr<DrawableObject>> objs) {
+            return self.pushDrawableObjects(std::move(objs));
+        },
+        py::arg("objs"));
+    c.def(
+        "insert_drawable_object",
+        [](MeshViewer& self, uint pos, std::shared_ptr<DrawableObject> obj) {
+            return self.insertDrawableObject(pos, std::move(obj));
+        },
+        py::arg("pos"),
+        py::arg("obj"));
     c.def(
         "remove_drawable_object",
         &MeshViewer::removeDrawableObject,
@@ -64,8 +64,30 @@ void initMeshViewer(pybind11::module& m)
     });
 
     c.def("update_gui", &MeshViewer::updateGUI);
+    c.def("refresh_editors", &MeshViewer::refreshEditors);
+    c.def_property(
+        "viewer_settings",
+        [](const MeshViewer& self) {
+            return ViewerSettings(self.viewerSettings());
+        },
+        &MeshViewer::setViewerSettings);
     c.def("fit_scene", &MeshViewer::fitScene);
     c.def("fit_view", &MeshViewer::fitView);
+    c.def("trackball_zoom", &MeshViewer::trackballZoom, py::arg("factor"));
+    c.def(
+        "trackball_pan",
+        [](MeshViewer& self, const Point3d& translation) {
+            self.trackballPan(translation.cast<float>());
+        },
+        py::arg("translation"));
+    c.def(
+        "trackball_rotate",
+        [](MeshViewer& self, const Point3d& axis, float angle_rad) {
+            self.trackballRotate(axis.cast<float>(), angle_rad);
+        },
+        py::arg("axis"),
+        py::arg("angle_rad"));
+    c.def("trackball_roll", &MeshViewer::trackballRoll, py::arg("angle_rad"));
     c.def("show", &MeshViewer::show);
     c.def("show_maximized", &MeshViewer::showMaximized);
 }
