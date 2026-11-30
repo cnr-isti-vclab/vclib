@@ -42,11 +42,11 @@ inline auto meshMatrixConversion()
     vcl::updateVertexNormals(mesh);
 
     // Enable and set some colors for demonstration
-    mesh.enablePerVertexColor();
-    mesh.enablePerFaceColor();
-    for (auto& v : mesh.vertices())
+    mesh.enableVertexColor();
+    mesh.enableFaceColor();
+    for (auto v : mesh.vertices())
         v.color() = randomColor();
-    for (auto& f : mesh.faces())
+    for (auto f : mesh.faces())
         f.color() = randomColor();
 
     std::cout << "Loaded mesh: " << mesh.vertexCount() << " vertices, "
@@ -121,6 +121,18 @@ inline auto meshMatrixConversion()
               << polyVertices.cols() << std::endl;
     std::cout << "- Faces: " << polyFaces.rows() << "x" << polyFaces.cols()
               << std::endl;
+
+    auto [triPolyFaces, triPolyIndexMap] =
+        vcl::triangulatedFaceVertexIndicesMatrixWithIndexMap<Eigen::MatrixXi>(
+            polyMesh);
+
+    std::cout << "- Triangulated faces: " << triPolyFaces.rows() << "x"
+              << triPolyFaces.cols() << std::endl;
+    std::cout << "- First 4 triangles -> original polygon indices:";
+    for (vcl::uint t = 0; t < 4 && t < triPolyIndexMap.triangleCount(); ++t) {
+        std::cout << " " << triPolyIndexMap.polygon(t);
+    }
+    std::cout << std::endl;
 
     /****** Creating meshes from scratch with matrices ******/
 

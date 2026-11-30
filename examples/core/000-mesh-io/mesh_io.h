@@ -18,7 +18,7 @@
 // - OFF
 // - STL
 
-auto loadMeshes()
+inline auto loadMeshes()
 {
     std::println("=== VCLib Example 000: Mesh I/O ===\n");
 
@@ -38,17 +38,18 @@ auto loadMeshes()
     // The loaded mesh is adapted to the type of mesh you want to use (e.g.
     // loading a file that contains a polygonal mesh in a TriMesh object).
 
-    // To know what data was loaded, you can pass a MeshInfo object to the
-    // load function.
+    // To know what data was loaded, you can use loadMeshWithInfo, which returns
+    // a MeshInfo object describing the loaded data.
 
-    vcl::MeshInfo info;
-    vcl::loadMesh(mesh0, VCLIB_EXAMPLE_MESHES_PATH "/bunny.obj", info);
+    vcl::MeshInfo info =
+        vcl::loadMeshWithInfo(mesh0, VCLIB_EXAMPLE_MESHES_PATH "/bunny.obj");
 
     std::println("Mesh has per face color: {}", info.hasFaceColor());
 
     // You can control settings for loading a mesh using the LoadSettings object
-    // It allows to choose whether to enable optional components (see example
-    // TODO) and whether to load texture images or not.
+    // It allows to choose whether to enable optional components and whether to
+    // load texture images or not.
+
     vcl::LoadSettings loadSettings;
     loadSettings.loadTextureImages = true;
     vcl::loadMesh(
@@ -57,7 +58,7 @@ auto loadMeshes()
     return std::make_tuple(mesh0, mesh1);
 }
 
-void saveMeshes(const vcl::TriMesh& mesh0, const vcl::TriMesh& mesh1)
+inline void saveMeshes(const vcl::TriMesh& mesh0, const vcl::TriMesh& mesh1)
 {
     std::string resultsPath = VCLIB_CORE_RESULTS_PATH;
 
@@ -83,6 +84,7 @@ void saveMeshes(const vcl::TriMesh& mesh0, const vcl::TriMesh& mesh1)
     saveInfo.setFaceVertexReferences(true);
     saveSettings.info   = saveInfo;
     saveSettings.binary = false; // save in ASCII format
+
     vcl::saveMesh(
         mesh0, resultsPath + "/000_mesh-io_bunny-ascii.ply", saveSettings);
 }

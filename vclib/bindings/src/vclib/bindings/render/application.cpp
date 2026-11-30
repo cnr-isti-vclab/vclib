@@ -10,11 +10,42 @@
 
 #include <pybind11/stl.h>
 
-#include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace vcl::bind {
+
+struct ApplicationState
+{
+    int                      argc;
+    std::vector<std::string> args_str;
+    std::vector<char*>       argv;
+    std::unique_ptr<Application> app;
+
+    explicit ApplicationState(const std::vector<std::string>& args) :
+            args_str(args)
+    {
+        argc = args_str.size();
+        for (auto& arg : args_str) {
+            argv.push_back(arg.data());
+        }
+        argv.push_back(nullptr);
+
+        app = std::make_unique<Application>(argc, argv.data());
+    }
+};
+
+namespace {
+
+std::weak_ptr<ApplicationState> applicationState;
+
+} // namespace
+
+std::shared_ptr<ApplicationState> currentApplicationState()
+{
+    return applicationState.lock();
+}
 
 // ApplicationWrapper is needed to manage the lifetime of argc, args_str, and
 // argv. QApplication (used under the hood by vcl::Application) expects argc to
@@ -22,36 +53,28 @@ namespace vcl::bind {
 // entire application duration.
 struct ApplicationWrapper
 {
-    int                               argc;
-    std::vector<std::string>          args_str;
-    std::vector<char*>                argv;
-    std::unique_ptr<vcl::Application> app;
+    std::shared_ptr<ApplicationState> state;
 
-    ApplicationWrapper(const std::vector<std::string>& args)
+    explicit ApplicationWrapper(const std::vector<std::string>& args)
     {
-        argc     = args.size();
-        args_str = args;
-        for (auto& s : args_str) {
-            argv.push_back(s.data());
+        if (currentApplicationState()) {
+            throw std::runtime_error(
+                "An Application instance already exists.");
         }
-        // Qt sometimes expects argv to be null-terminated at the end.
-        argv.push_back(nullptr);
 
-        app = std::make_unique<vcl::Application>(argc, argv.data());
+        state            = std::make_shared<ApplicationState>(args);
+        applicationState = state;
     }
 
-    ApplicationWrapper()
+    ApplicationWrapper() : ApplicationWrapper({"vclib_app"})
     {
-        argc = 1;
-        args_str.push_back("vclib_app");
-        argv.push_back(args_str[0].data());
-        // Qt sometimes expects argv to be null-terminated at the end.
-        argv.push_back(nullptr);
-
-        app = std::make_unique<vcl::Application>(argc, argv.data());
     }
 
-    int exec() { return app->exec(); }
+    int exec()
+    {
+        pybind11::gil_scoped_release release;
+        return state->app->exec();
+    }
 };
 
 void initApplication(pybind11::module& m)

@@ -22,7 +22,7 @@ BENCH(
                 return s.skip("mesh has no faces");
             }
 
-            using Point = typename Mesh::VertexType::PositionType;
+            using Point = vcl::PositionType<Mesh>;
 
             s.run([&]() {
                 Point sum;

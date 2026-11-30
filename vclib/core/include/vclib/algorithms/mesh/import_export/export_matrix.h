@@ -15,6 +15,8 @@
 #include <vclib/mesh.h>
 #include <vclib/space/core.h>
 
+#include <utility>
+
 /**
  * @defgroup export_matrix Export Mesh to Matrix Algorithms
  *
@@ -37,7 +39,7 @@ namespace vcl {
  *
  * @code{.cpp}
  * Eigen::MatrixX3d V = vcl::vertexPositionsMatrix<Eigen::MatrixX3d>(myMesh);
- * @endif
+ * @endcode
  *
  * @note This function does not guarantee that the rows of the matrix
  * correspond to the vertex indices of the mesh. This scenario is possible
@@ -78,7 +80,7 @@ Matrix vertexPositionsMatrix(const MeshType& mesh)
  *
  * @code{.cpp}
  * Eigen::VectorXi F = vcl::faceSizesVector<Eigen::VectorXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the vertex container is not
  * compact.
@@ -100,7 +102,7 @@ Matrix vertexPositionsMatrix(const MeshType& mesh)
 template<typename Vect, FaceMeshConcept MeshType>
 Vect faceSizesVector(const MeshType& mesh)
 {
-    requireVertexContainerCompactness(mesh);
+    requireVertexCompactness(mesh);
 
     Vect fM(mesh.faceCount());
 
@@ -143,9 +145,9 @@ Vect faceSizesVector(const MeshType& mesh)
 template<typename Vect, FaceMeshConcept MeshType>
 Vect faceVertexIndicesVector(const MeshType& mesh)
 {
-    requireVertexContainerCompactness(mesh);
+    requireVertexCompactness(mesh);
 
-    uint nIndices = faceVertexReferencesCount(mesh);
+    auto nIndices = faceVertexReferencesCount(mesh);
 
     Vect fV(nIndices);
 
@@ -159,8 +161,11 @@ Vect faceVertexIndicesVector(const MeshType& mesh)
  * each face of a Mesh. LFS is the largest face size of the mesh (this number is
  * variable only for polygonal meshes).
  *
- * If the mesh is polygonal, the matrix will have a number of rows equal to the
- * greatest polygon of the mesh, and unused values will be set to -1.
+ * If the mesh is polygonal, the matrix will have a number of columns equal to
+ * the largest polygon of the mesh, and unused values will be set to the
+ * sentinel value of the matrix scalar type (`static_cast<Scalar>(-1)`, which is
+ * `-1` for signed integer types, `-1.0` for floating-point types, or the
+ * maximum representable value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -168,7 +173,7 @@ Vect faceVertexIndicesVector(const MeshType& mesh)
  *
  * @code{.cpp}
  * Eigen::MatrixXi F = vcl::faceVertexIndicesMatrix<Eigen::MatrixXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the vertex container is not
  * compact.
@@ -191,7 +196,7 @@ Vect faceVertexIndicesVector(const MeshType& mesh)
 template<MatrixConcept Matrix, FaceMeshConcept MeshType>
 Matrix faceVertexIndicesMatrix(const MeshType& mesh)
 {
-    requireVertexContainerCompactness(mesh);
+    requireVertexCompactness(mesh);
 
     uint fMaxSize = largestFaceSize(mesh);
 
@@ -206,16 +211,19 @@ Matrix faceVertexIndicesMatrix(const MeshType& mesh)
 
 /**
  * @brief Get a \#T*3 Matrix of integers containing the vertex indices for each
- * triangle obtained by the triangulation of the faces of a Mesh.
+ * triangle obtained by the triangulation of the faces of a Mesh, together with
+ * the TriPolyIndexBiMap mapping each triangle index to its originating face
+ * index.
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
  * Usage example with Eigen Matrix:
  *
  * @code{.cpp}
- * Eigen::MatrixXi F =
- *     vcl::triangulatedFaceVertexIndicesMatrix<Eigen::MatrixXi>(myMesh);
- * @endif
+ * auto [F, indexMap] =
+ *     vcl::triangulatedFaceVertexIndicesMatrixWithIndexMap<Eigen::MatrixXi>(
+ *         myMesh);
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the vertex container is not
  * compact.
@@ -226,28 +234,60 @@ Matrix faceVertexIndicesMatrix(const MeshType& mesh)
  * FaceMeshConcept.
  *
  * @param[in] mesh: input mesh
- * @param[out] indexMap: map from triangle index to face index
- * @return \#T*3 matrix of vertex indices
+ * @return a pair containing the \#T*3 matrix of vertex indices and the
+ * TriPolyIndexBiMap from triangle index to face index
  *
  * @ingroup export_matrix
  */
 template<MatrixConcept Matrix, FaceMeshConcept MeshType>
-Matrix triangulatedFaceVertexIndicesMatrix(
-    const MeshType&    mesh,
-    TriPolyIndexBiMap& indexMap = detail::indexMap)
+std::pair<Matrix, TriPolyIndexBiMap>
+triangulatedFaceVertexIndicesMatrixWithIndexMap(const MeshType& mesh)
 {
-    requireVertexContainerCompactness(mesh);
+    requireVertexCompactness(mesh);
 
-    uint tCount = vcl::triangulatedFaceCount(mesh);
+    auto tCount = vcl::triangulatedFaceCount(mesh);
 
-    Matrix tM(tCount, 3);
+    Matrix            tM(tCount, 3);
+    TriPolyIndexBiMap indexMap;
 
     MatrixStorageType stg = matrixStorageType<Matrix>();
 
     triangulatedFaceVertexIndicesToBuffer(
         mesh, tM.data(), indexMap, stg, tCount);
 
-    return tM;
+    return {std::move(tM), std::move(indexMap)};
+}
+
+/**
+ * @brief Get a \#T*3 Matrix of integers containing the vertex indices for each
+ * triangle obtained by the triangulation of the faces of a Mesh.
+ *
+ * This function works with every Matrix type that satisfies the MatrixConcept.
+ *
+ * Usage example with Eigen Matrix:
+ *
+ * @code{.cpp}
+ * Eigen::MatrixXi F =
+ *     vcl::triangulatedFaceVertexIndicesMatrix<Eigen::MatrixXi>(myMesh);
+ * @endcode
+ *
+ * @throws vcl::MissingCompactnessException if the vertex container is not
+ * compact.
+ *
+ * @tparam Matrix: type of the matrix to be returned, it must satisfy the
+ * MatrixConcept.
+ * @tparam MeshType: type of the input mesh, it must satisfy the
+ * FaceMeshConcept.
+ *
+ * @param[in] mesh: input mesh
+ * @return \#T*3 matrix of vertex indices
+ *
+ * @ingroup export_matrix
+ */
+template<MatrixConcept Matrix, FaceMeshConcept MeshType>
+Matrix triangulatedFaceVertexIndicesMatrix(const MeshType& mesh)
+{
+    return triangulatedFaceVertexIndicesMatrixWithIndexMap<Matrix>(mesh).first;
 }
 
 /**
@@ -283,7 +323,7 @@ Matrix triangulatedFaceVertexIndicesMatrix(
 template<MatrixConcept Matrix, EdgeMeshConcept MeshType>
 Matrix edgeVertexIndicesMatrix(const MeshType& mesh)
 {
-    requireVertexContainerCompactness(mesh);
+    requireVertexCompactness(mesh);
 
     Matrix eM(mesh.edgeCount(), 2);
 
@@ -307,7 +347,7 @@ Matrix edgeVertexIndicesMatrix(const MeshType& mesh)
  * @code{.cpp}
  * Eigen::VectorXi S =
  *     vcl::elementSelectionVector<ElemId::VERTEX, Eigen::VectorXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @note This function does not guarantee that the rows of the vector
  * correspond to the element indices of the mesh. This scenario is possible
@@ -323,7 +363,7 @@ Matrix edgeVertexIndicesMatrix(const MeshType& mesh)
  *
  * @ingroup export_matrix
  */
-template<uint ELEM_ID, typename Vect, MeshConcept MeshType>
+template<ElemId ELEM_ID, typename Vect, MeshConcept MeshType>
 Vect elementSelectionVector(const MeshType& mesh)
 {
     Vect sV(mesh.template count<ELEM_ID>());
@@ -344,7 +384,7 @@ Vect elementSelectionVector(const MeshType& mesh)
  *
  * @code{.cpp}
  * Eigen::VectorXi S = vcl::vertexSelectionVector<Eigen::VectorXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @note This function does not guarantee that the rows of the vector
  * correspond to the vertex indices of the mesh. This scenario is possible
@@ -377,7 +417,7 @@ Vect vertexSelectionVector(const MeshType& mesh)
  *
  * @code{.cpp}
  * Eigen::VectorXi S = vcl::faceSelectionVector<Eigen::VectorXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @note This function does not guarantee that the rows of the vector
  * correspond to the face indices of the mesh. This scenario is possible
@@ -411,7 +451,7 @@ Vect faceSelectionVector(const MeshType& mesh)
  *
  * @code{.cpp}
  * Eigen::VectorXi S = vcl::edgeSelectionVector<Eigen::VectorXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @note This function does not guarantee that the rows of the vector
  * correspond to the edge indices of the mesh. This scenario is possible
@@ -464,7 +504,7 @@ Vect edgeSelectionVector(const MeshType& mesh)
  *
  * @ingroup export_matrix
  */
-template<uint ELEM_ID, MatrixConcept Matrix, MeshConcept MeshType>
+template<ElemId ELEM_ID, MatrixConcept Matrix, MeshConcept MeshType>
 Matrix elementNormalsMatrix(const MeshType& mesh, bool normalize = false)
 {
     Matrix eNM(mesh.template count<ELEM_ID>(), 3);
@@ -573,7 +613,7 @@ Matrix faceNormalsMatrix(const MeshType& mesh, bool normalize = false)
  *
  * @ingroup export_matrix
  */
-template<uint ELEM_ID, MatrixConcept Matrix, MeshConcept MeshType>
+template<ElemId ELEM_ID, MatrixConcept Matrix, MeshConcept MeshType>
 Matrix elementColorsMatrix(const MeshType& mesh)
 {
     Matrix eCM(mesh.template count<ELEM_ID>(), 4);
@@ -617,7 +657,7 @@ Matrix elementColorsMatrix(const MeshType& mesh)
  *
  * @ingroup export_matrix
  */
-template<uint ELEM_ID, typename Vect, MeshConcept MeshType>
+template<ElemId ELEM_ID, typename Vect, MeshConcept MeshType>
 Vect elementColorsVector(const MeshType& mesh, Color::Format colorFormat)
 {
     Vect eCV(mesh.template count<ELEM_ID>());
@@ -861,7 +901,7 @@ Vect edgeColorsVector(const MeshType& mesh, Color::Format colorFormat)
  *
  * @ingroup export_matrix
  */
-template<uint ELEM_ID, typename Vect, MeshConcept MeshType>
+template<ElemId ELEM_ID, typename Vect, MeshConcept MeshType>
 Vect elementQualityVector(const MeshType& mesh)
 {
     Vect eQV(mesh.template count<ELEM_ID>());
@@ -1026,6 +1066,12 @@ Matrix vertexTexCoordsMatrix(const MeshType& mesh)
  * @throws vcl::MissingComponentException if the mesh does not have per-vertex
  * material indices available.
  *
+ * If a vertex has no material assigned (`vcl::USHORT_NULL`), the corresponding
+ * entry is set to the sentinel value of the vector scalar type
+ * (`detail::bufferSentinel<Scalar>()`, which is `-1` for signed integer types,
+ * `-1.0` for floating-point types, or the maximum representable value for
+ * unsigned integer types).
+ *
  * @note This function does not guarantee that the rows of the vector
  * correspond to the vertex indices of the mesh. This scenario is possible
  * when the mesh has deleted vertices. To be sure to have a direct
@@ -1106,6 +1152,12 @@ Matrix faceWedgeTexCoordsMatrix(const MeshType& mesh)
  * @throws vcl::MissingComponentException if the mesh does not have per-face
  * material indices available.
  *
+ * If a face has no material assigned (`vcl::USHORT_NULL`), the corresponding
+ * entry is set to the sentinel value of the vector scalar type
+ * (`detail::bufferSentinel<Scalar>()`, which is `-1` for signed integer types,
+ * `-1.0` for floating-point types, or the maximum representable value for
+ * unsigned integer types).
+ *
  * @note This function does not guarantee that the rows of the vector
  * correspond to the face indices of the mesh. This scenario is possible
  * when the mesh has deleted faces. To be sure to have a direct
@@ -1138,7 +1190,7 @@ Vect faceMaterialIndicesVector(const MeshType& mesh)
  * @code{.cpp}
  * std::vector<std::vector<vcl::uint>> =
  *     vcl::vertexAdjacentVerticesVectors<std::vector, vcl::uint>(myMesh);
- * @endif
+ * @endcode
  *
  * @note The per-vertex AdjacentVertices component must be computed before
  * calling this function.
@@ -1163,8 +1215,8 @@ template<
     MeshConcept MeshType>
 Container<Container<T>> vertexAdjacentVerticesVectors(const MeshType& mesh)
 {
-    requireVertexContainerCompactness(mesh);
-    requirePerVertexAdjacentVertices(mesh);
+    requireVertexCompactness(mesh);
+    requireVertexAdjacentVertices(mesh);
 
     Container<Container<T>> vv(mesh.vertexCount());
 
@@ -1174,9 +1226,8 @@ Container<Container<T>> vertexAdjacentVerticesVectors(const MeshType& mesh)
 
         vec.resize(v.adjVertexCount());
         auto vecIt = vec.begin();
-        for (const auto* ve : v.adjVertices()) {
-            uint idx = ve ? ve->index() : UINT_NULL;
-            *vecIt   = T(idx);
+        for (auto idx : v.adjVertexIndices()) {
+            *vecIt = T(idx);
             ++vecIt;
         }
 
@@ -1189,7 +1240,11 @@ Container<Container<T>> vertexAdjacentVerticesVectors(const MeshType& mesh)
 /**
  * @brief Get a \#V*LVA Matrix of integers containing the adjacent vertex
  * indices for each vertex of a Mesh. LVA is the largest vertex adjacency size
- * of the mesh. The unused values will be set to -1 (@ref vcl::UINT_NULL).
+ * of the mesh. The unused values, as well as entries corresponding to boundary
+ * or missing adjacent vertices, will be set to the sentinel value of the
+ * matrix scalar type (`static_cast<Scalar>(-1)`, which is `-1` for signed
+ * integer types, `-1.0` for floating-point types, or the maximum representable
+ * value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -1239,10 +1294,10 @@ Matrix vertexAdjacentVerticesMatrix(const MeshType& mesh)
  * Usage example with std::vector:
  *
  * @code{.cpp}
- * std::vector<std::vector<vcl::uint>> =
+ * std::vector<std::vector<vcl::uint>> vec =
  *     vcl::elementAdjacentFacesVectors<
- *         ElemID::VERTEX, std::vector, vcl::uint>(myMesh);
- * @endif
+ *         ElemId::VERTEX, std::vector, vcl::uint>(myMesh);
+ * @endcode
  *
  * @note The per-element AdjacentFaces component must be computed before
  * calling this function.
@@ -1269,14 +1324,14 @@ Matrix vertexAdjacentVerticesMatrix(const MeshType& mesh)
  * @ingroup export_matrix
  */
 template<
-    uint ELEM_ID,
+    ElemId ELEM_ID,
     template<typename, typename...> typename Container,
     typename T,
     FaceMeshConcept MeshType>
 Container<Container<T>> elementAdjacentFacesVectors(const MeshType& mesh)
 {
-    requireFaceContainerCompactness(mesh);
-    requirePerElementComponent<ELEM_ID, CompId::ADJACENT_FACES>(mesh);
+    requireFaceCompactness(mesh);
+    requireElementComponent<ELEM_ID, CompId::ADJACENT_FACES>(mesh);
 
     Container<Container<T>> vv(mesh.template count<ELEM_ID>());
 
@@ -1286,9 +1341,8 @@ Container<Container<T>> elementAdjacentFacesVectors(const MeshType& mesh)
 
         vec.resize(v.adjFaceCount());
         auto vecIt = vec.begin();
-        for (const auto* fe : v.adjFaces()) {
-            uint idx = fe ? fe->index() : UINT_NULL;
-            *vecIt   = T(idx);
+        for (auto idx : v.adjFaceIndices()) {
+            *vecIt = T(idx);
             ++vecIt;
         }
 
@@ -1301,8 +1355,11 @@ Container<Container<T>> elementAdjacentFacesVectors(const MeshType& mesh)
 /**
  * @brief Get a \#E*LFA Matrix of integers containing the adjacent face
  * indices for each ELEM_ID element of a Mesh. LFA is the largest face
- * adjacency size of the mesh. The unused values will be set to -1 (@ref
- * vcl::UINT_NULL).
+ * adjacency size of the mesh. The unused values, as well as entries
+ * corresponding to boundary or missing adjacent faces, will be set to the
+ * sentinel value of the matrix scalar type (`static_cast<Scalar>(-1)`, which is
+ * `-1` for signed integer types, `-1.0` for floating-point types, or the
+ * maximum representable value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -1311,7 +1368,7 @@ Container<Container<T>> elementAdjacentFacesVectors(const MeshType& mesh)
  * @code{.cpp}
  * Eigen::MatrixXi FA =
  *     vcl::elementAdjacentFacesMatrix<ElemId::VERTEX, Eigen::MatrixXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the face container is not
  * compact.
@@ -1334,7 +1391,7 @@ Container<Container<T>> elementAdjacentFacesVectors(const MeshType& mesh)
  *
  * @ingroup export_matrix
  */
-template<uint ELEM_ID, MatrixConcept Matrix, FaceMeshConcept MeshType>
+template<ElemId ELEM_ID, MatrixConcept Matrix, FaceMeshConcept MeshType>
 Matrix elementAdjacentFacesMatrix(const MeshType& mesh)
 {
     uint lfa = vcl::largestElementAdjacentFacesCount<ELEM_ID>(mesh);
@@ -1360,7 +1417,7 @@ Matrix elementAdjacentFacesMatrix(const MeshType& mesh)
  * @code{.cpp}
  * std::vector<std::vector<vcl::uint>> =
  *     vcl::vertexAdjacentFacesVectors<std::vector, vcl::uint>(myMesh);
- * @endif
+ * @endcode
  *
  * @note The per-vertex AdjacentFaces component must be computed before
  * calling this function.
@@ -1397,8 +1454,11 @@ Container<Container<T>> vertexAdjacentFacesVectors(const MeshType& mesh)
 /**
  * @brief Get a \#V*LFA Matrix of integers containing the adjacent face
  * indices for each vertex of a Mesh. LFA is the largest face
- * adjacency size of the mesh. The unused values will be set to -1 (@ref
- * vcl::UINT_NULL).
+ * adjacency size of the mesh. The unused values, as well as entries
+ * corresponding to boundary or missing adjacent faces, will be set to the
+ * sentinel value of the matrix scalar type (`static_cast<Scalar>(-1)`, which is
+ * `-1` for signed integer types, `-1.0` for floating-point types, or the
+ * maximum representable value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -1407,7 +1467,7 @@ Container<Container<T>> vertexAdjacentFacesVectors(const MeshType& mesh)
  * @code{.cpp}
  * Eigen::MatrixXi FA =
  *     vcl::vertexAdjacentFacesMatrix<Eigen::MatrixXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the face container is not
  * compact.
@@ -1447,7 +1507,7 @@ Matrix vertexAdjacentFacesMatrix(const MeshType& mesh)
  * @code{.cpp}
  * std::vector<std::vector<vcl::uint>> =
  *     vcl::faceAdjacentFacesVectors<std::vector, vcl::uint>(myMesh);
- * @endif
+ * @endcode
  *
  * @note The per-face AdjacentFaces component must be computed before
  * calling this function.
@@ -1479,8 +1539,11 @@ Container<Container<T>> faceAdjacentFacesVectors(const MeshType& mesh)
 /**
  * @brief Get a \#F*LFA Matrix of integers containing the adjacent face
  * indices for each face of a Mesh. LFA is the largest face
- * adjacency size of the mesh. The unused values will be set to -1 (@ref
- * vcl::UINT_NULL).
+ * adjacency size of the mesh. The unused values, as well as entries
+ * corresponding to boundary or missing adjacent faces, will be set to the
+ * sentinel value of the matrix scalar type (`static_cast<Scalar>(-1)`, which is
+ * `-1` for signed integer types, `-1.0` for floating-point types, or the
+ * maximum representable value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -1489,7 +1552,7 @@ Container<Container<T>> faceAdjacentFacesVectors(const MeshType& mesh)
  * @code{.cpp}
  * Eigen::MatrixXi FA =
  *     vcl::faceAdjacentFacesMatrix<Eigen::MatrixXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the face container is not
  * compact.
@@ -1524,7 +1587,7 @@ Matrix faceAdjacentFacesMatrix(const MeshType& mesh)
  * @code{.cpp}
  * std::vector<std::vector<vcl::uint>> =
  *     vcl::edgeAdjacentFacesVectors<std::vector, vcl::uint>(myMesh);
- * @endif
+ * @endcode
  *
  * @note The per-edge AdjacentFaces component must be computed before
  * calling this function.
@@ -1562,8 +1625,11 @@ Container<Container<T>> edgeAdjacentFacesVectors(const MeshType& mesh)
 /**
  * @brief Get a \#E*LFA Matrix of integers containing the adjacent face
  * indices for each edge of a Mesh. LFA is the largest face
- * adjacency size of the mesh. The unused values will be set to -1 (@ref
- * vcl::UINT_NULL).
+ * adjacency size of the mesh. The unused values, as well as entries
+ * corresponding to boundary or missing adjacent faces, will be set to the
+ * sentinel value of the matrix scalar type (`static_cast<Scalar>(-1)`, which is
+ * `-1` for signed integer types, `-1.0` for floating-point types, or the
+ * maximum representable value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -1572,7 +1638,7 @@ Container<Container<T>> edgeAdjacentFacesVectors(const MeshType& mesh)
  * @code{.cpp}
  * Eigen::MatrixXi FA =
  *     vcl::edgeAdjacentFacesMatrix<Eigen::MatrixXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the face container is not
  * compact.
@@ -1614,7 +1680,7 @@ Matrix edgeAdjacentFacesMatrix(const MeshType& mesh)
  * std::vector<std::vector<vcl::uint>> =
  *     vcl::elementAdjacentEdgesVectors<
  *         ElemID::VERTEX, std::vector, vcl::uint>(myMesh);
- * @endif
+ * @endcode
  *
  * @note The per-element AdjacentEdges component must be computed before
  * calling this function.
@@ -1641,14 +1707,14 @@ Matrix edgeAdjacentFacesMatrix(const MeshType& mesh)
  * @ingroup export_matrix
  */
 template<
-    uint ELEM_ID,
+    ElemId ELEM_ID,
     template<typename, typename...> typename Container,
     typename T,
     EdgeMeshConcept MeshType>
 Container<Container<T>> elementAdjacentEdgesVectors(const MeshType& mesh)
 {
-    requireEdgeContainerCompactness(mesh);
-    requirePerElementComponent<ELEM_ID, CompId::ADJACENT_EDGES>(mesh);
+    requireEdgeCompactness(mesh);
+    requireElementComponent<ELEM_ID, CompId::ADJACENT_EDGES>(mesh);
 
     Container<Container<T>> vv(mesh.template count<ELEM_ID>());
 
@@ -1658,9 +1724,8 @@ Container<Container<T>> elementAdjacentEdgesVectors(const MeshType& mesh)
 
         vec.resize(v.adjEdgeCount());
         auto vecIt = vec.begin();
-        for (const auto* fe : v.adjEdges()) {
-            uint idx = fe ? fe->index() : UINT_NULL;
-            *vecIt   = T(idx);
+        for (auto idx : v.adjEdgeIndices()) {
+            *vecIt = T(idx);
             ++vecIt;
         }
 
@@ -1673,8 +1738,11 @@ Container<Container<T>> elementAdjacentEdgesVectors(const MeshType& mesh)
 /**
  * @brief Get a \#E*LEA Matrix of integers containing the adjacent edge
  * indices for each ELEM_ID element of a Mesh. LEA is the largest edge
- * adjacency size of the mesh. The unused values will be set to -1 (@ref
- * vcl::UINT_NULL).
+ * adjacency size of the mesh. The unused values, as well as entries
+ * corresponding to boundary or missing adjacent edges, will be set to the
+ * sentinel value of the matrix scalar type (`static_cast<Scalar>(-1)`, which is
+ * `-1` for signed integer types, `-1.0` for floating-point types, or the
+ * maximum representable value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -1683,7 +1751,7 @@ Container<Container<T>> elementAdjacentEdgesVectors(const MeshType& mesh)
  * @code{.cpp}
  * Eigen::MatrixXi EA =
  *     vcl::elementAdjacentEdgesMatrix<ElemId::VERTEX, Eigen::MatrixXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the edge container is not
  * compact.
@@ -1706,7 +1774,7 @@ Container<Container<T>> elementAdjacentEdgesVectors(const MeshType& mesh)
  *
  * @ingroup export_matrix
  */
-template<uint ELEM_ID, MatrixConcept Matrix, EdgeMeshConcept MeshType>
+template<ElemId ELEM_ID, MatrixConcept Matrix, EdgeMeshConcept MeshType>
 Matrix elementAdjacentEdgesMatrix(const MeshType& mesh)
 {
     uint lea = vcl::largestElementAdjacentEdgesCount<ELEM_ID>(mesh);
@@ -1732,7 +1800,7 @@ Matrix elementAdjacentEdgesMatrix(const MeshType& mesh)
  * @code{.cpp}
  * std::vector<std::vector<vcl::uint>> =
  *     vcl::vertexAdjacentEdgesVectors<std::vector, vcl::uint>(myMesh);
- * @endif
+ * @endcode
  *
  * @note The per-vertex AdjacentEdges component must be computed before
  * calling this function.
@@ -1769,8 +1837,11 @@ Container<Container<T>> vertexAdjacentEdgesVectors(const MeshType& mesh)
 /**
  * @brief Get a \#V*LEA Matrix of integers containing the adjacent edge
  * indices for each vertex of a Mesh. LEA is the largest edge
- * adjacency size of the mesh. The unused values will be set to -1 (@ref
- * vcl::UINT_NULL).
+ * adjacency size of the mesh. The unused values, as well as entries
+ * corresponding to boundary or missing adjacent edges, will be set to the
+ * sentinel value of the matrix scalar type (`static_cast<Scalar>(-1)`, which is
+ * `-1` for signed integer types, `-1.0` for floating-point types, or the
+ * maximum representable value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -1779,7 +1850,7 @@ Container<Container<T>> vertexAdjacentEdgesVectors(const MeshType& mesh)
  * @code{.cpp}
  * Eigen::MatrixXi EA =
  *     vcl::vertexAdjacentEdgesMatrix<Eigen::MatrixXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the edge container is not
  * compact.
@@ -1819,7 +1890,7 @@ Matrix vertexAdjacentEdgesMatrix(const MeshType& mesh)
  * @code{.cpp}
  * std::vector<std::vector<vcl::uint>> =
  *     vcl::faceAdjacentEdgesVectors<std::vector, vcl::uint>(myMesh);
- * @endif
+ * @endcode
  *
  * @note The per-face AdjacentEdges component must be computed before
  * calling this function.
@@ -1857,8 +1928,11 @@ Container<Container<T>> faceAdjacentEdgesVectors(const MeshType& mesh)
 /**
  * @brief Get a \#F*LEA Matrix of integers containing the adjacent edge
  * indices for each face of a Mesh. LEA is the largest edge
- * adjacency size of the mesh. The unused values will be set to -1 (@ref
- * vcl::UINT_NULL).
+ * adjacency size of the mesh. The unused values, as well as entries
+ * corresponding to boundary or missing adjacent edges, will be set to the
+ * sentinel value of the matrix scalar type (`static_cast<Scalar>(-1)`, which is
+ * `-1` for signed integer types, `-1.0` for floating-point types, or the
+ * maximum representable value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -1867,7 +1941,7 @@ Container<Container<T>> faceAdjacentEdgesVectors(const MeshType& mesh)
  * @code{.cpp}
  * Eigen::MatrixXi EA =
  *     vcl::faceAdjacentEdgesMatrix<Eigen::MatrixXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the edge container is not
  * compact.
@@ -1908,7 +1982,7 @@ Matrix faceAdjacentEdgesMatrix(const MeshType& mesh)
  * @code{.cpp}
  * std::vector<std::vector<vcl::uint>> =
  *     vcl::edgeAdjacentEdgesVectors<std::vector, vcl::uint>(myMesh);
- * @endif
+ * @endcode
  *
  * @note The per-edge AdjacentEdges component must be computed before
  * calling this function.
@@ -1940,8 +2014,11 @@ Container<Container<T>> edgeAdjacentEdgesVectors(const MeshType& mesh)
 /**
  * @brief Get a \#E*LEA Matrix of integers containing the adjacent edge
  * indices for each edge of a Mesh. LEA is the largest edge
- * adjacency size of the mesh. The unused values will be set to -1 (@ref
- * vcl::UINT_NULL).
+ * adjacency size of the mesh. The unused values, as well as entries
+ * corresponding to boundary or missing adjacent edges, will be set to the
+ * sentinel value of the matrix scalar type (`static_cast<Scalar>(-1)`, which is
+ * `-1` for signed integer types, `-1.0` for floating-point types, or the
+ * maximum representable value for unsigned integer types).
  *
  * This function works with every Matrix type that satisfies the MatrixConcept.
  *
@@ -1950,7 +2027,7 @@ Container<Container<T>> edgeAdjacentEdgesVectors(const MeshType& mesh)
  * @code{.cpp}
  * Eigen::MatrixXi EA =
  *     vcl::edgeAdjacentEdgesMatrix<Eigen::MatrixXi>(myMesh);
- * @endif
+ * @endcode
  *
  * @throws vcl::MissingCompactnessException if the edge container is not
  * compact.

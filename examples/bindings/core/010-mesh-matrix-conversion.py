@@ -45,8 +45,8 @@ def mesh_matrix_conversion():
     vcl.update_vertex_normals(mesh)
 
     # Enable and set some colors for demonstration
-    mesh.enable_per_vertex_color()
-    mesh.enable_per_face_color()
+    mesh.enable_vertex_color()
+    mesh.enable_face_color()
     for v in mesh.vertices():
         v.set_color(random_color())
     for f in mesh.faces():
@@ -104,6 +104,20 @@ def mesh_matrix_conversion():
     print("Polygon mesh:")
     print(f"- Vertices: {poly_vertices.shape[0]}x{poly_vertices.shape[1]}")
     print(f"- Faces: {poly_faces.shape[0]}x{poly_faces.shape[1]}")
+
+    tri_poly_faces, tri_poly_index_map = (
+        vcl.triangulated_face_vertex_indices_matrix_with_index_map(poly_mesh)
+    )
+
+    print(
+        f"- Triangulated faces: "
+        f"{tri_poly_faces.shape[0]}x{tri_poly_faces.shape[1]}"
+    )
+    mapped_polys = [
+        tri_poly_index_map.polygon(t)
+        for t in range(min(4, tri_poly_index_map.triangle_count()))
+    ]
+    print(f"- First 4 triangles -> original polygon indices: {mapped_polys}")
 
     # ****** Creating meshes from scratch with matrices ******
 

@@ -8,6 +8,7 @@
 #ifndef VCL_ALGORITHMS_MESH_DELETE_H
 #define VCL_ALGORITHMS_MESH_DELETE_H
 
+#include <functional>
 #include <ranges>
 #include <vclib/mesh.h>
 
@@ -23,7 +24,7 @@
  * faces, edges) in-place based on a filtering function or range. Elements
  * matching the condition will be deleted, and all internal topology references
  * pointing to the deleted elements will be automatically updated and
- * invalidated (set to `nullptr` / `UINT_NULL`).
+ * invalidated (set to `MeshType::NULL_INDEX`).
  *
  * You can access these algorithms by including
  * `#include <vclib/algorithms/mesh.h>`
@@ -31,25 +32,47 @@
 
 namespace vcl {
 
-namespace detail {
-
-template<MeshConcept MeshType, uint ELEM_ID>
-uint deleteElementsIf(MeshType& m, Range auto&& elemFilterRng)
+/**
+ * @brief Deletes all elements of type `ELEM_ID` from the mesh whose
+ * corresponding flag in the range is evaluated to `true`.
+ *
+ * This function iterates over all valid elements of type `ELEM_ID` and deletes
+ * those whose corresponding flag in `elemFilterRng` is `true`. It also updates
+ * all internal references in the mesh so that references to the deleted
+ * elements are properly invalidated.
+ *
+ * @tparam ELEM_ID: The element ID to delete (e.g., vertex, edge, face).
+ * @tparam MeshType: type of the input mesh. It must satisfy the `MeshConcept`.
+ *
+ * @param[in,out] m: input mesh, to be modified in-place.
+ * @param[in] elemFilterRng: range of values that are evaluated as booleans,
+ * one for each valid element of the input mesh. Its type must satisfy the
+ * `Range` concept. If the value is `true`, the corresponding element is
+ * deleted.
+ *
+ * @return The number of elements deleted.
+ *
+ * @ingroup delete
+ */
+template<ElemId ELEM_ID, MeshConcept MeshType>
+auto deleteElementsIf(MeshType& m, Range auto&& elemFilterRng)
 {
-    uint count = 0;
+    using IndexType = MeshType::IndexType;
+
+    IndexType count = 0;
 
     if constexpr (MeshType::template hasContainerOf<ELEM_ID>()) {
-        std::vector<uint> refIndices(
-            m.template containerSize<ELEM_ID>(), UINT_NULL);
+        std::vector<IndexType> refIndices(
+            m.template containerSize<ELEM_ID>(), MeshType::NULL_INDEX);
 
         for (const auto& [e, filter] :
              std::views::zip(m.template elements<ELEM_ID>(), elemFilterRng)) {
             if (filter) {
-                m.template deleteElement<ELEM_ID>(m.index(e));
+                m.template deleteElement<ELEM_ID>(e.index());
                 count++;
             }
             else {
-                refIndices[m.index(e)] = m.index(e);
+                refIndices[e.index()] = e.index();
             }
         }
 
@@ -61,19 +84,38 @@ uint deleteElementsIf(MeshType& m, Range auto&& elemFilterRng)
     return count;
 }
 
-template<MeshConcept MeshType, uint ELEM_ID>
-uint deleteElementsIf(
-    MeshType&                                                      m,
+/**
+ * @brief Deletes all elements of type `ELEM_ID` from the mesh that satisfy the
+ * provided filter function.
+ *
+ * This function iterates over all valid elements of type `ELEM_ID` and deletes
+ * those for which `elemFilter` returns `true`. It also updates all internal
+ * references in the mesh so that references to the deleted elements are
+ * properly invalidated.
+ *
+ * @tparam ELEM_ID: The element ID to delete (e.g., vertex, edge, face).
+ * @tparam MeshType: type of the input mesh. It must satisfy the `MeshConcept`.
+ *
+ * @param[in,out] m: input mesh, to be modified in-place.
+ * @param[in] elemFilter: a function that takes an element as input and returns
+ * a boolean value that tells whether the element should be deleted (`true`) or
+ * kept (`false`).
+ *
+ * @return The number of elements deleted.
+ *
+ * @ingroup delete
+ */
+template<ElemId ELEM_ID, MeshConcept MeshType>
+auto deleteElementsIf(
+    MeshType&                                                    m,
     const std::function<bool(
-        const typename MeshType::template ElementType<ELEM_ID>&)>& elemFilter)
+        typename MeshType::template ConstElementType<ELEM_ID>)>& elemFilter)
 {
     auto view =
         m.template elements<ELEM_ID>() | std::views::transform(elemFilter);
 
-    return deleteElementsIf<MeshType, ELEM_ID>(m, view);
+    return deleteElementsIf<ELEM_ID>(m, view);
 }
-
-} // namespace detail
 
 /**
  * @brief Deletes all vertices from the mesh that satisfy the provided filter
@@ -96,12 +138,11 @@ uint deleteElementsIf(
  * @ingroup delete
  */
 template<MeshConcept MeshType>
-uint deleteVerticesIf(
-    MeshType& m,
-    const std::function<bool(const typename MeshType::VertexType&)>&
-        vertexFilter)
+auto deleteVerticesIf(
+    MeshType&                                                  m,
+    const std::function<bool(typename MeshType::ConstVertex)>& vertexFilter)
 {
-    return detail::deleteElementsIf<MeshType, ElemId::VERTEX>(m, vertexFilter);
+    return deleteElementsIf<ElemId::VERTEX>(m, vertexFilter);
 }
 
 /**
@@ -125,10 +166,9 @@ uint deleteVerticesIf(
  * @ingroup delete
  */
 template<MeshConcept MeshType>
-uint deleteVerticesIf(MeshType& m, Range auto&& vertexFilterRng)
+auto deleteVerticesIf(MeshType& m, Range auto&& vertexFilterRng)
 {
-    return detail::deleteElementsIf<MeshType, ElemId::VERTEX>(
-        m, vertexFilterRng);
+    return deleteElementsIf<ElemId::VERTEX>(m, vertexFilterRng);
 }
 
 /**
@@ -153,11 +193,11 @@ uint deleteVerticesIf(MeshType& m, Range auto&& vertexFilterRng)
  * @ingroup delete
  */
 template<FaceMeshConcept MeshType>
-uint deleteFacesIf(
-    MeshType&                                                      m,
-    const std::function<bool(const typename MeshType::FaceType&)>& faceFilter)
+auto deleteFacesIf(
+    MeshType&                                                m,
+    const std::function<bool(typename MeshType::ConstFace)>& faceFilter)
 {
-    return detail::deleteElementsIf<MeshType, ElemId::FACE>(m, faceFilter);
+    return deleteElementsIf<ElemId::FACE>(m, faceFilter);
 }
 
 /**
@@ -182,9 +222,9 @@ uint deleteFacesIf(
  * @ingroup delete
  */
 template<FaceMeshConcept MeshType>
-uint deleteFacesIf(MeshType& m, Range auto&& faceFilterRng)
+auto deleteFacesIf(MeshType& m, Range auto&& faceFilterRng)
 {
-    return detail::deleteElementsIf<MeshType, ElemId::FACE>(m, faceFilterRng);
+    return deleteElementsIf<ElemId::FACE>(m, faceFilterRng);
 }
 
 /**
@@ -209,11 +249,11 @@ uint deleteFacesIf(MeshType& m, Range auto&& faceFilterRng)
  * @ingroup delete
  */
 template<EdgeMeshConcept MeshType>
-uint deleteEdgesIf(
-    MeshType&                                                      m,
-    const std::function<bool(const typename MeshType::EdgeType&)>& edgeFilter)
+auto deleteEdgesIf(
+    MeshType&                                                m,
+    const std::function<bool(typename MeshType::ConstEdge)>& edgeFilter)
 {
-    return detail::deleteElementsIf<MeshType, ElemId::EDGE>(m, edgeFilter);
+    return deleteElementsIf<ElemId::EDGE>(m, edgeFilter);
 }
 
 /**
@@ -238,9 +278,9 @@ uint deleteEdgesIf(
  * @ingroup delete
  */
 template<EdgeMeshConcept MeshType>
-uint deleteEdgesIf(MeshType& m, Range auto&& edgeFilterRng)
+auto deleteEdgesIf(MeshType& m, Range auto&& edgeFilterRng)
 {
-    return detail::deleteElementsIf<MeshType, ElemId::EDGE>(m, edgeFilterRng);
+    return deleteElementsIf<ElemId::EDGE>(m, edgeFilterRng);
 }
 
 } // namespace vcl

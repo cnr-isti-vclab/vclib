@@ -19,12 +19,8 @@ BENCH("space/grid/build", []<typename Mesh>(bench::State<Mesh>& s) {
         return s.skip("mesh has no vertices");
     }
 
-    using Vertex = typename Mesh::VertexType;
-    using Scalar = typename Vertex::PositionType::ScalarType;
-    using Grid   = vcl::StaticGrid3<const Vertex*, Scalar>;
-
     s.run([&]() {
-        Grid grid(m.vertices() | vcl::views::constAddrOf);
+        vcl::StaticGrid grid(m.vertices());
         return grid.totalCellCount();
     });
 });
@@ -35,13 +31,11 @@ BENCH("space/grid/radius_search", []<typename Mesh>(bench::State<Mesh>& s) {
         return s.skip("mesh has no vertices");
     }
 
-    using Vertex = typename Mesh::VertexType;
-    using Point  = typename Vertex::PositionType;
+    using Point  = vcl::PositionType<Mesh>;
     using Scalar = typename Point::ScalarType;
-    using Grid   = vcl::StaticGrid3<const Vertex*, Scalar>;
     using Sphere = vcl::Sphere<Scalar>;
 
-    Grid grid(m.vertices() | vcl::views::constAddrOf);
+    vcl::StaticGrid grid(m.vertices());
 
     const auto   bbox   = vcl::boundingBox(m);
     const Scalar diag   = bbox.diagonal();

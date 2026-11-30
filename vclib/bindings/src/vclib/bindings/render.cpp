@@ -10,6 +10,7 @@
 #include <vclib/bindings/render/drawable/mesh.h>
 #include <vclib/bindings/render/drawable/object.h>
 #include <vclib/bindings/render/mesh_viewer.h>
+#include <vclib/bindings/render/settings/viewer_settings.h>
 
 #include <vclib/base.h>
 
@@ -27,6 +28,7 @@ PYBIND11_MODULE(render, m)
     initDrawableObject(m);
     initAbstractDrawableMesh(m);
     initDrawableMeshes(m);
+    initViewerSettings(m);
     initMeshViewer(m);
 }
 
