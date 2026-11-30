@@ -96,10 +96,10 @@ public:
         }
         else {
             Camera<S> res;
-            res.center()         = mCenter.template cast<S>();
-            res.eye()            = mEye.template cast<S>();
-            res.up()             = mUp.template cast<S>();
-            res.fieldOfView()    = static_cast<S>(mFovDeg);
+            res.center()      = mCenter.template cast<S>();
+            res.eye()         = mEye.template cast<S>();
+            res.up()          = mUp.template cast<S>();
+            res.fieldOfView() = static_cast<S>(mFovDeg);
             res.projectionMode() =
                 static_cast<typename Camera<S>::ProjectionMode>(
                     mProjectionMode);

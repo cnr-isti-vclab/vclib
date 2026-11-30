@@ -32,9 +32,9 @@ void initMeshViewer(pybind11::module& m)
             new MeshViewer, [appState](MeshViewer* viewer) { delete viewer; });
     }));
 
-    c.def(
-        "push_default_editors",
-        [](MeshViewer& self) { vcl::pushDefaultEditors(self); });
+    c.def("push_default_editors", [](MeshViewer& self) {
+        vcl::pushDefaultEditors(self);
+    });
 
     c.def(
         "push_drawable_object",
@@ -44,7 +44,8 @@ void initMeshViewer(pybind11::module& m)
         py::arg("obj"));
     c.def(
         "push_drawable_objects",
-        [](MeshViewer& self, std::vector<std::shared_ptr<DrawableObject>> objs) {
+        [](MeshViewer&                                  self,
+           std::vector<std::shared_ptr<DrawableObject>> objs) {
             return self.pushDrawableObjects(std::move(objs));
         },
         py::arg("objs"));

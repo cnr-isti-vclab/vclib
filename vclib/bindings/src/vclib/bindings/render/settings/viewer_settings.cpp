@@ -28,9 +28,7 @@ void initViewerSettings(pybind11::module& m)
         .value(
             "ACES_HILL_EXPOSURE_BOOST",
             ViewerSettings::ToneMapping::ACES_HILL_EXPOSURE_BOOST)
-        .value(
-            "ACES_NARKOWICZ",
-            ViewerSettings::ToneMapping::ACES_NARKOWICZ)
+        .value("ACES_NARKOWICZ", ViewerSettings::ToneMapping::ACES_NARKOWICZ)
         .value(
             "KHRONOS_PBR_NEUTRAL",
             ViewerSettings::ToneMapping::KHRONOS_PBR_NEUTRAL)
