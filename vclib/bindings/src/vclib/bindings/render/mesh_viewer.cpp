@@ -81,6 +81,10 @@ void initMeshViewer(pybind11::module& m)
 
     c.def("update_gui", &MeshViewer::updateGUI);
     c.def("refresh_editors", &MeshViewer::refreshEditors);
+    c.def(
+        "logger",
+        [](MeshViewer& self) -> AbstractLogger& { return self.logger(); },
+        py::return_value_policy::reference_internal);
     c.def_property(
         "camera",
         [](const MeshViewer& self) { return self.camera().cast<double>(); },

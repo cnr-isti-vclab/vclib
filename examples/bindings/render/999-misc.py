@@ -49,6 +49,8 @@ if __name__ == "__main__":
     # need to call this to update the render settings gui after modification   
     viewer.update_gui()
 
+    viewer.push_default_editors()
+
     print(f"Number of drawable objects: {len(viewer)}")
     for obj in viewer:
         print(f"Object: {obj.name()}")
