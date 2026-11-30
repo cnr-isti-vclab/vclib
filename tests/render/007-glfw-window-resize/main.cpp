@@ -97,12 +97,8 @@ int main(int argc, char** argv)
 
     first.destroyWindow();
     app.unregisterWindow(&first);
-    if (glfwSetFramebufferSizeCallback(first.glfwWindow(), nullptr)) {
-        std::cerr << "The closed window still has a resize callback\n";
-        return 1;
-    }
-    if (glfwGetWindowAttrib(first.glfwWindow(), GLFW_VISIBLE)) {
-        std::cerr << "The closed default window is still visible\n";
+    if (first.glfwWindow()) {
+        std::cerr << "The closed window was not destroyed\n";
         return 1;
     }
 

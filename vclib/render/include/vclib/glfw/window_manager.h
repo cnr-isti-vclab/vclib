@@ -84,6 +84,8 @@ public:
         }
 
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
+        // must be done before setting the window hints
+        glfwApp->initBgfxContext();
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
         glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 #if defined(__APPLE__)
@@ -226,16 +228,6 @@ public:
             glfwSetFramebufferSizeCallback(mWindow, nullptr);
             // the render resources must be released while the window is valid
             DerivedRenderApp::WM::close(derived());
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-            // the bgfx context is bound to the native window of the first
-            // canvas (its main swapchain): destroying it would make every
-            // following bgfx::frame() crash. The window is just hidden, and
-            // destroyed with this object.
-            if (vcl::Context::instance().isDefaultWindow(winId())) {
-                glfwHideWindow(mWindow);
-                return;
-            }
-#endif
             cleanup();
         }
     }

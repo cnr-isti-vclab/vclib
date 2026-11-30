@@ -6,6 +6,7 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 #include <vclib/glfw/application.h>
+#include <vclib/glfw/detail/window_manager_native.h>
 
 #include <algorithm>
 #include <iostream>
@@ -78,10 +79,58 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
 Application::~Application() {
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     vcl::Context::shutdown();
+    // the default surface must outlive every window and bgfx
+    if (mBgfxDefaultWindow)
+        glfwDestroyWindow(mBgfxDefaultWindow);
 #endif
     glfwTerminate();
     s_instance = nullptr;
 }
+
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+/**
+ * Initializes bgfx with an application-owned hidden window as its default
+ * surface, so it remains valid after individual GLFW windows are destroyed.
+ * Visible windows use separate swap chains, which the renderer must support.
+ * An existing headless context is accepted, but a context using an unrelated
+ * default window is rejected.
+ */
+void Application::initBgfxContext()
+{
+    const bool initializing = !vcl::Context::isInitialized();
+    if (initializing) {
+        if (!mBgfxDefaultWindow) {
+            glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+            glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+            mBgfxDefaultWindow = glfwCreateWindow(1, 1, "", nullptr, nullptr);
+            glfwDefaultWindowHints();
+            if (!mBgfxDefaultWindow)
+                throw std::runtime_error(
+                    "Failed to create bgfx default GLFW window");
+        }
+        vcl::Context::init(
+            detail::WindowManagerNative::winId(mBgfxDefaultWindow),
+            detail::WindowManagerNative::displayId(),
+            detail::WindowManagerNative::handleType());
+    }
+    else if (
+        !vcl::Context::instance().isHeadless() &&
+        (!mBgfxDefaultWindow ||
+         !vcl::Context::instance().isDefaultWindow(
+             detail::WindowManagerNative::winId(mBgfxDefaultWindow)))) {
+        throw std::runtime_error(
+            "GLFW windows require a bgfx context initialized by GLFW or "
+            "a headless bgfx context");
+    }
+
+    if (!(bgfx::getCaps()->supported & BGFX_CAPS_SWAP_CHAIN)) {
+        if (initializing)
+            vcl::Context::shutdown();
+        throw std::runtime_error(
+            "The bgfx renderer does not support GLFW window swap chains");
+    }
+}
+#endif
 
 void Application::registerWindow(WindowManagerBase* win) {
     mWindows.insert(win);

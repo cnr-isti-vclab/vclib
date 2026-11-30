@@ -48,6 +48,10 @@ public:
 
     int exec();
 
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    void initBgfxContext();
+#endif
+
     static Application* instance();
     void registerWindow(WindowManagerBase* win);
     void unregisterWindow(WindowManagerBase* win);
@@ -55,6 +59,9 @@ public:
 private:
     static Application* s_instance;
     std::set<WindowManagerBase*> mWindows;
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    GLFWwindow* mBgfxDefaultWindow = nullptr;
+#endif
 
     // Centralized static GLFW callbacks
     static void framebufferSizeCallback(GLFWwindow* window, int width, int height);

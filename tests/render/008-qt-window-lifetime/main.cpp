@@ -169,6 +169,56 @@ bool testDeleteOnClose()
 }
 
 #ifdef VCLIB_WITH_IMGUI
+template<typename App>
+class ContextCheckDrawer : public vcl::imgui::ImGuiDrawer<App>
+{
+public:
+    using vcl::imgui::ImGuiDrawer<App>::ImGuiDrawer;
+    ImGuiContext* context = nullptr;
+    unsigned      paints  = 0;
+
+    void onDraw(uint viewId) override
+    {
+        vcl::imgui::ImGuiDrawer<App>::onDraw(viewId);
+        // the drawer must have made its own context current
+        context = ImGui::GetCurrentContext();
+        ++paints;
+        ImGui::GetIO().IniFilename = nullptr;
+        ImGui::Begin("Test");
+        ImGui::Text("Hello");
+        ImGui::End();
+    }
+};
+
+bool testTwoImGuiWindows()
+{
+    using Window = vcl::RenderApp<
+        vcl::qt::WidgetManager,
+        vcl::Canvas,
+        ContextCheckDrawer>;
+    auto first  = std::make_unique<Window>("First", 400, 300);
+    auto second = std::make_unique<Window>("Second", 400, 300);
+    first->show();
+    second->show();
+    if (!waitForPaint(*first) || !waitForPaint(*second) ||
+        !waitForPaint(*first)) {
+        std::cerr << "An ImGui window was not painted\n";
+        return false;
+    }
+    if (!first->context || first->context == second->context) {
+        std::cerr << "ImGui windows do not have separate contexts\n";
+        return false;
+    }
+    // shutting down one backend must not break the other one
+    first->close();
+    first.reset();
+    if (!waitForPaint(*second) || !waitForPaint(*second)) {
+        std::cerr << "The surviving ImGui window was not painted\n";
+        return false;
+    }
+    return true;
+}
+
 void testImGuiWindow()
 {
     using Window = vcl::
@@ -202,11 +252,14 @@ int main(int argc, char** argv)
         testParentDestruction() && testDeleteOnClose();
 #ifdef VCLIB_WITH_IMGUI
     testImGuiWindow();
+    const bool imgui = testTwoImGuiWindows();
+#else
+    const bool imgui = true;
 #endif
     vcl::Context::shutdown();
     const bool windows = testWindowOrder<vcl::qt::WindowManager>(true, true) &&
                          testWindowOrder<vcl::qt::WindowManager>(true, false) &&
                          testWindowOrder<vcl::qt::WindowManager>(false, true) &&
                          testWindowOrder<vcl::qt::WindowManager>(false, false);
-    return foreign && widgets && windows ? 0 : 1;
+    return foreign && widgets && imgui && windows ? 0 : 1;
 }
