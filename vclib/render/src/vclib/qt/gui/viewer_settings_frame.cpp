@@ -25,6 +25,7 @@ ViewerSettingsFrame::ViewerSettingsFrame(QWidget* parent) :
 
     mUI->renderModeComboBox->addItem("Classic");
     mUI->renderModeComboBox->addItem("PBR");
+    mUI->renderModeComboBox->addItem("Gaussian Splat");
 
     using enum ViewerSettings::ToneMapping;
 
@@ -98,6 +99,9 @@ void ViewerSettingsFrame::setViewerSettings(const ViewerSettings& settings)
     else if (mSettings.renderMode == RenderMode::PBR) {
         mUI->renderModeComboBox->setCurrentIndex(1);
     }
+    else if (mSettings.renderMode == RenderMode::GAUSSIAN_SPLAT) {
+        mUI->renderModeComboBox->setCurrentIndex(2);
+    }
     mUI->renderModeComboBox->blockSignals(blocked);
 
     blocked = mUI->exposureSpinBox->blockSignals(true);
@@ -157,7 +161,19 @@ void ViewerSettingsFrame::updatePanoramaLabel()
 
 void ViewerSettingsFrame::renderModeComboBoxCurrentIndexChanged(int index)
 {
-    mSettings.renderMode = (index == 0) ? RenderMode::CLASSIC : RenderMode::PBR;
+    switch (index) {
+    case 0:
+        mSettings.renderMode = RenderMode::CLASSIC;
+        break;
+    case 1:
+        mSettings.renderMode = RenderMode::PBR;
+        break;
+    case 2:
+        mSettings.renderMode = RenderMode::GAUSSIAN_SPLAT;
+        break;
+    default:
+        break;
+    }
     emit settingsChanged(mSettings);
 }
 

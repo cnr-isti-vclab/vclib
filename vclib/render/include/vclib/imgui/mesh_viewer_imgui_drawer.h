@@ -75,6 +75,13 @@ public:
                             viewerSettings.renderMode = RenderMode::PBR;
                             Base::setViewerSettings(viewerSettings);
                         }
+                        bool gaussianSplatChecked =
+                            (viewerSettings.renderMode == RenderMode::GAUSSIAN_SPLAT);
+                        if (ImGui::MenuItem(
+                                "Gaussian Splat", nullptr, &gaussianSplatChecked)) {
+                            viewerSettings.renderMode = RenderMode::GAUSSIAN_SPLAT;
+                            Base::setViewerSettings(viewerSettings);
+                        }
                         ImGui::EndMenu();
                     }
                     if (ImGui::MenuItem(

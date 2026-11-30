@@ -242,6 +242,12 @@ public:
         }
     }
 
+    void bindGaussianSplatBuffers() const
+    {
+        // TODO 3dgs: bind other buffers needed for Gaussian splatting
+        mVertexPositionsBuffer.bindCompute(0, bgfx::Access::Read);
+    }
+
     void bindIndexBuffers(
         const MeshRenderSettings& mrs,
         uint                      chunkToBind = UINT_NULL) const
