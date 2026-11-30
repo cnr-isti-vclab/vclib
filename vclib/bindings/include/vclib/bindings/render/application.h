@@ -10,7 +10,13 @@
 
 #include <pybind11/pybind11.h>
 
+#include <memory>
+
 namespace vcl::bind {
+
+struct ApplicationState;
+
+std::shared_ptr<ApplicationState> currentApplicationState();
 
 /**
  * @brief Initializes the Application Python bindings.

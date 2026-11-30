@@ -9,6 +9,7 @@
 #define VCL_BGFX_BUFFERS_GENERIC_BUFFER_H
 
 #include <vclib/base.h>
+#include <vclib/bgfx/context.h>
 
 #include <bgfx/bgfx.h>
 
@@ -44,7 +45,8 @@ public:
     void destroy()
     {
         if (bgfx::isValid(mHandle)) {
-            bgfx::destroy(mHandle);
+            if (Context::isInitialized())
+                bgfx::destroy(mHandle);
             mHandle = BGFX_INVALID_HANDLE;
         }
     }

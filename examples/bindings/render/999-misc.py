@@ -58,7 +58,4 @@ if __name__ == "__main__":
 
     ret = app.exec()
 
-    # Explicitly delete viewer before QApplication to avoid annoying warning messages
-    del viewer
-
     sys.exit(ret)
