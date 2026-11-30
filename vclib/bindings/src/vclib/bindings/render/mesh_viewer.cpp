@@ -21,6 +21,10 @@ void initMeshViewer(pybind11::module& m)
     c.def(py::init<>());
 
     c.def(
+        "push_default_editors",
+        [](MeshViewer& self) { vcl::pushDefaultEditors(self); });
+
+    c.def(
         "push_drawable_object",
         [](MeshViewer& self, std::shared_ptr<DrawableObject> obj) {
             return self.pushDrawableObject(std::move(obj));
@@ -65,6 +69,14 @@ void initMeshViewer(pybind11::module& m)
 
     c.def("update_gui", &MeshViewer::updateGUI);
     c.def("refresh_editors", &MeshViewer::refreshEditors);
+    c.def_property(
+        "camera",
+        [](const MeshViewer& self) { return self.camera().cast<double>(); },
+        [](MeshViewer& self, const Camera<double>& camera) {
+            self.setCamera(camera.cast<float>());
+        });
+    c.def("load_camera_view", &MeshViewer::loadCameraView);
+    c.def("save_camera_view", &MeshViewer::saveCameraView);
     c.def_property(
         "viewer_settings",
         [](const MeshViewer& self) {
