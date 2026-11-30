@@ -298,7 +298,18 @@ public:
 
         if (mMRS.isPoints(MRI::Points::VISIBLE)) {
             bgfx::setTransform(model.data());
-            mMRB.drawPoints(settings.viewId);
+            if (settings.renderMode == RenderMode::GAUSSIAN_SPLAT) {
+                mMRB.bindGaussianSplatBuffers(); // TODO 3dgs: check
+                // TODO 3dgs: bind uniforms, to be added
+                bgfx::setState(state); // TODO 3dgs: check
+                bgfx::setVertexCount(MeshType::vertexCount() * 6);
+                bgfx::submit(
+                        settings.viewId,
+                        pm.getProgram<DRAWABLE_MESH_GAUSSIAN_SPLAT>());
+            }
+            else {
+                mMRB.drawPoints(settings.viewId);
+            }
         }
 
         if (mMRB.selectionReadback(*this)) {

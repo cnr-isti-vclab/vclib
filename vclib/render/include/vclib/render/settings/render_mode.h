@@ -17,7 +17,9 @@ enum class RenderMode {
     /** @brief Classic shading model (e.g., Phong, per-vertex colors). */
     CLASSIC,
     /** @brief Physically Based Rendering (PBR) shading model. */
-    PBR
+    PBR,
+    /** @brief Gaussian splat rendering mode. */
+    GAUSSIAN_SPLAT,
 };
 
 } // namespace vcl

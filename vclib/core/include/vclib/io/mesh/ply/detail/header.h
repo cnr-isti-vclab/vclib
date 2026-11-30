@@ -17,6 +17,7 @@
 #include <vclib/space/complex.h>
 #include <vclib/version.h>
 
+#include <charconv>
 #include <clocale>
 #include <string>
 #include <vector>
@@ -210,6 +211,10 @@ public:
                 case ply::f_dc_0:
                 case ply::f_dc_1:
                 case ply::f_dc_2:
+                    if (mod.vertexGaussianSplatSHDegree() == UINT_NULL)
+                        mod.setVertexGaussianSplatSHDegree(0);
+                    mod.setVertexGaussianSplat();
+                    break;
                 case ply::f_rest_0:
                 case ply::f_rest_1:
                 case ply::f_rest_2:
@@ -219,8 +224,11 @@ public:
                 case ply::f_rest_6:
                 case ply::f_rest_7:
                 case ply::f_rest_8:
-                    if (mod.vertexGaussianSplatSHDegree() < 1)
+                    if (mod.vertexGaussianSplatSHDegree() == UINT_NULL ||
+                        mod.vertexGaussianSplatSHDegree() < 1)
                         mod.setVertexGaussianSplatSHDegree(1);
+                    mod.setVertexGaussianSplat();
+                    break;
                 case ply::f_rest_9:
                 case ply::f_rest_10:
                 case ply::f_rest_11:
@@ -236,8 +244,11 @@ public:
                 case ply::f_rest_21:
                 case ply::f_rest_22:
                 case ply::f_rest_23:
-                    if (mod.vertexGaussianSplatSHDegree() < 2)
+                    if (mod.vertexGaussianSplatSHDegree() == UINT_NULL ||
+                        mod.vertexGaussianSplatSHDegree() < 2)
                         mod.setVertexGaussianSplatSHDegree(2);
+                    mod.setVertexGaussianSplat();
+                    break;
                 case ply::f_rest_24:
                 case ply::f_rest_25:
                 case ply::f_rest_26:
@@ -258,7 +269,10 @@ public:
                 case ply::f_rest_41:
                 case ply::f_rest_42:
                 case ply::f_rest_43:
-                case ply::f_rest_44: mod.setVertexGaussianSplatSHDegree(3);
+                case ply::f_rest_44:
+                    mod.setVertexGaussianSplatSHDegree(3);
+                    mod.setVertexGaussianSplat();
+                    break;
                 case ply::opacity:
                 case ply::scale_0:
                 case ply::scale_1:
@@ -362,17 +376,12 @@ public:
 
     uint gaussianSplatSHCoeffsCount() const
     {
-        // uint shCoeffCount = 0;
-        // for (const PlyProperty& p : mElements[mVertElemPos].properties) {
-        //     if (p.name >= ply::f_dc_0 &&
-        //         p.name <= ply::f_rest_44 &&
-        //         p.name - ply::f_dc_0 + 1 > shCoeffCount)
-        //     {
-        //         shCoeffCount = p.name - ply::f_dc_0 + 1;
-        //     }
-        // }
-        return (getInfo().vertexGaussianSplatSHDegree() + 1) *
-                (getInfo().vertexGaussianSplatSHDegree() + 1) * 3;
+        MeshInfo info = getInfo();
+        if (!info.hasVertexGaussianSplat() ||
+            info.vertexGaussianSplatSHDegree() == UINT_NULL)
+            return 0;
+        return (info.vertexGaussianSplatSHDegree() + 1) *
+               (info.vertexGaussianSplatSHDegree() + 1) * 3;
     }
 
     uint faceCount() const
@@ -545,16 +554,23 @@ public:
                 vElem.properties.push_back(tcn);
             }
             if (info.hasVertexGaussianSplat()) {
-                uint shCoeffCount = (info.vertexGaussianSplatSHDegree() + 1) *
-                                    (info.vertexGaussianSplatSHDegree() + 1) * 3;
+                if (info.vertexGaussianSplatSHDegree() != UINT_NULL) {
+                    uint degree = info.vertexGaussianSplatSHDegree() > 3 ?
+                                      3 :
+                                      info.vertexGaussianSplatSHDegree();
+                    uint shCoeffCount = (degree + 1) * (degree + 1) * 3;
 
-                for (int propName = (int) ply::f_dc_0; propName < ply::f_dc_0 + shCoeffCount; ++propName) {
-                    PlyProperty coeff;
-                    coeff.name = static_cast<ply::PropertyName>(propName);
-                    coeff.type = info.vertexGaussianSplatType();
-                    vElem.properties.push_back(coeff);
+                    for (uint propName = ply::f_dc_0;
+                         propName < ply::f_dc_0 + shCoeffCount;
+                         ++propName) {
+                        PlyProperty coeff;
+                        coeff.name = static_cast<ply::PropertyName>(propName);
+                        coeff.type = info.vertexGaussianSplatType();
+                        vElem.properties.push_back(coeff);
+                    }
                 }
-                for (int propName = (int) ply::opacity; propName < ply::rot_3; ++propName) {
+                for (uint propName = ply::opacity; propName <= ply::rot_3;
+                     ++propName) {
                     PlyProperty prop;
                     prop.name = static_cast<ply::PropertyName>(propName);
                     prop.type = info.vertexGaussianSplatType();
@@ -985,11 +1001,14 @@ private:
             pn = ply::rot_2;
         if (name == "rot_3")
             pn = ply::rot_3;
-        auto it = name.find("f_rest_");
-        if (it != std::string::npos) {
-            int index = std::stoi(name.substr(it + 7));
-            assert(index >= 0 && index < 45);
-            pn = static_cast<ply::PropertyName>(ply::f_rest_0 + index);
+        if (name.starts_with("f_rest_")) {
+            int         index = -1;
+            const char* begin = name.data() + 7;
+            const char* end   = name.data() + name.size();
+            auto [ptr, ec]    = std::from_chars(begin, end, index);
+            if (ec == std::errc() && ptr == end && index >= 0 && index < 45) {
+                pn = static_cast<ply::PropertyName>(ply::f_rest_0 + index);
+            }
         }
 
         return pn;

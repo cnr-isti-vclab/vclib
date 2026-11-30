@@ -165,6 +165,7 @@ MeshViewer::MeshViewer(QWidget* parent, const std::string& settingsFilePath) :
     QActionGroup* renderModeGroup = new QActionGroup(this);
     renderModeGroup->addAction(mUI->actionClassic);
     renderModeGroup->addAction(mUI->actionPBR);
+    renderModeGroup->addAction(mUI->actionGaussianSplat);
 
     connect(
         mUI->actionClassic,
@@ -173,6 +174,11 @@ MeshViewer::MeshViewer(QWidget* parent, const std::string& settingsFilePath) :
         SLOT(renderModeChanged()));
     connect(
         mUI->actionPBR, SIGNAL(triggered()), this, SLOT(renderModeChanged()));
+    connect(
+        mUI->actionGaussianSplat,
+        SIGNAL(triggered()),
+        this,
+        SLOT(renderModeChanged()));
 
     mViewerSettingsDockWidget->setVisible(false);
     mUI->actionViewer_Settings->setChecked(false);
@@ -373,6 +379,9 @@ void MeshViewer::setViewerSettings(const ViewerSettings& settings)
     }
     else if (settings.renderMode == RenderMode::PBR) {
         mUI->actionPBR->setChecked(true);
+    }
+    else if (settings.renderMode == RenderMode::GAUSSIAN_SPLAT) {
+        mUI->actionGaussianSplat->setChecked(true);
     }
 }
 
@@ -630,6 +639,9 @@ void MeshViewer::renderModeChanged()
     }
     else if (mUI->actionPBR->isChecked()) {
         sts.renderMode = RenderMode::PBR;
+    }
+    else if (mUI->actionGaussianSplat->isChecked()) {
+        sts.renderMode = RenderMode::GAUSSIAN_SPLAT;
     }
     setViewerSettings(sts);
     mUI->viewer->update();

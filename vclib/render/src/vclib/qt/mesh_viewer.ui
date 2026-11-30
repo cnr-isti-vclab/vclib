@@ -144,6 +144,7 @@
      </property>
      <addaction name="actionClassic" />
      <addaction name="actionPBR" />
+     <addaction name="actionGaussianSplat" />
     </widget>
     <widget class="QMenu" name="menuCamera_View">
      <property name="title">
@@ -214,6 +215,14 @@
    </property>
    <property name="text">
     <string>PBR</string>
+   </property>
+  </action>
+  <action name="actionGaussianSplat">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Gaussian Splat</string>
    </property>
   </action>
   <action name="actionLoad_Camera_View">
