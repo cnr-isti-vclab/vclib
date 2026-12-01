@@ -63,29 +63,7 @@ public:
         double                   y,
         const vcl::KeyModifiers& modifiers) override
     {
-        bool block = Base::onMousePress(button, x, y, modifiers);
-        if (block)
-            return true;
-
-        auto action = mSettings.mouseBindings.action({button, modifiers});
-        if (action.has_value() &&
-            action.value() == MeshSelectorAction::SELECT_MESH) {
-            auto callback =
-                [&](uint id, ushort /*elementType*/, uint /*elementId*/) {
-                    if (id == vcl::UINT_NULL)
-                        return;
-
-                    if (mOnObjectSelectedFunction)
-                        mOnObjectSelectedFunction(id);
-                    else
-                        Base::drawList()->setSelectedObjectId(id);
-                };
-
-            Base::viewerReadElementIdRequest(x, y, callback);
-            return true; // Smart blocking: consumed event
-        }
-
-        return false;
+        return performClick(button, x, y, modifiers, false);
     }
 
     bool onMouseDoubleClick(
@@ -94,16 +72,31 @@ public:
         double                   y,
         const vcl::KeyModifiers& modifiers) override
     {
-        bool block = Base::onMouseDoubleClick(button, x, y, modifiers);
-        if (block)
+        return performClick(button, x, y, modifiers, true);
+    }
+
+private:
+    bool performClick(
+        vcl::MouseButton::Enum   button,
+        double                   x,
+        double                   y,
+        const vcl::KeyModifiers& modifiers,
+        bool doubleClick)
+    {
+        const bool block = doubleClick ?
+               Base::onMouseDoubleClick(button, x, y, modifiers)
+             : Base::onMousePress(button, x, y, modifiers);
+            
+         if (block)
             return true;
 
-        auto action = mSettings.mouseBindings.action({button, modifiers, true});
+        auto action = mSettings.mouseBindings.action(
+            {button, modifiers, doubleClick});
         if (action.has_value() &&
             action.value() == MeshSelectorAction::SELECT_MESH) {
             auto callback =
-                [&](ushort id, ushort /*elementType*/, uint /*elementId*/) {
-                    if (id == vcl::USHORT_NULL)
+                [&](ushort id, ushort /*customId*/, uint /*elementId*/) {
+                    if (id == vcl::UINT_NULL)
                         return;
 
                     if (mOnObjectSelectedFunction)
