@@ -322,12 +322,17 @@ public:
             model = MeshType::transformMatrix().template cast<float>();
         }
 
+        // settings.objectId is shifted by 16 bits (i.e. `objectId << 16`).
+        // The lower 16 bits are reserved for the element type
+        // (e.g., Vertex, Face, Edge).
+        uint id = static_cast<uint>(settings.objectId) << 16;
+
         if (mMRS.isSurface(MRI::Surface::VISIBLE)) {
             mMRB.bindVertexBuffers(mMRS);
             mMRB.bindIndexBuffers(mMRS);
             mMRB.bindTriToPolyBuffer();
             DrawableMeshUniforms::setMeshId(
-                settings.objectId | toUnderlying(vcl::ElemId::FACE));
+                id | toUnderlying(vcl::ElemId::FACE));
             DrawableMeshUniforms::setFirstChunkIndex(0);
             bindUniforms();
 
@@ -340,15 +345,13 @@ public:
         if (mMRS.isEdges(MRI::Edges::VISIBLE)) {
             bgfx::setTransform(model.data());
             mMRB.drawEdgeLinesId(
-                settings.viewId,
-                settings.objectId | toUnderlying(vcl::ElemId::EDGE));
+                settings.viewId, id | toUnderlying(vcl::ElemId::EDGE));
         }
 
         if (mMRS.isPoints(MRI::Points::VISIBLE)) {
             bgfx::setTransform(model.data());
             mMRB.drawPointsId(
-                settings.viewId,
-                settings.objectId | toUnderlying(vcl::ElemId::VERTEX));
+                settings.viewId, id | toUnderlying(vcl::ElemId::VERTEX));
         }
     }
 

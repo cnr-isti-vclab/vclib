@@ -31,8 +31,8 @@ void DrawableObjectVector::drawId(const DrawObjectSettings& settings)
     DrawObjectSettings sts = settings;
     if (isVisible()) {
         for (size_t idx = 0; idx < Base::size(); idx++) {
-            // The objectId is shifted by 16 bits as expected by DrawableObject
-            sts.objectId = (idx << 16);
+            assert(idx < 65536); // Ensure the index fits in a ushort
+            sts.objectId = static_cast<ushort>(idx);
 
             const auto& p = Base::at(idx);
 
