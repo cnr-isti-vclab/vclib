@@ -9,8 +9,10 @@
 #include <vclib/bindings/render/drawable/abstract_mesh.h>
 #include <vclib/bindings/render/drawable/mesh.h>
 #include <vclib/bindings/render/drawable/object.h>
+#include <vclib/bindings/render/headless_mesh_viewer.h>
 #include <vclib/bindings/render/mesh_viewer.h>
 #include <vclib/bindings/render/settings/viewer_settings.h>
+#include <vclib/bindings/render/viewer/lights/directional_light.h>
 
 #include <vclib/base.h>
 #ifdef VCLIB_RENDER_BACKEND_BGFX
@@ -32,7 +34,9 @@ PYBIND11_MODULE(render, m)
     initAbstractDrawableMesh(m);
     initDrawableMeshes(m);
     initViewerSettings(m);
+    initDirectionalLight(m);
     initMeshViewer(m);
+    initHeadlessMeshViewer(m);
 
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     // Shut down Context cleanly on interpreter exit when no Application
