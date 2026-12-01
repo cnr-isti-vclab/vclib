@@ -19,7 +19,7 @@ TextView::TextView()
 
 TextView::~TextView()
 {
-    if (isTextEnabled())
+    if (Context::isInitialized() && isTextEnabled())
         Context::instance().releaseViewId(mView);
 }
 

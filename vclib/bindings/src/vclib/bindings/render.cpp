@@ -13,6 +13,9 @@
 #include <vclib/bindings/render/settings/viewer_settings.h>
 
 #include <vclib/base.h>
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+#include <vclib/bgfx/context.h>
+#endif
 
 #include <pybind11/pybind11.h>
 
@@ -30,6 +33,27 @@ PYBIND11_MODULE(render, m)
     initDrawableMeshes(m);
     initViewerSettings(m);
     initMeshViewer(m);
+
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    // Shut down Context cleanly on interpreter exit when no Application
+    // manages its lifetime (e.g. standalone HeadlessMeshViewer or DrawableMesh
+    // usage).
+    pybind11::module_::import("atexit").attr("register")(
+        pybind11::cpp_function([]() {
+            if (!currentApplicationState() && vcl::Context::isInitialized()) {
+                vcl::Context::shutdown();
+            }
+        }));
+
+    // Fallback cleanup on module teardown if Context is still initialized.
+    m.add_object(
+        "_context_cleanup",
+        pybind11::capsule([]() {
+            if (vcl::Context::isInitialized()) {
+                vcl::Context::shutdown();
+            }
+        }));
+#endif
 }
 
 } // namespace vcl::bind
