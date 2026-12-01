@@ -9,6 +9,7 @@
 #define VCL_BGFX_UNIFORM_H
 
 #include <vclib/base.h>
+#include <vclib/bgfx/context.h>
 
 #include <bgfx/bgfx.h>
 
@@ -66,11 +67,7 @@ public:
     /**
      * @brief Destructor. Destroys the underlying bgfx::UniformHandle.
      */
-    ~Uniform()
-    {
-        if (bgfx::isValid(mUniformHandle))
-            bgfx::destroy(mUniformHandle);
-    }
+    ~Uniform() { destroy(); }
 
     /**
      * @brief Destroys the underlying bgfx::UniformHandle and invalidates it.
@@ -79,7 +76,8 @@ public:
     void destroy()
     {
         if (bgfx::isValid(mUniformHandle)) {
-            bgfx::destroy(mUniformHandle);
+            if (Context::isInitialized())
+                bgfx::destroy(mUniformHandle);
             mUniformHandle = BGFX_INVALID_HANDLE;
         }
     }

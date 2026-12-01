@@ -54,6 +54,10 @@ void initAbstractDrawableMesh(pybind11::module& m)
         py::arg("buffers_to_update"));
 
     c.def(
+        "update_render_settings_capabilities",
+        &vcl::AbstractDrawableMesh::updateRenderSettingsCapabilities);
+
+    c.def(
         "mesh_provider",
         &vcl::AbstractDrawableMesh::meshProvider,
         py::return_value_policy::reference_internal);

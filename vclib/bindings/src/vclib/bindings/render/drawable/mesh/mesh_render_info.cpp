@@ -22,14 +22,17 @@ void initMeshRenderInfo(pybind11::module& m)
         .value("VERT_COLORS", MeshRenderInfo::Buffers::VERT_COLORS)
         .value("VERT_TEXCOORDS", MeshRenderInfo::Buffers::VERT_TEXCOORDS)
         .value("VERT_TANGENT", MeshRenderInfo::Buffers::VERT_TANGENT)
+        .value("VERT_SELECTION", MeshRenderInfo::Buffers::VERT_SELECTION)
         .value("TRIANGLES", MeshRenderInfo::Buffers::TRIANGLES)
         .value("TRI_NORMALS", MeshRenderInfo::Buffers::TRI_NORMALS)
         .value("TRI_COLORS", MeshRenderInfo::Buffers::TRI_COLORS)
+        .value("FACE_SELECTION", MeshRenderInfo::Buffers::FACE_SELECTION)
         .value("WEDGE_TEXCOORDS", MeshRenderInfo::Buffers::WEDGE_TEXCOORDS)
         .value("WIREFRAME", MeshRenderInfo::Buffers::WIREFRAME)
         .value("EDGES", MeshRenderInfo::Buffers::EDGES)
         .value("EDGE_COLORS", MeshRenderInfo::Buffers::EDGE_COLORS)
         .value("EDGE_NORMALS", MeshRenderInfo::Buffers::EDGE_NORMALS)
+        .value("EDGE_SELECTION", MeshRenderInfo::Buffers::EDGE_SELECTION)
         .value("TEXTURES", MeshRenderInfo::Buffers::TEXTURES)
         .value(
             "MESH_ADDITIONAL_DATA",
@@ -53,6 +56,7 @@ void initMeshRenderInfo(pybind11::module& m)
         .value("COLOR_VERTEX", MeshRenderInfo::Points::COLOR_VERTEX)
         .value("COLOR_MESH", MeshRenderInfo::Points::COLOR_MESH)
         .value("COLOR_USER", MeshRenderInfo::Points::COLOR_USER)
+        .value("SELECTION", MeshRenderInfo::Points::SELECTION)
         .export_values();
 
     py::enum_<MeshRenderInfo::Surface>(mri, "Surface")
@@ -68,6 +72,11 @@ void initMeshRenderInfo(pybind11::module& m)
         .value("COLOR_WEDGE_TEX", MeshRenderInfo::Surface::COLOR_WEDGE_TEX)
         .value("COLOR_MESH", MeshRenderInfo::Surface::COLOR_MESH)
         .value("COLOR_USER", MeshRenderInfo::Surface::COLOR_USER)
+        .value("SELECTION", MeshRenderInfo::Surface::SELECTION)
+        .value("BACKFACE_SINGLE", MeshRenderInfo::Surface::BACKFACE_SINGLE)
+        .value("BACKFACE_DOUBLE", MeshRenderInfo::Surface::BACKFACE_DOUBLE)
+        .value("BACKFACE_CULL", MeshRenderInfo::Surface::BACKFACE_CULL)
+        .value("SPECULAR", MeshRenderInfo::Surface::SPECULAR)
         .export_values();
 
     py::enum_<MeshRenderInfo::Wireframe>(mri, "Wireframe")
@@ -88,6 +97,7 @@ void initMeshRenderInfo(pybind11::module& m)
         .value("COLOR_EDGE", MeshRenderInfo::Edges::COLOR_EDGE)
         .value("COLOR_MESH", MeshRenderInfo::Edges::COLOR_MESH)
         .value("COLOR_USER", MeshRenderInfo::Edges::COLOR_USER)
+        .value("SELECTION", MeshRenderInfo::Edges::SELECTION)
         .export_values();
 }
 
