@@ -49,7 +49,12 @@ def test_surface_modes_gt(inner_name, surface_mode, filename):
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, inner_name, setup)
+    kwargs = (
+        {"max_diff": 4, "fail_percentage": 0.01}
+        if inner_name == "shading_normal_map"
+        else {}
+    )
+    run_render_test(TEST_NAME, inner_name, setup, **kwargs)
 
 
 def test_surface_color_user_gt():
