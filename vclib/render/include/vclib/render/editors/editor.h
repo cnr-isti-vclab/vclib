@@ -361,21 +361,21 @@ protected:
     }
 
     /**
-     * @brief Requests the viewer to read the Object ID, Element Type, and
+     * @brief Requests the viewer to read the Object ID, custom ID, and
      * Element ID of the object at the given screen coordinates.
      *
      * The result is delivered asynchronously via the provided callback.
      *
      * @param[in] x: the x coordinate of the point, in window pixels.
      * @param[in] y: the y coordinate of the point, in window pixels.
-     * @param[in] idCallback: callback invoked with the objectId, elementType,
+     * @param[in] idCallback: callback invoked with the objectId, customId,
      * and elementId
      * @param[in] radius: the radius of the pixel neighborhood to consider when
      * reading the ID. If radius is 0, only the pixel at (x, y) is considered.
      */
     void viewerReadElementIdRequest(
-        double                                x,
-        double                                y,
+        double                                    x,
+        double                                    y,
         std::function<void(ushort, ushort, uint)> idCallback,
         uint                                      radius = 0)
     {

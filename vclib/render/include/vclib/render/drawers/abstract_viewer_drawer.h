@@ -817,30 +817,30 @@ public:
                 data.size() == static_cast<size_t>(winWidth * winHeight * 8) &&
                 "Buffer size mismatch");
 
-            const ushort INVALID_ID = 0xFFFF;
-            ushort bestObjectId    = INVALID_ID;
-            ushort bestElementType = INVALID_ID;
-            uint   bestElementId   = 0;
-            double min_dist        = 1e9;
+            ushort bestObjectId  = vcl::USHORT_NULL;
+            ushort bestCustomId  = vcl::USHORT_NULL;
+            uint   bestElementId = 0;
+            double min_dist      = 1e9;
 
             size_t count = data.size() / 8;
             for (size_t i = 0; i < count; ++i) {
-                const uint id_with_type =
+                const uint id_with_custom =
                     *reinterpret_cast<const uint32_t*>(&data[i * 8]);
-                const ushort objectId    = id_with_type >> 16;
-                const ushort elementType = id_with_type & 0xFFFF;
                 const uint   elementId =
                     *reinterpret_cast<const uint32_t*>(&data[i * 8 + 4]);
 
-                if (elementType != INVALID_ID) {
+                if (id_with_custom != vcl::UINT_NULL) {
                     int    px   = i % winWidth;
                     int    py   = i / winWidth;
                     double dist = (px - clickX) * (px - clickX) +
                                   (py - clickY) * (py - clickY);
                     if (dist < min_dist) {
                         min_dist        = dist;
-                        bestObjectId    = objectId;
-                        bestElementType = elementType;
+                        bestObjectId    =
+                            static_cast<ushort>(id_with_custom & 0xFFFF);
+                        bestCustomId    =
+                            static_cast<ushort>(id_with_custom >> 16);
+                        // Assuming customId is stored in the upper 16 bits of id
                         bestElementId   = elementId;
                     }
                 }
@@ -848,7 +848,7 @@ public:
 
             mReadRequested = false;
 
-            idCallback(bestObjectId, bestElementType, bestElementId);
+            idCallback(bestObjectId, bestCustomId, bestElementId);
             derived()->update();
         };
 
