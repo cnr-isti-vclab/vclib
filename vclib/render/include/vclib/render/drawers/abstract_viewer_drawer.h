@@ -53,9 +53,6 @@ private:
 
     std::map<std::string, GlobalActionCallback> mGlobalActionRegistry;
 
-    // the default id for the viewer drawer is 0
-    uint mId = 0;
-
     DrawableAxis mDrawAxis;
 
     std::function<void(void)> mCustomShortcutToggleAxisCallback = [this]() {
@@ -76,9 +73,6 @@ protected:
         std::make_shared<DrawableObjectVector>();
 
     std::vector<std::shared_ptr<Editor<AbstractViewerDrawer>>> mEditors;
-
-    // the drawer id
-    uint& id() { return mId; }
 
 public:
     using EditorType = Editor<AbstractViewerDrawer>;
@@ -823,8 +817,9 @@ public:
                 data.size() == static_cast<size_t>(winWidth * winHeight * 8) &&
                 "Buffer size mismatch");
 
-            ushort bestObjectId    = 0xFFFF;
-            ushort bestElementType = 0xFFFF;
+            const ushort INVALID_ID = 0xFFFF;
+            ushort bestObjectId    = INVALID_ID;
+            ushort bestElementType = INVALID_ID;
             uint   bestElementId   = 0;
             double min_dist        = 1e9;
 
@@ -837,7 +832,7 @@ public:
                 const uint   elementId =
                     *reinterpret_cast<const uint32_t*>(&data[i * 8 + 4]);
 
-                if (objectId != 0xFFFF) {
+                if (elementType != INVALID_ID) {
                     int    px   = i % winWidth;
                     int    py   = i / winWidth;
                     double dist = (px - clickX) * (px - clickX) +
