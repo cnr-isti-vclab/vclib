@@ -9,20 +9,16 @@ import os
 import sys
 
 import numpy as np
-import pytest
 
-TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.normpath(os.path.join(TESTS_DIR, "../.."))
-sys.path.append(os.path.join(REPO_ROOT, "examples/bindings"))
-
-import vclib as vcl
-from paths import VCLIB_EXAMPLE_MESHES_PATH, VCLIB_PANORAMAS_PATH
-
-
-def _load_bunny_drawable():
-    mesh = vcl.load_tri_mesh(f"{VCLIB_EXAMPLE_MESHES_PATH}/bunny.obj")
-    vcl.update_vertex_and_face_normals(mesh)
-    return vcl.make_drawable(mesh)
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "common")
+)
+from run_render_test import (
+    VCLIB_EXAMPLE_MESHES_PATH,
+    VCLIB_PANORAMAS_PATH,
+    get_drawable_mesh,
+    vcl,
+)
 
 
 def test_headless_viewer_basic_and_multiplier(tmp_path):
@@ -30,7 +26,7 @@ def test_headless_viewer_basic_and_multiplier(tmp_path):
     assert viewer.width() == 320
     assert viewer.height() == 240
 
-    dm = _load_bunny_drawable()
+    dm = get_drawable_mesh("bunny.obj")
     idx = viewer.push_drawable_object(dm)
     assert idx == 0
     assert len(viewer) == 1
@@ -54,7 +50,7 @@ def test_headless_viewer_basic_and_multiplier(tmp_path):
 
 def test_headless_viewer_in_memory_and_numpy():
     viewer = vcl.HeadlessMeshViewer(width=256, height=192)
-    viewer.push_drawable_object(_load_bunny_drawable())
+    viewer.push_drawable_object(get_drawable_mesh("bunny.obj"))
     viewer.fit_scene()
 
     img = viewer.screenshot()
@@ -76,7 +72,7 @@ def test_headless_viewer_in_memory_and_numpy():
 
 def test_headless_viewer_camera_resize_background_and_light():
     viewer = vcl.HeadlessMeshViewer(width=200, height=150)
-    viewer.push_drawable_object(_load_bunny_drawable())
+    viewer.push_drawable_object(get_drawable_mesh("bunny.obj"))
     viewer.fit_scene()
 
     viewer.background_color = vcl.Color(10, 20, 30)
@@ -85,14 +81,20 @@ def test_headless_viewer_camera_resize_background_and_light():
     img_a = viewer.screenshot()
     viewer.trackball_rotate(vcl.Point3(0.0, 1.0, 0.0), float(np.deg2rad(90.0)))
     img_b = viewer.screenshot()
-    assert not img_a.is_almost_equal(img_b, color_tolerance=5, failed_pixel_tolerance_percentage=0.01)
+    assert not img_a.is_almost_equal(
+        img_b, color_tolerance=5, failed_pixel_tolerance_percentage=0.01
+    )
 
     viewer.reset_camera()
     img_reset = viewer.screenshot()
-    assert img_a.is_almost_equal(img_reset, color_tolerance=2, failed_pixel_tolerance_percentage=0.005)
+    assert img_a.is_almost_equal(
+        img_reset, color_tolerance=2, failed_pixel_tolerance_percentage=0.005
+    )
 
     viewer.light_direction = vcl.Point3(1.0, 0.0, 0.0)
-    assert np.allclose(np.asarray(viewer.light().direction()), [1.0, 0.0, 0.0], atol=1e-5)
+    assert np.allclose(
+        np.asarray(viewer.light().direction()), [1.0, 0.0, 0.0], atol=1e-5
+    )
     viewer.reset_directional_light()
 
     viewer.resize(400, 300)
