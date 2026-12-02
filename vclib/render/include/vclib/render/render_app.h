@@ -68,6 +68,7 @@ class RenderApp :
 
     // hide CanvasType member functions
     using CanvasType::onInit;
+    using CanvasType::onClose;
     using CanvasType::onPaint;
     using CanvasType::onReadDepth;
     using CanvasType::onResize;
@@ -113,6 +114,9 @@ public:
                 width * WindowManagerType::dpiScale().x(),
                 height * WindowManagerType::dpiScale().y())...
     {
+        CanvasType::onInit();
+        (static_cast<Drawers<RenderApp>*>(this)->onInit(CanvasType::viewId()),
+         ...);
     }
 
 private:
@@ -162,9 +166,9 @@ private:
 
     void wmInit()
     {
-        CanvasType::onInit();
-        (static_cast<Drawers<RenderApp>*>(this)->onInit(CanvasType::viewId()),
-         ...);
+        // CanvasType::onInit();
+        // (static_cast<Drawers<RenderApp>*>(this)->onInit(CanvasType::viewId()),
+        //  ...);
     }
 
     void wmResize(uint width, uint height)
@@ -174,6 +178,43 @@ private:
     }
 
     void wmPaint() { CanvasType::onPaint(); }
+
+    void wmSurfaceHidden()
+    {
+        if constexpr (requires(CanvasType& canvas) {
+                          canvas.onSurfaceHidden();
+                      }) {
+            CanvasType::onSurfaceHidden();
+        }
+    }
+
+    void wmSurfaceShown()
+    {
+        if constexpr (requires(CanvasType& canvas, void* window) {
+                          canvas.onSurfaceShown(window);
+                      }) {
+            CanvasType::onSurfaceShown((void*) WindowManagerType::winId());
+        }
+    }
+
+    void wmClose()
+    {
+        // release the resources of the drawers (in reverse order of
+        // initialization), then the ones of the canvas
+        if constexpr (sizeof...(Drawers) > 0) {
+            closeDrawers<Drawers...>();
+        }
+        CanvasType::onClose();
+    }
+
+    template<template<typename> typename D, template<typename> typename... Others>
+    void closeDrawers()
+    {
+        if constexpr (sizeof...(Others) > 0) {
+            closeDrawers<Others...>();
+        }
+        static_cast<D<RenderApp>*>(this)->onClose();
+    }
 
     void wmSetModifiers(const KeyModifiers& modifiers)
     {
@@ -422,6 +463,21 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * triggers a paint event.
      */
     static void paint(RenderApp* r) { r->wmPaint(); }
+
+    // Suspend and recreate a canvas swap chain when its native surface changes.
+    static void surfaceHidden(RenderApp* r) { r->wmSurfaceHidden(); }
+
+    static void surfaceShown(RenderApp* r) { r->wmSurfaceShown(); }
+
+    /**
+     * @brief The WindowManagerType calls this member function right before the
+     * window is destroyed. The RenderApp propagates the close event to each
+     * Drawer object (in reverse order) and to the CanvasType, by calling their
+     * `onClose()` member function, that must release all the
+     * resources bound to the window. It must be called while the native window
+     * is still valid.
+     */
+    static void close(RenderApp* r) { r->wmClose(); }
 
     /**
      * @brief The WindowManagerType calls this member function when the current
