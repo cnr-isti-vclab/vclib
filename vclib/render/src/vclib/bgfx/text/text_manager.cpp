@@ -17,7 +17,7 @@ TextManager::TextManager()
 
 TextManager::~TextManager()
 {
-    if (mTextBufferManager) {
+    if (mTextBufferManager && Context::isInitialized()) {
         mTextBufferManager->destroyTextBuffer(mTransientText);
         mTextBufferManager->destroyTextBuffer(mStaticText);
         delete mTextBufferManager;

@@ -19,7 +19,8 @@ TextView::TextView()
 
 TextView::~TextView()
 {
-    enableText(false);
+    if (Context::isInitialized())
+        enableText(false);
 }
 
 void TextView::init(uint width, uint height)
@@ -39,14 +40,16 @@ void TextView::init(uint width, uint height)
 
 void TextView::enableText(bool b)
 {
-    auto& ctx = Context::instance();
     if (mTextEnabled == b)
         return;
 
     mTextEnabled = b;
     if (!b) {
-        for (auto& pair : mViews) {
-            ctx.releaseViewId(pair.second);
+        if (Context::isInitialized()) {
+            auto& ctx = Context::instance();
+            for (auto& pair : mViews) {
+                ctx.releaseViewId(pair.second);
+            }
         }
         mViews.clear();
     }
