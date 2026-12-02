@@ -19,8 +19,10 @@ TextView::TextView()
 
 TextView::~TextView()
 {
-    if (Context::isInitialized() && isTextEnabled())
+    if (isTextEnabled()) {
+        assert(Context::isInitialized());
         Context::instance().releaseViewId(mView);
+    }
 }
 
 void TextView::init(uint width, uint height)

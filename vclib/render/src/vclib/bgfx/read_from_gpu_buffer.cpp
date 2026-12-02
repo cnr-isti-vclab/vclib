@@ -402,15 +402,15 @@ std::vector<uint8_t> ReadFromGPUBuffer::getResultsCopy() const
 void ReadFromGPUBuffer::destroyFramebufferResources()
 {
     if (bgfx::isValid(mBlitTexture)) {
-        if (Context::isInitialized())
-            bgfx::destroy(mBlitTexture);
+        assert(Context::isInitialized());
+        bgfx::destroy(mBlitTexture);
         mBlitTexture = BGFX_INVALID_HANDLE;
     }
     // FrameBuffer handles its own destruction
     mOffscreenFbh.destroy();
     if (mViewOffscreenId != BGFX_INVALID_VIEW) {
-        if (Context::isInitialized())
-            Context::instance().releaseViewId(mViewOffscreenId);
+        assert(Context::isInitialized());
+        Context::instance().releaseViewId(mViewOffscreenId);
         mViewOffscreenId = BGFX_INVALID_VIEW;
     }
 }
@@ -418,13 +418,13 @@ void ReadFromGPUBuffer::destroyFramebufferResources()
 void ReadFromGPUBuffer::destroyComputeResources()
 {
     if (bgfx::isValid(mGPUTexHandle)) {
-        if (Context::isInitialized())
-            bgfx::destroy(mGPUTexHandle);
+        assert(Context::isInitialized());
+        bgfx::destroy(mGPUTexHandle);
         mGPUTexHandle = BGFX_INVALID_HANDLE;
     }
     if (bgfx::isValid(mCPUTexHandle)) {
-        if (Context::isInitialized())
-            bgfx::destroy(mCPUTexHandle);
+        assert(Context::isInitialized());
+        bgfx::destroy(mCPUTexHandle);
         mCPUTexHandle = BGFX_INVALID_HANDLE;
     }
 }

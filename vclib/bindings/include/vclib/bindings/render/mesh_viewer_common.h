@@ -57,19 +57,23 @@ void populateCommonMeshViewerBindings(pybind11::class_<ViewerT, Options...>& c)
     c.def(
         "drawable_object",
         py::overload_cast<uint>(&ViewerT::drawableObject),
-        py::arg("i"));
+        py::arg("i"),
+        py::keep_alive<0, 1>());
     c.def("drawable_objects_count", &ViewerT::drawableObjectsCount);
 
     c.def("__len__", &ViewerT::drawableObjectsCount);
-    c.def("__getitem__", [](ViewerT& self, int i) {
-        if (i < 0) {
-            i += self.drawableObjectsCount();
-        }
-        if (i < 0 || i >= (int) self.drawableObjectsCount()) {
-            throw py::index_error();
-        }
-        return self.drawableObject(i);
-    });
+    c.def(
+        "__getitem__",
+        [](ViewerT& self, int i) {
+            if (i < 0) {
+                i += self.drawableObjectsCount();
+            }
+            if (i < 0 || i >= (int) self.drawableObjectsCount()) {
+                throw py::index_error();
+            }
+            return self.drawableObject(i);
+        },
+        py::keep_alive<0, 1>());
 
     c.def("update_gui", &ViewerT::updateGUI);
     c.def("refresh_editors", &ViewerT::refreshEditors);

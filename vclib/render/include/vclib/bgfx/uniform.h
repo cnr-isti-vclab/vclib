@@ -76,8 +76,8 @@ public:
     void destroy()
     {
         if (bgfx::isValid(mUniformHandle)) {
-            if (Context::isInitialized())
-                bgfx::destroy(mUniformHandle);
+            assert(Context::isInitialized());
+            bgfx::destroy(mUniformHandle);
             mUniformHandle = BGFX_INVALID_HANDLE;
         }
     }

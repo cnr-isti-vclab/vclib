@@ -116,8 +116,8 @@ public:
     void destroy()
     {
         if (bgfx::isValid(mTextureHandle)) {
-            if (Context::isInitialized())
-                bgfx::destroy(mTextureHandle);
+            assert(Context::isInitialized());
+            bgfx::destroy(mTextureHandle);
             mTextureHandle = BGFX_INVALID_HANDLE;
         }
     }

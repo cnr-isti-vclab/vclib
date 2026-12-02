@@ -94,7 +94,8 @@ public:
     {
         // Destroy owned textures first
         for (auto& tex : mOwnedTextures) {
-            if (bgfx::isValid(tex) && Context::isInitialized()) {
+            if (bgfx::isValid(tex)) {
+                assert(Context::isInitialized());
                 bgfx::destroy(tex);
             }
         }
