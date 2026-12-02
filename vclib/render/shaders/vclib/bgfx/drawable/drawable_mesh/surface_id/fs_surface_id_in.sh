@@ -17,7 +17,7 @@ BUFFER_RO(tri_to_poly, uint, VCL_MRB_TRI_TO_POLY_BUFFER);
 
 void main()
 {
-    // Target 0: Object ID (16 bit) + Element Type (16 bit)
+    // Target 0: Object ID (lower 16 bit) + Custom ID (upper 16 bit)
     // (already combined in u_meshId)
     gl_FragData[0] = uintABGRToVec4Color(u_meshId);
     

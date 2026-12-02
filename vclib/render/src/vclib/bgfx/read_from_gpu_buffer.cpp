@@ -100,7 +100,8 @@ ReadFromGPUBuffer::ReadFromGPUBuffer(
     // Create the offscreen framebuffer
     if (target == Target::ID) {
         // For ID reading, we use Multiple Render Targets (MRT)
-        // target 0: Color attachment (Object ID + Element Type)
+        // target 0: Color attachment (Object ID in lower 16 bits + Custom ID in
+        // upper 16 bits)
         // target 1: Color attachment (Element ID)
         // target 2: Depth attachment
         bgfx::TextureHandle fbtextures[3];
@@ -607,7 +608,8 @@ void ReadFromGPUBuffer::performFramebufferRead() const
                 const auto offset =
                     uint(mPoint.y()) * mBlitSize.x() + uint(mPoint.x());
 
-                // First 4 bytes: target 0 (Object ID + Element Type)
+                // First 4 bytes: target 0 (Object ID in lower 16 bits + Custom
+                // ID in upper 16 bits)
                 std::copy_n(data.begin() + (offset * 4), 4, idPixel.begin());
                 // Next 4 bytes: target 1 (Element ID), stored after target 0's
                 // data

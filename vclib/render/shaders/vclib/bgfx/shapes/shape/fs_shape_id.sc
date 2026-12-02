@@ -12,7 +12,7 @@ $input v_position
 
 void main()
 {
-    // Target 0: Object ID (16 bit) + Element Type (16 bit)
+    // Target 0: Object ID (lower 16 bit) + Custom ID (upper 16 bit)
     // (already combined in u_shapeId)
     gl_FragData[0] = u_shapeId;
     

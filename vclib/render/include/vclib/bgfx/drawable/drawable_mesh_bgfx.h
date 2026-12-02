@@ -322,8 +322,9 @@ public:
             model = MeshType::transformMatrix().template cast<float>();
         }
 
-        // The higher 16 bits are reserved for the element type
-        // (e.g., Vertex, Face, Edge).
+        // The lower 16 bits store settings.objectId, while the higher 16 bits
+        // are reserved for the custom ID (here, the element type: Vertex, Face,
+        // or Edge).
         uint id = settings.objectId;
 
         if (mMRS.isSurface(MRI::Surface::VISIBLE)) {

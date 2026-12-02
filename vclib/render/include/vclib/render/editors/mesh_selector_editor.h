@@ -95,8 +95,8 @@ private:
         if (action.has_value() &&
             action.value() == MeshSelectorAction::SELECT_MESH) {
             auto callback =
-                [&](ushort id, ushort /*customId*/, uint /*elementId*/) {
-                    if (id == vcl::UINT_NULL)
+                [this](ushort id, ushort /*customId*/, uint /*elementId*/) {
+                    if (id == vcl::USHORT_NULL)
                         return;
 
                     if (mOnObjectSelectedFunction)

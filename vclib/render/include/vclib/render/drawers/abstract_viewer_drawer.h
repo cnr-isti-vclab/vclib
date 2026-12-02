@@ -774,6 +774,19 @@ public:
             derived()->update();
     }
 
+    /**
+     * @brief Requests the canvas to read the Object ID, Custom ID, and Element
+     * ID at the given window coordinates.
+     *
+     * @param[in] x: The x coordinate of the point, in window pixels.
+     * @param[in] y: The y coordinate of the point, in window pixels.
+     * @param[in] idCallback: Callback invoked asynchronously with
+     * `(objectId, customId, elementId)`, where `objectId` is unpacked from the
+     * lower 16 bits and `customId` from the upper 16 bits of the first 32-bit
+     * ID target, and `elementId` from the second 32-bit target.
+     * @param[in] radius: Pixel neighborhood radius around `(x, y)` to search
+     * for the closest valid hit.
+     */
     void readElementIdRequest(
         double                                    x,
         double                                    y,
@@ -840,7 +853,6 @@ public:
                             static_cast<ushort>(id_with_custom & 0xFFFF);
                         bestCustomId    =
                             static_cast<ushort>(id_with_custom >> 16);
-                        // Assuming customId is stored in the upper 16 bits of id
                         bestElementId   = elementId;
                     }
                 }

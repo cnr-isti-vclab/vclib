@@ -758,9 +758,11 @@ public: // TODO - remove this when C++26 is supported
      * @param[in] point: The point on the canvas where the ID must be read.
      * @param[in] callback: The callback function that will be called when the
      * ID is read. The callback function should have the following signature:
-     * `void callback(const ReadData& value)`, where `value` is the
-     * ID value read from the canvas encoded into 4 bytes (unsigned 32 bit
-     * integer).
+     * `void callback(const ReadData& value)`, where `value` is a `ByteData`
+     * buffer containing 8 bytes per pixel in the `(2 * radius + 1)` window
+     * around `point`: the first 4 bytes (`uint32_t`) pack the Object ID in
+     * the lower 16 bits and an optional Custom ID in the upper 16 bits, while
+     * the next 4 bytes (`uint32_t`) store the Element ID.
      * @param[in] radius: The radius of the area around the point where the ID
      * must be read. If radius is 0, only the point is read.
      *

@@ -137,17 +137,17 @@ public:
     void drawContent(uint viewId) override
     {
         if (mLastObjectId != USHORT_NULL) {
-            if (mLastElementType == vcl::MeshInfo::FACE &&
+            if (mLastElementType == toUnderlying(vcl::ElemId::FACE) &&
                 mOutlineLines.hasPositions()) {
                 mOutlineLines.draw(viewId);
             }
             else if (
-                mLastElementType == vcl::MeshInfo::VERTEX &&
+                mLastElementType == toUnderlying(vcl::ElemId::VERTEX) &&
                 mOutlinePoints.hasPositions()) {
                 mOutlinePoints.draw(viewId);
             }
             else if (
-                mLastElementType == vcl::MeshInfo::EDGE &&
+                mLastElementType == toUnderlying(vcl::ElemId::EDGE) &&
                 mOutlineLines.hasPositions()) {
                 mOutlineLines.draw(viewId);
             }
@@ -169,17 +169,17 @@ public:
         mTextView.clearText();
 
         if (mLastObjectId != USHORT_NULL) {
-            if (mLastElementType == vcl::MeshInfo::FACE &&
+            if (mLastElementType == toUnderlying(vcl::ElemId::FACE) &&
                 mOutlineLines.hasPositions()) {
                 drawFaceInfo(viewId, size);
             }
             else if (
-                mLastElementType == vcl::MeshInfo::VERTEX &&
+                mLastElementType == toUnderlying(vcl::ElemId::VERTEX) &&
                 mOutlinePoints.hasPositions()) {
                 drawVertexInfo(viewId, size);
             }
             else if (
-                mLastElementType == vcl::MeshInfo::EDGE &&
+                mLastElementType == toUnderlying(vcl::ElemId::EDGE) &&
                 mOutlineLines.hasPositions()) {
                 drawEdgeInfo(viewId, size);
             }
@@ -203,15 +203,15 @@ public:
             action.value() == InfoEditorAction::SELECT_ELEMENT) {
             block = true; // consume the event to prevent further propagation
 
-            // The callback receives the exact Object ID, Element Type, and
-            // Element ID from the GPU readback, avoiding the need for expensive
-            // CPU ray-tracing.
+            // The callback receives the Object ID, Custom ID (here, the
+            // vcl::ElemId element type), and Element ID from the GPU readback,
+            // avoiding the need for expensive CPU ray-tracing.
             auto callback = [this](
                                 ushort objectId,
                                 ushort elementType,
                                 uint   elementId) {
-                if (objectId == 0xFFFF) {
-                    mLastObjectId = 0xFFFF;
+                if (objectId == vcl::USHORT_NULL) {
+                    mLastObjectId = vcl::USHORT_NULL;
                     Base::viewerUpdate();
                     return;
                 }
@@ -220,7 +220,7 @@ public:
                 mLastElementType = elementType;
                 mLastElementId   = elementId;
 
-                if (elementType == vcl::MeshInfo::FACE) {
+                if (elementType == toUnderlying(vcl::ElemId::FACE)) {
                     auto list = Base::drawList();
                     if (list && objectId < list->size()) {
                         auto obj     = list->at(objectId);
@@ -244,7 +244,7 @@ public:
                         }
                     }
                 }
-                else if (elementType == vcl::MeshInfo::VERTEX) {
+                else if (elementType == toUnderlying(vcl::ElemId::VERTEX)) {
                     auto list = Base::drawList();
                     if (list && objectId < list->size()) {
                         auto obj     = list->at(objectId);
@@ -262,7 +262,7 @@ public:
                         }
                     }
                 }
-                else if (elementType == vcl::MeshInfo::EDGE) {
+                else if (elementType == toUnderlying(vcl::ElemId::EDGE)) {
                     auto list = Base::drawList();
                     if (list && objectId < list->size()) {
                         auto obj     = list->at(objectId);

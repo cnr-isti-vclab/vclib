@@ -57,7 +57,7 @@ public:
     enum class Target : uint8_t {
         COLOR = 0, ///< Full RGBA8 color buffer (FRAMEBUFFER only)
         DEPTH = 1, ///< Depth value at a single pixel (FRAMEBUFFER only)
-        ID  = 2, ///< RGBA8 color interpreted as an object ID (FRAMEBUFFER only)
+        ID  = 2, ///< MRT RGBA8 attachments (64-bit: object/custom ID + element ID) (FRAMEBUFFER only)
         RAW = 3, ///< Raw bytes from a compute buffer (COMPUTE_BUFFER only)
     };
 
