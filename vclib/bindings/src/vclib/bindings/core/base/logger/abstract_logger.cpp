@@ -73,9 +73,9 @@ void initAbstractLogger(pybind11::module& m)
         py::arg("msg"));
     c.def(
         "log",
-        [](const AbstractLogger& self,
+        [](const AbstractLogger&    self,
            AbstractLogger::LogLevel lvl,
-           const std::string&      msg) { self.log(lvl, msg); },
+           const std::string&       msg) { self.log(lvl, msg); },
         py::arg("lvl"),
         py::arg("msg"));
     c.def(
@@ -101,7 +101,7 @@ void initAbstractLogger(pybind11::module& m)
         py::arg("msg"),
         py::arg("progress_size"),
         py::arg("mode")           = AbstractLogger::ProgressMode::TIME,
-        py::arg("print_interval")  = 1.0,
+        py::arg("print_interval") = 1.0,
         py::arg("start_perc")     = 0,
         py::arg("end_perc")       = 100);
     c.def("end_progress", &AbstractLogger::endProgress);

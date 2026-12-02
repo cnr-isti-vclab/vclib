@@ -80,7 +80,11 @@ public:
         onResize(width, height);
     }
 
-    ~CanvasBGFX() { onClose(); }
+    ~CanvasBGFX()
+    {
+        if (Context::isInitialized()) // TODO check why there was a check
+        onClose();
+    }
 
     Point2<uint> size() const { return mSize; }
 
@@ -143,6 +147,9 @@ public:
      */
     void onClose()
     {
+        if (!Context::isInitialized())
+            return;
+
         if (bgfx::isValid(mFbh) || Context::instance().isValidViewId(mViewId)) {
             releaseResources();
             // Wait for the render thread to process deferred destruction.

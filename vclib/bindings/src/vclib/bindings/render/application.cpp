@@ -18,9 +18,9 @@ namespace vcl::bind {
 
 struct ApplicationState
 {
-    int                      argc;
-    std::vector<std::string> args_str;
-    std::vector<char*>       argv;
+    int                          argc;
+    std::vector<std::string>     args_str;
+    std::vector<char*>           argv;
     std::unique_ptr<Application> app;
 
     explicit ApplicationState(const std::vector<std::string>& args) :
@@ -58,17 +58,14 @@ struct ApplicationWrapper
     explicit ApplicationWrapper(const std::vector<std::string>& args)
     {
         if (currentApplicationState()) {
-            throw std::runtime_error(
-                "An Application instance already exists.");
+            throw std::runtime_error("An Application instance already exists.");
         }
 
         state            = std::make_shared<ApplicationState>(args);
         applicationState = state;
     }
 
-    ApplicationWrapper() : ApplicationWrapper({"vclib_app"})
-    {
-    }
+    ApplicationWrapper() : ApplicationWrapper({"vclib_app"}) {}
 
     int exec()
     {
