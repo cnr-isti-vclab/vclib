@@ -50,13 +50,11 @@ PYBIND11_MODULE(render, m)
         }));
 
     // Fallback cleanup on module teardown if Context is still initialized.
-    m.add_object(
-        "_context_cleanup",
-        pybind11::capsule([]() {
-            if (vcl::Context::isInitialized()) {
-                vcl::Context::shutdown();
-            }
-        }));
+    m.add_object("_context_cleanup", pybind11::capsule([]() {
+                     if (vcl::Context::isInitialized()) {
+                         vcl::Context::shutdown();
+                     }
+                 }));
 #endif
 }
 

@@ -38,9 +38,7 @@ void initHeadlessMeshViewer(pybind11::module& m)
         "screenshot",
         [](HeadlessMeshViewer& self,
            const std::string&  filename,
-           uint                multiplier) {
-            return self.screenshot(filename, multiplier);
-        },
+           uint multiplier) { return self.screenshot(filename, multiplier); },
         py::arg("filename"),
         py::arg("multiplier") = 1,
         py::call_guard<py::gil_scoped_release>());
@@ -77,9 +75,7 @@ void initHeadlessMeshViewer(pybind11::module& m)
         },
         &HeadlessMeshViewer::setBackgroundColor);
     c.def(
-        "set_panorama",
-        &HeadlessMeshViewer::setPanorama,
-        py::arg("panorama"));
+        "set_panorama", &HeadlessMeshViewer::setPanorama, py::arg("panorama"));
     c.def("light", [](const HeadlessMeshViewer& self) {
         auto l = self.light();
         return DirectionalLight<double>(
@@ -100,7 +96,8 @@ void initHeadlessMeshViewer(pybind11::module& m)
         },
         py::arg("axis"),
         py::arg("angle_rad"));
-    c.def("reset_directional_light", &HeadlessMeshViewer::resetDirectionalLight);
+    c.def(
+        "reset_directional_light", &HeadlessMeshViewer::resetDirectionalLight);
 
     c.def(
         "show",

@@ -31,9 +31,9 @@ void initImage(pybind11::module& m)
     defCopy(c);
 
     auto bufferGetter = [](const Image& img) -> py::buffer_info {
-        void* ptr = (img.isNull() || img.data() == nullptr) ?
-                        nullptr :
-                        const_cast<unsigned char*>(img.data());
+        void*       ptr      = (img.isNull() || img.data() == nullptr) ?
+                                   nullptr :
+                                   const_cast<unsigned char*>(img.data());
         py::ssize_t h        = img.height();
         py::ssize_t w        = img.width();
         py::ssize_t elemSize = sizeof(uint8_t);
@@ -43,7 +43,9 @@ void initImage(pybind11::module& m)
             py::format_descriptor<uint8_t>::format(),
             3,
             {h, w, py::ssize_t(4)},
-            {w * py::ssize_t(4) * elemSize, py::ssize_t(4) * elemSize, elemSize},
+            {w * py::ssize_t(4) * elemSize,
+             py::ssize_t(4) * elemSize,
+             elemSize},
             true);
     };
 
