@@ -103,7 +103,7 @@ using MeshViewer = MeshViewerT<MeshViewerType::DEFAULT>;
 
 inline void pushDefaultEditors(MeshViewerConcept auto& viewer)
 {
-    viewer.template pushEditor<MeshSelectorEditor>(true);
+    viewer.template pushEditor<ObjectSelectorEditor>(true);
     viewer.template pushEditor<BoundingBoxEditor>();
     viewer.template pushEditor<InfoEditor>();
     viewer.template pushEditor<SelectionEditor>();

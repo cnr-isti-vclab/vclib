@@ -5,27 +5,27 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#ifndef VCL_RENDER_EDITORS_MESH_SELECTOR_EDITOR_H
-#define VCL_RENDER_EDITORS_MESH_SELECTOR_EDITOR_H
+#ifndef VCL_RENDER_EDITORS_OBJECT_SELECTOR_EDITOR_H
+#define VCL_RENDER_EDITORS_OBJECT_SELECTOR_EDITOR_H
 
 #include "editor.h"
 
-#include <vclib/render/settings/mesh_selector_editor_settings.h>
+#include <vclib/render/settings/object_selector_editor_settings.h>
 
 namespace vcl {
 
 template<typename ViewerDrawer>
-class MeshSelectorEditor : public Editor<ViewerDrawer>
+class ObjectSelectorEditor : public Editor<ViewerDrawer>
 {
     using Base = Editor<ViewerDrawer>;
 
     // a callback function called when an object is selected
     std::function<void(uint)> mOnObjectSelectedFunction = nullptr;
 
-    MeshSelectorEditorSettings mSettings;
+    ObjectSelectorEditorSettings mSettings;
 
 public:
-    using MouseMap = MeshSelectorEditorSettings::MouseMap;
+    using MouseMap = ObjectSelectorEditorSettings::MouseMap;
 
     void setOnObjectSelectedFunction(const std::function<void(uint)>& f)
     {
@@ -41,7 +41,7 @@ public:
     void onViewerSet() override
     {
         Base::viewerRegisterGlobalAction(
-            "Toggle Mesh Selector",
+            "Toggle Object Selector",
             {Key::M, {KeyModifier::NO_MODIFIER}},
             [this]() {
                 Base::setActive(!Base::isActive());
@@ -49,7 +49,7 @@ public:
             });
     }
 
-    std::string name() const override { return "Mesh Selector"; }
+    std::string name() const override { return "Object Selector"; }
 
     EditorSettings& settings() override { return mSettings; }
 
@@ -93,7 +93,7 @@ private:
         auto action = mSettings.mouseBindings.action(
             {button, modifiers, doubleClick});
         if (action.has_value() &&
-            action.value() == MeshSelectorAction::SELECT_MESH) {
+            action.value() == ObjectSelectorAction::SELECT_OBJECT) {
             auto callback =
                 [this](ushort id, ushort /*customId*/, uint /*elementId*/) {
                     if (id == vcl::USHORT_NULL)
@@ -115,4 +115,4 @@ private:
 
 } // namespace vcl
 
-#endif // VCL_RENDER_EDITORS_MESH_SELECTOR_EDITOR_H
+#endif // VCL_RENDER_EDITORS_OBJECT_SELECTOR_EDITOR_H

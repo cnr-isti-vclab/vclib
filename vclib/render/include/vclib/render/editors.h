@@ -10,7 +10,7 @@
 
 #include "editors/bounding_box_editor.h"
 #include "editors/info_editor.h"
-#include "editors/mesh_selector_editor.h"
+#include "editors/object_selector_editor.h"
 #include "editors/selection_editor.h"
 #include "editors/show_normals_editor.h"
 
