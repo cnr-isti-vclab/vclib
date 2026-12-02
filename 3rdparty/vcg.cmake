@@ -5,6 +5,8 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
+set(VCG_VER 2026.12)
+
 if(VCLIB_ALLOW_SYSTEM_VCG AND (DEFINED VCG_INCLUDE_DIRS OR DEFINED VCG_DIR))
     if(DEFINED VCG_DIR)
         set(VCG_INCLUDE_DIRS ${VCG_DIR})
@@ -14,39 +16,39 @@ if(VCLIB_ALLOW_SYSTEM_VCG AND (DEFINED VCG_INCLUDE_DIRS OR DEFINED VCG_DIR))
     set(VCLIB_USES_VCG TRUE)
 else()
     if(VCLIB_ALLOW_DOWNLOAD_VCG)
-        set(VCG_USE_OPENMP OFF)
-
         message(STATUS "- VCG - using downloaded source")
         include(FetchContent)
-        if(NOT VCLIB_ALLOW_INSTALL_VCG)
-            set(VCG_EXCLUDE_FROM_ALL "EXCLUDE_FROM_ALL")
-        else()
-            set(VCG_EXCLUDE_FROM_ALL "")
-        endif()
 
         FetchContent_Declare(
             vcglib
             GIT_REPOSITORY https://github.com/cnr-isti-vclab/vcglib.git
-            GIT_TAG main
-            ${VCG_EXCLUDE_FROM_ALL}
+            GIT_TAG ${VCG_VER}
+            SOURCE_SUBDIR "vcg" # trick to avoid add_subdir of vcglib directory
         )
-
-        vclib_begin_3rdparty_install_scope()
 
         FetchContent_MakeAvailable(vcglib)
 
-        vclib_end_3rdparty_install_scope()
-
         if(VCLIB_ALLOW_INSTALL_VCG)
             install(
-                CODE
-                    "
-                message(STATUS \"Moving vcg headers to vclib/3rdparty/vcg\")
-                if(EXISTS \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/include/vcg\")
-                    file(MAKE_DIRECTORY \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}\")
-                    file(RENAME \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/include/vcg\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}/vcg\")
-                endif()
-            "
+                DIRECTORY "${vcglib_SOURCE_DIR}/vcg"
+                DESTINATION ${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}
+                FILES_MATCHING
+                PATTERN "*.h"
+                PATTERN "*.ipp"
+            )
+            install(
+                FILES "${vcglib_SOURCE_DIR}/wrap/callback.h"
+                DESTINATION ${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}/vcg/wrap
+            )
+            install(
+                DIRECTORY
+                    "${vcglib_SOURCE_DIR}/wrap/io_edgemesh"
+                    "${vcglib_SOURCE_DIR}/wrap/io_tetramesh"
+                    "${vcglib_SOURCE_DIR}/wrap/io_trimesh"
+                DESTINATION ${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}/vcg/wrap
+                FILES_MATCHING
+                PATTERN "*.h"
+                PATTERN "*.ipp"
             )
         endif()
 
