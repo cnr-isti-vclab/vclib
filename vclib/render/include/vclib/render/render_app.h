@@ -114,9 +114,12 @@ public:
                 width * WindowManagerType::dpiScale().x(),
                 height * WindowManagerType::dpiScale().y())...
     {
-        CanvasType::onInit();
-        (static_cast<Drawers<RenderApp>*>(this)->onInit(CanvasType::viewId()),
-         ...);
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        if constexpr (
+            WindowManagerType::WINDOW_MANAGER_ID != WindowManagerId::QT_WIDGET &&
+            WindowManagerType::WINDOW_MANAGER_ID != WindowManagerId::QT_WINDOW)
+#endif
+            initRender();
     }
 
 private:
@@ -164,11 +167,21 @@ private:
     /***** Member functions called by WindowManagerType *****/
     // Documentation is in the RenderApp::WM inner class
 
+    void initRender()
+    {
+        CanvasType::onInit();
+        (static_cast<Drawers<RenderApp>*>(this)->onInit(CanvasType::viewId()),
+         ...);
+    }
+
     void wmInit()
     {
-        // CanvasType::onInit();
-        // (static_cast<Drawers<RenderApp>*>(this)->onInit(CanvasType::viewId()),
-        //  ...);
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        if constexpr (
+            WindowManagerType::WINDOW_MANAGER_ID == WindowManagerId::QT_WIDGET ||
+            WindowManagerType::WINDOW_MANAGER_ID == WindowManagerId::QT_WINDOW)
+            initRender();
+#endif
     }
 
     void wmResize(uint width, uint height)
