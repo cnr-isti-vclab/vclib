@@ -15,9 +15,6 @@
 #include <vclib/bindings/render/viewer/lights/directional_light.h>
 
 #include <vclib/base.h>
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-#include <vclib/bgfx/context.h>
-#endif
 
 #include <pybind11/pybind11.h>
 
@@ -38,24 +35,17 @@ PYBIND11_MODULE(render, m)
     initMeshViewer(m);
     initHeadlessMeshViewer(m);
 
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-    // Shut down Context cleanly on interpreter exit when no Application
-    // manages its lifetime (e.g. standalone HeadlessMeshViewer or DrawableMesh
-    // usage).
+    // Release the module-level headless context lease on interpreter exit.
+    // If no Python objects still hold a RenderContextState, this shuts down
+    // Context immediately; otherwise shutdown happens automatically when the
+    // last object is destroyed.
     pybind11::module_::import("atexit").attr("register")(
-        pybind11::cpp_function([]() {
-            if (!currentApplicationState() && vcl::Context::isInitialized()) {
-                vcl::Context::shutdown();
-            }
-        }));
+        pybind11::cpp_function([]() { releaseModuleContextLease(); }));
 
-    // Fallback cleanup on module teardown if Context is still initialized.
-    m.add_object("_context_cleanup", pybind11::capsule([]() {
-                     if (vcl::Context::isInitialized()) {
-                         vcl::Context::shutdown();
-                     }
-                 }));
-#endif
+    // Fallback release on module teardown.
+    m.add_object(
+        "_context_cleanup",
+        pybind11::capsule([]() { releaseModuleContextLease(); }));
 }
 
 } // namespace vcl::bind

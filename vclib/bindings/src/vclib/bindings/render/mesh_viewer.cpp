@@ -21,14 +21,15 @@ void initMeshViewer(pybind11::module& m)
     py::class_<MeshViewer, std::shared_ptr<MeshViewer>> c(m, "MeshViewer");
 
     c.def(py::init([]() {
-        auto appState = currentApplicationState();
-        if (!appState) {
+        auto state = currentApplicationContextState();
+        if (!state) {
             throw std::runtime_error(
                 "An Application instance must be created before MeshViewer.");
         }
 
         return std::shared_ptr<MeshViewer>(
-            new MeshViewer, [appState](MeshViewer* viewer) { delete viewer; });
+            new MeshViewer,
+            [state = std::move(state)](MeshViewer* viewer) { delete viewer; });
     }));
 
     c.def("push_default_editors", [](MeshViewer& self) {

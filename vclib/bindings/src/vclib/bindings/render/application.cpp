@@ -8,6 +8,10 @@
 #include <vclib/bindings/render/application.h>
 #include <vclib/render/application.h>
 
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+#include <vclib/bgfx/context.h>
+#endif
+
 #include <pybind11/stl.h>
 
 #include <stdexcept>
@@ -36,15 +40,65 @@ struct ApplicationState
     }
 };
 
+struct RenderContextState
+{
+    std::unique_ptr<ApplicationState> appState;
+
+    ~RenderContextState()
+    {
+        if (appState) {
+            // ~Application() shuts down Context before tearing down the
+            // underlying windowing system (QApplication / GLFW).
+            appState.reset();
+        }
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+        else if (vcl::Context::isInitialized()) {
+            // Pure headless mode (no Application was created).
+            vcl::Context::shutdown();
+        }
+#endif
+    }
+};
+
 namespace {
 
-std::weak_ptr<ApplicationState> applicationState;
+std::weak_ptr<RenderContextState>   gRenderContextState;
+std::shared_ptr<RenderContextState> gModuleHeadlessLease;
+bool                                gShuttingDown = false;
 
 } // namespace
 
-std::shared_ptr<ApplicationState> currentApplicationState()
+std::shared_ptr<RenderContextState> acquireRenderContextState()
 {
-    return applicationState.lock();
+    auto state = gRenderContextState.lock();
+    if (!state) {
+        state               = std::make_shared<RenderContextState>();
+        gRenderContextState = state;
+    }
+
+    // In headless mode (no Application), hold a module-level lease so the
+    // context stays warm across sequential viewers/tests until interpreter
+    // shutdown.
+    if (!state->appState && !gShuttingDown) {
+        gModuleHeadlessLease = state;
+    }
+
+    return state;
+}
+
+std::shared_ptr<RenderContextState> currentApplicationContextState()
+{
+    auto state = gRenderContextState.lock();
+    if (state && state->appState) {
+        return state;
+    }
+    return nullptr;
+}
+
+void releaseModuleContextLease()
+{
+    gShuttingDown = true;
+    gModuleHeadlessLease.reset();
 }
 
 // ApplicationWrapper is needed to manage the lifetime of argc, args_str, and
@@ -53,16 +107,26 @@ std::shared_ptr<ApplicationState> currentApplicationState()
 // entire application duration.
 struct ApplicationWrapper
 {
-    std::shared_ptr<ApplicationState> state;
+    std::shared_ptr<RenderContextState> state;
 
     explicit ApplicationWrapper(const std::vector<std::string>& args)
     {
-        if (currentApplicationState()) {
+        auto current = gRenderContextState.lock();
+        if (current && current->appState) {
             throw std::runtime_error("An Application instance already exists.");
         }
 
-        state            = std::make_shared<ApplicationState>(args);
-        applicationState = state;
+        if (!current) {
+            current             = std::make_shared<RenderContextState>();
+            gRenderContextState = current;
+        }
+
+        current->appState = std::make_unique<ApplicationState>(args);
+        // Once an Application manages the lifetime, drop any module-level
+        // headless lease so the Application shuts down as soon as all Python
+        // references to it and its resources are released.
+        gModuleHeadlessLease.reset();
+        state = std::move(current);
     }
 
     ApplicationWrapper() : ApplicationWrapper({"vclib_app"}) {}
@@ -70,7 +134,7 @@ struct ApplicationWrapper
     int exec()
     {
         pybind11::gil_scoped_release release;
-        return state->app->exec();
+        return state->appState->app->exec();
     }
 };
 

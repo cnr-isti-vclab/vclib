@@ -141,11 +141,9 @@ public:
 
     ~SelectionEditorBGFX()
     {
-        if (Context::isInitialized()) {
-            auto& ctx = Context::instance();
-            ctx.releaseViewId(mVisibleSelectionViewIds[0]);
-            ctx.releaseViewId(mVisibleSelectionViewIds[1]);
-        }
+        assert(Context::isInitialized());
+        Context::instance().releaseViewId(mVisibleSelectionViewIds[0]);
+        Context::instance().releaseViewId(mVisibleSelectionViewIds[1]);
     }
 
     void onViewerSet() override

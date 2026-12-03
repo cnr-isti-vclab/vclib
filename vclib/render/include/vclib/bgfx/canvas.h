@@ -81,18 +81,16 @@ public:
 
     ~CanvasBGFX()
     {
-        if (Context::isInitialized()) {
-            // deallocate the framebuffers
-            if (bgfx::isValid(mFbh))
-                bgfx::destroy(mFbh);
-            auto& ctx = Context::instance();
-            if (ctx.isValidViewId(mOffscreenViewId))
-                ctx.releaseViewId(mOffscreenViewId);
+        // deallocate the framebuffers
+        if (bgfx::isValid(mFbh))
+            bgfx::destroy(mFbh);
+        if (Context::instance().isValidViewId(mOffscreenViewId))
+            Context::instance().releaseViewId(mOffscreenViewId);
 
-            // release the view id
-            if (ctx.isValidViewId(mViewId))
-                ctx.releaseViewId(mViewId);
-        }
+        // release the view id
+        auto& ctx = Context::instance();
+        if (ctx.isValidViewId(mViewId))
+            ctx.releaseViewId(mViewId);
     }
 
     Point2<uint> size() const { return mSize; }
