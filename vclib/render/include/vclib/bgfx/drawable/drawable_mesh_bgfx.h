@@ -310,10 +310,6 @@ public:
 
     void drawId(const DrawObjectSettings& settings) override
     {
-        using enum VertFragProgram;
-
-        ProgramManager& pm = Context::instance().programManager();
-
         uint64_t state =
             0 | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
             BGFX_STATE_DEPTH_TEST_LEQUAL |
@@ -326,29 +322,38 @@ public:
             model = MeshType::transformMatrix().template cast<float>();
         }
 
+        // The lower 16 bits store settings.objectId, while the higher 16 bits
+        // are reserved for the custom ID (here, the element type: Vertex, Face,
+        // or Edge).
+        uint id = settings.objectId;
+
         if (mMRS.isSurface(MRI::Surface::VISIBLE)) {
             mMRB.bindVertexBuffers(mMRS);
             mMRB.bindIndexBuffers(mMRS);
             mMRB.bindTriToPolyBuffer();
-            DrawableMeshUniforms::setMeshId(settings.objectId);
+            DrawableMeshUniforms::setMeshId(
+                id | (toUnderlying(vcl::ElemId::FACE) << 16));
             DrawableMeshUniforms::setFirstChunkIndex(0);
             bindUniforms();
 
             bgfx::setState(state);
             bgfx::setTransform(model.data());
 
-            bgfx::submit(
-                settings.viewId, pm.getProgram<DRAWABLE_MESH_SURFACE_ID>());
+            bgfx::submit(settings.viewId, surfaceIdProgramSelector());
         }
 
         if (mMRS.isEdges(MRI::Edges::VISIBLE)) {
             bgfx::setTransform(model.data());
-            mMRB.drawEdgeLinesId(settings.viewId, settings.objectId);
+            mMRB.drawEdgeLinesId(
+                settings.viewId, id |
+                (toUnderlying(vcl::ElemId::EDGE) << 16));
         }
 
         if (mMRS.isPoints(MRI::Points::VISIBLE)) {
             bgfx::setTransform(model.data());
-            mMRB.drawPointsId(settings.viewId, settings.objectId);
+            mMRB.drawPointsId(
+                settings.viewId, id |
+                (toUnderlying(vcl::ElemId::VERTEX) << 16));
         }
     }
 
@@ -484,6 +489,27 @@ protected:
 
         ProgramManager& pm = Context::instance().programManager();
         return pm.getProgram(VertFragProgram(program));
+    }
+
+    /**
+     * @brief Selects the correct shader program for surface ID rendering.
+     *
+     * It chooses between trivial and non-trivial ID mapping based on the
+     * mesh render buffers configuration, ensuring correct mapping from
+     * primitive ID to face ID when rendering the mesh.
+     *
+     * @return The appropriate BGFX program handle.
+     */
+    bgfx::ProgramHandle surfaceIdProgramSelector() const
+    {
+        ProgramManager& pm = Context::instance().programManager();
+
+        if (mMRB.isMappingTrivial())
+            return pm.getProgram<
+                VertFragProgram::DRAWABLE_MESH_SURFACE_ID_MAPPING_TRIVIAL_ON>();
+        else
+            return pm.getProgram<
+                VertFragProgram::DRAWABLE_MESH_SURFACE_ID_MAPPING_TRIVIAL_OFF>();
     }
 };
 
