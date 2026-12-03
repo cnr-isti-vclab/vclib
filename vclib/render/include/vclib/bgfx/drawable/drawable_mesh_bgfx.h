@@ -345,15 +345,14 @@ public:
         if (mMRS.isEdges(MRI::Edges::VISIBLE)) {
             bgfx::setTransform(model.data());
             mMRB.drawEdgeLinesId(
-                settings.viewId, id |
-                (toUnderlying(vcl::ElemId::EDGE) << 16));
+                settings.viewId, id | (toUnderlying(vcl::ElemId::EDGE) << 16));
         }
 
         if (mMRS.isPoints(MRI::Points::VISIBLE)) {
             bgfx::setTransform(model.data());
             mMRB.drawPointsId(
-                settings.viewId, id |
-                (toUnderlying(vcl::ElemId::VERTEX) << 16));
+                settings.viewId,
+                id | (toUnderlying(vcl::ElemId::VERTEX) << 16));
         }
     }
 
@@ -508,8 +507,9 @@ protected:
             return pm.getProgram<
                 VertFragProgram::DRAWABLE_MESH_SURFACE_ID_MAPPING_TRIVIAL_ON>();
         else
-            return pm.getProgram<
-                VertFragProgram::DRAWABLE_MESH_SURFACE_ID_MAPPING_TRIVIAL_OFF>();
+            return pm
+                .getProgram<VertFragProgram::
+                                DRAWABLE_MESH_SURFACE_ID_MAPPING_TRIVIAL_OFF>();
     }
 };
 

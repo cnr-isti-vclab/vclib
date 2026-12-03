@@ -287,7 +287,7 @@ public:
     [[nodiscard]] bool onReadId(
         const Point2i&     point,
         CallbackReadBuffer callback = nullptr,
-        uint               radius = 0)
+        uint               radius   = 0)
     {
         return false;
     }

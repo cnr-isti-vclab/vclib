@@ -33,10 +33,8 @@ inline void fromString(const std::string& str, InfoEditorAction& out)
     if (str == "Select Element")
         out = InfoEditorAction::SELECT_ELEMENT;
     else
-        throw std::invalid_argument(
-            "Invalid InfoEditorAction string: " + str);
+        throw std::invalid_argument("Invalid InfoEditorAction string: " + str);
 }
-
 
 struct InfoEditorSettings : public EditorSettings
 {
@@ -48,7 +46,6 @@ struct InfoEditorSettings : public EditorSettings
     using MouseMap = InputActionMap<MouseInput, InfoEditorAction>;
 
     MouseMap mouseBindings = defaultMouseMap();
-
 
     /**
      * @brief Resets the settings to their default values.
@@ -71,10 +68,10 @@ struct InfoEditorSettings : public EditorSettings
         EditorSettings::loadSettings(j);
         if (j.contains("InfoEditor")) {
             const auto& jBox = j["InfoEditor"];
-            color     = jBox.value("color", color);
-            thickness = jBox.value("thickness", thickness);
-            textColor = jBox.value("textColor", textColor);
-            textSize  = jBox.value("textSize", textSize);
+            color            = jBox.value("color", color);
+            thickness        = jBox.value("thickness", thickness);
+            textColor        = jBox.value("textColor", textColor);
+            textSize         = jBox.value("textSize", textSize);
         }
     }
 
@@ -110,8 +107,7 @@ private:
         MouseMap map("Info Editor Mouse Actions");
         map.registerActions({
             {InfoEditorAction::SELECT_ELEMENT,
-             "Select Element",
-             {MouseInput {LEFT, {NO_MODIFIER}, false}}}
+             "Select Element", {MouseInput {LEFT, {NO_MODIFIER}, false}}}
         });
         return map;
     }

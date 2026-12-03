@@ -81,17 +81,17 @@ private:
         double                   x,
         double                   y,
         const vcl::KeyModifiers& modifiers,
-        bool doubleClick)
+        bool                     doubleClick)
     {
-        const bool block = doubleClick ?
-               Base::onMouseDoubleClick(button, x, y, modifiers)
-             : Base::onMousePress(button, x, y, modifiers);
-            
-         if (block)
+        const bool block =
+            doubleClick ? Base::onMouseDoubleClick(button, x, y, modifiers) :
+                          Base::onMousePress(button, x, y, modifiers);
+
+        if (block)
             return true;
 
-        auto action = mSettings.mouseBindings.action(
-            {button, modifiers, doubleClick});
+        auto action =
+            mSettings.mouseBindings.action({button, modifiers, doubleClick});
         if (action.has_value() &&
             action.value() == ObjectSelectorAction::SELECT_OBJECT) {
             auto callback =

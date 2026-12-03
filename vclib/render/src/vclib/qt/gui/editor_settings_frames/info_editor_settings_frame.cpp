@@ -15,7 +15,7 @@ namespace vcl::qt {
 
 InfoEditorSettingsFrame::InfoEditorSettingsFrame(
     InfoEditorSettings& sts,
-    QWidget*        parent) :
+    QWidget*            parent) :
         QFrame(parent), mUI(new Ui::InfoEditorSettingsFrame), mSettings(sts)
 {
     mUI->setupUi(this);
@@ -65,16 +65,16 @@ void InfoEditorSettingsFrame::updateGUI()
     bool b3 = mUI->textSizeSpinBox->blockSignals(true);
     bool b4 = mUI->textColorPushButton->blockSignals(true);
 
-    Color c = mSettings.color;
+    Color c         = mSettings.color;
     float thickness = mSettings.thickness;
-    Color tc = mSettings.textColor;
-    int textSize = mSettings.textSize;
+    Color tc        = mSettings.textColor;
+    int   textSize  = mSettings.textSize;
 
     mUI->editModeFrame->hide();
     mUI->highlightWidthSlider->setValue(int(thickness));
     mUI->highlightColorPushButton->setBackgroundColor(
         QColor(c.red(), c.green(), c.blue(), c.alpha()));
-        
+
     mUI->textSizeSpinBox->setValue(textSize);
     mUI->textColorPushButton->setBackgroundColor(
         QColor(tc.red(), tc.green(), tc.blue(), tc.alpha()));
@@ -93,8 +93,7 @@ void InfoEditorSettingsFrame::onLinesWidthSliderValueChanged(int value)
 
 void InfoEditorSettingsFrame::onColorChanged(const QColor& c)
 {
-    mSettings.color =
-        Color(c.red(), c.green(), c.blue(), c.alpha());
+    mSettings.color = Color(c.red(), c.green(), c.blue(), c.alpha());
     emit settingsUpdated();
 }
 
@@ -106,8 +105,7 @@ void InfoEditorSettingsFrame::onTextSizeChanged(int value)
 
 void InfoEditorSettingsFrame::onTextColorChanged(const QColor& c)
 {
-    mSettings.textColor =
-        Color(c.red(), c.green(), c.blue(), c.alpha());
+    mSettings.textColor = Color(c.red(), c.green(), c.blue(), c.alpha());
     emit settingsUpdated();
 }
 

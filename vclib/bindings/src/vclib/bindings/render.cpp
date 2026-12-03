@@ -43,9 +43,9 @@ PYBIND11_MODULE(render, m)
         pybind11::cpp_function([]() { releaseModuleContextLease(); }));
 
     // Fallback release on module teardown.
-    m.add_object(
-        "_context_cleanup",
-        pybind11::capsule([]() { releaseModuleContextLease(); }));
+    m.add_object("_context_cleanup", pybind11::capsule([]() {
+                     releaseModuleContextLease();
+                 }));
 }
 
 } // namespace vcl::bind

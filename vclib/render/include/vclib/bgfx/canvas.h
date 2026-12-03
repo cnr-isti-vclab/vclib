@@ -334,7 +334,7 @@ public:
     [[nodiscard]] bool onReadId(
         const Point2i&     point,
         CallbackReadBuffer callback = nullptr,
-        uint               radius = 0)
+        uint               radius   = 0)
     {
         if (mReadRequest != std::nullopt      // read already requested
             || point.x() < 0 || point.y() < 0 // point out of bounds

@@ -70,7 +70,7 @@ private slots:
 template<typename ViewerType>
 struct EditorFrameTraits<vcl::InfoEditor, ViewerType>
 {
-    using ToolbarFrameType = InfoEditorFrame<ViewerType>;
+    using ToolbarFrameType  = InfoEditorFrame<ViewerType>;
     using SettingsFrameType = InfoEditorSettingsFrame;
 };
 
