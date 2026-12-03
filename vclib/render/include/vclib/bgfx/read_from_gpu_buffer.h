@@ -57,7 +57,8 @@ public:
     enum class Target : uint8_t {
         COLOR = 0, ///< Full RGBA8 color buffer (FRAMEBUFFER only)
         DEPTH = 1, ///< Depth value at a single pixel (FRAMEBUFFER only)
-        ID  = 2, ///< MRT RGBA8 attachments (64-bit: object/custom ID + element ID) (FRAMEBUFFER only)
+        ID = 2,  ///< MRT RGBA8 attachments (64-bit: object/custom ID + element
+                 ///< ID) (FRAMEBUFFER only)
         RAW = 3, ///< Raw bytes from a compute buffer (COMPUTE_BUFFER only)
     };
 
@@ -78,12 +79,13 @@ private:
     // -------------------------------------------------------------------------
     // FRAMEBUFFER-specific state
     // -------------------------------------------------------------------------
-    FrameBuffer         mOffscreenFbh;
-    bgfx::ViewId        mViewOffscreenId = BGFX_INVALID_VIEW;
-    std::array<bgfx::TextureHandle, 2> mBlitTexture = {{
-        BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE}};
-    Point2<uint16_t>    mBlitSize        = {0, 0};
-    Color               mClearColor      = Color::Black;
+    FrameBuffer                        mOffscreenFbh;
+    bgfx::ViewId                       mViewOffscreenId = BGFX_INVALID_VIEW;
+    std::array<bgfx::TextureHandle, 2> mBlitTexture     = {
+        {BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE}
+    };
+    Point2<uint16_t> mBlitSize   = {0, 0};
+    Color            mClearColor = Color::Black;
 
     // -------------------------------------------------------------------------
     // COMPUTE_BUFFER-specific state

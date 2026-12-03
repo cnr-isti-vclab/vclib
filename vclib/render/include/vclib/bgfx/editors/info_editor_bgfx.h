@@ -84,9 +84,7 @@ public:
         Base::viewerRegisterGlobalAction(
             "Toggle Info Editor",
             {Key::I, {KeyModifier::NO_MODIFIER}},
-            [this]() {
-                this->setActive(!this->isActive());
-            });
+            [this]() { this->setActive(!this->isActive()); });
     }
 
     InfoEditorSettings& settings() override { return mSettings; }

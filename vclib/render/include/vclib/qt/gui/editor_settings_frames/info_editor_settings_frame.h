@@ -24,12 +24,12 @@ class InfoEditorSettingsFrame : public QFrame
     Q_OBJECT
 
     Ui::InfoEditorSettingsFrame* mUI;
-    InfoEditorSettings&              mSettings;
+    InfoEditorSettings&          mSettings;
 
 public:
     explicit InfoEditorSettingsFrame(
         InfoEditorSettings& sts,
-        QWidget*        parent = nullptr);
+        QWidget*            parent = nullptr);
     ~InfoEditorSettingsFrame();
 
     void updateGUI();

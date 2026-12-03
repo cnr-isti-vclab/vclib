@@ -77,9 +77,7 @@ private:
         ImGui::SameLine();
         ImGui::ColorEdit4(
             "##InfoColor",
-            [&] {
-                return sts.color;
-            },
+            [&] { return sts.color; },
             [&](vcl::Color c) {
                 sts.color = c;
                 mEditor->refreshSettings();
@@ -90,8 +88,7 @@ private:
         ImGui::Text("Text Size:");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(130);
-        if (ImGui::SliderInt(
-                "##InfoTextSize", &textSize, 5, 100)) {
+        if (ImGui::SliderInt("##InfoTextSize", &textSize, 5, 100)) {
             sts.textSize = textSize;
             mEditor->refreshSettings();
         }
@@ -101,9 +98,7 @@ private:
         ImGui::SameLine();
         ImGui::ColorEdit4(
             "##InfoTextColor",
-            [&] {
-                return sts.textColor;
-            },
+            [&] { return sts.textColor; },
             [&](vcl::Color c) {
                 sts.textColor = c;
                 mEditor->refreshSettings();

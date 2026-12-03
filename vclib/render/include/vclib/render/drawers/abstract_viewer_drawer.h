@@ -839,7 +839,7 @@ public:
             for (size_t i = 0; i < count; ++i) {
                 const uint id_with_custom =
                     *reinterpret_cast<const uint32_t*>(&data[i * 8]);
-                const uint   elementId =
+                const uint elementId =
                     *reinterpret_cast<const uint32_t*>(&data[i * 8 + 4]);
 
                 if (id_with_custom != vcl::UINT_NULL) {
@@ -848,12 +848,12 @@ public:
                     double dist = (px - clickX) * (px - clickX) +
                                   (py - clickY) * (py - clickY);
                     if (dist < min_dist) {
-                        min_dist        = dist;
-                        bestObjectId    =
+                        min_dist = dist;
+                        bestObjectId =
                             static_cast<ushort>(id_with_custom & 0xFFFF);
-                        bestCustomId    =
+                        bestCustomId =
                             static_cast<ushort>(id_with_custom >> 16);
-                        bestElementId   = elementId;
+                        bestElementId = elementId;
                     }
                 }
             }
