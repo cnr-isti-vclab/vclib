@@ -357,10 +357,10 @@ void readOffVertices(
         if constexpr (HasVertexTexCoord<MeshType>) {
             if (mesh.isVertexTexCoordAvailable() &&
                 fileInfo.hasVertexTexCoord()) {
-                // Read 2 tex coordinates
-                for (unsigned int j = 0; j < 2; j++) {
-                    v.texCoord()[j] = io::readDouble<double>(token);
-                }
+                // Read 2 tex coordinates (convert OFF bottom-left V to VCLib
+                // top-left V)
+                v.texCoord().u() = io::readDouble<double>(token);
+                v.texCoord().v() = 1.0 - io::readDouble<double>(token);
             }
         }
         // need to read and throw away data

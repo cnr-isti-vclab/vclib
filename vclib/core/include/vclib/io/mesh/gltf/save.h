@@ -552,10 +552,6 @@ void addMeshToTinygltfModel(
             vertexTexCoordsToBuffer(m, fd);
         }
 
-        // flip V coords
-        for (unsigned int i = 1; i < totalVertices * 2; i += 2)
-            fd[i] = 1 - fd[i];
-
         auto texCoordBufView = addGltfBufferView(
             tModel,
             texCoordAlloc.first,

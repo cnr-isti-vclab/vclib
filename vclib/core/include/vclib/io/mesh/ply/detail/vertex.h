@@ -82,10 +82,11 @@ void readPlyVertexProperty(
         if constexpr (HasVertexTexCoord<MeshType>) {
             using Scalar = VertexType::TexCoordType::ScalarType;
             if (mesh.isVertexTexCoordAvailable()) {
-                int a = p.name - ply::texture_u;
-                v.texCoord()[a] =
-                    io::readPrimitiveType<Scalar>(file, p.type, end);
-                hasBeenRead = true;
+                // convert PLY bottom-left V to VCLib top-left V
+                int    a   = p.name - ply::texture_u;
+                Scalar val = io::readPrimitiveType<Scalar>(file, p.type, end);
+                v.texCoord()[a] = (a == 1) ? Scalar(1) - val : val;
+                hasBeenRead     = true;
             }
         }
     }
@@ -199,8 +200,11 @@ void writePlyVertices(
             }
             else if (p.name >= ply::texture_u && p.name <= ply::texture_v) {
                 if constexpr (HasVertexTexCoord<MeshType>) {
-                    const uint a = p.name - ply::texture_u;
-                    io::writeProperty(file, v.texCoord()[a], p.type, format);
+                    // convert VCLib top-left V to PLY bottom-left V
+                    const uint a   = p.name - ply::texture_u;
+                    const auto val =
+                        (a == 1) ? (1 - v.texCoord()[a]) : v.texCoord()[a];
+                    io::writeProperty(file, val, p.type, format);
                     hasBeenWritten = true;
                 }
             }

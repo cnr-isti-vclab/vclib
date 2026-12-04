@@ -528,7 +528,7 @@ bool populateGltfVTextCoords(
                     reinterpret_cast<const char*>(textCoordArray) + i * stride);
 
                 m.vertex(firstVertex + i).texCoord() =
-                    TexCoordType(textCoordBase[0], 1 - textCoordBase[1]);
+                    TexCoordType(textCoordBase[0], textCoordBase[1]);
             }
             return true;
         }
