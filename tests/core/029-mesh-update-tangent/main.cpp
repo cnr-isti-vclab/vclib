@@ -108,7 +108,7 @@ TEMPLATE_TEST_CASE(
     {
         MeshType m = makePlanarQuadTriMesh<MeshType>();
 
-        vcl::uint splitCount = vcl::updateVertexTangents(m);
+        auto splitCount = vcl::updateVertexTangents(m);
 
         REQUIRE(splitCount == 0);
         REQUIRE(m.vertexCount() == 4);
@@ -133,7 +133,7 @@ TEMPLATE_TEST_CASE(
     {
         MeshType m = makeMirroredSeamTriMesh<MeshType>();
 
-        vcl::uint splitCount = vcl::updateVertexTangents(m, true);
+        auto splitCount = vcl::updateVertexTangents(m, true);
 
         // Shared vertices v0 and v2 have opposite handedness between f0 and f1
         REQUIRE(splitCount == 2);
@@ -162,8 +162,8 @@ TEMPLATE_TEST_CASE(
     {
         MeshType m = makeMirroredSeamTriMesh<MeshType>();
 
-        bool      split      = false;
-        vcl::uint splitCount = vcl::updateVertexTangents(m, split);
+        bool split      = false;
+        auto splitCount = vcl::updateVertexTangents(m, split);
 
         REQUIRE(splitCount == 0);
         REQUIRE(m.vertexCount() == 4);
@@ -186,13 +186,14 @@ TEMPLATE_TEST_CASE(
         }
         m.addFace(v0, v1, v2);
 
-        auto uvGetter = [&m](vcl::uint faceIdx, vcl::uint cornerIdx) {
+        auto uvGetter = [&m](vcl::IndexType<MeshType> faceIdx,
+                             vcl::uint                cornerIdx) {
             const auto& p = m.face(faceIdx).vertex(cornerIdx).position();
             return vcl::Point2f(
                 static_cast<float>(p.x()), static_cast<float>(p.y()));
         };
 
-        vcl::uint splitCount = vcl::updateVertexTangents(m, uvGetter);
+        auto splitCount = vcl::updateVertexTangents(m, uvGetter);
 
         REQUIRE(splitCount == 0);
         for (const auto v : m.vertices()) {
@@ -212,7 +213,7 @@ TEMPLATE_TEST_CASE(
             v.texCoord() = TexCoordT(0, 0);
         }
 
-        vcl::uint splitCount = vcl::updateVertexTangents(m);
+        auto splitCount = vcl::updateVertexTangents(m);
 
         REQUIRE(splitCount == 0);
         for (const auto v : m.vertices()) {

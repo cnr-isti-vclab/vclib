@@ -11,6 +11,7 @@
 #include "mikktspace/mikktspace.h"
 
 #include <vclib/algorithms/core.h>
+#include <vclib/algorithms/mesh/face_topology.h>
 #include <vclib/mesh.h>
 #include <vclib/space/core.h>
 
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <concepts>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace vcl {
@@ -40,36 +42,472 @@ void extractUVFloat(const UVType& uv, float out[2])
     }
 }
 
+template<typename IdxType>
 struct MikkFaceRecord
 {
-    uint faceIdx    = 0;
-    uint numVerts   = 0;
-    uint corners[4] = {0, 0, 0, 0};
+    IdxType faceIdx    = 0;
+    uint    numVerts   = 0;
+    uint    corners[4] = {0, 0, 0, 0};
 };
 
-template<typename MeshType, typename UVGetter>
-struct MikkTSpaceUserData
+struct CornerTangent
 {
-    const MeshType*                 mesh            = nullptr;
-    const UVGetter*                 uvGetter        = nullptr;
-    bool                            useWedgeNormals = false;
-    const std::vector<MikkFaceRecord>* mikkFaces    = nullptr;
-    const std::vector<uint>*        faceCornerOffs  = nullptr;
-
-    std::vector<Point3f> cornerTangents;
-    std::vector<int>     cornerSignSum;
-    std::vector<uint>    cornerValidCount;
-};
-
-struct TangentVariant
-{
-    uint    vertexIdx   = 0;
     Point3f tangent     = Point3f(0.f, 0.f, 0.f);
     bool    rightHanded = true;
     bool    valid       = false;
 };
 
+struct CornerTangentsResult
+{
+    bool                 ok = false;
+    std::vector<Point3f> tangents;
+    std::vector<int>     signSum;
+    std::vector<uint>    validCount;
+    size_t               degenerateCorners = 0;
+};
+
+template<typename MeshType, typename UVGetter>
+struct MikkTSpaceUserData
+{
+    using IdxType = IndexType<MeshType>;
+
+    const MeshType*                             mesh            = nullptr;
+    const UVGetter*                             uvGetter        = nullptr;
+    bool                                        useWedgeNormals = false;
+    const std::vector<MikkFaceRecord<IdxType>>* mikkFaces       = nullptr;
+    const std::vector<size_t>*                  faceCornerOffs  = nullptr;
+    CornerTangentsResult*                       result          = nullptr;
+};
+
+// Resolves which normal component to read: prefers per-face wedge normals if
+// available, otherwise falls back to per-vertex normals.
+template<FaceMeshConcept MeshType>
+bool resolveTangentNormalSource(const MeshType& mesh)
+{
+    if constexpr (HasFaceWedgeNormals<MeshType>) {
+        if (mesh.template isElementComponentAvailable<
+                ElemId::FACE,
+                CompId::WEDGE_NORMALS>()) {
+            return true;
+        }
+    }
+
+    if constexpr (HasVertexNormal<MeshType>) {
+        if (mesh.template isElementComponentAvailable<
+                ElemId::VERTEX,
+                CompId::NORMAL>()) {
+            return false;
+        }
+    }
+
+    throw MissingComponentException(
+        "Mesh does not have Vertex Normal or Face Wedge Normals available.");
+}
+
+// Builds a compact list of 3/4-vertex faces for MikkTSpace (triangulating
+// polygons with >4 vertices via earCut) and flat per-corner offsets.
+template<FaceMeshConcept MeshType>
+std::vector<MikkFaceRecord<IndexType<MeshType>>> buildMikkFaces(
+    const MeshType&      mesh,
+    std::vector<size_t>& faceCornerOffs,
+    size_t&              totalCorners)
+{
+    using IdxType = IndexType<MeshType>;
+
+    faceCornerOffs.assign(
+        mesh.faceContainerSize(), std::numeric_limits<size_t>::max());
+    std::vector<MikkFaceRecord<IdxType>> mikkFaces;
+    mikkFaces.reserve(mesh.faceCount());
+
+    totalCorners = 0;
+    for (const auto f : mesh.faces()) {
+        const IdxType fi   = f.index();
+        const uint    nv   = f.vertexCount();
+        faceCornerOffs[fi] = totalCorners;
+        totalCorners += nv;
+
+        if (nv == 3 || nv == 4) {
+            MikkFaceRecord<IdxType> rec;
+            rec.faceIdx  = fi;
+            rec.numVerts = nv;
+            for (uint c = 0; c < nv; ++c) {
+                rec.corners[c] = c;
+            }
+            mikkFaces.push_back(rec);
+        }
+        else if (nv > 4) {
+            std::vector<uint> tris = earCut(f);
+            for (size_t t = 0; t + 2 < tris.size(); t += 3) {
+                MikkFaceRecord<IdxType> rec;
+                rec.faceIdx    = fi;
+                rec.numVerts   = 3;
+                rec.corners[0] = tris[t];
+                rec.corners[1] = tris[t + 1];
+                rec.corners[2] = tris[t + 2];
+                mikkFaces.push_back(rec);
+            }
+        }
+    }
+
+    return mikkFaces;
+}
+
+template<typename UVGetter, typename IdxType>
+bool hasValidTriUV(
+    const UVGetter& uvGetter,
+    IdxType         faceIdx,
+    uint            c0,
+    uint            c1,
+    uint            c2)
+{
+    float uv0[2], uv1[2], uv2[2];
+    extractUVFloat(uvGetter(faceIdx, c0), uv0);
+    extractUVFloat(uvGetter(faceIdx, c1), uv1);
+    extractUVFloat(uvGetter(faceIdx, c2), uv2);
+
+    if (!std::isfinite(uv0[0]) || !std::isfinite(uv0[1]) ||
+        !std::isfinite(uv1[0]) || !std::isfinite(uv1[1]) ||
+        !std::isfinite(uv2[0]) || !std::isfinite(uv2[1])) {
+        return false;
+    }
+
+    const float du1 = uv1[0] - uv0[0];
+    const float dv1 = uv1[1] - uv0[1];
+    const float du2 = uv2[0] - uv0[0];
+    const float dv2 = uv2[1] - uv0[1];
+    return std::fabs(du1 * dv2 - dv1 * du2) > FLT_MIN;
+}
+
+// Filters out degenerate-UV faces not connected to any valid-UV face
+// (MikkTSpace leaves untouched degenerate components with a dummy (1,0,0)).
+template<FaceMeshConcept MeshType, typename UVGetter>
+std::vector<MikkFaceRecord<IndexType<MeshType>>> filterDegenerateUVFaces(
+    const MeshType&                                         mesh,
+    const std::vector<MikkFaceRecord<IndexType<MeshType>>>& mikkFaces,
+    const UVGetter&                                         uvGetter)
+{
+    using IdxType = IndexType<MeshType>;
+
+    // Pass 1: mark faces with non-degenerate UV area and their vertices.
+    std::vector<uint8_t> faceHasValidUV(mikkFaces.size(), 0);
+    std::vector<uint8_t> vertHasValidUV(mesh.vertexContainerSize(), 0);
+
+    for (size_t i = 0; i < mikkFaces.size(); ++i) {
+        const auto& rec  = mikkFaces[i];
+        bool        okUV = hasValidTriUV(
+            uvGetter,
+            rec.faceIdx,
+            rec.corners[0],
+            rec.corners[1],
+            rec.corners[2]);
+        if (!okUV && rec.numVerts == 4) {
+            okUV = hasValidTriUV(
+                uvGetter,
+                rec.faceIdx,
+                rec.corners[0],
+                rec.corners[2],
+                rec.corners[3]);
+        }
+        if (okUV) {
+            faceHasValidUV[i] = 1;
+            const auto f      = mesh.face(rec.faceIdx);
+            for (uint c = 0; c < rec.numVerts; ++c) {
+                vertHasValidUV[f.vertexIndex(rec.corners[c])] = 1;
+            }
+        }
+    }
+
+    // Pass 2: keep valid-UV faces and degenerate faces touching a valid vertex
+    // (so MikkTSpace can inherit tangents from neighboring valid faces).
+    std::vector<MikkFaceRecord<IdxType>> filteredFaces;
+    filteredFaces.reserve(mikkFaces.size());
+    for (size_t i = 0; i < mikkFaces.size(); ++i) {
+        if (faceHasValidUV[i]) {
+            filteredFaces.push_back(mikkFaces[i]);
+        }
+        else {
+            const auto& rec       = mikkFaces[i];
+            const auto  f         = mesh.face(rec.faceIdx);
+            bool        connected = false;
+            for (uint c = 0; c < rec.numVerts; ++c) {
+                if (vertHasValidUV[f.vertexIndex(rec.corners[c])]) {
+                    connected = true;
+                    break;
+                }
+            }
+            if (connected) {
+                filteredFaces.push_back(rec);
+            }
+        }
+    }
+
+    return filteredFaces;
+}
+
+// Wires up MikkTSpace C callbacks, executes genTangSpaceDefault, and normalizes
+// multi-hit corners coming from triangulated >4-gon faces.
+template<FaceMeshConcept MeshType, typename UVGetter>
+CornerTangentsResult runMikkTSpace(
+    const MeshType&                                         mesh,
+    const UVGetter&                                         uvGetter,
+    bool                                                    useWedgeNormals,
+    const std::vector<MikkFaceRecord<IndexType<MeshType>>>& mikkFaces,
+    const std::vector<size_t>&                              faceCornerOffs,
+    size_t                                                  totalCorners)
+{
+    CornerTangentsResult res;
+    res.tangents.assign(totalCorners, Point3f(0.f, 0.f, 0.f));
+    res.signSum.assign(totalCorners, 0);
+    res.validCount.assign(totalCorners, 0);
+
+    using UserData = MikkTSpaceUserData<MeshType, UVGetter>;
+    UserData userData;
+    userData.mesh            = &mesh;
+    userData.uvGetter        = &uvGetter;
+    userData.useWedgeNormals = useWedgeNormals;
+    userData.mikkFaces       = &mikkFaces;
+    userData.faceCornerOffs  = &faceCornerOffs;
+    userData.result          = &res;
+
+    mikktspace::SMikkTSpaceInterface iface {};
+
+    iface.m_getNumFaces = [](const mikktspace::SMikkTSpaceContext* ctx) -> int {
+        const auto* d = static_cast<const UserData*>(ctx->m_pUserData);
+        return static_cast<int>(d->mikkFaces->size());
+    };
+
+    iface.m_getNumVerticesOfFace = [](const mikktspace::SMikkTSpaceContext* ctx,
+                                      const int iFace) -> int {
+        const auto* d = static_cast<const UserData*>(ctx->m_pUserData);
+        return static_cast<int>((*d->mikkFaces)[iFace].numVerts);
+    };
+
+    iface.m_getPosition = [](const mikktspace::SMikkTSpaceContext* ctx,
+                             float                                 fvPosOut[],
+                             const int                             iFace,
+                             const int                             iVert) {
+        const auto* d   = static_cast<const UserData*>(ctx->m_pUserData);
+        const auto& rec = (*d->mikkFaces)[iFace];
+        const auto  f   = d->mesh->face(rec.faceIdx);
+        const auto& p   = f.vertex(rec.corners[iVert]).position();
+        fvPosOut[0]     = static_cast<float>(p.x());
+        fvPosOut[1]     = static_cast<float>(p.y());
+        fvPosOut[2]     = static_cast<float>(p.z());
+    };
+
+    iface.m_getNormal = [](const mikktspace::SMikkTSpaceContext* ctx,
+                           float                                 fvNormOut[],
+                           const int                             iFace,
+                           const int                             iVert) {
+        const auto* d   = static_cast<const UserData*>(ctx->m_pUserData);
+        const auto& rec = (*d->mikkFaces)[iFace];
+        const auto  f   = d->mesh->face(rec.faceIdx);
+        const uint  lc  = rec.corners[iVert];
+
+        if constexpr (HasFaceWedgeNormals<MeshType>) {
+            if (d->useWedgeNormals) {
+                const auto& n = f.wedge(lc).normal();
+                fvNormOut[0]  = static_cast<float>(n.x());
+                fvNormOut[1]  = static_cast<float>(n.y());
+                fvNormOut[2]  = static_cast<float>(n.z());
+                return;
+            }
+        }
+        if constexpr (HasVertexNormal<MeshType>) {
+            const auto& n = f.vertex(lc).normal();
+            fvNormOut[0]  = static_cast<float>(n.x());
+            fvNormOut[1]  = static_cast<float>(n.y());
+            fvNormOut[2]  = static_cast<float>(n.z());
+        }
+    };
+
+    iface.m_getTexCoord = [](const mikktspace::SMikkTSpaceContext* ctx,
+                             float                                 fvTexcOut[],
+                             const int                             iFace,
+                             const int                             iVert) {
+        const auto* d   = static_cast<const UserData*>(ctx->m_pUserData);
+        const auto& rec = (*d->mikkFaces)[iFace];
+        const auto  uv  = (*d->uvGetter)(rec.faceIdx, rec.corners[iVert]);
+        extractUVFloat(uv, fvTexcOut);
+    };
+
+    iface.m_setTSpaceBasic = [](const mikktspace::SMikkTSpaceContext* ctx,
+                                const float fvTangent[],
+                                const float fSign,
+                                const int   iFace,
+                                const int   iVert) {
+        auto*        d   = static_cast<UserData*>(ctx->m_pUserData);
+        const auto&  rec = (*d->mikkFaces)[iFace];
+        const uint   lc  = rec.corners[iVert];
+        const size_t cid = (*d->faceCornerOffs)[rec.faceIdx] + lc;
+
+        const bool finite = std::isfinite(fvTangent[0]) &&
+                            std::isfinite(fvTangent[1]) &&
+                            std::isfinite(fvTangent[2]) && std::isfinite(fSign);
+        const float sqrNorm = fvTangent[0] * fvTangent[0] +
+                              fvTangent[1] * fvTangent[1] +
+                              fvTangent[2] * fvTangent[2];
+
+        if (finite && sqrNorm > 0.0f) {
+            d->result->tangents[cid] +=
+                Point3f(fvTangent[0], fvTangent[1], fvTangent[2]);
+            d->result->signSum[cid] += (fSign >= 0.0f ? 1 : -1);
+            d->result->validCount[cid] += 1;
+        }
+    };
+
+    mikktspace::SMikkTSpaceContext ctx {&iface, &userData};
+    res.ok = (mikktspace::genTangSpaceDefault(&ctx) != 0);
+    if (!res.ok) {
+        return res;
+    }
+
+    // Finalize per-corner tangents: count missing corners and normalize corners
+    // hit by multiple earCut sub-triangles.
+    for (size_t cid = 0; cid < totalCorners; ++cid) {
+        if (res.validCount[cid] == 0) {
+            ++res.degenerateCorners;
+        }
+        else if (res.validCount[cid] > 1) {
+            const float sqrNorm = res.tangents[cid].squaredNorm();
+            if (sqrNorm > 0.0f && std::isfinite(sqrNorm)) {
+                res.tangents[cid] /= std::sqrt(sqrNorm);
+            }
+            else {
+                res.tangents[cid]   = Point3f(0.f, 0.f, 0.f);
+                res.validCount[cid] = 0;
+                ++res.degenerateCorners;
+            }
+        }
+    }
+
+    return res;
+}
+
+// Applies per-corner tangents to mesh vertices, splitting vertices whenever
+// incident corners disagree on handedness or tangent direction.
+template<FaceMeshConcept MeshType>
+IndexType<MeshType> applyCornerTangentsWithSplit(
+    MeshType&                   mesh,
+    const std::vector<size_t>&  faceCornerOffs,
+    const CornerTangentsResult& res)
+{
+    using IdxType     = IndexType<MeshType>;
+    using VertType    = vcl::VertexType<MeshType>;
+    using TangentType = typename VertType::TangentType;
+    using TScalar     = typename TangentType::ScalarType;
+
+    constexpr float COS_TOL = 0.9999f;
+
+    auto cornerAttrGetter = [&](IdxType faceIdx,
+                                uint    cornerIdx) -> CornerTangent {
+        const size_t cid   = faceCornerOffs[faceIdx] + cornerIdx;
+        const bool   valid = res.validCount[cid] > 0;
+        return {
+            res.tangents[cid], valid ? (res.signSum[cid] >= 0) : true, valid};
+    };
+
+    auto isCompatible = [](const CornerTangent& a, const CornerTangent& b) {
+        return (a.valid == b.valid) &&
+               (!a.valid || (a.rightHanded == b.rightHanded &&
+                             a.tangent.dot(b.tangent) >= COS_TOL));
+    };
+
+    auto assignToVertex = [](auto v, const CornerTangent& ct) {
+        v.tangent() = ct.valid ? ct.tangent.template cast<TScalar>() :
+                                 TangentType(0, 0, 0);
+        v.tangentRightHanded() = ct.rightHanded;
+    };
+
+    return splitVerticesByCornerAttribute(
+        mesh, cornerAttrGetter, isCompatible, assignToVertex);
+}
+
+// Applies per-corner tangents without modifying topology by averaging valid
+// incident corner tangents and majority handedness per vertex.
+template<FaceMeshConcept MeshType>
+void applyCornerTangentsAveraged(
+    MeshType&                   mesh,
+    const std::vector<size_t>&  faceCornerOffs,
+    const CornerTangentsResult& res,
+    size_t&                     degenerateCorners)
+{
+    using IdxType     = IndexType<MeshType>;
+    using VertType    = vcl::VertexType<MeshType>;
+    using TangentType = typename VertType::TangentType;
+    using TScalar     = typename TangentType::ScalarType;
+
+    const IdxType        origVertSize = mesh.vertexContainerSize();
+    std::vector<Point3f> accTangent(origVertSize, Point3f(0.f, 0.f, 0.f));
+    std::vector<int>     accSign(origVertSize, 0);
+    std::vector<uint>    accCount(origVertSize, 0);
+
+    for (const auto f : mesh.faces()) {
+        const IdxType fi   = f.index();
+        const size_t  base = faceCornerOffs[fi];
+        const uint    nv   = f.vertexCount();
+
+        for (uint c = 0; c < nv; ++c) {
+            const size_t cid = base + c;
+            if (res.validCount[cid] > 0) {
+                const IdxType vid = f.vertexIndex(c);
+                accTangent[vid] += res.tangents[cid];
+                accSign[vid] += (res.signSum[cid] >= 0 ? 1 : -1);
+                accCount[vid] += 1;
+            }
+        }
+    }
+
+    for (auto v : mesh.vertices()) {
+        const IdxType vi = v.index();
+        if (accCount[vi] > 0) {
+            const float sqrNorm = accTangent[vi].squaredNorm();
+            if (sqrNorm > 0.0f && std::isfinite(sqrNorm)) {
+                const Point3f T        = accTangent[vi] / std::sqrt(sqrNorm);
+                v.tangent()            = T.template cast<TScalar>();
+                v.tangentRightHanded() = (accSign[vi] >= 0);
+            }
+            else {
+                ++degenerateCorners;
+            }
+        }
+    }
+}
+
 } // namespace detail
+
+/**
+ * @brief Sets to zero the tangents of all the vertices of the mesh (with
+ * `tangentRightHanded = true`), including the unreferenced ones.
+ *
+ * Requirements:
+ * - Mesh:
+ *   - Vertices:
+ *     - Tangent
+ *
+ * @tparam MeshType: The type of the mesh. Must satisfy MeshConcept.
+ * @tparam LogType: The type of the logger. Must satisfy LoggerConcept.
+ *
+ * @param[in,out] mesh: The mesh on which to clear the vertex tangents.
+ * @param[in,out] log: The logger used to log the performed operations.
+ */
+template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
+void clearVertexTangents(MeshType& mesh, LogType& log = nullLogger)
+{
+    requireVertexTangent(mesh);
+
+    using VertType    = vcl::VertexType<MeshType>;
+    using TangentType = typename VertType::TangentType;
+
+    log.log(0, "Clearing per-Vertex tangents...");
+
+    for (auto v : mesh.vertices()) {
+        v.tangent()            = TangentType(0, 0, 0);
+        v.tangentRightHanded() = true;
+    }
+
+    log.log(100, "Per-Vertex tangents cleared.");
+}
 
 /**
  * @brief Computes per-vertex tangents using the MikkTSpace algorithm with a
@@ -107,8 +545,9 @@ struct TangentVariant
  *     - Wedge Normals (optional, used if available)
  *
  * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
- * @tparam UVGetter: Callable with signature `uv(uint faceIdx, uint cornerIdx)`
- * returning a 2D texture coordinate (supporting `.u()/.v()` or `.x()/.y()`).
+ * @tparam UVGetter: Callable with signature `uv(IndexType<MeshType> faceIdx,
+ * uint cornerIdx)` returning a 2D texture coordinate (supporting `.u()/.v()` or
+ * `.x()/.y()`).
  * @tparam LogType: The type of the logger. Must satisfy LoggerConcept.
  *
  * @param[in,out] mesh: The mesh on which to compute vertex tangents.
@@ -125,8 +564,8 @@ template<
     FaceMeshConcept MeshType,
     typename UVGetter,
     LoggerConcept LogType = NullLogger>
-requires std::invocable<UVGetter, uint, uint>
-uint updateVertexTangentsMikkTSpace(
+requires std::invocable<UVGetter, IndexType<MeshType>, uint>
+IndexType<MeshType> updateVertexTangentsMikkTSpace(
     MeshType&  mesh,
     UVGetter&& uvGetter,
     bool       splitVertices = true,
@@ -134,151 +573,28 @@ uint updateVertexTangentsMikkTSpace(
 {
     requireVertexTangent(mesh);
 
-    bool useWedgeNormals = false;
-    if constexpr (HasFaceWedgeNormals<MeshType>) {
-        useWedgeNormals = mesh.template isElementComponentAvailable<
-            ElemId::FACE,
-            CompId::WEDGE_NORMALS>();
-    }
-
-    bool useVertexNormals = false;
-    if (!useWedgeNormals) {
-        if constexpr (HasVertexNormal<MeshType>) {
-            useVertexNormals = mesh.template isElementComponentAvailable<
-                ElemId::VERTEX,
-                CompId::NORMAL>();
-        }
-    }
-
-    if (!useWedgeNormals && !useVertexNormals) {
-        throw MissingComponentException(
-            "Mesh does not have Vertex Normal or Face Wedge Normals "
-            "available.");
-    }
-
-    using VertType    = vcl::VertexType<MeshType>;
-    using TangentType = typename VertType::TangentType;
-    using TScalar     = typename TangentType::ScalarType;
+    const bool useWedgeNormals = detail::resolveTangentNormalSource(mesh);
 
     log.log(0, "Updating per-Vertex tangents (MikkTSpace)...");
 
-    // Initialize all vertex tangents to zero (handles unreferenced vertices too)
-    for (auto v : mesh.vertices()) {
-        v.tangent()            = TangentType(0, 0, 0);
-        v.tangentRightHanded() = true;
-    }
+    clearVertexTangents(mesh);
 
     if (mesh.faceCount() == 0) {
         log.log(100, "Per-Vertex tangents updated (no faces).");
         return 0;
     }
 
-    // Build compact face mapping for MikkTSpace (triangulating >4-gons via
-    // earCut) and per-corner flat offsets for all active faces.
-    std::vector<uint> faceCornerOffs(mesh.faceContainerSize(), UINT_NULL);
-    std::vector<detail::MikkFaceRecord> mikkFaces;
-    mikkFaces.reserve(mesh.faceCount());
-
-    uint totalCorners = 0;
-    for (const auto f : mesh.faces()) {
-        const uint fi = f.index();
-        const uint nv = f.vertexCount();
-        faceCornerOffs[fi] = totalCorners;
-        totalCorners += nv;
-
-        if (nv == 3 || nv == 4) {
-            detail::MikkFaceRecord rec;
-            rec.faceIdx  = fi;
-            rec.numVerts = nv;
-            for (uint c = 0; c < nv; ++c) {
-                rec.corners[c] = c;
-            }
-            mikkFaces.push_back(rec);
-        }
-        else if (nv > 4) {
-            std::vector<uint> tris = earCut(f);
-            for (size_t t = 0; t + 2 < tris.size(); t += 3) {
-                detail::MikkFaceRecord rec;
-                rec.faceIdx    = fi;
-                rec.numVerts   = 3;
-                rec.corners[0] = tris[t];
-                rec.corners[1] = tris[t + 1];
-                rec.corners[2] = tris[t + 2];
-                mikkFaces.push_back(rec);
-            }
-        }
-    }
+    std::vector<size_t> faceCornerOffs;
+    size_t              totalCorners = 0;
+    auto mikkFaces = detail::buildMikkFaces(mesh, faceCornerOffs, totalCorners);
 
     if (mikkFaces.empty()) {
         log.log(100, "Per-Vertex tangents updated (no valid faces).");
         return 0;
     }
 
-    // Filter out degenerate-UV faces that are not connected to any face with
-    // valid UV area (MikkTSpace leaves untouched degenerate components with a
-    // hardcoded dummy (1, 0, 0) tangent).
-    auto hasValidTriUV = [&](uint faceIdx, uint c0, uint c1, uint c2) -> bool {
-        float uv0[2], uv1[2], uv2[2];
-        detail::extractUVFloat(uvGetter(faceIdx, c0), uv0);
-        detail::extractUVFloat(uvGetter(faceIdx, c1), uv1);
-        detail::extractUVFloat(uvGetter(faceIdx, c2), uv2);
-
-        if (!std::isfinite(uv0[0]) || !std::isfinite(uv0[1]) ||
-            !std::isfinite(uv1[0]) || !std::isfinite(uv1[1]) ||
-            !std::isfinite(uv2[0]) || !std::isfinite(uv2[1])) {
-            return false;
-        }
-
-        const float du1 = uv1[0] - uv0[0];
-        const float dv1 = uv1[1] - uv0[1];
-        const float du2 = uv2[0] - uv0[0];
-        const float dv2 = uv2[1] - uv0[1];
-        return std::fabs(du1 * dv2 - dv1 * du2) > FLT_MIN;
-    };
-
-    std::vector<uint8_t> faceHasValidUV(mikkFaces.size(), 0);
-    std::vector<uint8_t> vertHasValidUV(mesh.vertexContainerSize(), 0);
-
-    for (size_t i = 0; i < mikkFaces.size(); ++i) {
-        const auto& rec = mikkFaces[i];
-        bool        okUV =
-            hasValidTriUV(rec.faceIdx, rec.corners[0], rec.corners[1], rec.corners[2]);
-        if (!okUV && rec.numVerts == 4) {
-            okUV = hasValidTriUV(
-                rec.faceIdx, rec.corners[0], rec.corners[2], rec.corners[3]);
-        }
-        if (okUV) {
-            faceHasValidUV[i] = 1;
-            const auto f      = mesh.face(rec.faceIdx);
-            for (uint c = 0; c < rec.numVerts; ++c) {
-                vertHasValidUV[f.vertexIndex(rec.corners[c])] = 1;
-            }
-        }
-    }
-
-    std::vector<detail::MikkFaceRecord> filteredFaces;
-    filteredFaces.reserve(mikkFaces.size());
-    for (size_t i = 0; i < mikkFaces.size(); ++i) {
-        if (faceHasValidUV[i]) {
-            filteredFaces.push_back(mikkFaces[i]);
-        }
-        else {
-            const auto& rec       = mikkFaces[i];
-            const auto  f         = mesh.face(rec.faceIdx);
-            bool        connected = false;
-            for (uint c = 0; c < rec.numVerts; ++c) {
-                if (vertHasValidUV[f.vertexIndex(rec.corners[c])]) {
-                    connected = true;
-                    break;
-                }
-            }
-            if (connected) {
-                filteredFaces.push_back(rec);
-            }
-        }
-    }
-
-    if (filteredFaces.empty()) {
+    mikkFaces = detail::filterDegenerateUVFaces(mesh, mikkFaces, uvGetter);
+    if (mikkFaces.empty()) {
         log.log(
             log.WARNING_LOG,
             "All faces have degenerate or invalid UVs; vertex tangents set to "
@@ -287,118 +603,15 @@ uint updateVertexTangentsMikkTSpace(
         return 0;
     }
 
-    mikkFaces.swap(filteredFaces);
+    detail::CornerTangentsResult result = detail::runMikkTSpace(
+        mesh,
+        uvGetter,
+        useWedgeNormals,
+        mikkFaces,
+        faceCornerOffs,
+        totalCorners);
 
-    using UserData = detail::MikkTSpaceUserData<MeshType, std::decay_t<UVGetter>>;
-    UserData userData;
-    userData.mesh            = &mesh;
-    userData.uvGetter        = &uvGetter;
-    userData.useWedgeNormals = useWedgeNormals;
-    userData.mikkFaces       = &mikkFaces;
-    userData.faceCornerOffs  = &faceCornerOffs;
-    userData.cornerTangents.assign(totalCorners, Point3f(0.f, 0.f, 0.f));
-    userData.cornerSignSum.assign(totalCorners, 0);
-    userData.cornerValidCount.assign(totalCorners, 0);
-
-    detail::mikktspace::SMikkTSpaceInterface iface {};
-
-    iface.m_getNumFaces =
-        [](const detail::mikktspace::SMikkTSpaceContext* ctx) -> int {
-        const auto* d = static_cast<const UserData*>(ctx->m_pUserData);
-        return static_cast<int>(d->mikkFaces->size());
-    };
-
-    iface.m_getNumVerticesOfFace =
-        [](const detail::mikktspace::SMikkTSpaceContext* ctx,
-           const int                                     iFace) -> int {
-        const auto* d = static_cast<const UserData*>(ctx->m_pUserData);
-        return static_cast<int>((*d->mikkFaces)[iFace].numVerts);
-    };
-
-    iface.m_getPosition =
-        [](const detail::mikktspace::SMikkTSpaceContext* ctx,
-           float                                         fvPosOut[],
-           const int                                     iFace,
-           const int                                     iVert) {
-            const auto* d   = static_cast<const UserData*>(ctx->m_pUserData);
-            const auto& rec = (*d->mikkFaces)[iFace];
-            const auto  f   = d->mesh->face(rec.faceIdx);
-            const auto& p   = f.vertex(rec.corners[iVert]).position();
-            fvPosOut[0]     = static_cast<float>(p.x());
-            fvPosOut[1]     = static_cast<float>(p.y());
-            fvPosOut[2]     = static_cast<float>(p.z());
-        };
-
-    iface.m_getNormal =
-        [](const detail::mikktspace::SMikkTSpaceContext* ctx,
-           float                                         fvNormOut[],
-           const int                                     iFace,
-           const int                                     iVert) {
-            const auto* d   = static_cast<const UserData*>(ctx->m_pUserData);
-            const auto& rec = (*d->mikkFaces)[iFace];
-            const auto  f   = d->mesh->face(rec.faceIdx);
-            const uint  lc  = rec.corners[iVert];
-
-            if constexpr (HasFaceWedgeNormals<MeshType>) {
-                if (d->useWedgeNormals) {
-                    const auto& n = f.wedge(lc).normal();
-                    fvNormOut[0]  = static_cast<float>(n.x());
-                    fvNormOut[1]  = static_cast<float>(n.y());
-                    fvNormOut[2]  = static_cast<float>(n.z());
-                    return;
-                }
-            }
-            if constexpr (HasVertexNormal<MeshType>) {
-                const auto& n = f.vertex(lc).normal();
-                fvNormOut[0]  = static_cast<float>(n.x());
-                fvNormOut[1]  = static_cast<float>(n.y());
-                fvNormOut[2]  = static_cast<float>(n.z());
-            }
-        };
-
-    iface.m_getTexCoord =
-        [](const detail::mikktspace::SMikkTSpaceContext* ctx,
-           float                                         fvTexcOut[],
-           const int                                     iFace,
-           const int                                     iVert) {
-            const auto* d   = static_cast<const UserData*>(ctx->m_pUserData);
-            const auto& rec = (*d->mikkFaces)[iFace];
-            const auto  uv  = (*d->uvGetter)(rec.faceIdx, rec.corners[iVert]);
-            detail::extractUVFloat(uv, fvTexcOut);
-        };
-
-    iface.m_setTSpaceBasic =
-        [](const detail::mikktspace::SMikkTSpaceContext* ctx,
-           const float                                   fvTangent[],
-           const float                                   fSign,
-           const int                                     iFace,
-           const int                                     iVert) {
-            auto*       d   = static_cast<UserData*>(ctx->m_pUserData);
-            const auto& rec = (*d->mikkFaces)[iFace];
-            const uint  lc  = rec.corners[iVert];
-            const uint  cid = (*d->faceCornerOffs)[rec.faceIdx] + lc;
-
-            const bool finite = std::isfinite(fvTangent[0]) &&
-                                std::isfinite(fvTangent[1]) &&
-                                std::isfinite(fvTangent[2]) &&
-                                std::isfinite(fSign);
-            const float sqrNorm = fvTangent[0] * fvTangent[0] +
-                                  fvTangent[1] * fvTangent[1] +
-                                  fvTangent[2] * fvTangent[2];
-
-            if (finite && sqrNorm > 0.0f) {
-                d->cornerTangents[cid] +=
-                    Point3f(fvTangent[0], fvTangent[1], fvTangent[2]);
-                d->cornerSignSum[cid] += (fSign >= 0.0f ? 1 : -1);
-                d->cornerValidCount[cid] += 1;
-            }
-        };
-
-    detail::mikktspace::SMikkTSpaceContext ctx {&iface, &userData};
-    const detail::mikktspace::tbool        ok =
-        detail::mikktspace::genTangSpaceDefault(&ctx);
-
-    if (!ok) {
+    if (!result.ok) {
         log.log(
             log.WARNING_LOG,
             "MikkTSpace failed to generate tangent space; vertex tangents set "
@@ -408,124 +621,16 @@ uint updateVertexTangentsMikkTSpace(
 
     log.log(60, "Applying computed tangents to mesh vertices...");
 
-    // Finalize per-corner tangents (normalize multi-hit corners from >4-gons)
-    uint degenerateCorners = 0;
-    for (uint cid = 0; cid < totalCorners; ++cid) {
-        if (userData.cornerValidCount[cid] == 0) {
-            ++degenerateCorners;
-        }
-        else if (userData.cornerValidCount[cid] > 1) {
-            const float sqrNorm = userData.cornerTangents[cid].squaredNorm();
-            if (sqrNorm > 0.0f && std::isfinite(sqrNorm)) {
-                userData.cornerTangents[cid] /= std::sqrt(sqrNorm);
-            }
-            else {
-                userData.cornerTangents[cid]  = Point3f(0.f, 0.f, 0.f);
-                userData.cornerValidCount[cid] = 0;
-                ++degenerateCorners;
-            }
-        }
-    }
-
-    const uint origVertSize = mesh.vertexContainerSize();
-    uint       splitCount   = 0;
+    size_t              degenerateCorners = result.degenerateCorners;
+    IndexType<MeshType> splitCount        = 0;
 
     if (splitVertices) {
-        constexpr float COS_TOL = 0.9999f;
-
-        std::vector<std::vector<detail::TangentVariant>> vertVariants(
-            origVertSize);
-
-        for (auto f : mesh.faces()) {
-            const uint fi   = f.index();
-            const uint base = faceCornerOffs[fi];
-            const uint nv   = f.vertexCount();
-
-            for (uint c = 0; c < nv; ++c) {
-                const uint    cid   = base + c;
-                const uint    vid   = f.vertexIndex(c);
-                const bool    valid = userData.cornerValidCount[cid] > 0;
-                const Point3f T     = userData.cornerTangents[cid];
-                const bool    rh    =
-                    valid ? (userData.cornerSignSum[cid] >= 0) : true;
-
-                auto& variants = vertVariants[vid];
-                if (variants.empty()) {
-                    mesh.vertex(vid).tangent() =
-                        valid ? T.template cast<TScalar>() :
-                                TangentType(0, 0, 0);
-                    mesh.vertex(vid).tangentRightHanded() = rh;
-                    variants.push_back({vid, T, rh, valid});
-                }
-                else {
-                    uint matchedVid = UINT_NULL;
-                    for (const auto& var : variants) {
-                        const bool compatible =
-                            (var.valid == valid) &&
-                            (!valid || (var.rightHanded == rh &&
-                                        var.tangent.dot(T) >= COS_TOL));
-                        if (compatible) {
-                            matchedVid = var.vertexIdx;
-                            break;
-                        }
-                    }
-
-                    if (matchedVid != UINT_NULL) {
-                        if (matchedVid != vid) {
-                            f.setVertex(c, matchedVid);
-                        }
-                    }
-                    else {
-                        const uint newVid = mesh.addVertex();
-                        mesh.vertex(newVid).importFrom(
-                            mesh.vertex(vid), false);
-                        mesh.vertex(newVid).tangent() =
-                            valid ? T.template cast<TScalar>() :
-                                    TangentType(0, 0, 0);
-                        mesh.vertex(newVid).tangentRightHanded() = rh;
-                        f.setVertex(c, newVid);
-                        variants.push_back({newVid, T, rh, valid});
-                        ++splitCount;
-                    }
-                }
-            }
-        }
+        splitCount =
+            detail::applyCornerTangentsWithSplit(mesh, faceCornerOffs, result);
     }
     else {
-        std::vector<Point3f> accTangent(origVertSize, Point3f(0.f, 0.f, 0.f));
-        std::vector<int>     accSign(origVertSize, 0);
-        std::vector<uint>    accCount(origVertSize, 0);
-
-        for (const auto f : mesh.faces()) {
-            const uint fi   = f.index();
-            const uint base = faceCornerOffs[fi];
-            const uint nv   = f.vertexCount();
-
-            for (uint c = 0; c < nv; ++c) {
-                const uint cid = base + c;
-                if (userData.cornerValidCount[cid] > 0) {
-                    const uint vid = f.vertexIndex(c);
-                    accTangent[vid] += userData.cornerTangents[cid];
-                    accSign[vid] += (userData.cornerSignSum[cid] >= 0 ? 1 : -1);
-                    accCount[vid] += 1;
-                }
-            }
-        }
-
-        for (auto v : mesh.vertices()) {
-            const uint vi = v.index();
-            if (accCount[vi] > 0) {
-                const float sqrNorm = accTangent[vi].squaredNorm();
-                if (sqrNorm > 0.0f && std::isfinite(sqrNorm)) {
-                    const Point3f T = accTangent[vi] / std::sqrt(sqrNorm);
-                    v.tangent()     = T.template cast<TScalar>();
-                    v.tangentRightHanded() = (accSign[vi] >= 0);
-                }
-                else {
-                    ++degenerateCorners;
-                }
-            }
-        }
+        detail::applyCornerTangentsAveraged(
+            mesh, faceCornerOffs, result, degenerateCorners);
     }
 
     if (degenerateCorners > 0) {
@@ -569,11 +674,13 @@ uint updateVertexTangentsMikkTSpace(
  * `splitVertices` is `false`).
  */
 template<FaceMeshConcept MeshType, LoggerConcept LogType = NullLogger>
-uint updateVertexTangentsMikkTSpace(
+IndexType<MeshType> updateVertexTangentsMikkTSpace(
     MeshType& mesh,
     bool      splitVertices = true,
     LogType&  log           = nullLogger)
 {
+    using IdxType = IndexType<MeshType>;
+
     bool useWedgeTexCoords = false;
     if constexpr (HasFaceWedgeTexCoords<MeshType>) {
         useWedgeTexCoords = mesh.template isElementComponentAvailable<
@@ -598,7 +705,7 @@ uint updateVertexTangentsMikkTSpace(
 
     if constexpr (HasFaceWedgeTexCoords<MeshType>) {
         if (useWedgeTexCoords) {
-            auto uvGetter = [&mesh](uint faceIdx, uint cornerIdx) {
+            auto uvGetter = [&mesh](IdxType faceIdx, uint cornerIdx) {
                 return mesh.face(faceIdx).wedge(cornerIdx).texCoord();
             };
             return updateVertexTangentsMikkTSpace(
@@ -607,7 +714,7 @@ uint updateVertexTangentsMikkTSpace(
     }
 
     if constexpr (HasVertexTexCoord<MeshType>) {
-        auto uvGetter = [&mesh](uint faceIdx, uint cornerIdx) {
+        auto uvGetter = [&mesh](IdxType faceIdx, uint cornerIdx) {
             return mesh.face(faceIdx).vertex(cornerIdx).texCoord();
         };
         return updateVertexTangentsMikkTSpace(
@@ -634,7 +741,7 @@ uint updateVertexTangentsMikkTSpace(
  * `splitVertices` is `false`).
  */
 template<FaceMeshConcept MeshType, LoggerConcept LogType = NullLogger>
-uint updateVertexTangents(
+IndexType<MeshType> updateVertexTangents(
     MeshType& mesh,
     bool      splitVertices = true,
     LogType&  log           = nullLogger)
@@ -649,8 +756,9 @@ uint updateVertexTangents(
  * Alias for @ref updateVertexTangentsMikkTSpace.
  *
  * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
- * @tparam UVGetter: Callable with signature `uv(uint faceIdx, uint cornerIdx)`
- * returning a 2D texture coordinate (supporting `.u()/.v()` or `.x()/.y()`).
+ * @tparam UVGetter: Callable with signature `uv(IndexType<MeshType> faceIdx,
+ * uint cornerIdx)` returning a 2D texture coordinate (supporting `.u()/.v()` or
+ * `.x()/.y()`).
  * @tparam LogType: The type of the logger. Must satisfy LoggerConcept.
  *
  * @param[in,out] mesh: The mesh on which to compute vertex tangents.
@@ -667,8 +775,8 @@ template<
     FaceMeshConcept MeshType,
     typename UVGetter,
     LoggerConcept LogType = NullLogger>
-requires std::invocable<UVGetter, uint, uint>
-uint updateVertexTangents(
+requires std::invocable<UVGetter, IndexType<MeshType>, uint>
+IndexType<MeshType> updateVertexTangents(
     MeshType&  mesh,
     UVGetter&& uvGetter,
     bool       splitVertices = true,
