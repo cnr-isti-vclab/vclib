@@ -14,8 +14,10 @@
 #include <vclib/mesh.h>
 #include <vclib/space/core.h>
 
+#include <cfloat>
 #include <cmath>
 #include <concepts>
+#include <cstdint>
 #include <vector>
 
 namespace vcl {
@@ -211,6 +213,81 @@ uint updateVertexTangentsMikkTSpace(
         log.log(100, "Per-Vertex tangents updated (no valid faces).");
         return 0;
     }
+
+    // Filter out degenerate-UV faces that are not connected to any face with
+    // valid UV area (MikkTSpace leaves untouched degenerate components with a
+    // hardcoded dummy (1, 0, 0) tangent).
+    auto hasValidTriUV = [&](uint faceIdx, uint c0, uint c1, uint c2) -> bool {
+        float uv0[2], uv1[2], uv2[2];
+        detail::extractUVFloat(uvGetter(faceIdx, c0), uv0);
+        detail::extractUVFloat(uvGetter(faceIdx, c1), uv1);
+        detail::extractUVFloat(uvGetter(faceIdx, c2), uv2);
+
+        if (!std::isfinite(uv0[0]) || !std::isfinite(uv0[1]) ||
+            !std::isfinite(uv1[0]) || !std::isfinite(uv1[1]) ||
+            !std::isfinite(uv2[0]) || !std::isfinite(uv2[1])) {
+            return false;
+        }
+
+        const float du1 = uv1[0] - uv0[0];
+        const float dv1 = uv1[1] - uv0[1];
+        const float du2 = uv2[0] - uv0[0];
+        const float dv2 = uv2[1] - uv0[1];
+        return std::fabs(du1 * dv2 - dv1 * du2) > FLT_MIN;
+    };
+
+    std::vector<uint8_t> faceHasValidUV(mikkFaces.size(), 0);
+    std::vector<uint8_t> vertHasValidUV(mesh.vertexContainerSize(), 0);
+
+    for (size_t i = 0; i < mikkFaces.size(); ++i) {
+        const auto& rec = mikkFaces[i];
+        bool        okUV =
+            hasValidTriUV(rec.faceIdx, rec.corners[0], rec.corners[1], rec.corners[2]);
+        if (!okUV && rec.numVerts == 4) {
+            okUV = hasValidTriUV(
+                rec.faceIdx, rec.corners[0], rec.corners[2], rec.corners[3]);
+        }
+        if (okUV) {
+            faceHasValidUV[i] = 1;
+            const auto f      = mesh.face(rec.faceIdx);
+            for (uint c = 0; c < rec.numVerts; ++c) {
+                vertHasValidUV[f.vertexIndex(rec.corners[c])] = 1;
+            }
+        }
+    }
+
+    std::vector<detail::MikkFaceRecord> filteredFaces;
+    filteredFaces.reserve(mikkFaces.size());
+    for (size_t i = 0; i < mikkFaces.size(); ++i) {
+        if (faceHasValidUV[i]) {
+            filteredFaces.push_back(mikkFaces[i]);
+        }
+        else {
+            const auto& rec       = mikkFaces[i];
+            const auto  f         = mesh.face(rec.faceIdx);
+            bool        connected = false;
+            for (uint c = 0; c < rec.numVerts; ++c) {
+                if (vertHasValidUV[f.vertexIndex(rec.corners[c])]) {
+                    connected = true;
+                    break;
+                }
+            }
+            if (connected) {
+                filteredFaces.push_back(rec);
+            }
+        }
+    }
+
+    if (filteredFaces.empty()) {
+        log.log(
+            log.WARNING_LOG,
+            "All faces have degenerate or invalid UVs; vertex tangents set to "
+            "zero.");
+        log.log(100, "Per-Vertex tangents updated (degenerate UVs).");
+        return 0;
+    }
+
+    mikkFaces.swap(filteredFaces);
 
     using UserData = detail::MikkTSpaceUserData<MeshType, std::decay_t<UVGetter>>;
     UserData userData;
