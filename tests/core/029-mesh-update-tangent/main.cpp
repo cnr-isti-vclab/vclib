@@ -60,10 +60,10 @@ MeshType makeMirroredSeamTriMesh()
     m.enableFaceWedgeTexCoords();
     m.enableVertexTangent();
 
-    // Two adjacent triangles in XY plane sharing edge (v1, v2):
+    // Two adjacent triangles in XY plane sharing diagonal edge (v0, v2):
     //   v3(0,1) --- v2(1,1)
     //     |       /   |
-    //     | f0  /  f1 |
+    //     | f1  /  f0 |
     //     |   /       |
     //   v0(0,0) --- v1(1,0)
     auto v0 = m.addVertex(PointType(0, 0, 0));

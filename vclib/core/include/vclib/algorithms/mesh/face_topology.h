@@ -601,8 +601,8 @@ std::set<FaceType> floodFacePatch(FaceType seed, auto&& faceSelector)
  * `importFrom(origVert, false)`), the face corner reference is updated to the
  * new vertex, and @p assignToVertex is invoked on it.
  *
- * Note that vertex/face adjacencies, if present, are not updated when vertices
- * are split.
+ * Note that unreferenced vertices are left untouched, and vertex/face
+ * adjacencies (if present) are not updated when vertices are split.
  *
  * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
  * @tparam CornerAttrGetter: Callable `attr(IndexType<MeshType> faceIdx, uint
@@ -618,6 +618,8 @@ std::set<FaceType> floodFacePatch(FaceType seed, auto&& faceSelector)
  * @param[in] isCompatible: Predicate testing compatibility of two attributes.
  * @param[in] assignToVertex: Writes the attribute to a vertex.
  * @return The number of newly created (split) vertices.
+ *
+ * @ingroup algorithms_mesh
  */
 template<
     FaceMeshConcept MeshType,
@@ -641,7 +643,9 @@ IndexType<MeshType> splitVerticesByCornerAttribute(
     };
 
     // For each original vertex, track all (vertexIdx, attr) variants created so
-    // far so compatible corners can reuse the same vertex.
+    // far so compatible corners can reuse the same vertex. Because addVertex()
+    // appends past origVertSize, newly created vertices are never revisited as
+    // vid on subsequent corners.
     const IdxType origVertSize = mesh.vertexContainerSize();
     std::vector<std::vector<VertexVariant>> vertVariants(origVertSize);
     IdxType                                 splitCount = 0;
@@ -677,6 +681,8 @@ IndexType<MeshType> splitVerticesByCornerAttribute(
                 }
                 else {
                     // Incompatible attribute: duplicate vertex and rebind face.
+                    // Re-fetch mesh.vertex(vid) after addVertex() because
+                    // growing the vertex container may reallocate its buffers.
                     const IdxType newVid = mesh.addVertex();
                     mesh.vertex(newVid).importFrom(mesh.vertex(vid), false);
                     assignToVertex(mesh.vertex(newVid), attr);

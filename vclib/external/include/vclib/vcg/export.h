@@ -66,6 +66,7 @@ void exportMeshToVCGMesh(const MeshType& mesh, VCGMeshType& vcgMesh)
         if constexpr (HasVertexTexCoord<MeshType>) {
             if (mesh.isVertexTexCoordAvailable()) {
                 if (vcg::tri::HasPerVertexTexCoord(vcgMesh)) {
+                    // convert VCLib top-left V to VCG bottom-left V
                     vcgMesh.vert[vi].T().U() = v.texCoord().u();
                     vcgMesh.vert[vi].T().V() = 1 - v.texCoord().v();
                 }
@@ -135,6 +136,7 @@ void exportMeshToVCGMesh(const MeshType& mesh, VCGMeshType& vcgMesh)
                             }
                         }
 
+                        // convert VCLib top-left V to VCG bottom-left V
                         vcgMesh.face[fi].WT(0).U() = f.wedge(0).texCoord().u();
                         vcgMesh.face[fi].WT(0).V() =
                             1 - f.wedge(0).texCoord().v();

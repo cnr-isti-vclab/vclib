@@ -42,6 +42,8 @@ void extractUVFloat(const UVType& uv, float out[2])
     }
 }
 
+// Maps a 3- or 4-vertex face passed to MikkTSpace back to the original mesh
+// face and its local corner indices (for >4-gons triangulated via earCut).
 template<typename IdxType>
 struct MikkFaceRecord
 {
@@ -57,6 +59,9 @@ struct CornerTangent
     bool    valid       = false;
 };
 
+// Flat per-corner MikkTSpace outputs indexed by faceCornerOffs[fi] + cornerIdx.
+// Corners of >4-gons hit by multiple earCut sub-triangles accumulate into
+// tangents/signSum and are finalized using validCount.
 struct CornerTangentsResult
 {
     bool                 ok = false;
@@ -152,6 +157,8 @@ std::vector<MikkFaceRecord<IndexType<MeshType>>> buildMikkFaces(
     return mikkFaces;
 }
 
+// Checks that the UV triangle is finite and has non-zero 2D area using the
+// same FLT_MIN threshold as MikkTSpace's NotZero().
 template<typename UVGetter, typename IdxType>
 bool hasValidTriUV(
     const UVGetter& uvGetter,
@@ -348,6 +355,9 @@ CornerTangentsResult runMikkTSpace(
                               fvTangent[1] * fvTangent[1] +
                               fvTangent[2] * fvTangent[2];
 
+        // Accumulate across sub-triangles (tri/quad corners are hit once;
+        // >4-gon corners shared by multiple earCut sub-triangles are averaged
+        // and majority-voted for handedness below).
         if (finite && sqrNorm > 0.0f) {
             d->result->tangents[cid] +=
                 Point3f(fvTangent[0], fvTangent[1], fvTangent[2]);
@@ -363,7 +373,8 @@ CornerTangentsResult runMikkTSpace(
     }
 
     // Finalize per-corner tangents: count missing corners and normalize corners
-    // hit by multiple earCut sub-triangles.
+    // hit by multiple earCut sub-triangles (single-hit corners are already unit
+    // length from MikkTSpace).
     for (size_t cid = 0; cid < totalCorners; ++cid) {
         if (res.validCount[cid] == 0) {
             ++res.degenerateCorners;
@@ -397,6 +408,8 @@ IndexType<MeshType> applyCornerTangentsWithSplit(
     using TangentType = typename VertType::TangentType;
     using TScalar     = typename TangentType::ScalarType;
 
+    // Cosine threshold (~0.81 deg) for merging compatible corner tangents
+    // without triggering unnecessary splits from floating-point rounding.
     constexpr float COS_TOL = 0.9999f;
 
     auto cornerAttrGetter = [&](IdxType faceIdx,
@@ -407,6 +420,8 @@ IndexType<MeshType> applyCornerTangentsWithSplit(
             res.tangents[cid], valid ? (res.signSum[cid] >= 0) : true, valid};
     };
 
+    // Valid corners share a vertex only if handedness and direction agree;
+    // invalid (zero) corners share only with other invalid corners.
     auto isCompatible = [](const CornerTangent& a, const CornerTangent& b) {
         return (a.valid == b.valid) &&
                (!a.valid || (a.rightHanded == b.rightHanded &&
@@ -468,6 +483,8 @@ void applyCornerTangentsAveraged(
                 v.tangentRightHanded() = (accSign[vi] >= 0);
             }
             else {
+                // Opposite incident corner tangents cancelled out; vertex keeps
+                // its cleared zero tangent.
                 ++degenerateCorners;
             }
         }
@@ -490,6 +507,11 @@ void applyCornerTangentsAveraged(
  *
  * @param[in,out] mesh: The mesh on which to clear the vertex tangents.
  * @param[in,out] log: The logger used to log the performed operations.
+ *
+ * @throws vcl::MissingComponentException if the mesh does not have the
+ * Vertex Tangent component available.
+ *
+ * @ingroup update
  */
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
 void clearVertexTangents(MeshType& mesh, LogType& log = nullLogger)
@@ -559,6 +581,12 @@ void clearVertexTangents(MeshType& mesh, LogType& log = nullLogger)
  * @param[in,out] log: The logger used to report progress and warnings.
  * @return The number of newly created (split) vertices (`0` if none or if
  * `splitVertices` is `false`).
+ *
+ * @throws vcl::MissingComponentException if the mesh does not have the Vertex
+ * Tangent component available, or has neither Vertex Normal nor Face Wedge
+ * Normals available.
+ *
+ * @ingroup update
  */
 template<
     FaceMeshConcept MeshType,
@@ -672,6 +700,12 @@ IndexType<MeshType> updateVertexTangentsMikkTSpace(
  * @param[in,out] log: The logger used to report progress and warnings.
  * @return The number of newly created (split) vertices (`0` if none or if
  * `splitVertices` is `false`).
+ *
+ * @throws vcl::MissingComponentException if the mesh does not have the Vertex
+ * Tangent component available, has neither Vertex Normal nor Face Wedge Normals
+ * available, or has neither Vertex TexCoord nor Face Wedge TexCoords available.
+ *
+ * @ingroup update
  */
 template<FaceMeshConcept MeshType, LoggerConcept LogType = NullLogger>
 IndexType<MeshType> updateVertexTangentsMikkTSpace(
@@ -729,6 +763,16 @@ IndexType<MeshType> updateVertexTangentsMikkTSpace(
  *
  * Alias for @ref updateVertexTangentsMikkTSpace.
  *
+ * Requirements:
+ * - Mesh:
+ *   - Vertices:
+ *     - Tangent
+ *     - Normal (if Face Wedge Normals are not available)
+ *     - TexCoord (if Face Wedge TexCoords are not available)
+ *   - Faces:
+ *     - Wedge Normals (optional, used if available)
+ *     - Wedge TexCoords (optional, used if available)
+ *
  * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
  * @tparam LogType: The type of the logger. Must satisfy LoggerConcept.
  *
@@ -739,6 +783,11 @@ IndexType<MeshType> updateVertexTangentsMikkTSpace(
  * @param[in,out] log: The logger used to report progress and warnings.
  * @return The number of newly created (split) vertices (`0` if none or if
  * `splitVertices` is `false`).
+ *
+ * @throws vcl::MissingComponentException if required mesh components are not
+ * available.
+ *
+ * @ingroup update
  */
 template<FaceMeshConcept MeshType, LoggerConcept LogType = NullLogger>
 IndexType<MeshType> updateVertexTangents(
@@ -755,6 +804,14 @@ IndexType<MeshType> updateVertexTangents(
  *
  * Alias for @ref updateVertexTangentsMikkTSpace.
  *
+ * Requirements:
+ * - Mesh:
+ *   - Vertices:
+ *     - Tangent
+ *     - Normal (if Face Wedge Normals are not available)
+ *   - Faces:
+ *     - Wedge Normals (optional, used if available)
+ *
  * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
  * @tparam UVGetter: Callable with signature `uv(IndexType<MeshType> faceIdx,
  * uint cornerIdx)` returning a 2D texture coordinate (supporting `.u()/.v()` or
@@ -770,6 +827,11 @@ IndexType<MeshType> updateVertexTangents(
  * @param[in,out] log: The logger used to report progress and warnings.
  * @return The number of newly created (split) vertices (`0` if none or if
  * `splitVertices` is `false`).
+ *
+ * @throws vcl::MissingComponentException if required mesh components are not
+ * available.
+ *
+ * @ingroup update
  */
 template<
     FaceMeshConcept MeshType,

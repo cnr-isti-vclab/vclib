@@ -231,6 +231,7 @@ void importMeshFromVCGMesh(
                         vcl::enableIfVertexTexCoordOptional(mesh);
                     }
                     if (mesh.isVertexTexCoordAvailable()) {
+                        // convert VCG bottom-left V to VCLib top-left V
                         vertex.texCoord() = TexCoordType(
                             vcgMesh.vert[i].T().U(),
                             1 - vcgMesh.vert[i].T().V());
@@ -339,6 +340,7 @@ void importMeshFromVCGMesh(
                                         vcgMesh.face[i].WT(0).N();
                                 }
                             }
+                            // convert VCG bottom-left V to VCLib top-left V
                             for (uint j = 0; j < 3; ++j) {
                                 face.wedge(j).texCoord().u() =
                                     vcgMesh.face[i].WT(j).U();
