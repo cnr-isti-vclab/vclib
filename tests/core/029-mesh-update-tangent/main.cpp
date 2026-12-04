@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -226,6 +227,105 @@ TEMPLATE_TEST_CASE(
         }
     }
 
+    SECTION("Partially-connected degenerate UV face does not leak dummy tangent")
+    {
+        using PointType  = vcl::VertexType<MeshType>::PositionType;
+        using NormalType = vcl::VertexType<MeshType>::NormalType;
+        using TexCoordT  = vcl::VertexType<MeshType>::TexCoordType;
+
+        MeshType m;
+        m.enableVertexTexCoord();
+        m.enableVertexTangent();
+
+        // Valid triangle (v0, v1, v2) and edge-adjacent degenerate-UV triangle
+        // (v2, v1, v3) sharing opposite-oriented edge (v1, v2).
+        auto v0 = m.addVertex(PointType(0, 0, 0));
+        auto v1 = m.addVertex(PointType(1, 0, 0));
+        auto v2 = m.addVertex(PointType(1, 1, 0));
+        auto v3 = m.addVertex(PointType(2, 1, 0));
+
+        for (auto v : m.vertices()) {
+            v.normal() = NormalType(0, 0, 1);
+        }
+
+        m.vertex(v0).texCoord() = TexCoordT(0, 0);
+        m.vertex(v1).texCoord() = TexCoordT(1, 0);
+        m.vertex(v2).texCoord() = TexCoordT(1, 1);
+        // Collapsed UV on v3 (equal to v2) -> face (v2, v1, v3) has 0 UV area
+        m.vertex(v3).texCoord() = TexCoordT(1, 1);
+
+        m.addFace(v0, v1, v2);
+        m.addFace(v2, v1, v3);
+
+        auto splitCount = vcl::updateVertexTangents(m);
+
+        REQUIRE(splitCount == 0);
+        for (auto vid : {v0, v1, v2}) {
+            REQUIRE(m.vertex(vid).tangent().x() == Catch::Approx(1.0).margin(1e-5));
+            REQUIRE(m.vertex(vid).tangent().y() == Catch::Approx(0.0).margin(1e-5));
+            REQUIRE(m.vertex(vid).tangent().z() == Catch::Approx(0.0).margin(1e-5));
+            REQUIRE(m.vertex(vid).tangentRightHanded() == true);
+        }
+        // Unshared vertex v3 must be zero (not dummy (1,0,0) / false)
+        REQUIRE(m.vertex(v3).tangent() == TangentType(0, 0, 0));
+        REQUIRE(m.vertex(v3).tangentRightHanded() == true);
+    }
+
+    SECTION("Geometrically collapsed triangle produces zero tangents")
+    {
+        using PointType  = vcl::VertexType<MeshType>::PositionType;
+        using NormalType = vcl::VertexType<MeshType>::NormalType;
+        using TexCoordT  = vcl::VertexType<MeshType>::TexCoordType;
+
+        MeshType m;
+        m.enableVertexTexCoord();
+        m.enableVertexTangent();
+
+        auto v0 = m.addVertex(PointType(0, 0, 0));
+        auto v1 = m.addVertex(PointType(0, 0, 0)); // collapsed with v0
+        auto v2 = m.addVertex(PointType(1, 1, 0));
+
+        for (auto v : m.vertices()) {
+            v.normal() = NormalType(0, 0, 1);
+        }
+        m.vertex(v0).texCoord() = TexCoordT(0, 0);
+        m.vertex(v1).texCoord() = TexCoordT(1, 0);
+        m.vertex(v2).texCoord() = TexCoordT(1, 1);
+        m.addFace(v0, v1, v2);
+
+        auto splitCount = vcl::updateVertexTangents(m);
+
+        REQUIRE(splitCount == 0);
+        for (const auto v : m.vertices()) {
+            REQUIRE(v.tangent() == TangentType(0, 0, 0));
+            REQUIRE(v.tangentRightHanded() == true);
+        }
+    }
+
+    SECTION("Unnormalized normals are normalized and zero normals give zero tangent")
+    {
+        using NormalType = vcl::VertexType<MeshType>::NormalType;
+
+        MeshType m = makePlanarQuadTriMesh<MeshType>();
+        // Unnormalized non-zero normal on v0..v2, zero normal on v3
+        m.vertex(0).normal() = NormalType(0, 0, 5);
+        m.vertex(1).normal() = NormalType(0, 0, 5);
+        m.vertex(2).normal() = NormalType(0, 0, 5);
+        m.vertex(3).normal() = NormalType(0, 0, 0);
+
+        auto splitCount = vcl::updateVertexTangents(m);
+
+        REQUIRE(splitCount == 0);
+        for (vcl::uint vid = 0; vid < 3; ++vid) {
+            REQUIRE(m.vertex(vid).tangent().x() == Catch::Approx(1.0).margin(1e-5));
+            REQUIRE(m.vertex(vid).tangent().y() == Catch::Approx(0.0).margin(1e-5));
+            REQUIRE(m.vertex(vid).tangent().z() == Catch::Approx(0.0).margin(1e-5));
+            REQUIRE(m.vertex(vid).tangentRightHanded() == true);
+        }
+        REQUIRE(m.vertex(3).tangent() == TangentType(0, 0, 0));
+        REQUIRE(m.vertex(3).tangentRightHanded() == true);
+    }
+
     SECTION("Missing prerequisites throw MissingComponentException")
     {
         MeshType m;
@@ -282,5 +382,41 @@ TEMPLATE_TEST_CASE(
         REQUIRE(v.tangent().y() == Catch::Approx(0.0).margin(1e-5));
         REQUIRE(v.tangent().z() == Catch::Approx(0.0).margin(1e-5));
         REQUIRE(v.tangentRightHanded() == true);
+    }
+
+    SECTION("Quad with NaN UV on 4th corner produces zero tangents without NaN")
+    {
+        using ScalarT     = typename TexCoordT::ScalarType;
+        using TangentType = vcl::VertexType<MeshType>::TangentType;
+
+        MeshType mq;
+        mq.enableVertexTexCoord();
+        mq.enableVertexTangent();
+
+        auto v0 = mq.addVertex(PointType(0, 0, 0));
+        auto v1 = mq.addVertex(PointType(1, 0, 0));
+        auto v2 = mq.addVertex(PointType(1, 1, 0));
+        auto v3 = mq.addVertex(PointType(0, 1, 0));
+        mq.addFace(v0, v1, v2, v3);
+
+        for (auto v : mq.vertices()) {
+            v.normal() = NormalType(0, 0, 1);
+        }
+        mq.vertex(v0).texCoord() = TexCoordT(0, 0);
+        mq.vertex(v1).texCoord() = TexCoordT(1, 0);
+        mq.vertex(v2).texCoord() = TexCoordT(1, 1);
+        mq.vertex(v3).texCoord() =
+            TexCoordT(std::numeric_limits<ScalarT>::quiet_NaN(), 1);
+
+        auto sc = vcl::updateVertexTangents(mq);
+
+        REQUIRE(sc == 0);
+        for (const auto v : mq.vertices()) {
+            REQUIRE(std::isfinite(v.tangent().x()));
+            REQUIRE(std::isfinite(v.tangent().y()));
+            REQUIRE(std::isfinite(v.tangent().z()));
+            REQUIRE(v.tangent() == TangentType(0, 0, 0));
+            REQUIRE(v.tangentRightHanded() == true);
+        }
     }
 }
