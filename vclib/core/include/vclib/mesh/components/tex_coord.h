@@ -18,7 +18,8 @@ namespace vcl::comp {
  * @brief The TexCoord class represents a component that stores a texture
  * coordinate.
  *
- * It exposes a vcl::TexCoord object, that stores a texture coordinate.
+ * It exposes a vcl::TexCoord object, that stores a texture coordinate using
+ * VCLib's top-left UV convention (`(0, 0)` top-left, `(1, 1)` bottom-right).
  *
  * For example, if you have a Vertex Element `v` with the TexCoord component,
  * you'll be able to access to this component member functions from `v`:

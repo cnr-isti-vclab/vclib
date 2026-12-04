@@ -83,7 +83,7 @@ void saveOff(
         if constexpr (HasVertexTexCoord<MeshType>) {
             if (meshInfo.hasVertexTexCoord()) {
                 io::writeDouble(fp, v.texCoord().u(), false);
-                io::writeDouble(fp, v.texCoord().v(), false);
+                io::writeDouble(fp, 1 - v.texCoord().v(), false);
             }
         }
 

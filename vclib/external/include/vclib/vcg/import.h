@@ -232,7 +232,8 @@ void importMeshFromVCGMesh(
                     }
                     if (mesh.isVertexTexCoordAvailable()) {
                         vertex.texCoord() = TexCoordType(
-                            vcgMesh.vert[i].T().U(), vcgMesh.vert[i].T().V());
+                            vcgMesh.vert[i].T().U(),
+                            1 - vcgMesh.vert[i].T().V());
                     }
                 }
             }
@@ -342,7 +343,7 @@ void importMeshFromVCGMesh(
                                 face.wedge(j).texCoord().u() =
                                     vcgMesh.face[i].WT(j).U();
                                 face.wedge(j).texCoord().v() =
-                                    vcgMesh.face[i].WT(j).V();
+                                    1 - vcgMesh.face[i].WT(j).V();
                             }
                         }
                     }

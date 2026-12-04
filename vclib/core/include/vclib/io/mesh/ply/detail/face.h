@@ -82,7 +82,7 @@ void setPlyFaceWedgeTexCoords(
     if (!splitFace) {
         for (uint i = 0; i < wedges.size(); ++i) {
             f.wedge(i).texCoord().u() = wedges[i].first;
-            f.wedge(i).texCoord().v() = wedges[i].second;
+            f.wedge(i).texCoord().v() = Scalar(1) - wedges[i].second;
         }
     }
     else { // the face has been splitted
@@ -102,7 +102,8 @@ void setPlyFaceWedgeTexCoords(
                 // p is the position of the vertex in the polygon
                 uint p                             = it - vids.begin();
                 m.face(ff).wedge(i).texCoord().u() = wedges[p].first;
-                m.face(ff).wedge(i).texCoord().v() = wedges[p].second;
+                m.face(ff).wedge(i).texCoord().v() =
+                    Scalar(1) - wedges[p].second;
             }
         }
     }
@@ -342,7 +343,7 @@ void writePlyFaces(
                         file, f.vertexCount() * 2, p.listSizeType, format);
                     for (const auto& tc : f.wedges().texCoords()) {
                         io::writeProperty(file, tc.u(), p.type, format);
-                        io::writeProperty(file, tc.v(), p.type, format);
+                        io::writeProperty(file, 1 - tc.v(), p.type, format);
                     }
                     hasBeenWritten = true;
                 }

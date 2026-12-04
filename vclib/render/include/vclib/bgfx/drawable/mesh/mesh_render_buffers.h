@@ -836,8 +836,8 @@ private:
 
             uint materialId  = pathPair.second / N_TEXTURE_TYPES;
             uint textureType = pathPair.second % N_TEXTURE_TYPES;
-            // copy the image because it could be not loaded,
-            // and at the end it needs to be mirrored.
+            // copy the image in case it is not loaded yet and must be loaded
+            // from disk or replaced with a dummy texture.
             vcl::Image txtImg = mesh.textureImage(path);
             if (txtImg.isNull()) { // try to load it just for rendering
                 try {
@@ -867,7 +867,6 @@ private:
                     minFilter >= NEAREST_MIPMAP_NEAREST ||
                     minFilter == NONE; // default LINEAR_MIPMAP_LINEAR
 
-                txtImg.mirror();
                 setTexture(
                     txtImg,
                     path,

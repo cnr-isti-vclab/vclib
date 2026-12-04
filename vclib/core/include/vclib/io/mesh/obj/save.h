@@ -144,7 +144,7 @@ void saveObj(
             if (meshInfo.hasVertexTexCoord()) {
                 fp << "vt ";
                 io::writeFloat(fp, v.texCoord().u(), false);
-                io::writeFloat(fp, v.texCoord().v(), false);
+                io::writeFloat(fp, 1 - v.texCoord().v(), false);
                 fp << std::endl;
             }
         }
@@ -189,7 +189,7 @@ void saveObj(
                         for (const auto& wt : f.wedges().texCoords()) {
                             fp << "vt ";
                             io::writeFloat(fp, wt.u(), false);
-                            io::writeFloat(fp, wt.v(), false);
+                            io::writeFloat(fp, 1 - wt.v(), false);
                             fp << std::endl;
                         }
                     }
