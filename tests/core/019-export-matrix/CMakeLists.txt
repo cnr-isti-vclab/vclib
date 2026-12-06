@@ -13,6 +13,7 @@ set(HEADERS helpers.h)
 set(SOURCES
     export_adjacencies.cpp
     export_colors_quality.cpp
+    export_gaussian_splats.cpp
     export_geometry.cpp
     export_normals_selection.cpp
     export_sentinels_bimap.cpp

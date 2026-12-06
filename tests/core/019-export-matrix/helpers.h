@@ -11,6 +11,7 @@
 #include <vclib/meshes/edge_mesh.h>
 #include <vclib/meshes/poly_mesh.h>
 #include <vclib/meshes/tri_mesh.h>
+#include <vclib/meshes/point_cloud.h>
 
 #include <random>
 #include <tuple>
@@ -45,11 +46,11 @@ using EigenVector = Eigen::Vector<ScalarType, Eigen::Dynamic>;
 template<typename ScalarType, typename...>
 using VclVector = vcl::Vector<ScalarType, -1>;
 
-using Meshes   = std::tuple<vcl::TriMesh, vcl::PolyMesh, vcl::EdgeMesh>;
-using Meshesf  = std::tuple<vcl::TriMeshf, vcl::PolyMeshf, vcl::EdgeMeshf>;
-using Meshes64 = std::tuple<vcl::TriMesh64, vcl::PolyMesh64, vcl::EdgeMesh64>;
+using Meshes   = std::tuple<vcl::TriMesh, vcl::PolyMesh, vcl::EdgeMesh, vcl::PointCloud>;
+using Meshesf  = std::tuple<vcl::TriMeshf, vcl::PolyMeshf, vcl::EdgeMeshf, vcl::PointCloudf>;
+using Meshes64 = std::tuple<vcl::TriMesh64, vcl::PolyMesh64, vcl::EdgeMesh64, vcl::PointCloud64>;
 using Meshes64f =
-    std::tuple<vcl::TriMesh64f, vcl::PolyMesh64f, vcl::EdgeMesh64f>;
+    std::tuple<vcl::TriMesh64f, vcl::PolyMesh64f, vcl::EdgeMesh64f, vcl::PointCloud64f>;
 
 template<vcl::ElemId ELEM_ID>
 void randomSelection(auto& tm)
