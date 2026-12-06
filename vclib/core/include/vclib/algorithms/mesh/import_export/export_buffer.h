@@ -2493,6 +2493,117 @@ void edgeAdjacentEdgesToBuffer(
         mesh, buffer, largestAdjacentEdgesSize, storage, numRows);
 }
 
+/**
+ * @brief Export the vertex gaussian splat shape of a mesh to a buffer.
+ *
+ * This function exports the vertex gaussian splat shape of a mesh to a buffer.
+ * The shape is composed of the gaussian splat rotation, scale and opacity,
+ * Vertices are stored in the buffer following the order they appear in the
+ * mesh. The buffer must be preallocated with the correct size (number of
+ * vertices times 8).
+ *
+ * @note This function does not guarantee that the rows of the matrix
+ * correspond to the vertex indices of the mesh. This scenario is possible
+ * when the mesh has deleted vertices. To be sure to have a direct
+ * correspondence, compact the vertex container before calling this function.
+ *
+ * @param[in] mesh: input mesh
+ * @param[out] buffer: preallocated buffer
+ * @param[in] storage: storage type of the matrix (row or column major)
+ * @param[in] numRows: number of rows of the matrix (if different from the
+ * number of vertices in the mesh) - used only when storage is column major
+ *
+ * @ingroup export_buffer
+ */
+template<ElemId ELEM_ID, MeshConcept MeshType>
+void vertexGaussianSplatShapeToBuffer(
+    const MeshType&              mesh,
+    auto*                        buffer,
+    MatrixStorageType            storage = MatrixStorageType::ROW_MAJOR,
+    typename MeshType::IndexType numRows = MeshType::NULL_INDEX)
+{
+    using namespace detail;
+    using IndexType = typename MeshType::IndexType;
+
+    requireElementComponent<ELEM_ID, CompId::GAUSSIAN_SPLAT>(mesh);
+
+    const auto NUM_ROWS = numRows == MeshType::NULL_INDEX ?
+                                      mesh.template count<ELEM_ID>() :
+                                      numRows;
+
+    for (IndexType   i = 0;
+             const auto& gs : mesh.template elements<ELEM_ID>() | views::gaussianSplats) {
+
+            const auto NUM_COLS = 8;
+
+            // rotation quaternion
+            at(buffer, i, 0, NUM_ROWS, NUM_COLS, storage) = gs.rotation().x();
+            at(buffer, i, 1, NUM_ROWS, NUM_COLS, storage) = gs.rotation().y();
+            at(buffer, i, 2, NUM_ROWS, NUM_COLS, storage) = gs.rotation().z();
+            at(buffer, i, 3, NUM_ROWS, NUM_COLS, storage) = gs.rotation().w();
+            // scale
+            at(buffer, i, 4, NUM_ROWS, NUM_COLS, storage) = gs.scale().x();
+            at(buffer, i, 5, NUM_ROWS, NUM_COLS, storage) = gs.scale().y();
+            at(buffer, i, 6, NUM_ROWS, NUM_COLS, storage) = gs.scale().z();
+            // opacity
+            at(buffer, i, 7, NUM_ROWS, NUM_COLS, storage) = gs.opacity();
+
+            ++i;
+        }
+}
+
+/**
+ * @brief Export the vertex gaussian splat spherical harmonics
+ * coefficients of a mesh to a buffer.
+ *
+ * This function exports the vertex gaussian splat spherical harmonics
+ * coefficients of a mesh to a buffer. Vertices are stored in the buffer
+ * following the order they appear in the mesh. The buffer must be
+ * preallocated with the correct size (number of vertices times
+ * the number of spherical harmonics coefficients per vertex).
+ *
+ * @note This function does not guarantee that the rows of the matrix
+ * correspond to the vertex indices of the mesh. This scenario is possible
+ * when the mesh has deleted vertices. To be sure to have a direct
+ * correspondence, compact the vertex container before calling this function.
+ *
+ * @param[in] mesh: input mesh
+ * @param[out] buffer: preallocated buffer
+ * @param[in] storage: storage type of the matrix (row or column major)
+ * @param[in] numRows: number of rows of the matrix (if different from the
+ * number of vertices in the mesh) - used only when storage is column major
+ *
+ * @ingroup export_buffer
+ */
+template<ElemId ELEM_ID, MeshConcept MeshType>
+void vertexGaussianSplatSHCoeffsToBuffer(
+    const MeshType&              mesh,
+    auto*                        buffer,
+    MatrixStorageType            storage = MatrixStorageType::ROW_MAJOR,
+    typename MeshType::IndexType numRows = MeshType::NULL_INDEX)
+{
+    using namespace detail;
+    using IndexType = typename MeshType::IndexType;
+
+    requireElementComponent<ELEM_ID, CompId::GAUSSIAN_SPLAT>(mesh);
+
+    const auto NUM_ROWS = numRows == MeshType::NULL_INDEX ?
+                              mesh.template count<ELEM_ID>() :
+                              numRows;
+
+    for (IndexType   i = 0;
+         const auto& gs : mesh.template elements<ELEM_ID>() | views::gaussianSplats) {
+
+        const auto NUM_COLS = gs.shCoeffs().size();
+
+        for (vcl::uint j = 0; j < NUM_COLS; ++j) {
+            at(buffer, i, j, NUM_ROWS, NUM_COLS, storage) = gs.shCoeffAt(j);
+        }
+
+        ++i;
+    }
+}
+
 } // namespace vcl
 
 #endif // VCL_ALGORITHMS_MESH_IMPORT_EXPORT_EXPORT_BUFFER_H
