@@ -94,77 +94,318 @@ TEMPLATE_TEST_CASE(
     vcl::LoadSettings ls;
     ls.enableOptionalComponents = true;
 
-    PointCloudMesh tm =
-        vcl::loadMesh<PointCloudMesh>(VCLIB_EXAMPLE_MESHES_PATH "/splat/cactus_142k.ply", ls);
+    std::vector<std::string> files = {
+        VCLIB_EXAMPLE_MESHES_PATH "/splat/12019_sh0.ply",
+        VCLIB_EXAMPLE_MESHES_PATH "/splat/cactus_142k_sh1.ply",
+        VCLIB_EXAMPLE_MESHES_PATH "/splat/cactus_142k_sh2.ply",
+        VCLIB_EXAMPLE_MESHES_PATH "/splat/cactus_142k.ply"
+    };
 
-    SECTION("Gaussian Splat Shapes...")
+    // Degree 0
     {
-        using Eigen8RowMatrix =
-            Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::RowMajor>;
-        using Eigen8ColMatrix =
-            Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::ColMajor>;
+        PointCloudMesh tm0 =
+            vcl::loadMesh<PointCloudMesh>(VCLIB_EXAMPLE_MESHES_PATH "/splat/12019_sh0.ply", ls);
 
-        SECTION("Eigen Row Major")
+        SECTION("Gaussian Splat Shapes...")
         {
-            testVertGaussianSplatShapeMatrix<EigenRowMatrix<ScalarType>>(tm);
+            using Eigen8RowMatrix =
+                Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::RowMajor>;
+            using Eigen8ColMatrix =
+                Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::ColMajor>;
+
+            SECTION("Eigen Row Major")
+            {
+                testVertGaussianSplatShapeMatrix<EigenRowMatrix<ScalarType>>(tm0);
+            }
+            SECTION("Eigen 8 Row Major")
+            {
+                testVertGaussianSplatShapeMatrix<Eigen8RowMatrix>(tm0);
+            }
+            SECTION("Eigen Col Major")
+            {
+                testVertGaussianSplatShapeMatrix<EigenColMatrix<ScalarType>>(tm0);
+            }
+            SECTION("Eigen 8 Col Major")
+            {
+                testVertGaussianSplatShapeMatrix<Eigen8ColMatrix>(tm0);
+            }
+            //TODO implement?
+            // SECTION("vcl::Array2")
+            // {
+            //     testVertGaussianSplatShapeVector<vcl::Array2<ScalarType>>(tm0);
+            // }
+            // SECTION("Eigen::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<Eigen::VectorX<ScalarType>>(tm0);
+            // }
+            // SECTION("std::vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<std::vector<ScalarType>>(tm0);
+            // }
+            // SECTION("vcl::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<vcl::Vector<ScalarType, -1>>(tm0);
+            // }
         }
-        SECTION("Eigen 8 Row Major")
+
+        SECTION("Gaussian Splat Spherical Harmonics Coeffs...")
         {
-            testVertGaussianSplatShapeMatrix<Eigen8RowMatrix>(tm);
+            SECTION("Eigen Row Major")
+            {
+                testVertGaussianSplatSHCoeffsMatrix<EigenRowMatrix<ScalarType>>(tm0);
+            }
+            SECTION("Eigen Col Major")
+            {
+                testVertGaussianSplatSHCoeffsMatrix<EigenColMatrix<ScalarType>>(tm0);
+            }
+            //TODO implement?
+            // SECTION("vcl::Array2")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<vcl::Array2<ScalarType>>(tm0);
+            // }
+            // SECTION("Eigen::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<Eigen::VectorX<ScalarType>>(tm0);
+            // }
+            // SECTION("std::vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<std::vector<ScalarType>>(tm0);
+            // }
+            // SECTION("vcl::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<vcl::Vector<ScalarType, -1>>(tm0);
+            // }
         }
-        SECTION("Eigen Col Major")
-        {
-            testVertGaussianSplatShapeMatrix<EigenColMatrix<ScalarType>>(tm);
-        }
-        SECTION("Eigen 8 Col Major")
-        {
-            testVertGaussianSplatShapeMatrix<Eigen8ColMatrix>(tm);
-        }
-        //TODO implement?
-        // SECTION("vcl::Array2")
-        // {
-        //     testVertGaussianSplatShapeVector<vcl::Array2<ScalarType>>(tm);
-        // }
-        // SECTION("Eigen::Vector<ScalarType>")
-        // {
-        //     testVertGaussianSplatShapeVector<Eigen::VectorX<ScalarType>>(tm);
-        // }
-        // SECTION("std::vector<ScalarType>")
-        // {
-        //     testVertGaussianSplatShapeVector<std::vector<ScalarType>>(tm);
-        // }
-        // SECTION("vcl::Vector<ScalarType>")
-        // {
-        //     testVertGaussianSplatShapeVector<vcl::Vector<ScalarType, -1>>(tm);
-        // }
     }
 
-    SECTION("Gaussian Splat Spherical Harmonics Coeffs...")
+    // Degree 1
     {
-        SECTION("Eigen Row Major")
+        PointCloudMesh tm1 =
+            vcl::loadMesh<PointCloudMesh>(VCLIB_EXAMPLE_MESHES_PATH "/splat/cactus_142k_sh1.ply", ls);
+
+        SECTION("Gaussian Splat Shapes...")
         {
-            testVertGaussianSplatSHCoeffsMatrix<EigenRowMatrix<ScalarType>>(tm);
+            using Eigen8RowMatrix =
+                Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::RowMajor>;
+            using Eigen8ColMatrix =
+                Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::ColMajor>;
+
+            SECTION("Eigen Row Major")
+            {
+                testVertGaussianSplatShapeMatrix<EigenRowMatrix<ScalarType>>(tm1);
+            }
+            SECTION("Eigen 8 Row Major")
+            {
+                testVertGaussianSplatShapeMatrix<Eigen8RowMatrix>(tm1);
+            }
+            SECTION("Eigen Col Major")
+            {
+                testVertGaussianSplatShapeMatrix<EigenColMatrix<ScalarType>>(tm1);
+            }
+            SECTION("Eigen 8 Col Major")
+            {
+                testVertGaussianSplatShapeMatrix<Eigen8ColMatrix>(tm1);
+            }
+            //TODO implement?
+            // SECTION("vcl::Array2")
+            // {
+            //     testVertGaussianSplatShapeVector<vcl::Array2<ScalarType>>(tm1);
+            // }
+            // SECTION("Eigen::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<Eigen::VectorX<ScalarType>>(tm1);
+            // }
+            // SECTION("std::vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<std::vector<ScalarType>>(tm1);
+            // }
+            // SECTION("vcl::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<vcl::Vector<ScalarType, -1>>(tm1);
+            // }
         }
-        SECTION("Eigen Col Major")
+
+        SECTION("Gaussian Splat Spherical Harmonics Coeffs...")
         {
-            testVertGaussianSplatSHCoeffsMatrix<EigenColMatrix<ScalarType>>(tm);
+            SECTION("Eigen Row Major")
+            {
+                testVertGaussianSplatSHCoeffsMatrix<EigenRowMatrix<ScalarType>>(tm1);
+            }
+            SECTION("Eigen Col Major")
+            {
+                testVertGaussianSplatSHCoeffsMatrix<EigenColMatrix<ScalarType>>(tm1);
+            }
+            //TODO implement?
+            // SECTION("vcl::Array2")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<vcl::Array2<ScalarType>>(tm1);
+            // }
+            // SECTION("Eigen::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<Eigen::VectorX<ScalarType>>(tm1);
+            // }
+            // SECTION("std::vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<std::vector<ScalarType>>(tm1);
+            // }
+            // SECTION("vcl::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<vcl::Vector<ScalarType, -1>>(tm1);
+            // }
         }
-        //TODO implement?
-        // SECTION("vcl::Array2")
-        // {
-        //     testVertGaussianSplatSHCoeffsVector<vcl::Array2<ScalarType>>(tm);
-        // }
-        // SECTION("Eigen::Vector<ScalarType>")
-        // {
-        //     testVertGaussianSplatSHCoeffsVector<Eigen::VectorX<ScalarType>>(tm);
-        // }
-        // SECTION("std::vector<ScalarType>")
-        // {
-        //     testVertGaussianSplatSHCoeffsVector<std::vector<ScalarType>>(tm);
-        // }
-        // SECTION("vcl::Vector<ScalarType>")
-        // {
-        //     testVertGaussianSplatSHCoeffsVector<vcl::Vector<ScalarType, -1>>(tm);
-        // }
+    }
+
+    // Degree 2
+    {
+        PointCloudMesh tm2 =
+            vcl::loadMesh<PointCloudMesh>(VCLIB_EXAMPLE_MESHES_PATH "/splat/cactus_142k_sh2.ply", ls);
+
+        SECTION("Gaussian Splat Shapes...")
+        {
+            using Eigen8RowMatrix =
+                Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::RowMajor>;
+            using Eigen8ColMatrix =
+                Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::ColMajor>;
+
+            SECTION("Eigen Row Major")
+            {
+                testVertGaussianSplatShapeMatrix<EigenRowMatrix<ScalarType>>(tm2);
+            }
+            SECTION("Eigen 8 Row Major")
+            {
+                testVertGaussianSplatShapeMatrix<Eigen8RowMatrix>(tm2);
+            }
+            SECTION("Eigen Col Major")
+            {
+                testVertGaussianSplatShapeMatrix<EigenColMatrix<ScalarType>>(tm2);
+            }
+            SECTION("Eigen 8 Col Major")
+            {
+                testVertGaussianSplatShapeMatrix<Eigen8ColMatrix>(tm2);
+            }
+            //TODO implement?
+            // SECTION("vcl::Array2")
+            // {
+            //     testVertGaussianSplatShapeVector<vcl::Array2<ScalarType>>(tm2);
+            // }
+            // SECTION("Eigen::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<Eigen::VectorX<ScalarType>>(tm2);
+            // }
+            // SECTION("std::vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<std::vector<ScalarType>>(tm2);
+            // }
+            // SECTION("vcl::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<vcl::Vector<ScalarType, -1>>(tm2);
+            // }
+        }
+
+        SECTION("Gaussian Splat Spherical Harmonics Coeffs...")
+        {
+            SECTION("Eigen Row Major")
+            {
+                testVertGaussianSplatSHCoeffsMatrix<EigenRowMatrix<ScalarType>>(tm2);
+            }
+            SECTION("Eigen Col Major")
+            {
+                testVertGaussianSplatSHCoeffsMatrix<EigenColMatrix<ScalarType>>(tm2);
+            }
+            //TODO implement?
+            // SECTION("vcl::Array2")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<vcl::Array2<ScalarType>>(tm2);
+            // }
+            // SECTION("Eigen::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<Eigen::VectorX<ScalarType>>(tm2);
+            // }
+            // SECTION("std::vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<std::vector<ScalarType>>(tm2);
+            // }
+            // SECTION("vcl::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<vcl::Vector<ScalarType, -1>>(tm2);
+            // }
+        }
+    }
+
+    // Degree 3
+    {
+        PointCloudMesh tm3 =
+            vcl::loadMesh<PointCloudMesh>(VCLIB_EXAMPLE_MESHES_PATH "/splat/cactus_142k.ply", ls);
+
+        SECTION("Gaussian Splat Shapes...")
+        {
+            using Eigen8RowMatrix =
+                Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::RowMajor>;
+            using Eigen8ColMatrix =
+                Eigen::Matrix<ScalarType, Eigen::Dynamic, 8, Eigen::ColMajor>;
+
+            SECTION("Eigen Row Major")
+            {
+                testVertGaussianSplatShapeMatrix<EigenRowMatrix<ScalarType>>(tm3);
+            }
+            SECTION("Eigen 8 Row Major")
+            {
+                testVertGaussianSplatShapeMatrix<Eigen8RowMatrix>(tm3);
+            }
+            SECTION("Eigen Col Major")
+            {
+                testVertGaussianSplatShapeMatrix<EigenColMatrix<ScalarType>>(tm3);
+            }
+            SECTION("Eigen 8 Col Major")
+            {
+                testVertGaussianSplatShapeMatrix<Eigen8ColMatrix>(tm3);
+            }
+            //TODO implement?
+            // SECTION("vcl::Array2")
+            // {
+            //     testVertGaussianSplatShapeVector<vcl::Array2<ScalarType>>(tm3);
+            // }
+            // SECTION("Eigen::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<Eigen::VectorX<ScalarType>>(tm3);
+            // }
+            // SECTION("std::vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<std::vector<ScalarType>>(tm3);
+            // }
+            // SECTION("vcl::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatShapeVector<vcl::Vector<ScalarType, -1>>(tm3);
+            // }
+        }
+
+        SECTION("Gaussian Splat Spherical Harmonics Coeffs...")
+        {
+            SECTION("Eigen Row Major")
+            {
+                testVertGaussianSplatSHCoeffsMatrix<EigenRowMatrix<ScalarType>>(tm3);
+            }
+            SECTION("Eigen Col Major")
+            {
+                testVertGaussianSplatSHCoeffsMatrix<EigenColMatrix<ScalarType>>(tm3);
+            }
+            //TODO implement?
+            // SECTION("vcl::Array2")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<vcl::Array2<ScalarType>>(tm3);
+            // }
+            // SECTION("Eigen::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<Eigen::VectorX<ScalarType>>(tm3);
+            // }
+            // SECTION("std::vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<std::vector<ScalarType>>(tm3);
+            // }
+            // SECTION("vcl::Vector<ScalarType>")
+            // {
+            //     testVertGaussianSplatSHCoeffsVector<vcl::Vector<ScalarType, -1>>(tm3);
+            // }
+        }
     }
 }
