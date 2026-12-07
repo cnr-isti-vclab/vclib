@@ -6,11 +6,8 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 #include <vclib/bindings/core/base/logger/console_logger.h>
-#include <vclib/bindings/utils.h>
 
 #include <vclib/base.h>
-
-#include <pybind11/operators.h>
 
 namespace vcl::bind {
 
@@ -21,42 +18,6 @@ void initConsoleLogger(pybind11::module& m)
     py::class_<ConsoleLogger, AbstractLogger> c(m, "ConsoleLogger");
 
     c.def(py::init<>());
-
-    c.def("start_timer", &ConsoleLogger::startTimer);
-    c.def("stop_timer", &ConsoleLogger::stopTimer);
-    c.def("time", &ConsoleLogger::time);
-
-    c.def("percentage", &ConsoleLogger::percentage);
-
-    c.def(
-        "log",
-        [](ConsoleLogger& self, const std::string& msg) { self.log(msg); },
-        py::arg("msg"));
-    c.def(
-        "log",
-        [](ConsoleLogger&          self,
-           ConsoleLogger::LogLevel lvl,
-           const std::string&      msg) { self.log(lvl, msg); },
-        py::arg("lvl"),
-        py::arg("msg"));
-
-    c.def(
-        "log",
-        [](ConsoleLogger& self, uint perc, const std::string& msg) {
-            self.log(perc, msg);
-        },
-        py::arg("perc"),
-        py::arg("msg"));
-
-    c.def(
-        "log",
-        [](ConsoleLogger&          self,
-           uint                    perc,
-           ConsoleLogger::LogLevel lvl,
-           const std::string&      msg) { self.log(perc, lvl, msg); },
-        py::arg("perc"),
-        py::arg("lvl"),
-        py::arg("msg"));
 }
 
 } // namespace vcl::bind

@@ -217,7 +217,7 @@ public:
 
         if constexpr (std::is_same_v<
                           EditorT<ViewerType>,
-                          vcl::MeshSelectorEditor<ViewerType>>) {
+                          vcl::ObjectSelectorEditor<ViewerType>>) {
             editor->setOnObjectSelectedFunction([this](uint id) {
                 drawableObjectVectorTree().setSelectedItem(id);
             });

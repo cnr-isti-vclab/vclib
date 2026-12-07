@@ -5,8 +5,8 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#ifndef VCL_RENDER_SETTINGS_MESH_SELECTOR_EDITOR_SETTINGS_H
-#define VCL_RENDER_SETTINGS_MESH_SELECTOR_EDITOR_SETTINGS_H
+#ifndef VCL_RENDER_SETTINGS_OBJECT_SELECTOR_EDITOR_SETTINGS_H
+#define VCL_RENDER_SETTINGS_OBJECT_SELECTOR_EDITOR_SETTINGS_H
 
 #include <vclib/render/input/input.h>
 #include <vclib/render/input/input_action_map.h>
@@ -16,28 +16,28 @@
 
 namespace vcl {
 
-enum class MeshSelectorAction { SELECT_MESH };
+enum class ObjectSelectorAction { SELECT_OBJECT };
 
-inline std::string toString(MeshSelectorAction action)
+inline std::string toString(ObjectSelectorAction action)
 {
     switch (action) {
-    case MeshSelectorAction::SELECT_MESH: return "Select Mesh";
+    case ObjectSelectorAction::SELECT_OBJECT: return "Select Object";
     default: return "Unknown";
     }
 }
 
-inline void fromString(const std::string& str, MeshSelectorAction& out)
+inline void fromString(const std::string& str, ObjectSelectorAction& out)
 {
-    if (str == "Select Mesh")
-        out = MeshSelectorAction::SELECT_MESH;
+    if (str == "Select Object")
+        out = ObjectSelectorAction::SELECT_OBJECT;
     else
         throw std::invalid_argument(
-            "Invalid MeshSelectorAction string: " + str);
+            "Invalid ObjectSelectorAction string: " + str);
 }
 
-struct MeshSelectorEditorSettings : public EditorSettings
+struct ObjectSelectorEditorSettings : public EditorSettings
 {
-    using MouseMap = InputActionMap<MouseInput, MeshSelectorAction>;
+    using MouseMap = InputActionMap<MouseInput, ObjectSelectorAction>;
 
     /**
      * @brief The mouse input action map for this editor.
@@ -81,10 +81,10 @@ private:
     {
         using enum MouseButton::Enum;
         using enum KeyModifier::Enum;
-        MouseMap map("Mesh Selector Mouse Actions");
+        MouseMap map("Object Selector Mouse Actions");
         map.registerActions({
-            {MeshSelectorAction::SELECT_MESH,
-             "Select Mesh", {MouseInput {RIGHT, {NO_MODIFIER}, false}}}
+            {ObjectSelectorAction::SELECT_OBJECT,
+             "Select Object", {MouseInput {RIGHT, {NO_MODIFIER}, false}}}
         });
         return map;
     }
@@ -92,4 +92,4 @@ private:
 
 } // namespace vcl
 
-#endif // VCL_RENDER_SETTINGS_MESH_SELECTOR_EDITOR_SETTINGS_H
+#endif // VCL_RENDER_SETTINGS_OBJECT_SELECTOR_EDITOR_SETTINGS_H
