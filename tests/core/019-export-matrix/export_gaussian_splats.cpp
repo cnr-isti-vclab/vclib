@@ -37,20 +37,6 @@ void testVertGaussianSplatShapeMatrix(const auto& tm)
     }
 }
 
-//TODO implement?
-// template<typename VectorType>
-// void testVertGaussianSplatShapeVector(const auto& tm)
-// {
-//     auto gsShape = vcl::vertexGaussianSplatShapeVector<VectorType>(tm);
-
-//     REQUIRE(gsShape.rows() == tm.vertexCount());
-
-//     for (vcl::uint i = 0; const auto& gs : tm.vertices() | vcl::views::gaussianSplats) {
-//         REQUIRE(gsShape[i] == gs. ???);
-//         ++i;
-//     }
-// }
-
 template<typename MatrixType>
 void testVertGaussianSplatSHCoeffsMatrix(const auto& tm)
 {
@@ -65,20 +51,6 @@ void testVertGaussianSplatSHCoeffsMatrix(const auto& tm)
         ++i;
     }
 }
-
-//TODO implement?
-// template<typename VectorType>
-// void testVertGaussianSplatSHCoeffsVector(const auto& tm)
-// {
-//     auto gsSHCoeffs = vcl::vertexGaussianSplatSHCoeffsVector<VectorType>(tm);
-
-//     REQUIRE(gsSHCoeffs.rows() == tm.vertexCount());
-
-//     for (vcl::uint i = 0; const auto& gs : tm.vertices() | vcl::views::gaussianSplats) {
-//         REQUIRE(gsSHCoeffs[i] == gs. ???);
-//         ++i;
-//     }
-// }
 
 TEMPLATE_TEST_CASE(
     "Export PointCloud Gaussian Splats to Matrix",
@@ -129,23 +101,6 @@ TEMPLATE_TEST_CASE(
             {
                 testVertGaussianSplatShapeMatrix<Eigen8ColMatrix>(tm0);
             }
-            //TODO implement?
-            // SECTION("vcl::Array2")
-            // {
-            //     testVertGaussianSplatShapeVector<vcl::Array2<ScalarType>>(tm0);
-            // }
-            // SECTION("Eigen::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<Eigen::VectorX<ScalarType>>(tm0);
-            // }
-            // SECTION("std::vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<std::vector<ScalarType>>(tm0);
-            // }
-            // SECTION("vcl::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<vcl::Vector<ScalarType, -1>>(tm0);
-            // }
         }
 
         SECTION("Gaussian Splat Spherical Harmonics Coeffs...")
@@ -158,23 +113,6 @@ TEMPLATE_TEST_CASE(
             {
                 testVertGaussianSplatSHCoeffsMatrix<EigenColMatrix<ScalarType>>(tm0);
             }
-            //TODO implement?
-            // SECTION("vcl::Array2")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<vcl::Array2<ScalarType>>(tm0);
-            // }
-            // SECTION("Eigen::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<Eigen::VectorX<ScalarType>>(tm0);
-            // }
-            // SECTION("std::vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<std::vector<ScalarType>>(tm0);
-            // }
-            // SECTION("vcl::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<vcl::Vector<ScalarType, -1>>(tm0);
-            // }
         }
     }
 
@@ -206,23 +144,6 @@ TEMPLATE_TEST_CASE(
             {
                 testVertGaussianSplatShapeMatrix<Eigen8ColMatrix>(tm1);
             }
-            //TODO implement?
-            // SECTION("vcl::Array2")
-            // {
-            //     testVertGaussianSplatShapeVector<vcl::Array2<ScalarType>>(tm1);
-            // }
-            // SECTION("Eigen::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<Eigen::VectorX<ScalarType>>(tm1);
-            // }
-            // SECTION("std::vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<std::vector<ScalarType>>(tm1);
-            // }
-            // SECTION("vcl::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<vcl::Vector<ScalarType, -1>>(tm1);
-            // }
         }
 
         SECTION("Gaussian Splat Spherical Harmonics Coeffs...")
@@ -235,23 +156,6 @@ TEMPLATE_TEST_CASE(
             {
                 testVertGaussianSplatSHCoeffsMatrix<EigenColMatrix<ScalarType>>(tm1);
             }
-            //TODO implement?
-            // SECTION("vcl::Array2")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<vcl::Array2<ScalarType>>(tm1);
-            // }
-            // SECTION("Eigen::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<Eigen::VectorX<ScalarType>>(tm1);
-            // }
-            // SECTION("std::vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<std::vector<ScalarType>>(tm1);
-            // }
-            // SECTION("vcl::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<vcl::Vector<ScalarType, -1>>(tm1);
-            // }
         }
     }
 
@@ -283,23 +187,6 @@ TEMPLATE_TEST_CASE(
             {
                 testVertGaussianSplatShapeMatrix<Eigen8ColMatrix>(tm2);
             }
-            //TODO implement?
-            // SECTION("vcl::Array2")
-            // {
-            //     testVertGaussianSplatShapeVector<vcl::Array2<ScalarType>>(tm2);
-            // }
-            // SECTION("Eigen::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<Eigen::VectorX<ScalarType>>(tm2);
-            // }
-            // SECTION("std::vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<std::vector<ScalarType>>(tm2);
-            // }
-            // SECTION("vcl::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<vcl::Vector<ScalarType, -1>>(tm2);
-            // }
         }
 
         SECTION("Gaussian Splat Spherical Harmonics Coeffs...")
@@ -312,23 +199,6 @@ TEMPLATE_TEST_CASE(
             {
                 testVertGaussianSplatSHCoeffsMatrix<EigenColMatrix<ScalarType>>(tm2);
             }
-            //TODO implement?
-            // SECTION("vcl::Array2")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<vcl::Array2<ScalarType>>(tm2);
-            // }
-            // SECTION("Eigen::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<Eigen::VectorX<ScalarType>>(tm2);
-            // }
-            // SECTION("std::vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<std::vector<ScalarType>>(tm2);
-            // }
-            // SECTION("vcl::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<vcl::Vector<ScalarType, -1>>(tm2);
-            // }
         }
     }
 
@@ -360,23 +230,6 @@ TEMPLATE_TEST_CASE(
             {
                 testVertGaussianSplatShapeMatrix<Eigen8ColMatrix>(tm3);
             }
-            //TODO implement?
-            // SECTION("vcl::Array2")
-            // {
-            //     testVertGaussianSplatShapeVector<vcl::Array2<ScalarType>>(tm3);
-            // }
-            // SECTION("Eigen::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<Eigen::VectorX<ScalarType>>(tm3);
-            // }
-            // SECTION("std::vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<std::vector<ScalarType>>(tm3);
-            // }
-            // SECTION("vcl::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatShapeVector<vcl::Vector<ScalarType, -1>>(tm3);
-            // }
         }
 
         SECTION("Gaussian Splat Spherical Harmonics Coeffs...")
@@ -389,23 +242,6 @@ TEMPLATE_TEST_CASE(
             {
                 testVertGaussianSplatSHCoeffsMatrix<EigenColMatrix<ScalarType>>(tm3);
             }
-            //TODO implement?
-            // SECTION("vcl::Array2")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<vcl::Array2<ScalarType>>(tm3);
-            // }
-            // SECTION("Eigen::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<Eigen::VectorX<ScalarType>>(tm3);
-            // }
-            // SECTION("std::vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<std::vector<ScalarType>>(tm3);
-            // }
-            // SECTION("vcl::Vector<ScalarType>")
-            // {
-            //     testVertGaussianSplatSHCoeffsVector<vcl::Vector<ScalarType, -1>>(tm3);
-            // }
         }
     }
 }

@@ -2094,13 +2094,6 @@ Matrix vertexGaussianSplatShapeMatrix(const MeshType& mesh)
     return vGSSM;
 }
 
-//TODO implement?
-// template<typename Vect, MeshConcept MeshType>
-// Vect vertexGaussianSplatShapeVector(const MeshType& mesh)
-// {
-
-// }
-
 /**
  * @brief Get a \#E*c Matrix of scalars containing the spherical harmonics
  * coefficients of the elements identified by `ELEM_ID` of a Mesh, where 'c'
@@ -2135,7 +2128,7 @@ template<MatrixConcept Matrix, MeshConcept MeshType>
 Matrix vertexGaussianSplatSHCoeffsMatrix(const MeshType& mesh)
 {
     const ElemId ELEM_ID = ElemId::VERTEX;
-    uint NUM_COLS = mesh.template elements<ELEM_ID>()[0].gaussianSplat().shCoeffs().size(); //TODO
+    uint NUM_COLS = mesh.template elements<ELEM_ID>()[0].gaussianSplat().shCoeffs().size();
 
     Matrix vGSSHCM(mesh.template count<ELEM_ID>(), NUM_COLS);
 
@@ -2145,13 +2138,6 @@ Matrix vertexGaussianSplatSHCoeffsMatrix(const MeshType& mesh)
 
     return vGSSHCM;
 }
-
-//TODO implement?
-// template<typename Vect, MeshConcept MeshType>
-// Vect vertGaussianSplatSHCoeffsVector(const MeshType& mesh)
-// {
-
-// }
 
 } // namespace vcl
 
