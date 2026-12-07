@@ -10,6 +10,7 @@
 #include <vclib/bindings/render/drawable/mesh.h>
 #include <vclib/bindings/render/drawable/object.h>
 #include <vclib/bindings/render/headless_mesh_viewer.h>
+#include <vclib/bindings/render/input.h>
 #include <vclib/bindings/render/mesh_viewer.h>
 #include <vclib/bindings/render/settings/viewer_settings.h>
 #include <vclib/bindings/render/viewer/lights/directional_light.h>
@@ -27,6 +28,7 @@ PYBIND11_MODULE(render, m)
     using namespace vcl::bind;
 
     initApplication(m);
+    initInput(m);
     initDrawableObject(m);
     initAbstractDrawableMesh(m);
     initDrawableMeshes(m);
