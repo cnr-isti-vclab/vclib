@@ -18,57 +18,18 @@ int main(int argc, char** argv)
 
     vcl::pushDefaultEditors(mv);
 
-    // load and set up a drawable mesh
-    auto mesh = getDrawableMesh<vcl::TriMesh>();
+     // load and set up a drawable mesh
+    vcl::DrawableMesh<vcl::PointCloud> drawable = getDrawableMesh<vcl::PointCloud>("splat/cactus_142k.ply");
 
-    auto mesh_scaled = mesh;
+    // add the drawable mesh to the scene
+    // the viewer will own **a copy** of the drawable mesh
+    mv.pushDrawableObject(drawable);
 
-    using enum vcl::MeshRenderInfo::Buffers;
-
-    // to test the per-vertex and per-face color rendering, we set both of them
-    mesh.enableVertexColor();
-    mesh.enableFaceColor();
-
-    for (auto f : mesh.faces()) {
-        f.vertex(0).color() = vcl::Color::Red;
-        f.vertex(1).color() = vcl::Color::Green;
-        f.vertex(2).color() = vcl::Color::Blue;
-        if (f.index() % 3 == 0)
-            f.color() = vcl::Color::Red;
-        else if (f.index() % 3 == 1)
-            f.color() = vcl::Color::Green;
-        else
-            f.color() = vcl::Color::Blue;
-    }
-    mesh.updateBuffers({VERT_COLORS, TRI_COLORS, WIREFRAME});
-
-    mv.pushDrawableObject(std::move(mesh));
-
-    // load and set up a drawable mesh
-    mesh_scaled.name() = "bimba_scaled";
-
-    // update the mesh to be displayed in the scene
-    const auto bb = vcl::boundingBox(mesh_scaled);
-
-    vcl::Matrix44d rot         = vcl::Matrix44d::Identity();
-    vcl::Matrix44d scale       = vcl::Matrix44d::Identity();
-    vcl::Matrix44d translation = vcl::Matrix44d::Identity();
-
-    vcl::setTransformMatrixRotation(
-        rot, vcl::Point3d(0, 1, 0), vcl::toRad(90.0));
-
-    vcl::setTransformMatrixScale(scale, 0.5);
-    vcl::setTransformMatrixTranslation(
-        translation, vcl::Point3d(bb.size().x(), 0, 0));
-
-    mesh_scaled.transformMatrix() = translation * scale * rot;
-
-    mesh_scaled.updateBuffers({MESH_ADDITIONAL_DATA});
-    mv.pushDrawableObject(std::move(mesh_scaled));
+    mv.refreshEditors();
 
     mv.fitScene();
+
     mv.show();
-    mv.showMaximized();
 
     return app.exec();
 }

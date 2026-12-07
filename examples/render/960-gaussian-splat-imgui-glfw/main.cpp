@@ -18,21 +18,21 @@ int main(int argc, char** argv)
 {
     vcl::glfw::Application app(argc, argv);
 
-    vcl::imgui::MeshViewer tw;
-    vcl::pushDefaultEditors(tw);
+    vcl::imgui::MeshViewer mv;
+    vcl::pushDefaultEditors(mv);
 
     // load and set up a drawable mesh
     vcl::DrawableMesh<vcl::PointCloud> drawable = getDrawableMesh<vcl::PointCloud>("splat/cactus_142k.ply");
 
     // add the drawable mesh to the scene
     // the viewer will own **a copy** of the drawable mesh
-    tw.pushDrawableObject(drawable);
+    mv.pushDrawableObject(drawable);
 
-    tw.refreshEditors();
+    mv.refreshEditors();
 
-    tw.fitScene();
+    mv.fitScene();
 
-    tw.show();
+    mv.show();
 
     return app.exec();
 }
