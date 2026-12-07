@@ -1,5 +1,10 @@
 # Visual Computing Library
 
+<div style="text-align: center; margin: 1.5em 0;">
+  <span class="vclib-logo-light"><img alt="VCLib Logo" src="vclib_light.svg" width="420"></span>
+  <span class="vclib-logo-dark"><img alt="VCLib Logo" src="vclib_dark.svg" width="420"></span>
+</div>
+
 The Visual Computing Library is a C++23 and python modern, multi-platform Mesh and Geometry Processing library. It provides a set of functionalities for low level and high level mesh processing, rendering and visualization, and it is designed to be easily extensible customizable, and easily integrable in other projects.
 
 All the modules can be found in the [vclib](https://github.com/cnr-isti-vclab/vclib/tree/main/vclib) directory inside the root of the repository. They are written in C++23, and can be built with CMake. The python side of the library is then generated using [pybind11](https://pybind11.readthedocs.io/en/stable/).

@@ -141,6 +141,7 @@ public:
 
     ~SelectionEditorBGFX()
     {
+        assert(Context::isInitialized());
         Context::instance().releaseViewId(mVisibleSelectionViewIds[0]);
         Context::instance().releaseViewId(mVisibleSelectionViewIds[1]);
     }

@@ -183,6 +183,36 @@ public:
         requestUpdate();
     }
 
+    /**
+     * @brief Sets the directional light direction.
+     * @param[in] direction: The new light direction vector.
+     */
+    void setLightDirection(const PointType& direction)
+    {
+        mTrackball.setLightDirection(direction);
+        requestUpdate();
+    }
+
+    /**
+     * @brief Rotates the directional light around an arbitrary axis.
+     * @param[in] axis: Rotation axis.
+     * @param[in] angleRad: Rotation angle in radians.
+     */
+    void trackballRotateLight(const PointType& axis, ScalarType angleRad)
+    {
+        rotateLight(mTrackball, axis, angleRad);
+        requestUpdate();
+    }
+
+    /**
+     * @brief Resets the directional light to its default direction.
+     */
+    void resetDirectionalLight()
+    {
+        mTrackball.resetDirectionalLight();
+        requestUpdate();
+    }
+
     // trackball gizmo
 
     /**
