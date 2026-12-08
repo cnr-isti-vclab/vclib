@@ -29,6 +29,10 @@ int main(int argc, char** argv)
 
     mv.fitScene();
 
+    auto sts = mv.viewerSettings();
+    sts.renderMode = vcl::RenderMode::GAUSSIAN_SPLAT;
+    mv.setViewerSettings(sts);
+
     mv.show();
 
     return app.exec();
