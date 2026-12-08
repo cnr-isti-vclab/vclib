@@ -9,6 +9,7 @@
 #define VCL_IO_IMAGE_SAVE_H
 
 #include "bmp/save.h"
+#include "detail/buffer.h"
 
 #ifdef VCLIB_WITH_QT
 #include "qt/save.h"
@@ -22,9 +23,42 @@
 #include <vclib/mesh.h>
 #include <vclib/space/core.h>
 
+#include <cstddef>
 #include <set>
+#include <string>
+#include <vector>
 
 namespace vcl {
+
+namespace detail {
+
+template<typename SaveFnQt, typename SaveFnStb, typename SaveFnBmp>
+inline void dispatchSaveImage(
+    const FileFormat&          format,
+    [[maybe_unused]] SaveFnQt&&  saveQt,
+    [[maybe_unused]] SaveFnStb&& saveStb,
+    SaveFnBmp&&                saveBmp)
+{
+#ifdef VCLIB_WITH_QT
+    if (qt::saveImageFormats().contains(format)) {
+        return saveQt();
+    }
+#endif
+
+#ifdef VCLIB_WITH_STB
+    if (stb::saveImageFormats().contains(format)) {
+        return saveStb();
+    }
+#endif
+
+    if (format == FileFormat("bmp")) {
+        return saveBmp();
+    }
+    throw UnknownFileFormatException(
+        format.extensions().empty() ? "" : format.extensions().front());
+}
+
+} // namespace detail
 
 /**
  * @brief Returns the set of image formats supported for saving.
@@ -51,35 +85,117 @@ inline std::set<FileFormat> saveImageFormats()
 }
 
 inline void saveImageData(
-    const std::string&   filename,
-    int                  w,
-    int                  h,
-    const unsigned char* data,
-    uint                 quality = 90)
+    const std::string&    filename,
+    int                   w,
+    int                   h,
+    const unsigned char*  data,
+    [[maybe_unused]] uint quality = 90)
 {
     FileFormat ff = FileInfo::fileFormat(filename);
 
+    detail::dispatchSaveImage(
+        ff,
+        [&]() {
 #ifdef VCLIB_WITH_QT
-    if (qt::saveImageFormats().contains(ff)) {
-        return qt::saveImageData(filename, w, h, data, quality);
-    }
+            qt::saveImageData(filename, w, h, data, quality);
 #endif
-
-#ifdef VCLIB_WITH_TINYGLTF
-    if (stb::saveImageFormats().contains(ff)) {
-        return stb::saveImageData(filename, w, h, data, quality);
-    }
+        },
+        [&]() {
+#ifdef VCLIB_WITH_STB
+            stb::saveImageData(filename, w, h, data, quality);
 #endif
-    if (ff == FileFormat("bmp")) {
-        // save rgb image data into bmp file
-        return saveImageToBmp(filename, w, h, data);
-    }
-    throw UnknownFileFormatException(ff.extensions().front());
+        },
+        [&]() { saveImageToBmp(filename, w, h, data); });
 }
 
-inline void saveImage(const Image& image, const std::string& filename)
+/**
+ * @brief Encodes raw RGBA8/ABGR image pixel data into a memory buffer in the
+ * given image format.
+ *
+ * @tparam Container: Byte container type satisfying detail::ByteBufferConcept.
+ * @param[out] buffer: Destination buffer receiving the encoded image bytes.
+ * @param[in] format: Target image format (e.g. "png", "jpg", "bmp").
+ * @param[in] w: Width of the image in pixels.
+ * @param[in] h: Height of the image in pixels.
+ * @param[in] data: Pointer to the pixel data.
+ * @param[in] quality: Compression quality for lossy formats (0-100).
+ * @throws vcl::UnknownFileFormatException if the format is not supported.
+ */
+template<detail::ByteBufferConcept Container>
+inline void saveImageData(
+    Container&            buffer,
+    const FileFormat&     format,
+    int                   w,
+    int                   h,
+    const unsigned char*  data,
+    [[maybe_unused]] uint quality = 90)
 {
-    saveImageData(filename, image.width(), image.height(), image.data());
+    detail::dispatchSaveImage(
+        format,
+        [&]() {
+#ifdef VCLIB_WITH_QT
+            qt::saveImageData(buffer, format, w, h, data, quality);
+#endif
+        },
+        [&]() {
+#ifdef VCLIB_WITH_STB
+            stb::saveImageData(buffer, format, w, h, data, quality);
+#endif
+        },
+        [&]() { saveImageToBmp(buffer, w, h, data); });
+}
+
+inline void saveImage(
+    const Image&       image,
+    const std::string& filename,
+    uint               quality = 90)
+{
+    saveImageData(
+        filename, image.width(), image.height(), image.data(), quality);
+}
+
+/**
+ * @brief Encodes an Image into an existing memory buffer in the given format.
+ *
+ * @tparam Container: Byte container type satisfying detail::ByteBufferConcept.
+ * @param[in] image: The Image to encode.
+ * @param[out] buffer: Destination buffer receiving the encoded image bytes.
+ * @param[in] format: Target image format (e.g. "png", "jpg", "bmp").
+ * @param[in] quality: Compression quality for lossy formats (0-100).
+ * @throws vcl::UnknownFileFormatException if the format is not supported.
+ */
+template<detail::ByteBufferConcept Container>
+inline void saveImage(
+    const Image&      image,
+    Container&        buffer,
+    const FileFormat& format,
+    uint              quality = 90)
+{
+    saveImageData(
+        buffer, format, image.width(), image.height(), image.data(), quality);
+}
+
+/**
+ * @brief Encodes an Image into a newly allocated vector of bytes in the given
+ * format.
+ *
+ * @tparam ByteType: Byte element type (size 1, defaults to unsigned char).
+ * @param[in] image: The Image to encode.
+ * @param[in] format: Target image format (e.g. "png", "jpg", "bmp").
+ * @param[in] quality: Compression quality for lossy formats (0-100).
+ * @return A vector containing the encoded image bytes.
+ * @throws vcl::UnknownFileFormatException if the format is not supported.
+ */
+template<typename ByteType = unsigned char>
+requires (sizeof(ByteType) == 1)
+inline std::vector<ByteType> saveImageToBuffer(
+    const Image&      image,
+    const FileFormat& format,
+    uint              quality = 90)
+{
+    std::vector<ByteType> buffer;
+    saveImage(image, buffer, format, quality);
+    return buffer;
 }
 
 /**

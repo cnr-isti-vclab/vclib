@@ -8,6 +8,8 @@
 #ifndef VCL_IO_IMAGE_STB_SAVE_H
 #define VCL_IO_IMAGE_STB_SAVE_H
 
+#include "../detail/buffer.h"
+
 #include <vclib/io/exceptions.h>
 #include <vclib/io/file_info.h>
 
@@ -23,10 +25,46 @@
 #pragma clang diagnostic pop
 #endif
 
+#include <cstddef>
+#include <fstream>
 #include <set>
+#include <stdexcept>
 #include <string>
 
 namespace vcl::stb {
+
+namespace detail {
+
+inline int writeStbImageToFunc(
+    stbi_write_func*     func,
+    void*                context,
+    const FileFormat&    format,
+    int                  w,
+    int                  h,
+    const unsigned char* data,
+    uint                 quality)
+{
+    if (format == FileFormat("png")) {
+        stbi_write_force_png_filter =
+            4; // Use Paeth filter for optimal compression
+        return stbi_write_png_to_func(func, context, w, h, 4, data, 0);
+    }
+    else if (format == FileFormat("bmp")) {
+        return stbi_write_bmp_to_func(func, context, w, h, 4, data);
+    }
+    else if (format == FileFormat("tga")) {
+        return stbi_write_tga_to_func(func, context, w, h, 4, data);
+    }
+    else if (format == FileFormat("jpg") || format == FileFormat("jpeg")) {
+        return stbi_write_jpg_to_func(func, context, w, h, 4, data, quality);
+    }
+    else {
+        throw UnknownFileFormatException(
+            format.extensions().empty() ? "" : format.extensions().front());
+    }
+}
+
+} // namespace detail
 
 inline std::set<FileFormat> saveImageFormats()
 {
@@ -47,29 +85,54 @@ inline void saveImageData(
     const unsigned char* data,
     uint                 quality = 90)
 {
-    std::string ext = FileInfo::extension(filename);
-    ext             = toLower(ext);
-    int ret         = 0;
-    if (ext == ".png") {
-        stbi_write_force_png_filter =
-            4; // Use Paeth filter for optimal compression
-        ret = stbi_write_png(filename.c_str(), w, h, 4, data, 0);
-    }
-    else if (ext == ".bmp") {
-        ret = stbi_write_bmp(filename.c_str(), w, h, 4, data);
-    }
-    else if (ext == ".tga") {
-        ret = stbi_write_tga(filename.c_str(), w, h, 4, data);
-    }
-    else if (ext == ".jpg" || ext == ".jpeg") {
-        ret = stbi_write_jpg(filename.c_str(), w, h, 4, data, quality);
-    }
-    else {
-        throw UnknownFileFormatException(ext);
+    FileFormat ff = FileInfo::fileFormat(filename);
+    if (!saveImageFormats().contains(ff)) {
+        throw UnknownFileFormatException(FileInfo::extension(filename));
     }
 
-    if (ret == 0) {
+    std::ofstream file(filename, std::ios::binary);
+    if (!file) {
         throw CannotOpenFileException(filename);
+    }
+
+    auto writeToStream = [](void* context, void* buf, int size) {
+        auto* os = static_cast<std::ofstream*>(context);
+        os->write(static_cast<const char*>(buf), size);
+    };
+
+    int ret = detail::writeStbImageToFunc(
+        writeToStream, &file, ff, w, h, data, quality);
+    if (ret == 0 || !file) {
+        throw CannotOpenFileException(filename);
+    }
+}
+
+template<vcl::detail::ByteBufferConcept Container>
+inline void saveImageData(
+    Container&           buffer,
+    const FileFormat&    format,
+    int                  w,
+    int                  h,
+    const unsigned char* data,
+    uint                 quality = 90)
+{
+    buffer.clear();
+
+    auto writeToBuffer = [](void* context, void* buf, int size) {
+        if (size > 0) {
+            auto* out = static_cast<Container*>(context);
+            vcl::detail::appendBytesToBuffer(
+                *out, buf, static_cast<std::size_t>(size));
+        }
+    };
+
+    int ret = detail::writeStbImageToFunc(
+        writeToBuffer, &buffer, format, w, h, data, quality);
+    if (ret == 0) {
+        throw std::runtime_error(
+            "Failed to save image data to buffer with format: " +
+            (format.extensions().empty() ? std::string() :
+                                           format.extensions().front()));
     }
 }
 

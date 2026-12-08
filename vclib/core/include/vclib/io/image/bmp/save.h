@@ -8,40 +8,25 @@
 #ifndef VCL_IO_IMAGE_BMP_SAVE_H
 #define VCL_IO_IMAGE_BMP_SAVE_H
 
+#include "../detail/buffer.h"
+
 #include <vclib/io/file_info.h>
+
+#include <cstddef>
+#include <fstream>
+#include <stdexcept>
 
 namespace vcl {
 
-/**
- * @brief Save the image data to a BMP file.
- *
- * The data is assumed to be in ABGR format (pixels of 32 bits, 8 bits per
- * channel).
- *
- * @param[in] filename: the name of the file to save. If the extension is not
- * '.bmp', it is added.
- * @param[in] w: the width of the image.
- * @param[in] h: the height of the image.
- * @param[in] data: the pixel data in ABGR format.
- */
-inline void saveImageToBmp(
-    const std::string&   filename,
+namespace detail {
+
+template<typename WriteFn>
+inline void writeBmp(
+    WriteFn&&            write,
     int                  w,
     int                  h,
     const unsigned char* data)
 {
-    std::string fn  = filename;
-    std::string ext = FileInfo::extension(filename);
-    ext             = toLower(ext);
-    if (ext != ".bmp") {
-        fn += ".bmp";
-    }
-
-    std::ofstream file(fn, std::ios::binary);
-    if (!file) {
-        throw std::runtime_error("Failed to open file for writing: " + fn);
-    }
-
     // BMP file header
     unsigned char fileHeader[14] = {
         'B',
@@ -77,31 +62,109 @@ inline void saveImageToBmp(
 
     // Fill in file size
     int fileSize  = 54 + w * h * 4; // Header size + pixel data size
-    fileHeader[2] = (unsigned char) (fileSize);
-    fileHeader[3] = (unsigned char) (fileSize >> 8);
-    fileHeader[4] = (unsigned char) (fileSize >> 16);
-    fileHeader[5] = (unsigned char) (fileSize >> 24);
+    fileHeader[2] = static_cast<unsigned char>(fileSize);
+    fileHeader[3] = static_cast<unsigned char>(fileSize >> 8);
+    fileHeader[4] = static_cast<unsigned char>(fileSize >> 16);
+    fileHeader[5] = static_cast<unsigned char>(fileSize >> 24);
 
     // Fill in image width and height
-    infoHeader[4]  = (unsigned char) (w);
-    infoHeader[5]  = (unsigned char) (w >> 8);
-    infoHeader[6]  = (unsigned char) (w >> 16);
-    infoHeader[7]  = (unsigned char) (w >> 24);
-    infoHeader[8]  = (unsigned char) (h);
-    infoHeader[9]  = (unsigned char) (h >> 8);
-    infoHeader[10] = (unsigned char) (h >> 16);
-    infoHeader[11] = (unsigned char) (h >> 24);
+    infoHeader[4]  = static_cast<unsigned char>(w);
+    infoHeader[5]  = static_cast<unsigned char>(w >> 8);
+    infoHeader[6]  = static_cast<unsigned char>(w >> 16);
+    infoHeader[7]  = static_cast<unsigned char>(w >> 24);
+    infoHeader[8]  = static_cast<unsigned char>(h);
+    infoHeader[9]  = static_cast<unsigned char>(h >> 8);
+    infoHeader[10] = static_cast<unsigned char>(h >> 16);
+    infoHeader[11] = static_cast<unsigned char>(h >> 24);
 
     // Write headers
-    file.write(reinterpret_cast<const char*>(fileHeader), sizeof(fileHeader));
-    file.write(reinterpret_cast<const char*>(infoHeader), sizeof(infoHeader));
+    write(fileHeader, sizeof(fileHeader));
+    write(infoHeader, sizeof(infoHeader));
 
     // Write pixel data (BMP stores pixels bottom-up)
+    const std::size_t rowBytes = static_cast<std::size_t>(w) * 4;
     for (int y = h - 1; y >= 0; --y) {
-        file.write(reinterpret_cast<const char*>(data + y * w * 4), w * 4);
+        write(data + static_cast<std::size_t>(y) * rowBytes, rowBytes);
+    }
+}
+
+} // namespace detail
+
+/**
+ * @brief Save the image data to a BMP file.
+ *
+ * The data is assumed to be in ABGR format (pixels of 32 bits, 8 bits per
+ * channel).
+ *
+ * @param[in] filename: the name of the file to save. If the extension is not
+ * '.bmp', it is added.
+ * @param[in] w: the width of the image.
+ * @param[in] h: the height of the image.
+ * @param[in] data: the pixel data in ABGR format.
+ */
+inline void saveImageToBmp(
+    const std::string&   filename,
+    int                  w,
+    int                  h,
+    const unsigned char* data)
+{
+    std::string fn  = filename;
+    std::string ext = FileInfo::extension(filename);
+    ext             = toLower(ext);
+    if (ext != ".bmp") {
+        fn += ".bmp";
     }
 
+    std::ofstream file(fn, std::ios::binary);
+    if (!file) {
+        throw std::runtime_error("Failed to open file for writing: " + fn);
+    }
+
+    detail::writeBmp(
+        [&](const void* ptr, std::size_t size) {
+            file.write(
+                static_cast<const char*>(ptr),
+                static_cast<std::streamsize>(size));
+        },
+        w,
+        h,
+        data);
+
     file.close();
+}
+
+/**
+ * @brief Encodes the image data in BMP format into a memory buffer.
+ *
+ * The data is assumed to be in ABGR format (pixels of 32 bits, 8 bits per
+ * channel).
+ *
+ * @tparam Container: Byte container type satisfying detail::ByteBufferConcept.
+ * @param[out] buffer: Destination buffer receiving the encoded BMP bytes.
+ * @param[in] w: the width of the image.
+ * @param[in] h: the height of the image.
+ * @param[in] data: the pixel data in ABGR format.
+ */
+template<detail::ByteBufferConcept Container>
+inline void saveImageToBmp(
+    Container&           buffer,
+    int                  w,
+    int                  h,
+    const unsigned char* data)
+{
+    buffer.clear();
+    if constexpr (requires { buffer.reserve(std::size_t {}); }) {
+        buffer.reserve(
+            54 + static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4);
+    }
+
+    detail::writeBmp(
+        [&](const void* ptr, std::size_t size) {
+            detail::appendBytesToBuffer(buffer, ptr, size);
+        },
+        w,
+        h,
+        data);
 }
 
 } // namespace vcl
