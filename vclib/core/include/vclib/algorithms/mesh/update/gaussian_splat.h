@@ -83,7 +83,7 @@ void setVertexGaussianSplatSHDegree(MeshType& mesh, uint degree)
  */
 template<MeshConcept MeshType>
 requires HasVertexGaussianSplat<MeshType>
-uint uniformVertexGaussianSplatSHDegree(MeshType& mesh)
+uint setUniformVertexGaussianSplatSHDegree(MeshType& mesh)
 {
     requireVertexGaussianSplat(mesh);
 

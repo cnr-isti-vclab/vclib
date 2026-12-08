@@ -2515,7 +2515,7 @@ void edgeAdjacentEdgesToBuffer(
  *
  * @ingroup export_buffer
  */
-template<ElemId ELEM_ID, MeshConcept MeshType>
+template<MeshConcept MeshType>
 void vertexGaussianSplatShapeToBuffer(
     const MeshType&              mesh,
     auto*                        buffer,
@@ -2525,14 +2525,13 @@ void vertexGaussianSplatShapeToBuffer(
     using namespace detail;
     using IndexType = typename MeshType::IndexType;
 
-    requireElementComponent<ELEM_ID, CompId::GAUSSIAN_SPLAT>(mesh);
+    requireVertexGaussianSplat(mesh);
 
-    const auto NUM_ROWS = numRows == MeshType::NULL_INDEX ?
-                                      mesh.template count<ELEM_ID>() :
-                                      numRows;
+    const auto NUM_ROWS =
+        numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
 
     for (IndexType   i = 0;
-             const auto& gs : mesh.template elements<ELEM_ID>() | views::gaussianSplats) {
+             const auto& gs : mesh.vertices() | views::gaussianSplats) {
 
             const auto NUM_COLS = 8;
 
@@ -2575,7 +2574,7 @@ void vertexGaussianSplatShapeToBuffer(
  *
  * @ingroup export_buffer
  */
-template<ElemId ELEM_ID, MeshConcept MeshType>
+template<MeshConcept MeshType>
 void vertexGaussianSplatSHCoeffsToBuffer(
     const MeshType&              mesh,
     auto*                        buffer,
@@ -2585,14 +2584,13 @@ void vertexGaussianSplatSHCoeffsToBuffer(
     using namespace detail;
     using IndexType = typename MeshType::IndexType;
 
-    requireElementComponent<ELEM_ID, CompId::GAUSSIAN_SPLAT>(mesh);
+    requireVertexGaussianSplat(mesh);
 
-    const auto NUM_ROWS = numRows == MeshType::NULL_INDEX ?
-                              mesh.template count<ELEM_ID>() :
-                              numRows;
+    const auto NUM_ROWS =
+        numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
 
     for (IndexType   i = 0;
-         const auto& gs : mesh.template elements<ELEM_ID>() | views::gaussianSplats) {
+         const auto& gs : mesh.vertices() | views::gaussianSplats) {
 
         const auto NUM_COLS = gs.shCoeffs().size();
 

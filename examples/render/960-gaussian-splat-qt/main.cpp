@@ -18,7 +18,7 @@ int main(int argc, char** argv)
 
     vcl::pushDefaultEditors(mv);
 
-     // load and set up a drawable mesh
+    // load and set up a drawable mesh
     vcl::DrawableMesh<vcl::PointCloud> drawable = getDrawableMesh<vcl::PointCloud>("splat/cactus_142k.ply");
 
     // add the drawable mesh to the scene

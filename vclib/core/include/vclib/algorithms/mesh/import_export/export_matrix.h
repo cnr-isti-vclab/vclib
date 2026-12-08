@@ -2082,14 +2082,13 @@ Matrix edgeAdjacentEdgesMatrix(const MeshType& mesh)
 template<MatrixConcept Matrix, MeshConcept MeshType>
 Matrix vertexGaussianSplatShapeMatrix(const MeshType& mesh)
 {
-    const ElemId ELEM_ID = ElemId::VERTEX;
     uint NUM_COLS = 8;
 
-    Matrix vGSSM(mesh.template count<ELEM_ID>(), NUM_COLS);
+    Matrix vGSSM(mesh.vertexCount(), NUM_COLS);
 
     MatrixStorageType stg = matrixStorageType<Matrix>();
 
-    vertexGaussianSplatShapeToBuffer<ELEM_ID>(mesh, vGSSM.data(), stg);
+    vertexGaussianSplatShapeToBuffer(mesh, vGSSM.data(), stg);
 
     return vGSSM;
 }
@@ -2127,14 +2126,13 @@ Matrix vertexGaussianSplatShapeMatrix(const MeshType& mesh)
 template<MatrixConcept Matrix, MeshConcept MeshType>
 Matrix vertexGaussianSplatSHCoeffsMatrix(const MeshType& mesh)
 {
-    const ElemId ELEM_ID = ElemId::VERTEX;
-    uint NUM_COLS = mesh.template elements<ELEM_ID>()[0].gaussianSplat().shCoeffs().size();
+    uint NUM_COLS = mesh.vertex(0).gaussianSplat().shCoeffs().size();
 
-    Matrix vGSSHCM(mesh.template count<ELEM_ID>(), NUM_COLS);
+    Matrix vGSSHCM(mesh.vertexCount(), NUM_COLS);
 
     MatrixStorageType stg = matrixStorageType<Matrix>();
 
-    vertexGaussianSplatSHCoeffsToBuffer<ELEM_ID>(mesh, vGSSHCM.data(), stg);
+    vertexGaussianSplatSHCoeffsToBuffer(mesh, vGSSHCM.data(), stg);
 
     return vGSSHCM;
 }

@@ -11,9 +11,6 @@
 #include <vclib/imgui/mesh_viewer.h>
 #include <vclib/render/mesh_viewer.h>
 
-#include <vclib/algorithms/mesh/stat/bounding_box.h>
-#include <vclib/algorithms/mesh/update/transform.h>
-
 int main(int argc, char** argv)
 {
     vcl::glfw::Application app(argc, argv);
