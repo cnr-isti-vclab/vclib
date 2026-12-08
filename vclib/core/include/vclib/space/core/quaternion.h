@@ -22,10 +22,13 @@ namespace vcl {
  * Note that the scalar part is stored in the `w` component, while the vector
  * part is stored in the `x`, `y` and `z` components.
  *
- * @note Note that internally the coefficients are stored in the following
- * order: [x, y, z, w]. This means that accessing to the first component of the
- * quaternion (index 0) will return the `x` component, and the last component
- * (index 3) will return the `w` component.
+ * @note Internally (e.g., via `coeffs()` or when constructing from a raw
+ * `const Scalar*` buffer or 4D vector), the coefficients are stored in
+ * `[x, y, z, w]` order: index `0` is `x` and index `3` is `w`.
+ *
+ * @warning Conversely, the 4-scalar constructor `Quaternion(w, x, y, z)`
+ * (inherited from `Eigen::Quaternion`) and `set(w, x, y, z)` take the scalar
+ * `w` component **first**, in `(w, x, y, z)` order.
  *
  * @tparam Scalar: the scalar used to represent the quaternion.
  *

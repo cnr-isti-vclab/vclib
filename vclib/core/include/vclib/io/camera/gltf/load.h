@@ -99,10 +99,10 @@ inline std::vector<CameraType> loadCamerasGltf(const std::string& filename)
                     }
                     if (node.rotation.size() == 4) {
                         rotation = vcl::Quaterniond(
+                            node.rotation[3],
                             node.rotation[0],
                             node.rotation[1],
-                            node.rotation[2],
-                            node.rotation[3]);
+                            node.rotation[2]);
                     }
                     if (node.scale.size() == 3) {
                         scale = vcl::Point3d(

@@ -17,6 +17,7 @@
 
 #include <tiny_gltf.h>
 
+#include <map>
 #include <regex>
 
 namespace vcl::detail {
@@ -852,79 +853,92 @@ bool loadGltfAttribute(
  */
 template<MeshConcept MeshType, LoggerConcept LogType>
 void loadGltfMeshPrimitive(
-    MeshType&                  m,
-    MeshInfo&                  info,
-    const tinygltf::Model&     model,
-    const tinygltf::Primitive& p,
-    const LoadSettings&        settings,
-    LogType&                   log)
+    MeshType&                               m,
+    MeshInfo&                               info,
+    const tinygltf::Model&                  model,
+    const tinygltf::Primitive&              p,
+    const LoadSettings&                     settings,
+    LogType&                                log,
+    std::map<std::map<std::string, int>, uint>& loadedAttributeFirstVertices)
 {
     int materialId = loadGltfPrimitiveMaterial(m, model, p);
 
-    uint firstVertex = m.vertexCount();
-
-    // load vertex position attribute
-    loadGltfAttribute(
-        m,
-        firstVertex,
-        settings.enableOptionalComponents,
-        model,
-        p,
-        GltfAttrType::POSITION);
-    info.setVertices();
-
-    bool lvn = loadGltfAttribute(
-        m,
-        firstVertex,
-        settings.enableOptionalComponents,
-        model,
-        p,
-        GltfAttrType::NORMAL);
-    info.setVertexNormal(lvn);
-
-    bool lvc = loadGltfAttribute(
-        m,
-        firstVertex,
-        settings.enableOptionalComponents,
-        model,
-        p,
-        GltfAttrType::COLOR_0);
-    if (lvc) {
-        info.setVertexColor();
+    uint firstVertex      = 0;
+    bool sharedAttributes = false;
+    auto attrIt           = loadedAttributeFirstVertices.find(p.attributes);
+    if (attrIt != loadedAttributeFirstVertices.end()) {
+        firstVertex      = attrIt->second;
+        sharedAttributes = true;
     }
+    else {
+        firstVertex = m.vertexCount();
+        loadedAttributeFirstVertices.emplace(p.attributes, firstVertex);
 
-    bool lvt = loadGltfAttribute(
-        m,
-        firstVertex,
-        settings.enableOptionalComponents,
-        model,
-        p,
-        GltfAttrType::TEXCOORD_0);
-    if (lvt) {
-        info.setVertexTexCoord();
-    }
+        // load vertex position attribute
+        loadGltfAttribute(
+            m,
+            firstVertex,
+            settings.enableOptionalComponents,
+            model,
+            p,
+            GltfAttrType::POSITION);
+        info.setVertices();
 
-    bool lvtan = loadGltfAttribute(
-        m,
-        firstVertex,
-        settings.enableOptionalComponents,
-        model,
-        p,
-        GltfAttrType::TANGENT);
-    if (lvtan) {
-        info.setVertexTangent();
-    }
-
-    if constexpr (HasVertexMaterialIndex<MeshType>) {
-        if (settings.enableOptionalComponents) {
-            enableIfVertexMaterialIndexOptional(m);
+        bool lvn = loadGltfAttribute(
+            m,
+            firstVertex,
+            settings.enableOptionalComponents,
+            model,
+            p,
+            GltfAttrType::NORMAL);
+        if (lvn) {
+            info.setVertexNormal();
         }
-        if (m.isVertexMaterialIndexAvailable()) {
-            uint vnum = m.vertexCount();
-            for (uint v = firstVertex; v < vnum; ++v) {
-                m.vertex(v).materialIndex() = materialId;
+
+        bool lvc = loadGltfAttribute(
+            m,
+            firstVertex,
+            settings.enableOptionalComponents,
+            model,
+            p,
+            GltfAttrType::COLOR_0);
+        if (lvc) {
+            info.setVertexColor();
+        }
+
+        bool lvt = loadGltfAttribute(
+            m,
+            firstVertex,
+            settings.enableOptionalComponents,
+            model,
+            p,
+            GltfAttrType::TEXCOORD_0);
+        if (lvt) {
+            info.setVertexTexCoord();
+        }
+
+        bool lvtan = loadGltfAttribute(
+            m,
+            firstVertex,
+            settings.enableOptionalComponents,
+            model,
+            p,
+            GltfAttrType::TANGENT);
+        if (lvtan) {
+            info.setVertexTangent();
+        }
+
+        if constexpr (HasVertexMaterialIndex<MeshType>) {
+            if (settings.enableOptionalComponents) {
+                enableIfVertexMaterialIndexOptional(m);
             }
-            info.setVertexMaterialIndex();
+            if (m.isVertexMaterialIndexAvailable()) {
+                uint vnum = m.vertexCount();
+                for (uint v = firstVertex; v < vnum; ++v) {
+                    m.vertex(v).materialIndex() = materialId;
+                }
+                info.setVertexMaterialIndex();
+            }
         }
     }
 
@@ -943,6 +957,19 @@ void loadGltfMeshPrimitive(
                 info.setTriangleMesh();
                 info.setFaces();
                 info.setFaceVertexReferences();
+
+                if constexpr (HasVertexMaterialIndex<MeshType>) {
+                    if (sharedAttributes &&
+                        m.isVertexMaterialIndexAvailable() &&
+                        materialId >= 0) {
+                        for (uint f = firstFace; f < m.faceCount(); ++f) {
+                            auto face = m.face(f);
+                            for (uint j = 0; j < face.vertexCount(); ++j) {
+                                face.vertex(j).materialIndex() = materialId;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -950,8 +977,7 @@ void loadGltfMeshPrimitive(
     if constexpr (HasEdges<MeshType>) {
         // if primitive mode is GL_LINES, we can load edges
         if (p.mode == TINYGLTF_MODE_LINE) {
-            uint firstEdge = m.edgeCount();
-            bool lti       = loadGltfAttribute(
+            bool lti = loadGltfAttribute(
                 m,
                 firstVertex,
                 settings.enableOptionalComponents,
@@ -964,6 +990,26 @@ void loadGltfMeshPrimitive(
             }
         }
     }
+}
+
+/**
+ * @brief loads the given primitive into the mesh
+ * @param m
+ * @param model
+ * @param p
+ */
+template<MeshConcept MeshType, LoggerConcept LogType>
+void loadGltfMeshPrimitive(
+    MeshType&                  m,
+    MeshInfo&                  info,
+    const tinygltf::Model&     model,
+    const tinygltf::Primitive& p,
+    const LoadSettings&        settings,
+    LogType&                   log)
+{
+    std::map<std::map<std::string, int>, uint> loadedAttributeFirstVertices;
+    loadGltfMeshPrimitive(
+        m, info, model, p, settings, log, loadedAttributeFirstVertices);
 }
 
 /**
@@ -995,9 +1041,12 @@ void gltfLoadMesh(
 
     log.startProgress("Reading primitives", tm.primitives.size());
 
+    std::map<std::map<std::string, int>, uint> loadedAttributeFirstVertices;
+
     // for each primitive, load it into the mesh
     for (uint i = 0; const tinygltf::Primitive& p : tm.primitives) {
-        loadGltfMeshPrimitive(m, info, model, p, settings, log);
+        loadGltfMeshPrimitive(
+            m, info, model, p, settings, log, loadedAttributeFirstVertices);
         log.progress(++i);
     }
 
