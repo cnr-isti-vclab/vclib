@@ -46,9 +46,7 @@ void setVertexGaussianSplatSHDegree(MeshType& mesh, uint degree)
 
     using GSType = typename VertexType<MeshType>::GaussianSplatType;
 
-    const uint shCoeffCount =
-        (degree == UINT_NULL) ? 0u :
-                                GSType::SH_COLOR * (degree + 1) * (degree + 1);
+    const uint shCoeffCount = GSType::shCoeffsCount(degree);
 
     for (auto&& gs : mesh.vertices() | views::gaussianSplats) {
         gs.resizeSHCoeffs(shCoeffCount);

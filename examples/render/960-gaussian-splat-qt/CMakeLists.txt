@@ -14,8 +14,3 @@ vclib_add_example(${EXAMPLE_NAME}
     MODULE render
     SOURCES ${SOURCES}
 )
-
-target_include_directories(
-    vclib-render-example-${EXAMPLE_NAME}
-    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
-)
