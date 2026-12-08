@@ -84,6 +84,8 @@ ReadFromGPUBuffer::ReadFromGPUBuffer(
     const uint pixelCount = uint(mBlitSize.x()) * uint(mBlitSize.y());
     if (target == Target::DEPTH)
         mReadData = FloatData(pixelCount);
+    else if (target == Target::ID)
+        mReadData = ByteData(pixelCount * 8); // 8 bytes for 64-bit ID
     else
         mReadData = ByteData(pixelCount * 4);
 
@@ -96,11 +98,50 @@ ReadFromGPUBuffer::ReadFromGPUBuffer(
                                  clearColor.rgba();
 
     // Create the offscreen framebuffer
-    mOffscreenFbh.create(
-        uint16_t(size.x()),
-        uint16_t(size.y()),
-        offscreenColorFormat(),
-        offscreenDepthFormat());
+    if (target == Target::ID) {
+        // For ID reading, we use Multiple Render Targets (MRT)
+        // target 0: Color attachment (Object ID in lower 16 bits + Custom ID in
+        // upper 16 bits)
+        // target 1: Color attachment (Element ID)
+        // target 2: Depth attachment
+        bgfx::TextureHandle fbtextures[3];
+        const uint64_t      kMRTRenderBufferflags =
+            BGFX_TEXTURE_RT | BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT |
+            BGFX_SAMPLER_MIP_POINT | BGFX_SAMPLER_U_CLAMP |
+            BGFX_SAMPLER_V_CLAMP;
+
+        fbtextures[0] = bgfx::createTexture2D(
+            uint16_t(size.x()),
+            uint16_t(size.y()),
+            false,
+            1,
+            offscreenColorFormat(),
+            kMRTRenderBufferflags);
+        fbtextures[1] = bgfx::createTexture2D(
+            uint16_t(size.x()),
+            uint16_t(size.y()),
+            false,
+            1,
+            offscreenColorFormat(),
+            kMRTRenderBufferflags);
+        fbtextures[2] = bgfx::createTexture2D(
+            uint16_t(size.x()),
+            uint16_t(size.y()),
+            false,
+            1,
+            offscreenDepthFormat(),
+            kMRTRenderBufferflags);
+
+        mOffscreenFbh.create(fbtextures, 3, true);
+    }
+    else {
+        // For COLOR or DEPTH, a standard framebuffer is sufficient
+        mOffscreenFbh.create(
+            uint16_t(size.x()),
+            uint16_t(size.y()),
+            offscreenColorFormat(),
+            offscreenDepthFormat());
+    }
     assert(mOffscreenFbh.isValid());
 
     // Initialize the view
@@ -111,13 +152,23 @@ ReadFromGPUBuffer::ReadFromGPUBuffer(
         clearValue,
         Context::DEFAULT_CLEAR_DEPTH,
         Context::DEFAULT_CLEAR_STENCIL);
+
+    // For MRT, set clear for the second attachment as well using the multiple
+    // attachment clear function if needed, but setViewClear clears all color
+    // attachments by default.
     bgfx::setViewRect(
         mViewOffscreenId, 0, 0, uint16_t(size.x()), uint16_t(size.y()));
     bgfx::touch(mViewOffscreenId);
 
-    mBlitTexture = bgfx::createTexture2D(
+    mBlitTexture[0] = bgfx::createTexture2D(
         mBlitSize.x(), mBlitSize.y(), false, 1, blitFormat, kBlitFlags);
-    assert(bgfx::isValid(mBlitTexture));
+    assert(bgfx::isValid(mBlitTexture[0]));
+
+    if (target == Target::ID) {
+        mBlitTexture[1] = bgfx::createTexture2D(
+            mBlitSize.x(), mBlitSize.y(), false, 1, blitFormat, kBlitFlags);
+        assert(bgfx::isValid(mBlitTexture[1]));
+    }
 }
 
 ReadFromGPUBuffer::ReadFromGPUBuffer(uint maxByteSize) :
@@ -183,6 +234,7 @@ void ReadFromGPUBuffer::swap(ReadFromGPUBuffer& other) noexcept
     swap(mReadData, other.mReadData);
     swap(mReadCallback, other.mReadCallback);
     swap(mPoint, other.mPoint);
+    swap(mRadius, other.mRadius);
     swap(mSize, other.mSize);
     // FRAMEBUFFER
     swap(mOffscreenFbh, other.mOffscreenFbh);
@@ -258,12 +310,14 @@ bool ReadFromGPUBuffer::isAvailable(uint32_t currentFrame) const
 
 bool ReadFromGPUBuffer::setPendingRead(
     Point2i            point,
-    CallbackReadBuffer callback)
+    CallbackReadBuffer callback,
+    uint               radius)
 {
     if (!isValid() || mSource != Source::FRAMEBUFFER || mPending || mSubmitted)
         return false;
 
     mPoint        = point;
+    mRadius       = radius;
     mReadCallback = callback;
     mPending      = true;
     return true;
@@ -401,16 +455,21 @@ std::vector<uint8_t> ReadFromGPUBuffer::getResultsCopy() const
 
 void ReadFromGPUBuffer::destroyFramebufferResources()
 {
-    if (bgfx::isValid(mBlitTexture)) {
-        if (Context::isInitialized())
-            bgfx::destroy(mBlitTexture);
-        mBlitTexture = BGFX_INVALID_HANDLE;
+    if (bgfx::isValid(mBlitTexture[0])) {
+        assert(Context::isInitialized());
+        bgfx::destroy(mBlitTexture[0]);
+        mBlitTexture[0] = BGFX_INVALID_HANDLE;
+    }
+    if (bgfx::isValid(mBlitTexture[1])) {
+        assert(Context::isInitialized());
+        bgfx::destroy(mBlitTexture[1]);
+        mBlitTexture[1] = BGFX_INVALID_HANDLE;
     }
     // FrameBuffer handles its own destruction
     mOffscreenFbh.destroy();
     if (mViewOffscreenId != BGFX_INVALID_VIEW) {
-        if (Context::isInitialized())
-            Context::instance().releaseViewId(mViewOffscreenId);
+        assert(Context::isInitialized());
+        Context::instance().releaseViewId(mViewOffscreenId);
         mViewOffscreenId = BGFX_INVALID_VIEW;
     }
 }
@@ -418,13 +477,13 @@ void ReadFromGPUBuffer::destroyFramebufferResources()
 void ReadFromGPUBuffer::destroyComputeResources()
 {
     if (bgfx::isValid(mGPUTexHandle)) {
-        if (Context::isInitialized())
-            bgfx::destroy(mGPUTexHandle);
+        assert(Context::isInitialized());
+        bgfx::destroy(mGPUTexHandle);
         mGPUTexHandle = BGFX_INVALID_HANDLE;
     }
     if (bgfx::isValid(mCPUTexHandle)) {
-        if (Context::isInitialized())
-            bgfx::destroy(mCPUTexHandle);
+        assert(Context::isInitialized());
+        bgfx::destroy(mCPUTexHandle);
         mCPUTexHandle = BGFX_INVALID_HANDLE;
     }
 }
@@ -432,7 +491,7 @@ void ReadFromGPUBuffer::destroyComputeResources()
 void ReadFromGPUBuffer::submitFramebufferBlit()
 {
     // Determine which framebuffer attachment to read from:
-    // COLOR → attachment 0, DEPTH → attachment 1, ID → attachment 0
+    // COLOR → attachment 0, DEPTH → attachment 1, ID → attachment 0 & 1
     const uint8_t attachment =
         (mTarget == Target::DEPTH) ? uint8_t(1) : uint8_t(0);
     const bgfx::TextureHandle srcBuffer =
@@ -445,30 +504,59 @@ void ReadFromGPUBuffer::submitFramebufferBlit()
         // textures on all backends); the queried pixel is extracted in
         // performFramebufferRead.
         bgfx::TextureRegion dstRegion;
-        dstRegion.handle = mBlitTexture;
+        dstRegion.handle = mBlitTexture[0];
         bgfx::TextureRegion srcRegion;
         srcRegion.handle = srcBuffer;
         bgfx::blit(mViewOffscreenId, dstRegion, srcRegion);
 
         bgfx::TextureRegion readRegion;
-        readRegion.handle = mBlitTexture;
+        readRegion.handle = mBlitTexture[0];
         mFrameAvailable =
             bgfx::read(readRegion, std::get<FloatData>(mReadData).data());
     } break;
 
-    case Target::COLOR:
-    case Target::ID: {
+    case Target::COLOR: {
         assert(std::holds_alternative<ByteData>(mReadData));
         bgfx::TextureRegion dstRegion;
-        dstRegion.handle = mBlitTexture;
+        dstRegion.handle = mBlitTexture[0];
         bgfx::TextureRegion srcRegion;
         srcRegion.handle = srcBuffer;
         bgfx::blit(mViewOffscreenId, dstRegion, srcRegion);
 
         bgfx::TextureRegion readRegion;
-        readRegion.handle = mBlitTexture;
+        readRegion.handle = mBlitTexture[0];
         mFrameAvailable =
             bgfx::read(readRegion, std::get<ByteData>(mReadData).data());
+    } break;
+
+    case Target::ID: {
+        assert(std::holds_alternative<ByteData>(mReadData));
+        const bgfx::TextureHandle srcBuffer2 =
+            bgfx::getTexture(mOffscreenFbh, 1);
+
+        bgfx::TextureRegion dstRegion0;
+        dstRegion0.handle = mBlitTexture[0];
+        bgfx::TextureRegion srcRegion0;
+        srcRegion0.handle = srcBuffer;
+        bgfx::blit(mViewOffscreenId, dstRegion0, srcRegion0);
+
+        bgfx::TextureRegion dstRegion1;
+        dstRegion1.handle = mBlitTexture[1];
+        bgfx::TextureRegion srcRegion1;
+        srcRegion1.handle = srcBuffer2;
+        bgfx::blit(mViewOffscreenId, dstRegion1, srcRegion1);
+
+        uint8_t*   dataPtr    = std::get<ByteData>(mReadData).data();
+        const uint pixelCount = uint(mBlitSize.x()) * uint(mBlitSize.y());
+
+        // read schedule reads. We need to wait for the latest one.
+        bgfx::TextureRegion readRegion0;
+        readRegion0.handle = mBlitTexture[0];
+        bgfx::read(readRegion0, dataPtr);
+
+        bgfx::TextureRegion readRegion1;
+        readRegion1.handle = mBlitTexture[1];
+        mFrameAvailable    = bgfx::read(readRegion1, dataPtr + pixelCount * 4);
     } break;
 
     default: assert(false && "FRAMEBUFFER submit called with RAW target");
@@ -498,15 +586,60 @@ void ReadFromGPUBuffer::performFramebufferRead() const
     case Target::ID: {
         assert(std::holds_alternative<ByteData>(mReadData));
         const auto& data = std::get<ByteData>(mReadData);
-        if (data.size() == 4) {
+        if (data.size() == 8) {
+            // Full buffer readback (1 pixel size): return directly
             mReadCallback(mReadData);
         }
         else {
-            ByteData   idPixel(4);
-            const auto offset =
-                (uint(mPoint.y()) * mBlitSize.x() + uint(mPoint.x())) * 4;
-            std::copy_n(data.begin() + offset, 4, idPixel.begin());
-            mReadCallback(idPixel);
+            const uint pixelCount = uint(mBlitSize.x()) * uint(mBlitSize.y());
+
+            int startX = std::max(0, mPoint.x() - (int) mRadius);
+            int endX =
+                std::min((int) mBlitSize.x() - 1, mPoint.x() + (int) mRadius);
+            int startY = std::max(0, mPoint.y() - (int) mRadius);
+            int endY =
+                std::min((int) mBlitSize.y() - 1, mPoint.y() + (int) mRadius);
+
+            uint width  = endX - startX + 1;
+            uint height = endY - startY + 1;
+
+            if (width == 1 && height == 1) {
+                ByteData   idPixel(8);
+                const auto offset =
+                    uint(mPoint.y()) * mBlitSize.x() + uint(mPoint.x());
+
+                // First 4 bytes: target 0 (Object ID in lower 16 bits + Custom
+                // ID in upper 16 bits)
+                std::copy_n(data.begin() + (offset * 4), 4, idPixel.begin());
+                // Next 4 bytes: target 1 (Element ID), stored after target 0's
+                // data
+                std::copy_n(
+                    data.begin() + (pixelCount * 4) + (offset * 4),
+                    4,
+                    idPixel.begin() + 4);
+
+                mReadCallback(idPixel);
+            }
+            else {
+                ByteData windowData(width * height * 8);
+                uint     outIdx = 0;
+
+                for (int y = startY; y <= endY; ++y) {
+                    for (int x = startX; x <= endX; ++x) {
+                        const auto offset = uint(y) * mBlitSize.x() + uint(x);
+                        std::copy_n(
+                            data.begin() + (offset * 4),
+                            4,
+                            windowData.begin() + outIdx * 8);
+                        std::copy_n(
+                            data.begin() + (pixelCount * 4) + (offset * 4),
+                            4,
+                            windowData.begin() + outIdx * 8 + 4);
+                        outIdx++;
+                    }
+                }
+                mReadCallback(windowData);
+            }
         }
     } break;
 
@@ -529,6 +662,7 @@ void ReadFromGPUBuffer::resetSubmissionState()
     mFrameAvailable = 0;
     mReadCallback   = nullptr;
     mPoint          = {0, 0};
+    mRadius         = 0;
 }
 
 } // namespace vcl::detail

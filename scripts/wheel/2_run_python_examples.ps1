@@ -20,8 +20,16 @@ try {
             Write-Host ""
         }
 
+        Write-Host "=== Running pytest tests/bindings ==="
+        & $pythonExe -m pytest --verbose tests/bindings
+        $testsFailed = $LASTEXITCODE -ne 0
+        Write-Host ""
+
         if ($failed.Count -gt 0) {
             Write-Error "Failed examples:`n  $($failed -join "`n  ")"
+        }
+
+        if ($failed.Count -gt 0 -or $testsFailed) {
             exit 1
         }
     } else {

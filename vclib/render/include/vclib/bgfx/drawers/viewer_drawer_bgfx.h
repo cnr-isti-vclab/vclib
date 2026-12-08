@@ -108,7 +108,7 @@ public:
     void onDrawId(uint viewId) override
     {
         DrawObjectSettings settings;
-        settings.objectId = Base::id();
+        settings.objectId = 0;
         settings.viewId   = viewId;
 
         setViewTransform(viewId);

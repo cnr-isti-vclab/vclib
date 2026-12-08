@@ -5,11 +5,16 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
+#include <vclib/bindings/render/application.h>
 #include <vclib/bindings/render/headless_mesh_viewer.h>
 #include <vclib/bindings/render/mesh_viewer_common.h>
 #include <vclib/render/headless_mesh_viewer.h>
+#include <vclib/render/mesh_viewer.h>
+
+#include <pybind11/stl.h>
 
 #include <memory>
+#include <vector>
 
 namespace vcl::bind {
 
@@ -21,7 +26,10 @@ void initHeadlessMeshViewer(pybind11::module& m)
         m, "HeadlessMeshViewer");
 
     c.def(
-        py::init<const std::string&, uint, uint>(),
+        py::init([](const std::string& title, uint width, uint height) {
+            return makeContextBoundShared<HeadlessMeshViewer>(
+                title, width, height);
+        }),
         py::arg("title")  = "VCLib Headless Mesh Viewer",
         py::arg("width")  = 1024,
         py::arg("height") = 768);
@@ -65,6 +73,10 @@ void initHeadlessMeshViewer(pybind11::module& m)
         py::arg("multiplier") = 1,
         py::call_guard<py::gil_scoped_release>());
 
+    c.def("push_default_editors", [](HeadlessMeshViewer& self) {
+        vcl::pushDefaultEditors(self);
+    });
+
     populateCommonMeshViewerBindings(c);
 
     c.def("reset_camera", &HeadlessMeshViewer::resetCamera);
@@ -102,6 +114,62 @@ void initHeadlessMeshViewer(pybind11::module& m)
     c.def(
         "show",
         &HeadlessMeshViewer::show,
+        py::call_guard<py::gil_scoped_release>());
+
+    c.def(
+        "simulate_key_press",
+        &HeadlessMeshViewer::simulateKeyPress,
+        py::arg("key"),
+        py::call_guard<py::gil_scoped_release>());
+    c.def(
+        "simulate_key_release",
+        &HeadlessMeshViewer::simulateKeyRelease,
+        py::arg("key"),
+        py::call_guard<py::gil_scoped_release>());
+    c.def(
+        "simulate_mouse_move",
+        &HeadlessMeshViewer::simulateMouseMove,
+        py::arg("x"),
+        py::arg("y"),
+        py::call_guard<py::gil_scoped_release>());
+    c.def(
+        "simulate_mouse_press",
+        &HeadlessMeshViewer::simulateMousePress,
+        py::arg("button"),
+        py::arg("x"),
+        py::arg("y"),
+        py::call_guard<py::gil_scoped_release>());
+    c.def(
+        "simulate_mouse_release",
+        &HeadlessMeshViewer::simulateMouseRelease,
+        py::arg("button"),
+        py::arg("x"),
+        py::arg("y"),
+        py::call_guard<py::gil_scoped_release>());
+    c.def(
+        "simulate_mouse_double_click",
+        &HeadlessMeshViewer::simulateMouseDoubleClick,
+        py::arg("button"),
+        py::arg("x"),
+        py::arg("y"),
+        py::call_guard<py::gil_scoped_release>());
+    c.def(
+        "simulate_mouse_scroll",
+        &HeadlessMeshViewer::simulateMouseScroll,
+        py::arg("x"),
+        py::arg("y"),
+        py::call_guard<py::gil_scoped_release>());
+    c.def(
+        "simulate_set_modifiers",
+        [](HeadlessMeshViewer&                   self,
+           const std::vector<KeyModifier::Enum>& modifiers) {
+            KeyModifiers mods;
+            for (auto mod : modifiers) {
+                mods[mod] = true;
+            }
+            self.simulateSetModifiers(mods);
+        },
+        py::arg("modifiers"),
         py::call_guard<py::gil_scoped_release>());
 }
 

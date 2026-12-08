@@ -46,6 +46,7 @@ def run_render_test(
     zoom=0.0,
     max_diff=2,
     fail_percentage=0.005,
+    post_setup=None,
 ):
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
@@ -60,6 +61,9 @@ def run_render_test(
 
     if angle_y != 0.0:
         mv.trackball_rotate(vcl.Point3(0.0, 1.0, 0.0), angle_y)
+
+    if post_setup is not None:
+        post_setup(mv)
 
     rendered_image = mv.screenshot()
     assert not rendered_image.is_null()
