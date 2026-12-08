@@ -2497,10 +2497,15 @@ void edgeAdjacentEdgesToBuffer(
  * @brief Export the vertex gaussian splat shape of a mesh to a buffer.
  *
  * This function exports the vertex gaussian splat shape of a mesh to a buffer.
- * The shape is composed of the gaussian splat rotation, scale and opacity,
- * Vertices are stored in the buffer following the order they appear in the
- * mesh. The buffer must be preallocated with the correct size (number of
+ * For each vertex, 8 scalar values are exported in the following order:
+ * `[rx, ry, rz, rw, sx, sy, sz, opacity]`, where `(rx, ry, rz, rw)` is the
+ * rotation quaternion, `(sx, sy, sz)` is the scale, and `opacity` is the
+ * opacity. Vertices are stored in the buffer following the order they appear in
+ * the mesh. The buffer must be preallocated with the correct size (number of
  * vertices times 8).
+ *
+ * @throws vcl::MissingComponentException if the mesh does not have per-vertex
+ * gaussian splats available.
  *
  * @note This function does not guarantee that the rows of the matrix
  * correspond to the vertex indices of the mesh. This scenario is possible
@@ -2527,28 +2532,26 @@ void vertexGaussianSplatShapeToBuffer(
 
     requireVertexGaussianSplat(mesh);
 
-    const auto NUM_ROWS =
+    constexpr uint NUM_COLS = 8;
+    const auto     NUM_ROWS =
         numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
 
     for (IndexType   i = 0;
-             const auto& gs : mesh.vertices() | views::gaussianSplats) {
+         const auto& gs : mesh.vertices() | views::gaussianSplats) {
+        // rotation quaternion
+        at(buffer, i, 0, NUM_ROWS, NUM_COLS, storage) = gs.rotation().x();
+        at(buffer, i, 1, NUM_ROWS, NUM_COLS, storage) = gs.rotation().y();
+        at(buffer, i, 2, NUM_ROWS, NUM_COLS, storage) = gs.rotation().z();
+        at(buffer, i, 3, NUM_ROWS, NUM_COLS, storage) = gs.rotation().w();
+        // scale
+        at(buffer, i, 4, NUM_ROWS, NUM_COLS, storage) = gs.scale().x();
+        at(buffer, i, 5, NUM_ROWS, NUM_COLS, storage) = gs.scale().y();
+        at(buffer, i, 6, NUM_ROWS, NUM_COLS, storage) = gs.scale().z();
+        // opacity
+        at(buffer, i, 7, NUM_ROWS, NUM_COLS, storage) = gs.opacity();
 
-            const auto NUM_COLS = 8;
-
-            // rotation quaternion
-            at(buffer, i, 0, NUM_ROWS, NUM_COLS, storage) = gs.rotation().x();
-            at(buffer, i, 1, NUM_ROWS, NUM_COLS, storage) = gs.rotation().y();
-            at(buffer, i, 2, NUM_ROWS, NUM_COLS, storage) = gs.rotation().z();
-            at(buffer, i, 3, NUM_ROWS, NUM_COLS, storage) = gs.rotation().w();
-            // scale
-            at(buffer, i, 4, NUM_ROWS, NUM_COLS, storage) = gs.scale().x();
-            at(buffer, i, 5, NUM_ROWS, NUM_COLS, storage) = gs.scale().y();
-            at(buffer, i, 6, NUM_ROWS, NUM_COLS, storage) = gs.scale().z();
-            // opacity
-            at(buffer, i, 7, NUM_ROWS, NUM_COLS, storage) = gs.opacity();
-
-            ++i;
-        }
+        ++i;
+    }
 }
 
 /**
@@ -2556,10 +2559,16 @@ void vertexGaussianSplatShapeToBuffer(
  * coefficients of a mesh to a buffer.
  *
  * This function exports the vertex gaussian splat spherical harmonics
- * coefficients of a mesh to a buffer. Vertices are stored in the buffer
- * following the order they appear in the mesh. The buffer must be
- * preallocated with the correct size (number of vertices times
- * the number of spherical harmonics coefficients per vertex).
+ * coefficients of a mesh to a buffer. All active vertices in the mesh must
+ * share the same SH degree. Vertices are stored in the buffer following the
+ * order they appear in the mesh. The buffer must be preallocated with the
+ * correct size (number of vertices times the number of spherical harmonics
+ * coefficients per vertex).
+ *
+ * @throws vcl::MissingComponentException if the mesh does not have per-vertex
+ * gaussian splats available.
+ * @throws vcl::InconsistentMeshException if the vertices in the mesh do not
+ * share the same SH degree.
  *
  * @note This function does not guarantee that the rows of the matrix
  * correspond to the vertex indices of the mesh. This scenario is possible
@@ -2584,18 +2593,20 @@ void vertexGaussianSplatSHCoeffsToBuffer(
     using namespace detail;
     using IndexType = typename MeshType::IndexType;
 
-    requireVertexGaussianSplat(mesh);
+    requireUniformVertexGaussianSplatSHDegree(mesh);
 
     const auto NUM_ROWS =
         numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
 
+    uint numCols = UINT_NULL;
     for (IndexType   i = 0;
          const auto& gs : mesh.vertices() | views::gaussianSplats) {
+        if (numCols == UINT_NULL) {
+            numCols = gs.shCoeffs().size();
+        }
 
-        const auto NUM_COLS = gs.shCoeffs().size();
-
-        for (vcl::uint j = 0; j < NUM_COLS; ++j) {
-            at(buffer, i, j, NUM_ROWS, NUM_COLS, storage) = gs.shCoeffAt(j);
+        for (uint j = 0; j < numCols; ++j) {
+            at(buffer, i, j, NUM_ROWS, numCols, storage) = gs.shCoeffAt(j);
         }
 
         ++i;

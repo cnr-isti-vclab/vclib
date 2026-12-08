@@ -10,6 +10,7 @@
 
 #include "export_buffer.h"
 
+#include <vclib/algorithms/mesh/stat/gaussian_splat.h>
 #include <vclib/algorithms/mesh/stat/topology.h>
 
 #include <vclib/mesh.h>
@@ -2051,38 +2052,45 @@ Matrix edgeAdjacentEdgesMatrix(const MeshType& mesh)
 }
 
 /**
- * @brief Get a \#E*8 Matrix of scalars containing the rotation, scale and
- * opacity of the elements identified by `ELEM_ID` of a Mesh. The function
- * is templated on the Matrix itself.
+ * @brief Get a \#V*8 Matrix of scalars containing the rotation, scale and
+ * opacity of the vertices of a Mesh. The function is templated on the Matrix
+ * itself.
+ *
+ * For each vertex, the 8 columns contain:
+ * `[rx, ry, rz, rw, sx, sy, sz, opacity]`.
  *
  * This function works with every Matrix type that satisfies the MatrixConcept,
- * and requires that the mesh has per-element gaussian splats.
+ * and requires that the mesh has per-vertex gaussian splats.
  *
  * Usage example with Eigen Matrix:
  *
  * @code{.cpp}
  * Eigen::MatrixX8d S =
- *     vcl::vertexGaussianSplatShapeMatrix<ElemId::VERTEX, Eigen::MatrixX8d>(myMesh);
+ *     vcl::vertexGaussianSplatShapeMatrix<Eigen::MatrixX8d>(myMesh);
  * @endcode
  *
- * @throws vcl::MissingComponentException if the mesh does not have per-element
+ * @throws vcl::MissingComponentException if the mesh does not have per-vertex
  * gaussian splats available.
  *
  * @note This function does not guarantee that the rows of the matrix
- * correspond to the element indices of the mesh. This scenario is possible
- * when the mesh has deleted elements. To be sure to have a direct
- * correspondence, compact the element container before calling this function.
+ * correspond to the vertex indices of the mesh. This scenario is possible
+ * when the mesh has deleted vertices. To be sure to have a direct
+ * correspondence, compact the vertex container before calling this function.
  *
- * @tparam ELEM_ID: the ID of the element.
+ * @tparam Matrix: type of the matrix to be returned, it must satisfy the
+ * MatrixConcept.
+ * @tparam MeshType: type of the input mesh, it must satisfy the MeshConcept.
  * @param[in] mesh: input mesh
- * @return \#E*8 matrix of scalars (element rotation, scale and opacity)
+ * @return \#V*8 matrix of scalars (vertex rotation, scale and opacity)
  *
  * @ingroup export_matrix
  */
 template<MatrixConcept Matrix, MeshConcept MeshType>
 Matrix vertexGaussianSplatShapeMatrix(const MeshType& mesh)
 {
-    uint NUM_COLS = 8;
+    requireVertexGaussianSplat(mesh);
+
+    constexpr uint NUM_COLS = 8;
 
     Matrix vGSSM(mesh.vertexCount(), NUM_COLS);
 
@@ -2094,41 +2102,48 @@ Matrix vertexGaussianSplatShapeMatrix(const MeshType& mesh)
 }
 
 /**
- * @brief Get a \#E*c Matrix of scalars containing the spherical harmonics
- * coefficients of the elements identified by `ELEM_ID` of a Mesh, where 'c'
- * is the number of spherical harmonics coefficients of the element. The function
- * is templated on the Matrix itself.
+ * @brief Get a \#V*c Matrix of scalars containing the spherical harmonics
+ * coefficients of the vertices of a Mesh, where 'c' is the number of spherical
+ * harmonics coefficients per vertex. The function is templated on the Matrix
+ * itself.
+ *
+ * All active vertices in the mesh must share the same SH degree. If the mesh is
+ * empty or all vertices have no SH coefficients (`UINT_NULL`), `c` is `0`.
  *
  * This function works with every Matrix type that satisfies the MatrixConcept,
- * and requires that the mesh has per-element gaussian splats.
+ * and requires that the mesh has per-vertex gaussian splats.
  *
  * Usage example with Eigen Matrix:
  *
  * @code{.cpp}
- * Eigen::MatrixXi SHC =
- *     vcl::vertexGaussianSplatSHCoeffsMatrix<ElemId::VERTEX, Eigen::MatrixXi>(myMesh);
+ * Eigen::MatrixXd SHC =
+ *     vcl::vertexGaussianSplatSHCoeffsMatrix<Eigen::MatrixXd>(myMesh);
  * @endcode
  *
- * @throws vcl::MissingComponentException if the mesh does not have per-element
+ * @throws vcl::MissingComponentException if the mesh does not have per-vertex
  * gaussian splats available.
+ * @throws vcl::InconsistentMeshException if the vertices in the mesh do not
+ * share the same SH degree.
  *
  * @note This function does not guarantee that the rows of the matrix
- * correspond to the element indices of the mesh. This scenario is possible
- * when the mesh has deleted elements. To be sure to have a direct
- * correspondence, compact the element container before calling this function.
+ * correspond to the vertex indices of the mesh. This scenario is possible
+ * when the mesh has deleted vertices. To be sure to have a direct
+ * correspondence, compact the vertex container before calling this function.
  *
- * @tparam ELEM_ID: the ID of the element.
+ * @tparam Matrix: type of the matrix to be returned, it must satisfy the
+ * MatrixConcept.
+ * @tparam MeshType: type of the input mesh, it must satisfy the MeshConcept.
  * @param[in] mesh: input mesh
- * @return \#E*c matrix of scalars (spherical harmonics coefficients)
+ * @return \#V*c matrix of scalars (spherical harmonics coefficients)
  *
  * @ingroup export_matrix
  */
 template<MatrixConcept Matrix, MeshConcept MeshType>
 Matrix vertexGaussianSplatSHCoeffsMatrix(const MeshType& mesh)
 {
-    uint NUM_COLS = mesh.vertex(0).gaussianSplat().shCoeffs().size();
+    uint numCols = vertexGaussianSplatSHCoeffsCount(mesh);
 
-    Matrix vGSSHCM(mesh.vertexCount(), NUM_COLS);
+    Matrix vGSSHCM(mesh.vertexCount(), numCols);
 
     MatrixStorageType stg = matrixStorageType<Matrix>();
 
