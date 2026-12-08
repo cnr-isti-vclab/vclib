@@ -8,6 +8,8 @@
 #ifndef VCL_RENDER_CONCEPTS_CANVAS_H
 #define VCL_RENDER_CONCEPTS_CANVAS_H
 
+#include <vclib/render/window_managers.h>
+
 #include <vclib/space/core.h>
 
 namespace vcl {
@@ -28,16 +30,14 @@ namespace vcl {
  *
  * @par Constructors
  *
- * The class must have the following constructors:
- * - `CanvasType(void* winId, uint width, uint height)`: Constructor that
- * initializes the canvas with the window id (the platform dependent
- * identifier of the window where the canvas will be placed) and the initial
- * size of the canvas.
- * - `CanvasType(void* winId, uint width, uint height, void* displayId)`: Same
- * as the previous constructor, but also takes the display id (the platform
- * dependent identifier of the display where the window is placed - this
- * parameter is required only on linux platforms, it can be left nullptr in
- * other platforms).
+ * RenderApp constructs the canvas with `(void* winId, uint width, uint height,
+ * void* displayId, NativeWindowHandleType windowType)`. Width and height are
+ * in pixels. The window manager supplies the native window handle (null for a
+ * headless canvas), the display handle and the native window handle type.
+ *
+ * A canvas that only needs the current graphics context may declare
+ * `static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;`. RenderApp then
+ * passes nullptr for winId without asking the window manager for a handle.
  *
  * @par Inner types
  *
@@ -98,8 +98,7 @@ concept CanvasConcept = requires (
     vcl::Image&                               img) {
     typename RemoveRef<T>::CallbackReadBuffer;
 
-    RemoveRef<T>(vPtr, u, u);
-    RemoveRef<T>(vPtr, u, u, vPtr);
+    RemoveRef<T>(vPtr, u, u, vPtr, NativeWindowHandleType::DEFAULT);
 
     { obj.size() } -> Point2Concept;
     { obj.viewId() } -> std::convertible_to<uint>;

@@ -105,7 +105,7 @@ public:
         ParentType*        parent = nullptr) :
             WindowManagerType(windowTitle, width, height, parent),
             CanvasType(
-                (void*) WindowManagerType::winId(),
+                canvasWindowId(*this),
                 width * WindowManagerType::dpiScale().x(),
                 height * WindowManagerType::dpiScale().y(),
                 WindowManagerType::displayId(),
@@ -123,6 +123,15 @@ public:
     }
 
 private:
+    static void* canvasWindowId(WindowManagerType& windowManager)
+    {
+        if constexpr (requires { CanvasType::NEEDS_NATIVE_WINDOW_HANDLE; }) {
+            if (!CanvasType::NEEDS_NATIVE_WINDOW_HANDLE)
+                return nullptr;
+        }
+        return reinterpret_cast<void*>(windowManager.winId());
+    }
+
     /**
      * @brief Calls a lambda function - that represents an event - for every
      * Drawer object listed in the template parameter pack.
