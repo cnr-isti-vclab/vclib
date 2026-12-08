@@ -100,11 +100,6 @@ public:
     void setDefaultClearColor(const Color& color)
     {
         mDefaultClearColor = color;
-        glClearColor(
-            mDefaultClearColor.redF(),
-            mDefaultClearColor.greenF(),
-            mDefaultClearColor.blueF(),
-            mDefaultClearColor.alphaF());
     }
 
     /**
@@ -173,6 +168,11 @@ public:
      */
     void onPaint()
     {
+        glClearColor(
+            mDefaultClearColor.redF(),
+            mDefaultClearColor.greenF(),
+            mDefaultClearColor.blueF(),
+            mDefaultClearColor.alphaF());
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         // if depth requested, read it

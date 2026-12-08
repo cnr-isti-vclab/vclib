@@ -55,12 +55,6 @@ public:
 
         glLightfv(GL_LIGHT0, GL_AMBIENT, lightAmbient);
         glLightfv(GL_LIGHT0, GL_DIFFUSE, lightDiffuse);
-
-        if (ParentViewer::mDrawList) {
-            for (auto& obj : *(ParentViewer::mDrawList)) {
-                obj->init();
-            }
-        }
     }
 
     void onDrawContent(uint) override

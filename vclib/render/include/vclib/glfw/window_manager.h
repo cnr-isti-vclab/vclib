@@ -263,6 +263,9 @@ protected:
     // callbacks
     virtual void glfwFramebufferSizeCallback(GLFWwindow*, int width, int height)
     {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        glfwMakeContextCurrent(mWindow);
+#endif
         DerivedRenderApp::WM::resize(derived(), width, height);
     }
 
@@ -276,6 +279,9 @@ protected:
 
         int width, height;
         glfwGetFramebufferSize(mWindow, &width, &height);
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        glfwMakeContextCurrent(mWindow);
+#endif
         DerivedRenderApp::WM::resize(derived(), width, height);
     }
 
