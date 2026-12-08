@@ -166,6 +166,22 @@ public:
     }
 
     /**
+     * @brief Returns the number of spherical harmonics coefficients required
+     * for the given SH degree.
+     *
+     * If `degree == UINT_NULL`, returns 0. Otherwise returns
+     * `SH_COLOR * (degree + 1)^2`.
+     *
+     * @param[in] degree: The spherical harmonics degree (or `UINT_NULL`).
+     * @return The number of spherical harmonics coefficients for the degree.
+     */
+    static constexpr uint shCoeffsCount(uint degree)
+    {
+        return (degree == UINT_NULL) ? 0u :
+                                       SH_COLOR * (degree + 1) * (degree + 1);
+    }
+
+    /**
      * @brief Returns the spherical harmonics degree of the GaussianSplat object,
      * or `UINT_NULL` if no spherical harmonics coefficients are stored.
      *

@@ -602,6 +602,61 @@ void requireVertexGaussianSplat(const MeshType& m)
     requireElementComponent<ElemId::VERTEX, CompId::GAUSSIAN_SPLAT>(m);
 }
 
+/**
+ * @brief Checks if all non-deleted vertices in the mesh have the same
+ * spherical harmonics (SH) degree in their GaussianSplat component.
+ *
+ * Returns `true` if the mesh has no non-deleted vertices or if every active
+ * vertex has the same `shDegree()` (including `UINT_NULL` when all are empty).
+ *
+ * @throws MissingComponentException if the GaussianSplat component is optional
+ * and disabled.
+ * @tparam MeshType: The mesh type to check.
+ * @param[in] m: The mesh instance.
+ * @return `true` if all active vertices share the same SH degree.
+ * @ingroup mesh_contracts
+ */
+template<MeshConcept MeshType>
+requires (HasVertexGaussianSplat<MeshType>)
+bool isVertexGaussianSplatSHDegreeUniform(const MeshType& m)
+{
+    requireVertexGaussianSplat(m);
+
+    uint firstDegree = UINT_NULL;
+    bool first       = true;
+    for (const auto& gs : m.vertices().gaussianSplats()) {
+        if (first) {
+            firstDegree = gs.shDegree();
+            first       = false;
+        }
+        else if (gs.shDegree() != firstDegree) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * @brief Asserts that all non-deleted vertices in the mesh have the same
+ * spherical harmonics (SH) degree in their GaussianSplat component.
+ *
+ * @throws MissingComponentException if the GaussianSplat component is optional
+ * and disabled.
+ * @throws InconsistentMeshException if vertices have different SH degrees.
+ * @tparam MeshType: The mesh type to check.
+ * @param[in] m: The mesh instance.
+ * @ingroup mesh_contracts
+ */
+template<MeshConcept MeshType>
+requires (HasVertexGaussianSplat<MeshType>)
+void requireUniformVertexGaussianSplatSHDegree(const MeshType& m)
+{
+    if (!isVertexGaussianSplatSHDegreeUniform(m)) {
+        throw InconsistentMeshException(
+            "Vertex GaussianSplat SH degree is not uniform across the mesh.");
+    }
+}
+
 /* --- Tangents --- */
 
 template<MeshConcept MeshType>

@@ -10,6 +10,7 @@
 
 #include "stat/barycenter.h"
 #include "stat/bounding_box.h"
+#include "stat/gaussian_splat.h"
 #include "stat/geometry.h"
 #include "stat/quality.h"
 #include "stat/selection.h"

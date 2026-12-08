@@ -2493,6 +2493,126 @@ void edgeAdjacentEdgesToBuffer(
         mesh, buffer, largestAdjacentEdgesSize, storage, numRows);
 }
 
+/**
+ * @brief Export the vertex gaussian splat shape of a mesh to a buffer.
+ *
+ * This function exports the vertex gaussian splat shape of a mesh to a buffer.
+ * For each vertex, 8 scalar values are exported in the following order:
+ * `[rx, ry, rz, rw, sx, sy, sz, opacity]`, where `(rx, ry, rz, rw)` is the
+ * rotation quaternion, `(sx, sy, sz)` is the scale, and `opacity` is the
+ * opacity. Vertices are stored in the buffer following the order they appear in
+ * the mesh. The buffer must be preallocated with the correct size (number of
+ * vertices times 8).
+ *
+ * @throws vcl::MissingComponentException if the mesh does not have per-vertex
+ * gaussian splats available.
+ *
+ * @note This function does not guarantee that the rows of the matrix
+ * correspond to the vertex indices of the mesh. This scenario is possible
+ * when the mesh has deleted vertices. To be sure to have a direct
+ * correspondence, compact the vertex container before calling this function.
+ *
+ * @param[in] mesh: input mesh
+ * @param[out] buffer: preallocated buffer
+ * @param[in] storage: storage type of the matrix (row or column major)
+ * @param[in] numRows: number of rows of the matrix (if different from the
+ * number of vertices in the mesh) - used only when storage is column major
+ *
+ * @ingroup export_buffer
+ */
+template<MeshConcept MeshType>
+void vertexGaussianSplatShapeToBuffer(
+    const MeshType&              mesh,
+    auto*                        buffer,
+    MatrixStorageType            storage = MatrixStorageType::ROW_MAJOR,
+    typename MeshType::IndexType numRows = MeshType::NULL_INDEX)
+{
+    using namespace detail;
+    using IndexType = typename MeshType::IndexType;
+
+    requireVertexGaussianSplat(mesh);
+
+    constexpr uint NUM_COLS = 8;
+    const auto     NUM_ROWS =
+        numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
+
+    for (IndexType   i = 0;
+         const auto& gs : mesh.vertices() | views::gaussianSplats) {
+        // rotation quaternion
+        at(buffer, i, 0, NUM_ROWS, NUM_COLS, storage) = gs.rotation().x();
+        at(buffer, i, 1, NUM_ROWS, NUM_COLS, storage) = gs.rotation().y();
+        at(buffer, i, 2, NUM_ROWS, NUM_COLS, storage) = gs.rotation().z();
+        at(buffer, i, 3, NUM_ROWS, NUM_COLS, storage) = gs.rotation().w();
+        // scale
+        at(buffer, i, 4, NUM_ROWS, NUM_COLS, storage) = gs.scale().x();
+        at(buffer, i, 5, NUM_ROWS, NUM_COLS, storage) = gs.scale().y();
+        at(buffer, i, 6, NUM_ROWS, NUM_COLS, storage) = gs.scale().z();
+        // opacity
+        at(buffer, i, 7, NUM_ROWS, NUM_COLS, storage) = gs.opacity();
+
+        ++i;
+    }
+}
+
+/**
+ * @brief Export the vertex gaussian splat spherical harmonics
+ * coefficients of a mesh to a buffer.
+ *
+ * This function exports the vertex gaussian splat spherical harmonics
+ * coefficients of a mesh to a buffer. All active vertices in the mesh must
+ * share the same SH degree. Vertices are stored in the buffer following the
+ * order they appear in the mesh. The buffer must be preallocated with the
+ * correct size (number of vertices times the number of spherical harmonics
+ * coefficients per vertex).
+ *
+ * @throws vcl::MissingComponentException if the mesh does not have per-vertex
+ * gaussian splats available.
+ * @throws vcl::InconsistentMeshException if the vertices in the mesh do not
+ * share the same SH degree.
+ *
+ * @note This function does not guarantee that the rows of the matrix
+ * correspond to the vertex indices of the mesh. This scenario is possible
+ * when the mesh has deleted vertices. To be sure to have a direct
+ * correspondence, compact the vertex container before calling this function.
+ *
+ * @param[in] mesh: input mesh
+ * @param[out] buffer: preallocated buffer
+ * @param[in] storage: storage type of the matrix (row or column major)
+ * @param[in] numRows: number of rows of the matrix (if different from the
+ * number of vertices in the mesh) - used only when storage is column major
+ *
+ * @ingroup export_buffer
+ */
+template<MeshConcept MeshType>
+void vertexGaussianSplatSHCoeffsToBuffer(
+    const MeshType&              mesh,
+    auto*                        buffer,
+    MatrixStorageType            storage = MatrixStorageType::ROW_MAJOR,
+    typename MeshType::IndexType numRows = MeshType::NULL_INDEX)
+{
+    using namespace detail;
+    using IndexType = typename MeshType::IndexType;
+
+    requireUniformVertexGaussianSplatSHDegree(mesh);
+
+    const auto NUM_ROWS =
+        numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
+
+    uint numCols = UINT_NULL;
+    for (IndexType   i = 0;
+         const auto& gs : mesh.vertices() | views::gaussianSplats) {
+        if (numCols == UINT_NULL) {
+            numCols = gs.shCoeffs().size();
+        }
+
+        for (uint j = 0; j < numCols; ++j) {
+            at(buffer, i, j, NUM_ROWS, numCols, storage) = gs.shCoeffAt(j);
+        }
+
+        ++i;
+    }
+}
+
 } // namespace vcl
 
 #endif // VCL_ALGORITHMS_MESH_IMPORT_EXPORT_EXPORT_BUFFER_H
