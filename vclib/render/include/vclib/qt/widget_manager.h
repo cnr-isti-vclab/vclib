@@ -58,6 +58,10 @@ public:
      */
     static const uint WINDOW_MANAGER_ID = WindowManagerId::QT_WIDGET;
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    static constexpr bool DEFER_RENDER_INIT = true; // Qt calls initializeGL().
+#endif
+
     WidgetManager(QWidget* parent = nullptr) : Base(parent)
     {
         static_assert(
@@ -221,7 +225,6 @@ protected:
     {
         Base::showEvent(event);
         DerivedRenderApp::WM::surfaceShown(derived());
-        DerivedRenderApp::WM::init(derived());
     }
 
     void hideEvent(QHideEvent* event) override

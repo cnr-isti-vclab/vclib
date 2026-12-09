@@ -116,8 +116,6 @@ public:
 
         // register with Application
         Application::instance()->registerWindow(this);
-
-        DerivedRenderApp::WM::init(derived());
     }
 
     virtual ~WindowManager() {

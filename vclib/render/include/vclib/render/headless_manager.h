@@ -35,7 +35,6 @@ class HeadlessManager
     uint        mWidth;
     uint        mHeight;
     bool        mUpdateRequested = false;
-    bool        mInitialized     = false;
 
 public:
     /**
@@ -119,27 +118,20 @@ public:
     }
 
     /**
-     * @brief Initializes the render application.
+     * @brief Kept for compatibility. A headless RenderApp is initialized
+     * during construction.
      */
-    void init()
-    {
-        if (!mInitialized) {
-            DerivedRenderApp::WM::init(derived());
-            mInitialized = true;
-        }
-    }
+    [[deprecated("HeadlessManager::init() is kept for compatibility does nothing.")]]
+    void init() {}
 
     /**
      * @brief Runs the headless rendering loop.
      *
-     * It initializes the render application and continuously calls paint()
-     * as long as an update is requested. This allows rendering to continue
-     * until the application finishes its tasks (e.g., taking a screenshot).
+     * It calls paint() as long as an update is requested, allowing pending
+     * tasks such as screenshot readback to finish.
      */
     void show()
     {
-        init();
-
         mUpdateRequested = true;
 
         // Loop runs as long as an update is requested by the application.

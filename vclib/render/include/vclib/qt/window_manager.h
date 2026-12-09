@@ -43,6 +43,10 @@ public:
 
     static const uint WINDOW_MANAGER_ID = WindowManagerId::QT_WINDOW;
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    static constexpr bool DEFER_RENDER_INIT = true; // Qt calls initializeGL().
+#endif
+
     explicit WindowManager(QWindow* parent = nullptr) :
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
             QOpenGLWindow(QOpenGLWindow::NoPartialUpdate, parent)
@@ -176,9 +180,6 @@ protected:
 
     void exposeEvent(QExposeEvent* event) override
     {
-        if (isExposed()) {
-            DerivedRenderApp::WM::init(derived());
-        }
         QWindow::exposeEvent(event);
         update();
     }

@@ -114,11 +114,7 @@ public:
                 width * WindowManagerType::dpiScale().x(),
                 height * WindowManagerType::dpiScale().y())...
     {
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        if constexpr (
-            WindowManagerType::WINDOW_MANAGER_ID != WindowManagerId::QT_WIDGET &&
-            WindowManagerType::WINDOW_MANAGER_ID != WindowManagerId::QT_WINDOW)
-#endif
+        if constexpr (!windowManagerDefersInit())
             initRender();
     }
 
@@ -183,14 +179,11 @@ private:
          ...);
     }
 
-    void wmInit()
+    static consteval bool windowManagerDefersInit()
     {
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        if constexpr (
-            WindowManagerType::WINDOW_MANAGER_ID == WindowManagerId::QT_WIDGET ||
-            WindowManagerType::WINDOW_MANAGER_ID == WindowManagerId::QT_WINDOW)
-            initRender();
-#endif
+        if constexpr (requires { WindowManagerType::DEFER_RENDER_INIT; })
+            return WindowManagerType::DEFER_RENDER_INIT;
+        return false;
     }
 
     void wmResize(uint width, uint height)
@@ -442,8 +435,8 @@ private:
  * class.
  *
  * The member functions of the RenderApp::WM inner class can be called only by
- * the WindowManagerType class. For example, to call the init member function,
- * the WindowManagerType can call it in the following way:
+ * the WindowManagerType class. For example, a window manager that defers
+ * render initialization signals that its context is ready with:
  *
  * @code{.cpp}
  * RenderApp::WM::init(static_cast<RenderApp*>(this));
@@ -460,12 +453,14 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     friend WindowManagerType;
 
     /**
-     * @brief The WindowManagerType calls this member function when the window
-     * render backend is initialized. The RenderApp propagates the init event to
-     * the CanvasType and to each Drawer object, by calling the `onInit(uint)`
-     * member function.
+     * @brief A window manager that defers initialization calls this when its
+     * rendering context is ready. Initialize the canvas first, then its drawers.
      */
-    static void init(RenderApp* r) { r->wmInit(); }
+    static void init(RenderApp* r)
+    {
+        if constexpr (windowManagerDefersInit())
+            r->initRender();
+    }
 
     /**
      * @brief The WindowManagerType calls this member function when the window
