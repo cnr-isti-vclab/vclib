@@ -853,12 +853,12 @@ bool loadGltfAttribute(
  */
 template<MeshConcept MeshType, LoggerConcept LogType>
 void loadGltfMeshPrimitive(
-    MeshType&                               m,
-    MeshInfo&                               info,
-    const tinygltf::Model&                  model,
-    const tinygltf::Primitive&              p,
-    const LoadSettings&                     settings,
-    LogType&                                log,
+    MeshType&                                   m,
+    MeshInfo&                                   info,
+    const tinygltf::Model&                      model,
+    const tinygltf::Primitive&                  p,
+    const LoadSettings&                         settings,
+    LogType&                                    log,
     std::map<std::map<std::string, int>, uint>& loadedAttributeFirstVertices)
 {
     int materialId = loadGltfPrimitiveMaterial(m, model, p);
@@ -960,8 +960,7 @@ void loadGltfMeshPrimitive(
 
                 if constexpr (HasVertexMaterialIndex<MeshType>) {
                     if (sharedAttributes &&
-                        m.isVertexMaterialIndexAvailable() &&
-                        materialId >= 0) {
+                        m.isVertexMaterialIndexAvailable() && materialId >= 0) {
                         for (uint f = firstFace; f < m.faceCount(); ++f) {
                             auto face = m.face(f);
                             for (uint j = 0; j < face.vertexCount(); ++j) {

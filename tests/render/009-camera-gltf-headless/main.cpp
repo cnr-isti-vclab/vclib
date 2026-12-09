@@ -78,8 +78,8 @@ void checkCameraEqual(
 
 void setupDamagedHelmet(vcl::HeadlessMeshViewer& mv)
 {
-    auto mesh = getDrawableMesh<vcl::TriMesh>(
-        "gltf/DamagedHelmet/DamagedHelmet.gltf");
+    auto mesh =
+        getDrawableMesh<vcl::TriMesh>("gltf/DamagedHelmet/DamagedHelmet.gltf");
     auto settings = mesh.renderSettings();
     settings.setSurface(vcl::MeshRenderInfo::Surface::COLOR_VERTEX_TEX);
     mesh.setRenderSettings(settings);
@@ -184,7 +184,9 @@ TEST_CASE("Headless Camera glTF Rendering", "[render][camera][gltf]")
     }
 }
 
-TEST_CASE("Headless Camera glTF Screenshot Consistency", "[render][camera][gltf]")
+TEST_CASE(
+    "Headless Camera glTF Screenshot Consistency",
+    "[render][camera][gltf]")
 {
     TempDirGuard tmpDir("vclib_render_test_camera_gltf_consistency");
 

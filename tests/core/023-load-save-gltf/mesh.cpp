@@ -197,9 +197,8 @@ TEST_CASE("glTF PBR extensions loading", "[io][gltf]")
 
         const auto* specColorMat = findMaterialByName(mesh, "M5.5_yellowFac");
         REQUIRE(specColorMat != nullptr);
-        REQUIRE(
-            specColorMat->specularColor().isApprox(
-                vcl::Point3f(1.0f, 1.0f, 0.0f), 1e-5f));
+        REQUIRE(specColorMat->specularColor().isApprox(
+            vcl::Point3f(1.0f, 1.0f, 0.0f), 1e-5f));
 
         const auto* specColorTexMat = findMaterialByName(mesh, "M6_yellowTex");
         REQUIRE(specColorTexMat != nullptr);
@@ -290,8 +289,9 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
                     reloaded.material(0).textureDescriptor(tt).path();
                 REQUIRE(reloadedTexPath == origTexPath);
 
-                const auto& origImg     = orig.textureImage(origTexPath);
-                const auto& reloadedImg = reloaded.textureImage(reloadedTexPath);
+                const auto& origImg = orig.textureImage(origTexPath);
+                const auto& reloadedImg =
+                    reloaded.textureImage(reloadedTexPath);
                 REQUIRE_FALSE(reloadedImg.isNull());
                 REQUIRE(reloadedImg.width() == origImg.width());
                 REQUIRE(reloadedImg.height() == origImg.height());
@@ -301,8 +301,7 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
 
         // Round-trip as .glb with embedded images
         {
-            const std::string outPath =
-                (tmpDir.path / "helmet.glb").string();
+            const std::string outPath = (tmpDir.path / "helmet.glb").string();
 
             vcl::SaveSettings saveSettings;
             saveSettings.binary            = true;
@@ -324,8 +323,9 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
                     reloaded.material(0).textureDescriptor(tt).path();
                 REQUIRE_FALSE(reloadedTexPath.empty());
 
-                const auto& origImg     = orig.textureImage(origTexPath);
-                const auto& reloadedImg = reloaded.textureImage(reloadedTexPath);
+                const auto& origImg = orig.textureImage(origTexPath);
+                const auto& reloadedImg =
+                    reloaded.textureImage(reloadedTexPath);
                 REQUIRE_FALSE(reloadedImg.isNull());
                 REQUIRE(reloadedImg.width() == origImg.width());
                 REQUIRE(reloadedImg.height() == origImg.height());
@@ -358,9 +358,8 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
         REQUIRE(reloaded.faceCount() == orig.faceCount());
 
         for (vcl::uint i = 0; i < orig.vertexCount(); ++i) {
-            REQUIRE(
-                reloaded.vertex(i).tangent().isApprox(
-                    orig.vertex(i).tangent(), 1e-4f));
+            REQUIRE(reloaded.vertex(i).tangent().isApprox(
+                orig.vertex(i).tangent(), 1e-4f));
             REQUIRE(
                 reloaded.vertex(i).tangentRightHanded() ==
                 orig.vertex(i).tangentRightHanded());
@@ -388,8 +387,9 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
         for (std::size_t i = 0; i < meshes.size(); ++i) {
             REQUIRE(reloaded[i].vertexCount() == meshes[i].vertexCount());
             REQUIRE(reloaded[i].faceCount() == meshes[i].faceCount());
-            REQUIRE(reloaded[i].transformMatrix().isApprox(
-                meshes[i].transformMatrix(), 1e-4));
+            REQUIRE(
+                reloaded[i].transformMatrix().isApprox(
+                    meshes[i].transformMatrix(), 1e-4));
         }
     }
 

@@ -34,8 +34,7 @@ void checkCameraEqual(
 
     REQUIRE(actual.projectionMode() == expected.projectionMode());
 
-    if (expected.projectionMode() ==
-        CameraType::ProjectionMode::PERSPECTIVE) {
+    if (expected.projectionMode() == CameraType::ProjectionMode::PERSPECTIVE) {
         REQUIRE(
             actual.fieldOfView() ==
             Catch::Approx(expected.fieldOfView()).margin(tol));
@@ -65,7 +64,7 @@ void checkCameraEqual(
 
 template<typename CameraType>
 CameraType makeOrthonormalCamera(
-    typename CameraType::ProjectionMode mode,
+    typename CameraType::ProjectionMode   mode,
     const typename CameraType::PointType& eye,
     const typename CameraType::PointType& center,
     const typename CameraType::PointType& approxUp)
@@ -110,8 +109,7 @@ TEMPLATE_TEST_CASE(
         {
             const auto& c = cams[0];
             REQUIRE(
-                c.projectionMode() ==
-                CameraType::ProjectionMode::PERSPECTIVE);
+                c.projectionMode() == CameraType::ProjectionMode::PERSPECTIVE);
             REQUIRE(
                 c.fieldOfView() ==
                 Catch::Approx(0.7 * 180.0 / std::numbers::pi).margin(tol));
@@ -164,12 +162,10 @@ TEMPLATE_TEST_CASE(
             Catch::Approx(0.7853981633974483 * 180.0 / std::numbers::pi)
                 .margin(tol));
         REQUIRE(
-            cam.aspectRatio() ==
-            Catch::Approx(1.6289592760180995).margin(tol));
+            cam.aspectRatio() == Catch::Approx(1.6289592760180995).margin(tol));
         REQUIRE(
             cam.nearPlane() == Catch::Approx(0.003815311004049344).margin(tol));
-        REQUIRE(
-            cam.farPlane() == Catch::Approx(38.15311004049344).margin(tol));
+        REQUIRE(cam.farPlane() == Catch::Approx(38.15311004049344).margin(tol));
 
         REQUIRE(cam.eye().isApprox(
             PointType(
@@ -199,7 +195,7 @@ TEMPLATE_TEST_CASE(
     SECTION("Load camera with TRS rotation")
     {
         GltfTestTempDirGuard tmpDir("vclib_test_camera_trs");
-        const auto   gltfPath = tmpDir.path / "trs_camera.gltf";
+        const auto           gltfPath = tmpDir.path / "trs_camera.gltf";
 
         // +90 deg around Y rotates local forward (0, 0, -1) to (-1, 0, 0)
         const double s = std::sin(std::numbers::pi / 4.0);

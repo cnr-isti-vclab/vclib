@@ -10,10 +10,7 @@ project(vclib-core-test-${TEST_NAME})
 
 set(HEADERS common.h)
 
-set(SOURCES
-    camera.cpp
-    mesh.cpp
-)
+set(SOURCES camera.cpp mesh.cpp)
 
 vclib_add_test(
     ${TEST_NAME}
