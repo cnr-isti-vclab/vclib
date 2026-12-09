@@ -140,6 +140,21 @@ if(VCLIB_BUILD_CORE_WITH_3RDPARTY_IO_LIBRARIES OR VCLIB_BUILD_MODULE_RENDER)
         OFF
     )
     include(tinygltf.cmake)
+
+    # fastgltf
+    option(
+        VCLIB_ALLOW_DOWNLOAD_FASTGLTF
+        "Allow use of downloaded fastgltf source"
+        ON
+    )
+    cmake_dependent_option(
+        VCLIB_ALLOW_INSTALL_FASTGLTF
+        "Allow install fastgltf source"
+        ON
+        "VCLIB_ALLOW_INSTALL_3RDPARTY_LIBRARIES"
+        OFF
+    )
+    include(fastgltf.cmake)
 endif()
 
 if(VCLIB_BUILD_MODULE_EXTERNAL)
