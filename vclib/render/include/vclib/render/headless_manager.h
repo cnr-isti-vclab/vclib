@@ -121,7 +121,8 @@ public:
      * @brief Kept for compatibility. A headless RenderApp is initialized
      * during construction.
      */
-    [[deprecated("HeadlessManager::init() is kept for compatibility does nothing.")]]
+    [[deprecated(
+        "HeadlessManager::init() is kept for compatibility and does nothing.")]]
     void init() {}
 
     /**
