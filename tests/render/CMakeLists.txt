@@ -30,3 +30,7 @@ if(TARGET vclib-3rd-bgfx)
         add_subdirectory(011-qt-window-lifetime)
     endif()
 endif()
+
+if(TARGET vclib-3rd-qt)
+    add_subdirectory(012-qt-render-init)
+endif()
