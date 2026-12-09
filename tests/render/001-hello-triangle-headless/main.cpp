@@ -7,6 +7,7 @@
 
 #include "../../../examples/render/00-hello-triangle-bgfx-common/hello_triangle_drawer.h"
 
+#include <vclib/render/application.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/headless_manager.h>
 #include <vclib/render/render_app.h>
@@ -24,6 +25,10 @@ using WindowHeadless =
 
 TEST_CASE("Headless Triangle Rendering")
 {
+    // shuts down the render context when the test ends, after the window
+    int                      argc = 0;
+    vcl::HeadlessApplication headlessApp(argc, nullptr);
+
     WindowHeadless app("Hello Triangle Headless Test");
 
     // Capture the screenshot

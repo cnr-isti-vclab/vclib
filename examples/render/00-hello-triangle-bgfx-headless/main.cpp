@@ -10,6 +10,7 @@
 #include <vclib/render/canvas.h>
 #include <vclib/render/headless_manager.h>
 #include <vclib/render/render_app.h>
+#include <vclib/render/application.h>
 
 #include <vclib/io.h>
 
@@ -20,25 +21,26 @@ int main(int argc, char** argv)
     using WindowHeadless =
         vcl::RenderApp<vcl::HeadlessManager, vcl::Canvas, HelloTriangleDrawer>;
 
-    WindowHeadless app("Hello Triangle Headless");
+    vcl::HeadlessApplication app;
+    WindowHeadless win("Hello Triangle Headless");
 
     // Request a screenshot
     std::string screenshotFilename = "screenshot.png";
     std::cout << "Requesting screenshot: " << screenshotFilename << std::endl;
-    app.screenshot(screenshotFilename);
+    win.screenshot(screenshotFilename);
 
     // Run the headless app
     // It will run until the screenshot readback is complete
     std::cout << "Starting rendering loop..." << std::endl;
-    app.show();
+    win.show();
     std::cout << "Rendering loop finished. Check " << screenshotFilename
               << " for the output." << std::endl;
 
     // request screenshot and save it to vcl::Image
     vcl::Image screenshotImage;
     std::cout << "Requesting screenshot in memory..." << std::endl;
-    app.screenshot(screenshotImage);
-    app.show();
+    win.screenshot(screenshotImage);
+    win.show();
 
     std::cout << "Screenshot in memory requested. Image size: "
               << screenshotImage.width() << "x" << screenshotImage.height()
@@ -48,5 +50,5 @@ int main(int argc, char** argv)
 
     std::cout << "Screenshot saved to screenshot_in_memory.png" << std::endl;
 
-    return 0;
+    return app.exec();
 }
