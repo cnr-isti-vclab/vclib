@@ -38,6 +38,9 @@ inline fastgltf::Asset loadFastGltfCameraAsset(const std::string& filename)
     }
 
     const std::filesystem::path filePath(filename);
+    const std::filesystem::path basePath =
+        filePath.has_parent_path() ? filePath.parent_path()
+                                   : std::filesystem::path(".");
 
     auto data = fastgltf::GltfDataBuffer::FromPath(filePath);
     if (data.error() != fastgltf::Error::None) {
@@ -47,8 +50,7 @@ inline fastgltf::Asset loadFastGltfCameraAsset(const std::string& filename)
     }
 
     fastgltf::Parser parser;
-    auto             asset = parser.loadGltf(
-        data.get(), filePath.parent_path(), fastgltf::Options::None);
+    auto asset = parser.loadGltf(data.get(), basePath, fastgltf::Options::None);
     if (asset.error() != fastgltf::Error::None) {
         throw std::runtime_error(
             "Failed to parse glTF cameras (" + filename + "): " +
