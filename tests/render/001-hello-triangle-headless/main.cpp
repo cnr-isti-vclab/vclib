@@ -26,8 +26,7 @@ using WindowHeadless =
 TEST_CASE("Headless Triangle Rendering")
 {
     // shuts down the render context when the test ends, after the window
-    int                      argc = 0;
-    vcl::HeadlessApplication headlessApp(argc, nullptr);
+    vcl::HeadlessApplication headlessApp;
 
     WindowHeadless app("Hello Triangle Headless Test");
 

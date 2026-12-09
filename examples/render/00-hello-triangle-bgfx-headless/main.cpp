@@ -7,10 +7,10 @@
 
 #include "../00-hello-triangle-bgfx-common/hello_triangle_drawer.h"
 
+#include <vclib/render/application.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/headless_manager.h>
 #include <vclib/render/render_app.h>
-#include <vclib/render/application.h>
 
 #include <vclib/io.h>
 

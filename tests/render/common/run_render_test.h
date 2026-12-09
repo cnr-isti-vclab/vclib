@@ -30,8 +30,7 @@ void runRenderTest(
     std::function<void(vcl::HeadlessMeshViewer&)> postSetup      = nullptr)
 {
     // shuts down the render context when the test ends, after the viewer
-    int                      argc = 0;
-    vcl::HeadlessApplication app(argc, nullptr);
+    vcl::HeadlessApplication app;
 
     vcl::HeadlessMeshViewer mv("Headless Mesh Viewer", 1920, 1080);
 

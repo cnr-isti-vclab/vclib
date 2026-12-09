@@ -189,8 +189,7 @@ TEST_CASE(
     "[render][camera][gltf]")
 {
     // shuts down the render context when the test ends, after the viewers
-    int                      argc = 0;
-    vcl::HeadlessApplication app(argc, nullptr);
+    vcl::HeadlessApplication app;
 
     TempDirGuard tmpDir("vclib_render_test_camera_gltf_consistency");
 
