@@ -1,0 +1,481 @@
+// VCLib - Visual Computing Library
+// Copyright (C) 2021-2026 Visual Computing Lab, ISTI - CNR.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public License,
+// v. 2.0. If a copy of the MPL was not distributed with this file, You can
+// obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "common.h"
+
+#include <vclib/io.h>
+#include <vclib/meshes.h>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_template_test_macros.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <array>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace {
+
+template<typename MeshType>
+const vcl::Material* findMaterialByName(
+    const MeshType&    mesh,
+    const std::string& name)
+{
+    for (const auto& mat : mesh.materials()) {
+        if (mat.name() == name) {
+            return &mat;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
+
+using Meshes    = std::tuple<vcl::TriMesh, vcl::PolyMesh>;
+using Meshesf   = std::tuple<vcl::TriMeshf, vcl::PolyMeshf>;
+using Meshes64  = std::tuple<vcl::TriMesh64, vcl::PolyMesh64>;
+using Meshes64f = std::tuple<vcl::TriMesh64f, vcl::PolyMesh64f>;
+
+// Test to load obj from a istringstream
+TEMPLATE_TEST_CASE("Load gltf", "", Meshes, Meshesf, Meshes64, Meshes64f)
+{
+    using TriMesh  = std::tuple_element_t<0, TestType>;
+    using PolyMesh = std::tuple_element_t<1, TestType>;
+
+    vcl::MeshInfo info;
+
+    SECTION("Load Duck.gltf")
+    {
+        info.clear();
+
+        TriMesh tm;
+
+        vcl::loadGltf(
+            tm, VCLIB_EXAMPLE_MESHES_PATH "/gltf/Duck/Duck.gltf", info);
+        REQUIRE(tm.vertexCount() == 2399);
+        REQUIRE(tm.faceCount() == 4212);
+
+        REQUIRE(info.hasVertices());
+        REQUIRE(info.hasFaces());
+        REQUIRE(!info.hasEdges());
+    }
+
+    SECTION("Load and Save CompareEmissiveStrength.gltf")
+    {
+        std::vector<TriMesh>       meshes;
+        std::vector<vcl::MeshInfo> infos;
+
+        vcl::loadGltf(
+            meshes,
+            VCLIB_EXAMPLE_MESHES_PATH
+            "/gltf/CompareEmissiveStrength/CompareEmissiveStrength.gltf",
+            infos);
+
+        REQUIRE(meshes.size() == 2);
+        REQUIRE(meshes[0].materials().size() == 1);
+        REQUIRE(meshes[0].material(0).emissiveStrength() == 1.0f);
+        REQUIRE(meshes[1].materials().size() == 1);
+        REQUIRE(meshes[1].material(0).emissiveStrength() == 3.0f);
+
+        // Test saving as .gltf (ASCII JSON)
+        {
+            std::string       tmpFile = "temp_emissive_strength.gltf";
+            vcl::SaveSettings settings;
+            settings.embedBuffers = true;
+            vcl::saveGltf(meshes, tmpFile, settings);
+
+            std::vector<TriMesh>       reloadedMeshes;
+            std::vector<vcl::MeshInfo> reloadedInfos;
+            vcl::loadGltf(reloadedMeshes, tmpFile, reloadedInfos);
+
+            std::filesystem::remove(tmpFile);
+
+            REQUIRE(reloadedMeshes.size() == 2);
+            REQUIRE(reloadedMeshes[0].materials().size() == 1);
+            REQUIRE(reloadedMeshes[0].material(0).emissiveStrength() == 1.0f);
+            REQUIRE(reloadedMeshes[1].materials().size() == 1);
+            REQUIRE(reloadedMeshes[1].material(0).emissiveStrength() == 3.0f);
+        }
+
+        // Test saving as .glb (binary)
+        {
+            std::string tmpFile = "temp_emissive_strength.glb";
+            vcl::saveGltf(meshes, tmpFile);
+
+            std::vector<TriMesh>       reloadedMeshes;
+            std::vector<vcl::MeshInfo> reloadedInfos;
+            vcl::loadGltf(reloadedMeshes, tmpFile, reloadedInfos);
+
+            std::filesystem::remove(tmpFile);
+
+            REQUIRE(reloadedMeshes.size() == 2);
+            REQUIRE(reloadedMeshes[0].materials().size() == 1);
+            REQUIRE(reloadedMeshes[0].material(0).emissiveStrength() == 1.0f);
+            REQUIRE(reloadedMeshes[1].materials().size() == 1);
+            REQUIRE(reloadedMeshes[1].material(0).emissiveStrength() == 3.0f);
+        }
+    }
+}
+
+TEST_CASE("Non-indexed glTF primitive loading on PolyMesh", "[io][gltf]")
+{
+    vcl::PolyMesh pm;
+    // Add 9 vertices: vertices 0..2 from a first primitive, vertices 3..8 from
+    // a second non-indexed primitive
+    pm.addVertices(9);
+    bool ok = vcl::detail::populateGltfTriangles<vcl::PolyMesh, vcl::uint>(
+        pm, 3, nullptr, 0);
+    REQUIRE(ok);
+    REQUIRE(pm.faceCount() == 2);
+    REQUIRE(pm.face(0).vertexCount() == 3);
+    REQUIRE(pm.face(1).vertexCount() == 3);
+    REQUIRE(pm.face(0).vertexIndex(0) == 3);
+    REQUIRE(pm.face(0).vertexIndex(1) == 4);
+    REQUIRE(pm.face(0).vertexIndex(2) == 5);
+    REQUIRE(pm.face(1).vertexIndex(0) == 6);
+    REQUIRE(pm.face(1).vertexIndex(1) == 7);
+    REQUIRE(pm.face(1).vertexIndex(2) == 8);
+}
+
+TEST_CASE("glTF PBR extensions loading", "[io][gltf]")
+{
+    vcl::LoadSettings loadSettings;
+    loadSettings.loadTextureImages = true;
+
+    SECTION("ClearcoatWicker.gltf (KHR_materials_clearcoat and sampler)")
+    {
+        auto mesh = vcl::loadMesh<vcl::TriMesh>(
+            VCLIB_EXAMPLE_MESHES_PATH
+            "/gltf/ClearcoatWicker/ClearcoatWicker.gltf",
+            loadSettings);
+
+        REQUIRE(mesh.materialCount() == 1);
+        const auto& mat = mesh.material(0);
+        REQUIRE(mat.name() == "ClearcoatWicker");
+        REQUIRE(mat.metallic() == Catch::Approx(1.0f));
+        REQUIRE(mat.roughness() == Catch::Approx(1.0f));
+        REQUIRE(mat.clearcoatFactor() == Catch::Approx(1.0f));
+        REQUIRE(mat.clearcoatRoughness() == Catch::Approx(0.1f));
+
+        const auto& baseTex =
+            mat.textureDescriptor(vcl::Material::TextureType::BASE_COLOR);
+        REQUIRE(baseTex.path() == "wicker_basecolor.png");
+        REQUIRE(
+            baseTex.minFilter() ==
+            vcl::TextureDescriptor::MinificationFilter::LINEAR_MIPMAP_LINEAR);
+        REQUIRE(
+            baseTex.magFilter() ==
+            vcl::TextureDescriptor::MagnificationFilter::LINEAR);
+        REQUIRE(
+            mat.textureDescriptor(vcl::Material::TextureType::CLEARCOAT_NORMAL)
+                .path() == "clearcoat_normal.png");
+        REQUIRE_FALSE(mesh.textureImage("wicker_basecolor.png").isNull());
+        REQUIRE_FALSE(mesh.textureImage("clearcoat_normal.png").isNull());
+    }
+
+    SECTION("SpecularTest.gltf (KHR_materials_specular)")
+    {
+        auto mesh = vcl::loadMesh<vcl::TriMesh>(
+            VCLIB_EXAMPLE_MESHES_PATH "/gltf/SpecularTest/SpecularTest.gltf",
+            loadSettings);
+
+        const auto* specFacMat = findMaterialByName(mesh, "M1.2_specFac");
+        REQUIRE(specFacMat != nullptr);
+        REQUIRE(specFacMat->specularFactor() == Catch::Approx(0.051269f));
+
+        const auto* specTexMat = findMaterialByName(mesh, "M2_SpecTex");
+        REQUIRE(specTexMat != nullptr);
+        REQUIRE(
+            specTexMat->textureDescriptor(vcl::Material::TextureType::SPECULAR)
+                .path() == "specularTextureGrid.png");
+
+        const auto* specColorMat = findMaterialByName(mesh, "M5.5_yellowFac");
+        REQUIRE(specColorMat != nullptr);
+        REQUIRE(specColorMat->specularColor().isApprox(
+            vcl::Point3f(1.0f, 1.0f, 0.0f), 1e-5f));
+
+        const auto* specColorTexMat = findMaterialByName(mesh, "M6_yellowTex");
+        REQUIRE(specColorTexMat != nullptr);
+        REQUIRE(
+            specColorTexMat
+                ->textureDescriptor(vcl::Material::TextureType::SPECULAR_COLOR)
+                .path() == "YellowGrid.png");
+    }
+
+    SECTION("AnisotropyRotationTest.gltf (KHR_materials_anisotropy)")
+    {
+        auto mesh = vcl::loadMesh<vcl::TriMesh>(
+            VCLIB_EXAMPLE_MESHES_PATH
+            "/gltf/AnisotropyRotationTest/AnisotropyRotationTest.gltf",
+            loadSettings);
+
+        const auto* anisoRotMat =
+            findMaterialByName(mesh, "Aniso Tan + Rotation + Texture");
+        REQUIRE(anisoRotMat != nullptr);
+        REQUIRE(anisoRotMat->anisotropyStrength() == Catch::Approx(0.5f));
+        REQUIRE(
+            anisoRotMat->anisotropyRotation() ==
+            Catch::Approx(0.349065850398866f));
+        REQUIRE(
+            anisoRotMat
+                ->textureDescriptor(vcl::Material::TextureType::ANISOTROPY)
+                .path() == "AnisoRotation10_Linear.png");
+        REQUIRE(anisoRotMat->doubleSided());
+    }
+}
+
+TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
+{
+    GltfTestTempDirGuard tmpDir("vclib_test_gltf_roundtrip");
+
+    vcl::LoadSettings loadSettings;
+    loadSettings.loadTextureImages = true;
+
+    SECTION("DamagedHelmet textures and images round-trip (.gltf and .glb)")
+    {
+        auto orig = vcl::loadMesh<vcl::TriMesh>(
+            VCLIB_EXAMPLE_MESHES_PATH "/gltf/DamagedHelmet/DamagedHelmet.gltf",
+            loadSettings);
+
+        REQUIRE(orig.vertexCount() > 0);
+        REQUIRE(orig.faceCount() > 0);
+        REQUIRE(orig.materialCount() == 1);
+        REQUIRE(orig.isVertexNormalAvailable());
+        REQUIRE(orig.isVertexTexCoordAvailable());
+
+        const std::array<vcl::Material::TextureType, 5> texTypes = {
+            vcl::Material::TextureType::BASE_COLOR,
+            vcl::Material::TextureType::METALLIC_ROUGHNESS,
+            vcl::Material::TextureType::NORMAL,
+            vcl::Material::TextureType::OCCLUSION,
+            vcl::Material::TextureType::EMISSIVE};
+
+        for (auto tt : texTypes) {
+            const auto& path = orig.material(0).textureDescriptor(tt).path();
+            REQUIRE_FALSE(path.empty());
+            REQUIRE_FALSE(orig.textureImage(path).isNull());
+        }
+
+        // Round-trip as .gltf with external textures
+        {
+            const auto gltfDir = tmpDir.path / "helmet_gltf";
+            std::filesystem::create_directories(gltfDir);
+            const std::string outPath = (gltfDir / "helmet.gltf").string();
+
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary            = false;
+            saveSettings.saveTextureImages = true;
+            saveSettings.embedBuffers      = false;
+            vcl::saveMesh(orig, outPath, saveSettings);
+
+            auto [reloaded, reloadedInfo] =
+                vcl::loadMeshWithInfo<vcl::TriMesh>(outPath, loadSettings);
+
+            REQUIRE(reloaded.vertexCount() == orig.vertexCount());
+            REQUIRE(reloaded.faceCount() == orig.faceCount());
+            REQUIRE(reloaded.materialCount() == 1);
+            REQUIRE(reloadedInfo.hasVertexTexCoord());
+
+            for (auto tt : texTypes) {
+                const auto& origTexPath =
+                    orig.material(0).textureDescriptor(tt).path();
+                const auto& reloadedTexPath =
+                    reloaded.material(0).textureDescriptor(tt).path();
+                REQUIRE(reloadedTexPath == origTexPath);
+
+                const auto& origImg = orig.textureImage(origTexPath);
+                const auto& reloadedImg =
+                    reloaded.textureImage(reloadedTexPath);
+                REQUIRE_FALSE(reloadedImg.isNull());
+                REQUIRE(reloadedImg.width() == origImg.width());
+                REQUIRE(reloadedImg.height() == origImg.height());
+                REQUIRE(reloadedImg.isAlmostEqual(origImg, 5, 0.01f));
+            }
+        }
+
+        // Round-trip as .glb with embedded images
+        {
+            const std::string outPath = (tmpDir.path / "helmet.glb").string();
+
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary            = true;
+            saveSettings.saveTextureImages = true;
+            saveSettings.embedBuffers      = true;
+            vcl::saveMesh(orig, outPath, saveSettings);
+
+            auto [reloaded, reloadedInfo] =
+                vcl::loadMeshWithInfo<vcl::TriMesh>(outPath, loadSettings);
+
+            REQUIRE(reloaded.vertexCount() == orig.vertexCount());
+            REQUIRE(reloaded.faceCount() == orig.faceCount());
+            REQUIRE(reloaded.materialCount() == 1);
+
+            for (auto tt : texTypes) {
+                const auto& origTexPath =
+                    orig.material(0).textureDescriptor(tt).path();
+                const auto& reloadedTexPath =
+                    reloaded.material(0).textureDescriptor(tt).path();
+                REQUIRE_FALSE(reloadedTexPath.empty());
+
+                const auto& origImg = orig.textureImage(origTexPath);
+                const auto& reloadedImg =
+                    reloaded.textureImage(reloadedTexPath);
+                REQUIRE_FALSE(reloadedImg.isNull());
+                REQUIRE(reloadedImg.width() == origImg.width());
+                REQUIRE(reloadedImg.height() == origImg.height());
+                REQUIRE(reloadedImg.isAlmostEqual(origImg, 5, 0.01f));
+            }
+        }
+    }
+
+    SECTION("NormalTangentMirrorTest tangents round-trip (.glb)")
+    {
+        auto [orig, info] = vcl::loadMeshWithInfo<vcl::TriMesh>(
+            VCLIB_EXAMPLE_MESHES_PATH
+            "/gltf/NormalTangentMirrorTest/NormalTangentMirrorTest.gltf",
+            loadSettings);
+
+        REQUIRE(info.hasVertexTangent());
+        REQUIRE(orig.isVertexTangentAvailable());
+
+        const std::string outPath = (tmpDir.path / "tangents.glb").string();
+        vcl::SaveSettings saveSettings;
+        saveSettings.binary = true;
+        vcl::saveMesh(orig, outPath, saveSettings);
+
+        auto [reloaded, reloadedInfo] =
+            vcl::loadMeshWithInfo<vcl::TriMesh>(outPath, loadSettings);
+
+        REQUIRE(reloadedInfo.hasVertexTangent());
+        REQUIRE(reloaded.isVertexTangentAvailable());
+        REQUIRE(reloaded.vertexCount() == orig.vertexCount());
+        REQUIRE(reloaded.faceCount() == orig.faceCount());
+
+        for (vcl::uint i = 0; i < orig.vertexCount(); ++i) {
+            REQUIRE(reloaded.vertex(i).tangent().isApprox(
+                orig.vertex(i).tangent(), 1e-4f));
+            REQUIRE(
+                reloaded.vertex(i).tangentRightHanded() ==
+                orig.vertex(i).tangentRightHanded());
+        }
+    }
+
+    SECTION("CesiumMilkTruck multi-mesh and node hierarchy round-trip")
+    {
+        auto meshes = vcl::loadMeshes<vcl::TriMesh>(
+            VCLIB_EXAMPLE_MESHES_PATH
+            "/gltf/CesiumMilkTruck/CesiumMilkTruck.gltf",
+            loadSettings);
+
+        REQUIRE(meshes.size() == 3);
+
+        const std::string outPath = (tmpDir.path / "truck.glb").string();
+        vcl::SaveSettings saveSettings;
+        saveSettings.binary            = true;
+        saveSettings.saveTextureImages = true;
+        saveSettings.embedBuffers      = true;
+        vcl::saveMeshes(meshes, outPath, saveSettings);
+
+        auto reloaded = vcl::loadMeshes<vcl::TriMesh>(outPath, loadSettings);
+        REQUIRE(reloaded.size() == meshes.size());
+        for (std::size_t i = 0; i < meshes.size(); ++i) {
+            REQUIRE(reloaded[i].vertexCount() == meshes[i].vertexCount());
+            REQUIRE(reloaded[i].faceCount() == meshes[i].faceCount());
+            REQUIRE(
+                reloaded[i].transformMatrix().isApprox(
+                    meshes[i].transformMatrix(), 1e-4));
+        }
+    }
+
+    SECTION("TriEdgeMesh with faces and edges round-trip")
+    {
+        auto [orig, info] = vcl::loadMeshWithInfo<vcl::TriEdgeMesh>(
+            VCLIB_EXAMPLE_MESHES_PATH "/gltf/bunny_edge_sections.gltf");
+
+        REQUIRE(info.hasVertices());
+        REQUIRE(info.hasFaces());
+        REQUIRE(info.hasEdges());
+        REQUIRE(orig.edgeCount() > 0);
+        REQUIRE(orig.faceCount() > 0);
+
+        for (const std::string& ext : {".gltf", ".glb"}) {
+            const std::string outPath =
+                (tmpDir.path / ("bunny_edges" + ext)).string();
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary = (ext == ".glb");
+            vcl::saveMesh(orig, outPath, saveSettings);
+
+            auto [reloaded, reloadedInfo] =
+                vcl::loadMeshWithInfo<vcl::TriEdgeMesh>(outPath);
+
+            REQUIRE(reloadedInfo.hasFaces());
+            REQUIRE(reloadedInfo.hasEdges());
+            REQUIRE(reloaded.vertexCount() == orig.vertexCount());
+            REQUIRE(reloaded.faceCount() == orig.faceCount());
+            REQUIRE(reloaded.edgeCount() == orig.edgeCount());
+        }
+    }
+
+    SECTION("PointCloud round-trip")
+    {
+        auto [orig, info] = vcl::loadMeshWithInfo<vcl::PointCloud>(
+            VCLIB_EXAMPLE_MESHES_PATH "/gltf/FlowerPointCloud/scene.gltf");
+
+        REQUIRE(info.hasVertices());
+        REQUIRE_FALSE(info.hasFaces());
+        REQUIRE(orig.vertexCount() > 0);
+        REQUIRE(orig.isVertexColorAvailable());
+
+        for (const std::string& ext : {".gltf", ".glb"}) {
+            const std::string outPath =
+                (tmpDir.path / ("point_cloud" + ext)).string();
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary = (ext == ".glb");
+            vcl::saveMesh(orig, outPath, saveSettings);
+
+            auto [reloaded, reloadedInfo] =
+                vcl::loadMeshWithInfo<vcl::PointCloud>(outPath);
+
+            REQUIRE(reloadedInfo.hasVertices());
+            REQUIRE_FALSE(reloadedInfo.hasFaces());
+            REQUIRE(reloaded.vertexCount() == orig.vertexCount());
+            REQUIRE(reloaded.isVertexColorAvailable());
+            REQUIRE(reloaded.vertex(0).color() == orig.vertex(0).color());
+        }
+    }
+
+    SECTION("PolyMesh wedge texcoords export and reload")
+    {
+        auto orig = vcl::loadMesh<vcl::PolyMesh>(
+            VCLIB_EXAMPLE_MESHES_PATH "/spot/spot_quadrangulated.obj",
+            loadSettings);
+
+        REQUIRE(orig.isFaceWedgeTexCoordsAvailable());
+        REQUIRE(orig.materialCount() == 1);
+
+        const auto gltfDir = tmpDir.path / "spot_gltf";
+        std::filesystem::create_directories(gltfDir);
+        const std::string outPath = (gltfDir / "spot.gltf").string();
+
+        vcl::SaveSettings saveSettings;
+        saveSettings.binary            = false;
+        saveSettings.saveTextureImages = true;
+        vcl::saveMesh(orig, outPath, saveSettings);
+
+        auto [reloaded, reloadedInfo] =
+            vcl::loadMeshWithInfo<vcl::PolyMesh>(outPath, loadSettings);
+
+        REQUIRE(reloadedInfo.hasVertexTexCoord());
+        REQUIRE(reloaded.isVertexTexCoordAvailable());
+        // Wedge seams may duplicate vertices; quads are triangulated on export
+        REQUIRE(reloaded.vertexCount() >= orig.vertexCount());
+        REQUIRE(reloaded.faceCount() > orig.faceCount());
+        REQUIRE(reloaded.materialCount() == 1);
+    }
+}

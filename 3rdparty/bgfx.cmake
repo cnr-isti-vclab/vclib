@@ -36,11 +36,7 @@ function(_vclib_download_precompiled_bgfx OUT_DIR OUT_PLATFORM)
     endif()
 
     if(_PLATFORM)
-        get_property(
-            _IS_MULTI_CONFIG
-            GLOBAL
-            PROPERTY GENERATOR_IS_MULTI_CONFIG
-        )
+        get_property(_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
         if(NOT _IS_MULTI_CONFIG AND CMAKE_BUILD_TYPE STREQUAL "Debug")
             set(_PLATFORM "${_PLATFORM}-Debug")
         endif()
