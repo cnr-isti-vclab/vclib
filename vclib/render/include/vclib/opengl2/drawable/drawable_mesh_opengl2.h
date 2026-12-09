@@ -106,7 +106,6 @@ public:
             AbstractDrawableMesh::name() = drawableMesh.name();
         }
         updateBuffers();
-        mMRS.setDefaultSettingsFromCapability();
     }
 
     DrawableMeshOpenGL2(DrawableMeshOpenGL2&& drawableMesh)

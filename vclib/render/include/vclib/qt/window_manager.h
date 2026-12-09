@@ -55,6 +55,12 @@ public:
             "The DerivedRenderApp must satisfy the RenderAppConcept.");
 #ifdef VCLIB_RENDER_BACKEND_BGFX
         detail::WindowManagerNative::initBgfxContext();
+#elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+        QSurfaceFormat fmt = format();
+        if (fmt.depthBufferSize() <= 0) {
+            fmt.setDepthBufferSize(24);
+            setFormat(fmt);
+        }
 #endif
     }
 
