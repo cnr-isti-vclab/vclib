@@ -42,7 +42,6 @@ public:
         uint               width  = 1024,
         uint               height = 768) : mApp(title, width, height)
     {
-        mApp.init();
     }
 
     /**

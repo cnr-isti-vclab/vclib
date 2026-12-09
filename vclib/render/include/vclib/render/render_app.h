@@ -68,6 +68,7 @@ class RenderApp :
 
     // hide CanvasType member functions
     using CanvasType::onInit;
+    using CanvasType::onClose;
     using CanvasType::onPaint;
     using CanvasType::onReadDepth;
     using CanvasType::onResize;
@@ -104,7 +105,7 @@ public:
         ParentType*        parent = nullptr) :
             WindowManagerType(windowTitle, width, height, parent),
             CanvasType(
-                (void*) WindowManagerType::winId(),
+                canvasWindowId(*this),
                 width * WindowManagerType::dpiScale().x(),
                 height * WindowManagerType::dpiScale().y(),
                 WindowManagerType::displayId(),
@@ -113,9 +114,20 @@ public:
                 width * WindowManagerType::dpiScale().x(),
                 height * WindowManagerType::dpiScale().y())...
     {
+        if constexpr (!windowManagerDefersInit())
+            initRender();
     }
 
 private:
+    static void* canvasWindowId(WindowManagerType& windowManager)
+    {
+        if constexpr (requires { CanvasType::NEEDS_NATIVE_WINDOW_HANDLE; }) {
+            if (!CanvasType::NEEDS_NATIVE_WINDOW_HANDLE)
+                return nullptr;
+        }
+        return reinterpret_cast<void*>(windowManager.winId());
+    }
+
     /**
      * @brief Calls a lambda function - that represents an event - for every
      * Drawer object listed in the template parameter pack.
@@ -160,11 +172,18 @@ private:
     /***** Member functions called by WindowManagerType *****/
     // Documentation is in the RenderApp::WM inner class
 
-    void wmInit()
+    void initRender()
     {
         CanvasType::onInit();
         (static_cast<Drawers<RenderApp>*>(this)->onInit(CanvasType::viewId()),
          ...);
+    }
+
+    static consteval bool windowManagerDefersInit()
+    {
+        if constexpr (requires { WindowManagerType::DEFER_RENDER_INIT; })
+            return WindowManagerType::DEFER_RENDER_INIT;
+        return false;
     }
 
     void wmResize(uint width, uint height)
@@ -174,6 +193,43 @@ private:
     }
 
     void wmPaint() { CanvasType::onPaint(); }
+
+    void wmSurfaceHidden()
+    {
+        if constexpr (requires(CanvasType& canvas) {
+                          canvas.onSurfaceHidden();
+                      }) {
+            CanvasType::onSurfaceHidden();
+        }
+    }
+
+    void wmSurfaceShown()
+    {
+        if constexpr (requires(CanvasType& canvas, void* window) {
+                          canvas.onSurfaceShown(window);
+                      }) {
+            CanvasType::onSurfaceShown((void*) WindowManagerType::winId());
+        }
+    }
+
+    void wmClose()
+    {
+        // release the resources of the drawers (in reverse order of
+        // initialization), then the ones of the canvas
+        if constexpr (sizeof...(Drawers) > 0) {
+            closeDrawers<Drawers...>();
+        }
+        CanvasType::onClose();
+    }
+
+    template<template<typename> typename D, template<typename> typename... Others>
+    void closeDrawers()
+    {
+        if constexpr (sizeof...(Others) > 0) {
+            closeDrawers<Others...>();
+        }
+        static_cast<D<RenderApp>*>(this)->onClose();
+    }
 
     void wmSetModifiers(const KeyModifiers& modifiers)
     {
@@ -379,8 +435,8 @@ private:
  * class.
  *
  * The member functions of the RenderApp::WM inner class can be called only by
- * the WindowManagerType class. For example, to call the init member function,
- * the WindowManagerType can call it in the following way:
+ * the WindowManagerType class. For example, a window manager that defers
+ * render initialization signals that its context is ready with:
  *
  * @code{.cpp}
  * RenderApp::WM::init(static_cast<RenderApp*>(this));
@@ -397,12 +453,14 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     friend WindowManagerType;
 
     /**
-     * @brief The WindowManagerType calls this member function when the window
-     * render backend is initialized. The RenderApp propagates the init event to
-     * the CanvasType and to each Drawer object, by calling the `onInit(uint)`
-     * member function.
+     * @brief A window manager that defers initialization calls this when its
+     * rendering context is ready. Initialize the canvas first, then its drawers.
      */
-    static void init(RenderApp* r) { r->wmInit(); }
+    static void init(RenderApp* r)
+    {
+        if constexpr (windowManagerDefersInit())
+            r->initRender();
+    }
 
     /**
      * @brief The WindowManagerType calls this member function when the window
@@ -423,6 +481,21 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * triggers a paint event.
      */
     static void paint(RenderApp* r) { r->wmPaint(); }
+
+    // Suspend and recreate a canvas swap chain when its native surface changes.
+    static void surfaceHidden(RenderApp* r) { r->wmSurfaceHidden(); }
+
+    static void surfaceShown(RenderApp* r) { r->wmSurfaceShown(); }
+
+    /**
+     * @brief The WindowManagerType calls this member function right before the
+     * window is destroyed. The RenderApp propagates the close event to each
+     * Drawer object (in reverse order) and to the CanvasType, by calling their
+     * `onClose()` member function, that must release all the
+     * resources bound to the window. It must be called while the native window
+     * is still valid.
+     */
+    static void close(RenderApp* r) { r->wmClose(); }
 
     /**
      * @brief The WindowManagerType calls this member function when the current

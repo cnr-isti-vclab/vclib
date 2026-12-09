@@ -31,6 +31,7 @@ namespace detail {
 class HeadlessApplication
 {
 public:
+    HeadlessApplication() = default;
     HeadlessApplication(int& /*argc*/, char** /*argv*/) {}
 
     ~HeadlessApplication()
@@ -109,6 +110,27 @@ using ApplicationT =
  * corresponding application class (e.g., qt::Application or glfw::Application).
  */
 using Application = ApplicationT<ApplicationType::DEFAULT>;
+
+/**
+ * @brief The HeadlessApplication class is the Application to use when
+ * rendering without any window (e.g. with HeadlessViewer or
+ * HeadlessMeshViewer).
+ *
+ * It does not run any event loop: its only purpose is to shut down the render
+ * context when it goes out of scope. Therefore, it must be created before any
+ * headless viewer or drawable object, so that it is destroyed after them.
+ *
+ * @code{.cpp}
+ * int main(int argc, char** argv) {
+ *     vcl::HeadlessApplication app(argc, argv);
+ *     vcl::HeadlessViewer viewer;
+ *     // ...
+ *     viewer.show();
+ *     return app.exec();
+ * }
+ * @endcode
+ */
+using HeadlessApplication = ApplicationT<ApplicationType::HEADLESS>;
 
 /**
  * @brief Utility function to retrieve the display ID of the current

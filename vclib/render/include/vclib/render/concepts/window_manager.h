@@ -30,7 +30,7 @@ namespace vcl {
  *
  * Moreoever, to work correctly with the RenderApp class, the Canvas class and
  * the Drawer classes, **the WindowManager class should call for each event**
- * (e.g. init, resize, mouseMove, ...) **the corresponding member function of
+ * (e.g. resize, mouseMove, ...) **the corresponding member function of
  * the vcl::RenderApp::WM inner class**. This is necessary to propagate the
  * event to the Canvas and to the Drawer objects. This requirement is not
  * modeled in this concept definition because any platform can have different
@@ -62,6 +62,13 @@ namespace vcl {
  * the window manager implementation (if necessary) by the DerivedRenderApp
  * class. It must be a static constant of type `uint`. The value of the constant
  * must be equal to one of the values of the @ref vcl::WindowManagerId struct.
+ *
+ * By default, RenderApp initializes the canvas and drawers at the end of its
+ * constructor. A window manager may declare `static constexpr bool
+ * DEFER_RENDER_INIT = true;` to initialize them later. It must then call
+ * `RenderApp::WM::init()` after construction, when the rendering context is
+ * ready and before its first paint. If the context is recreated, call it again
+ * for the new context.
  *
  * @par Member functions
  *

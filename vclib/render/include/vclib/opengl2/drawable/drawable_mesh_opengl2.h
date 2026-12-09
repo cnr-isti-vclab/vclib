@@ -78,6 +78,7 @@ class DrawableMeshOpenGL2 : public AbstractDrawableMesh, public MeshType
         static_cast<const MeshType&>(*this)};
 
     std::vector<uint> mTextID;
+    bool              mTexturesDirty = true;
 
 public:
     DrawableMeshOpenGL2() = default;
@@ -105,7 +106,6 @@ public:
             AbstractDrawableMesh::name() = drawableMesh.name();
         }
         updateBuffers();
-        mMRS.setDefaultSettingsFromCapability();
     }
 
     DrawableMeshOpenGL2(DrawableMeshOpenGL2&& drawableMesh)
@@ -128,6 +128,7 @@ public:
         MeshType::swap(other);
         swap(mMRD, other.mMRD);
         swap(mTextID, other.mTextID);
+        swap(mTexturesDirty, other.mTexturesDirty);
     }
 
     friend void swap(DrawableMeshOpenGL2& a, DrawableMeshOpenGL2& b)
@@ -151,10 +152,10 @@ public:
             AbstractDrawableMesh::name() = MeshType::name();
         }
 
-        unbindTextures();
         mMRD.update(*this, buffersToUpdate);
         mMRS.setRenderCapabilityFrom(*this);
-        bindTextures();
+        if (buffersToUpdate[toUnderlying(MRI::Buffers::TEXTURES)])
+            mTexturesDirty = true;
     }
 
     const AbstractMeshProvider& meshProvider() const override
@@ -163,8 +164,6 @@ public:
     }
 
     // DrawableObject implementation
-
-    void init() override { bindTextures(); }
 
     void draw(const DrawObjectSettings& settings = {}) override
     {
@@ -414,6 +413,8 @@ private:
                 }
             }
             else if (mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX)) {
+                bindTextures();
+                glEnable(GL_TEXTURE_2D);
                 glShadeModel(GL_SMOOTH);
                 int n_tris = nt;
                 for (int tid = 0; tid < n_tris; ++tid) {
@@ -450,8 +451,11 @@ private:
                     glEnd();
                     glBindTexture(GL_TEXTURE_2D, 0);
                 }
+                glDisable(GL_TEXTURE_2D);
             }
             else if (mMRS.isSurface(MRI::Surface::COLOR_WEDGE_TEX)) {
+                bindTextures();
+                glEnable(GL_TEXTURE_2D);
                 int n_tris = nt;
                 for (int tid = 0; tid < n_tris; ++tid) {
                     int  tid_ptr  = 3 * tid;
@@ -487,6 +491,7 @@ private:
                     glEnd();
                     glBindTexture(GL_TEXTURE_2D, 0);
                 }
+                glDisable(GL_TEXTURE_2D);
             }
         }
 
@@ -509,10 +514,19 @@ private:
         }
     }
 
+    // Mesh construction and buffer updates can happen before a window is shown.
+    // Upload pending texture data during a textured render pass.
     void bindTextures()
     {
+        if (!mTexturesDirty)
+            return;
+
+        unbindTextures();
+        mTexturesDirty = false;
+        if (mMRD.textureCount() == 0)
+            return;
+
         mTextID.resize(mMRD.textureCount());
-        glEnable(GL_TEXTURE_2D);
         glGenTextures(mMRD.textureCount(), mTextID.data());
 
         for (uint i = 0; i < mMRD.textureCount(); i++) {

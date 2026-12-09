@@ -22,10 +22,19 @@
 #include <QMouseEvent>
 #include <QWindow>
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+#include <QOpenGLWindow>
+#endif
+
 namespace vcl::qt {
 
 template<typename DerivedRenderApp>
-class WindowManager : public QWindow
+class WindowManager :
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        public QOpenGLWindow
+#else
+        public QWindow
+#endif
 {
     std::string mTitle;
 
@@ -34,12 +43,29 @@ public:
 
     static const uint WINDOW_MANAGER_ID = WindowManagerId::QT_WINDOW;
 
-    explicit WindowManager(QWindow* parent = nullptr) : QWindow(parent)
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    static constexpr bool DEFER_RENDER_INIT = true; // Qt calls initializeGL().
+#endif
+
+    explicit WindowManager(QWindow* parent = nullptr) :
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+            QOpenGLWindow(QOpenGLWindow::NoPartialUpdate, parent)
+#else
+            QWindow(parent)
+#endif
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
             "The DerivedRenderApp must satisfy the RenderAppConcept.");
-        setSurfaceType(QSurface::OpenGLSurface);
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+        detail::WindowManagerNative::initBgfxContext();
+#elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+        QSurfaceFormat fmt = format();
+        if (fmt.depthBufferSize() <= 0) {
+            fmt.setDepthBufferSize(24);
+            setFormat(fmt);
+        }
+#endif
     }
 
     explicit WindowManager(
@@ -115,13 +141,35 @@ public:
 protected:
     bool event(QEvent* event) override
     {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        return QOpenGLWindow::event(event);
+#else
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+        if (event->type() == QEvent::Hide) {
+            DerivedRenderApp::WM::surfaceHidden(derived());
+        }
+        else if (event->type() == QEvent::Show) {
+            DerivedRenderApp::WM::surfaceShown(derived());
+        }
+#endif
         if (event->type() == QEvent::UpdateRequest) {
             DerivedRenderApp::WM::paint(derived());
             return true;
         }
         return QWindow::event(event);
+#endif
     }
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    void initializeGL() override { DerivedRenderApp::WM::init(derived()); }
+
+    void resizeGL(int w, int h) override
+    {
+        QOpenGLWindow::resizeGL(w, h);
+        DerivedRenderApp::WM::resize(
+            derived(), w * dpiScale().x(), h * dpiScale().y());
+    }
+#else
     void resizeEvent(QResizeEvent* event) override
     {
         DerivedRenderApp::WM::resize(
@@ -132,12 +180,10 @@ protected:
 
     void exposeEvent(QExposeEvent* event) override
     {
-        if (isExposed()) {
-            DerivedRenderApp::WM::init(derived());
-        }
         QWindow::exposeEvent(event);
         update();
     }
+#endif
 
     void keyPressEvent(QKeyEvent* event) override
     {
@@ -222,11 +268,15 @@ protected:
 private:
     QMetaObject::Connection mContinuousRedrawConn;
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    void paintGL() override { DerivedRenderApp::WM::paint(derived()); }
+#else
     void paintEvent(QPaintEvent* event) override
     {
         DerivedRenderApp::WM::paint(derived());
         QWindow::paintEvent(event);
     }
+#endif
 
     auto* derived() { return static_cast<DerivedRenderApp*>(this); }
 
