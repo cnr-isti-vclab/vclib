@@ -12,7 +12,6 @@ if(VCLIB_ALLOW_DOWNLOAD_FASTGLTF)
 
     set(FASTGLTF_DOWNLOAD_SIMDJSON ON CACHE BOOL "" FORCE)
     set(FASTGLTF_DOWNLOAD_SIMDUTF ON CACHE BOOL "" FORCE)
-    set(FASTGLTF_COMPILE_AS_CPP20 ON CACHE BOOL "" FORCE)
 
     if(VCLIB_ALLOW_INSTALL_FASTGLTF)
         set(FASTGLTF_ENABLE_INSTALL ON CACHE BOOL "" FORCE)
@@ -27,13 +26,31 @@ if(VCLIB_ALLOW_DOWNLOAD_FASTGLTF)
     )
     vclib_begin_3rdparty_install_scope()
 
+    # Force fastgltf to download and build static simdjson/simdutf instead of
+    # picking up system/Homebrew shared libraries (which break portable wheels).
+    set(_vclib_prev_disable_simdjson "${CMAKE_DISABLE_FIND_PACKAGE_simdjson}")
+    set(_vclib_prev_disable_simdutf "${CMAKE_DISABLE_FIND_PACKAGE_simdutf}")
+    set(CMAKE_DISABLE_FIND_PACKAGE_simdjson ON)
+    set(CMAKE_DISABLE_FIND_PACKAGE_simdutf ON)
+
     FetchContent_MakeAvailable(fastgltf)
+
+    if(DEFINED _vclib_prev_disable_simdjson AND NOT _vclib_prev_disable_simdjson STREQUAL "")
+        set(CMAKE_DISABLE_FIND_PACKAGE_simdjson "${_vclib_prev_disable_simdjson}")
+    else()
+        unset(CMAKE_DISABLE_FIND_PACKAGE_simdjson)
+    endif()
+    if(DEFINED _vclib_prev_disable_simdutf AND NOT _vclib_prev_disable_simdutf STREQUAL "")
+        set(CMAKE_DISABLE_FIND_PACKAGE_simdutf "${_vclib_prev_disable_simdutf}")
+    else()
+        unset(CMAKE_DISABLE_FIND_PACKAGE_simdutf)
+    endif()
 
     vclib_end_3rdparty_install_scope()
 
     vclib_disable_target_warnings(fastgltf)
-    vclib_disable_target_warnings(simdjson)
-    vclib_disable_target_warnings(simdutf)
+    vclib_disable_target_warnings(fastgltf_simdjson)
+    vclib_disable_target_warnings(fastgltf_simdutf)
 
     add_library(vclib-3rd-fastgltf INTERFACE)
     target_link_libraries(vclib-3rd-fastgltf INTERFACE fastgltf::fastgltf)
