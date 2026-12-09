@@ -7,4 +7,4 @@ The supported formats right now are the following:
 - [off](https://en.wikipedia.org/wiki/OFF_(file_format))
 - [ply](https://en.wikipedia.org/wiki/PLY_(file_format))
 - [stl](https://en.wikipedia.org/wiki/STL_(file_format))
-- [gltf](https://en.wikipedia.org/wiki/GlTF) (requires the tinygltf library)
+- [gltf](https://en.wikipedia.org/wiki/GlTF) (requires the fastgltf library)

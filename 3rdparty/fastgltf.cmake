@@ -44,4 +44,11 @@ if(VCLIB_ALLOW_DOWNLOAD_FASTGLTF)
         vclib-3rd-fastgltf
         INTERFACE VCLIB_WITH_FASTGLTF
     )
+else()
+    if(VCLIB_BUILD_MODULE_RENDER)
+        message(
+            FATAL_ERROR
+            "fastgltf is required by the render module - VCLIB_ALLOW_DOWNLOAD_FASTGLTF must be enabled."
+        )
+    endif()
 endif()

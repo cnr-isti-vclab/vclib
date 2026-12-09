@@ -136,7 +136,6 @@ int main()
 
     saveSettings.binary            = false;
     saveSettings.saveTextureImages = true;
-    saveSettings.embedBuffers      = true;
     std::filesystem::create_directories(
         VCLIB_CORE_RESULTS_PATH "/024_damaged_helmet");
     vcl::saveMesh(
@@ -174,7 +173,6 @@ int main()
 
     saveSettings.binary            = false;
     saveSettings.saveTextureImages = true;
-    saveSettings.embedBuffers      = false;
     std::filesystem::create_directories(
         VCLIB_CORE_RESULTS_PATH "/024_spot_quadrangulated");
     vcl::saveMesh(

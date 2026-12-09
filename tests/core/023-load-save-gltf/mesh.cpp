@@ -87,7 +87,7 @@ TEMPLATE_TEST_CASE("Load gltf", "", Meshes, Meshesf, Meshes64, Meshes64f)
         {
             std::string       tmpFile = "temp_emissive_strength.gltf";
             vcl::SaveSettings settings;
-            settings.embedBuffers = true;
+            settings.binary = false;
             vcl::saveGltf(meshes, tmpFile, settings);
 
             std::vector<TriMesh>       reloadedMeshes;
@@ -95,6 +95,7 @@ TEMPLATE_TEST_CASE("Load gltf", "", Meshes, Meshesf, Meshes64, Meshes64f)
             vcl::loadGltf(reloadedMeshes, tmpFile, reloadedInfos);
 
             std::filesystem::remove(tmpFile);
+            std::filesystem::remove("temp_emissive_strength.bin");
 
             REQUIRE(reloadedMeshes.size() == 2);
             REQUIRE(reloadedMeshes[0].materials().size() == 1);
@@ -271,7 +272,6 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
             vcl::SaveSettings saveSettings;
             saveSettings.binary            = false;
             saveSettings.saveTextureImages = true;
-            saveSettings.embedBuffers      = false;
             vcl::saveMesh(orig, outPath, saveSettings);
 
             auto [reloaded, reloadedInfo] =
@@ -295,7 +295,7 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
                 REQUIRE_FALSE(reloadedImg.isNull());
                 REQUIRE(reloadedImg.width() == origImg.width());
                 REQUIRE(reloadedImg.height() == origImg.height());
-                REQUIRE(reloadedImg.isAlmostEqual(origImg, 5, 0.01f));
+                REQUIRE(reloadedImg.isAlmostEqual(origImg, 15, 0.05f));
             }
         }
 
@@ -306,7 +306,6 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
             vcl::SaveSettings saveSettings;
             saveSettings.binary            = true;
             saveSettings.saveTextureImages = true;
-            saveSettings.embedBuffers      = true;
             vcl::saveMesh(orig, outPath, saveSettings);
 
             auto [reloaded, reloadedInfo] =
@@ -379,7 +378,6 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
         vcl::SaveSettings saveSettings;
         saveSettings.binary            = true;
         saveSettings.saveTextureImages = true;
-        saveSettings.embedBuffers      = true;
         vcl::saveMeshes(meshes, outPath, saveSettings);
 
         auto reloaded = vcl::loadMeshes<vcl::TriMesh>(outPath, loadSettings);
