@@ -51,6 +51,8 @@ public:
      */
     static const uint WINDOW_MANAGER_ID = WindowManagerId::HEADLESS;
 
+    static constexpr bool DEFER_RENDER_INIT = false;
+
     /**
      * @brief Constructs a HeadlessManager with default dimensions.
      * @param[in] parent Optional parent object (not managed in headless).
@@ -116,14 +118,6 @@ public:
         mHeight = height;
         DerivedRenderApp::WM::resize(derived(), width, height);
     }
-
-    /**
-     * @brief Kept for compatibility. A headless RenderApp is initialized
-     * during construction.
-     */
-    [[deprecated(
-        "HeadlessManager::init() is kept for compatibility and does nothing.")]]
-    void init() {}
 
     /**
      * @brief Runs the headless rendering loop.

@@ -62,13 +62,14 @@ namespace vcl {
  * the window manager implementation (if necessary) by the DerivedRenderApp
  * class. It must be a static constant of type `uint`. The value of the constant
  * must be equal to one of the values of the @ref vcl::WindowManagerId struct.
- *
- * By default, RenderApp initializes the canvas and drawers at the end of its
- * constructor. A window manager may declare `static constexpr bool
- * DEFER_RENDER_INIT = true;` to initialize them later. It must then call
- * `RenderApp::WM::init()` after construction, when the rendering context is
- * ready and before its first paint. If the context is recreated, call it again
- * for the new context.
+ * - `DEFER_RENDER_INIT`: a `static constexpr bool`. When `false`, RenderApp
+ * initializes the canvas and drawers at the end of its constructor, so the
+ * rendering context must be ready by then. When `true`, the window manager must
+ * call `RenderApp::WM::init()` after construction, when the rendering context
+ * is ready and current, and before its first paint. If the context is
+ * recreated, it calls it again for the new context: the `onInit()` member
+ * functions of the canvas and drawers then run again and must only (re)set the
+ * state of the current context.
  *
  * @par Member functions
  *
@@ -97,6 +98,7 @@ concept WindowManagerConcept = requires (
     typename RemoveRef<T>::ParentType;
 
     { RemoveRef<T>::WINDOW_MANAGER_ID } -> std::same_as<const uint&>;
+    { RemoveRef<T>::DEFER_RENDER_INIT } -> std::same_as<const bool&>;
 
     RemoveRef<T>();
     RemoveRef<T>(pPtr);

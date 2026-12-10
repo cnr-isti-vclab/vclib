@@ -181,9 +181,7 @@ private:
 
     static consteval bool windowManagerDefersInit()
     {
-        if constexpr (requires { WindowManagerType::DEFER_RENDER_INIT; })
-            return WindowManagerType::DEFER_RENDER_INIT;
-        return false;
+        return WindowManagerType::DEFER_RENDER_INIT;
     }
 
     void wmResize(uint width, uint height)

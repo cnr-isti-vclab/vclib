@@ -61,6 +61,9 @@ public:
      */
     static const uint WINDOW_MANAGER_ID = WindowManagerId::GLFW_WINDOW;
 
+    // The window and its context are ready when the constructor returns.
+    static constexpr bool DEFER_RENDER_INIT = false;
+
     WindowManager(ParentType* parent = nullptr) :
             WindowManager("", 1024, 768, parent)
     {

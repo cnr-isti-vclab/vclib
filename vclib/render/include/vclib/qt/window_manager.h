@@ -45,6 +45,8 @@ public:
 
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
     static constexpr bool DEFER_RENDER_INIT = true; // Qt calls initializeGL().
+#else
+    static constexpr bool DEFER_RENDER_INIT = false;
 #endif
 
     explicit WindowManager(QWindow* parent = nullptr) :
