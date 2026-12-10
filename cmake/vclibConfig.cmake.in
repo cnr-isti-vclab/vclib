@@ -160,10 +160,7 @@ if(@VCLIB_INSTALL_MODULE_RENDER@)
     if("vclib-3rd-wayland" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES)
         find_package(Wayland QUIET)
     endif()
-    if(
-        "@VCLIB_USED_SYSTEM_BGFX@"
-        AND "vclib-3rd-bgfx" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES
-    )
+    if("vclib-3rd-bgfx" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES)
         find_package(
             bgfx
             QUIET
