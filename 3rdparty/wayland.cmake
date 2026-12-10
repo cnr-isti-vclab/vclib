@@ -5,23 +5,30 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
-find_package(Wayland QUIET)
+set(VCLIB_USED_SYSTEM_WAYLAND OFF CACHE INTERNAL "")
 
 if(LINUX)
-    if(Wayland_FOUND)
+    vclib_find_system_3rdparty(
+        NAME WAYLAND
+        PACKAGE Wayland
+        TARGET Wayland::Wayland
+    )
+
+    if(VCLIB_USED_SYSTEM_WAYLAND)
         message(STATUS "- Wayland - using system-provided library")
 
-        add_library(vclib-3rd-wayland INTERFACE)
-
-        target_link_libraries(vclib-3rd-wayland INTERFACE Wayland::Wayland)
-
-        list(APPEND VCLIB_RENDER_3RDPARTY_LIBRARIES vclib-3rd-wayland)
+        vclib_register_3rdparty_target(
+            NAME vclib-3rd-wayland
+            MODULE RENDER
+            SYSTEM
+            LINK_LIBRARIES Wayland::Wayland
+        )
 
         install(
             FILES ${CMAKE_CURRENT_SOURCE_DIR}/cmake/FindWayland.cmake
             DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/vclib
         )
     else()
-        message(STATUS "- Wayland - not found, skipping")
+        vclib_3rdparty_not_found("Wayland")
     endif()
 endif()

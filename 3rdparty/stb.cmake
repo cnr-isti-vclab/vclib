@@ -37,10 +37,9 @@ if(VCLIB_ALLOW_DOWNLOAD_STB)
             $<INSTALL_INTERFACE:${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}/stb>
     )
     target_compile_definitions(vclib-3rd-stb PUBLIC VCLIB_WITH_STB)
-    list(APPEND VCLIB_CORE_3RDPARTY_LIBRARIES vclib-3rd-stb)
+    vclib_register_3rdparty_target(NAME vclib-3rd-stb MODULE CORE)
 
     if(VCLIB_ALLOW_INSTALL_STB)
-        # Export for installation
         install(
             DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/stb_include/stb
             DESTINATION ${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}
@@ -52,4 +51,6 @@ if(VCLIB_ALLOW_DOWNLOAD_STB)
             PATTERN "tools" EXCLUDE
         )
     endif()
+else()
+    vclib_3rdparty_not_found("stb")
 endif()

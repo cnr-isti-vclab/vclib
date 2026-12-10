@@ -18,57 +18,53 @@ if(VCLIB_BUILD_MODULE_RENDER)
     endif()
 endif()
 
-if(VCLIB_REQUIRES_QT)
-    set(VCLIB_QT_REQUIRED "REQUIRED")
-else()
-    set(VCLIB_QT_REQUIRED "")
-endif()
-
-find_package(
-    Qt6
-    ${QT_MINIMUM_VERSION}
+vclib_find_system_3rdparty(
+    NAME QT
+    PACKAGE Qt6
+    VERSION ${QT_MINIMUM_VERSION}
     COMPONENTS ${QT_COMPONENTS}
-    QUIET
-    ${VCLIB_QT_REQUIRED}
 )
 
-if(VCLIB_ALLOW_SYSTEM_QT)
-    if(Qt6_FOUND)
-        message(STATUS "- Qt6 - using system-provided library")
-        set(VCLIB_USED_SYSTEM_QT ON CACHE INTERNAL "")
+if(VCLIB_USED_SYSTEM_QT)
+    message(STATUS "- Qt6 - using system-provided library")
 
-        if(NOT TARGET vclib-3rd-qt)
-            add_library(vclib-3rd-qt INTERFACE)
+    set(_QT_LINK_LIBS Qt6::Core Qt6::Gui)
+    if(VCLIB_BUILD_MODULE_RENDER)
+        list(APPEND _QT_LINK_LIBS Qt6::Widgets Qt6::Xml)
+        if(VCLIB_RENDER_BACKEND STREQUAL "opengl2")
+            list(APPEND _QT_LINK_LIBS Qt6::OpenGL Qt6::OpenGLWidgets)
         endif()
-        target_compile_definitions(vclib-3rd-qt INTERFACE VCLIB_WITH_QT)
-
-        target_link_libraries(vclib-3rd-qt INTERFACE Qt6::Core Qt6::Gui)
-        if(VCLIB_BUILD_MODULE_RENDER)
-            target_link_libraries(vclib-3rd-qt INTERFACE Qt6::Widgets Qt6::Xml)
-            if(VCLIB_RENDER_BACKEND STREQUAL "opengl2")
-                target_link_libraries(
-                    vclib-3rd-qt
-                    INTERFACE Qt6::OpenGL Qt6::OpenGLWidgets
-                )
-            endif()
-        endif()
-        list(APPEND VCLIB_CORE_OPTIONAL_SYSTEM_LIBRARIES vclib-3rd-qt)
-
-        if(WIN32)
-            find_program(
-                VCLIB_WINDEPLOYQT_EXECUTABLE
-                windeployqt
-                HINTS "${Qt6_DIR}/../../../bin"
-            )
-            if(VCLIB_WINDEPLOYQT_EXECUTABLE)
-                set(VCLIB_WINDEPLOYQT_EXECUTABLE
-                    ${VCLIB_WINDEPLOYQT_EXECUTABLE}
-                    CACHE INTERNAL
-                    "Path to windeployqt"
-                )
-            endif()
-        endif()
-    else()
-        message(STATUS "- Qt - not found, skipping")
     endif()
+
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-qt
+        MODULE CORE
+        SYSTEM
+        LINK_LIBRARIES ${_QT_LINK_LIBS}
+        COMPILE_DEFINITIONS VCLIB_WITH_QT
+    )
+
+    if(WIN32)
+        find_program(
+            VCLIB_WINDEPLOYQT_EXECUTABLE
+            windeployqt
+            HINTS "${Qt6_DIR}/../../../bin"
+        )
+        if(VCLIB_WINDEPLOYQT_EXECUTABLE)
+            set(VCLIB_WINDEPLOYQT_EXECUTABLE
+                ${VCLIB_WINDEPLOYQT_EXECUTABLE}
+                CACHE INTERNAL
+                "Path to windeployqt"
+            )
+        endif()
+    endif()
+elseif(VCLIB_REQUIRES_QT)
+    vclib_3rdparty_not_found(
+        "Qt6"
+        REQUIRED
+        MESSAGE
+            "Qt6 >= ${QT_MINIMUM_VERSION} is required (VCLIB_REQUIRES_QT is ON) - ensure VCLIB_ALLOW_SYSTEM_QT is enabled and Qt6 is installed."
+    )
+else()
+    vclib_3rdparty_not_found("Qt6")
 endif()

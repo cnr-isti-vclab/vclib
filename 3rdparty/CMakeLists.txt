@@ -17,6 +17,7 @@ set(VCLIB_3RDPARTY_INSTALL_BINDIR "${CMAKE_INSTALL_BINDIR}/vclib/3rdparty")
 set(VCLIB_3RDPARTY_INSTALL_DATADIR "${CMAKE_INSTALL_DATADIR}/vclib/3rdparty")
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/vclib_3rdparty_install_scope.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/vclib_3rdparty_helpers.cmake)
 
 include(FetchContent)
 
@@ -225,6 +226,12 @@ if(VCLIB_BUILD_MODULE_RENDER)
     ### bgfx
     if(VCLIB_RENDER_BACKEND STREQUAL "bgfx")
         # Wayland (optional)
+        option(
+            VCLIB_ALLOW_SYSTEM_WAYLAND
+            "Allow use of system-provided Wayland"
+            ON
+        )
+        option(VCLIB_ALLOW_SYSTEM_WAYLAND "Allow use of system-provided Wayland" ON)
         include(wayland.cmake)
 
         # bgfx

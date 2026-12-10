@@ -5,10 +5,10 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
+set(IMGUI_VERSION 1.92.0)
+
 if(VCLIB_ALLOW_DOWNLOAD_IMGUI)
     message(STATUS "- ImGui - using downloaded source")
-
-    set(IMGUI_VERSION 1.92.0)
 
     set(IMGUI_EXCLUDE_FROM_ALL_OPTION "")
     if(NOT VCLIB_ALLOW_INSTALL_IMGUI)
@@ -60,18 +60,15 @@ if(VCLIB_ALLOW_DOWNLOAD_IMGUI)
     # this is the way to include the custom imconfig.h
     # target_compile_definitions(imgui PRIVATE IMGUI_USER_CONFIG="<vclib/bgfx/imgui/imconfig.h>")
 
-    add_library(vclib-3rd-imgui INTERFACE)
-    target_link_libraries(vclib-3rd-imgui INTERFACE imgui)
-    target_include_directories(
-        vclib-3rd-imgui
-        INTERFACE
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-imgui
+        MODULE RENDER
+        LINK_LIBRARIES imgui
+        INCLUDE_DIRECTORIES
             $<BUILD_INTERFACE:${imgui_SOURCE_DIR}/..>
             $<INSTALL_INTERFACE:${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}/imgui>
+        COMPILE_DEFINITIONS VCLIB_WITH_IMGUI
     )
-
-    list(APPEND VCLIB_RENDER_3RDPARTY_LIBRARIES vclib-3rd-imgui)
-
-    target_compile_definitions(vclib-3rd-imgui INTERFACE VCLIB_WITH_IMGUI)
 
     if(VCLIB_ALLOW_INSTALL_IMGUI)
         install(
@@ -97,4 +94,6 @@ if(VCLIB_ALLOW_DOWNLOAD_IMGUI)
             PATTERN "*.h"
         )
     endif()
+else()
+    vclib_3rdparty_not_found("ImGui")
 endif()

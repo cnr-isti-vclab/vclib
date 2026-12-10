@@ -10,21 +10,22 @@ find_package(OpenGL QUIET)
 if(OpenGL_FOUND)
     message(STATUS "- OpenGL - using system-provided library")
 
-    add_library(vclib-3rd-opengl INTERFACE)
-    target_link_libraries(vclib-3rd-opengl INTERFACE OpenGL::GL OpenGL::GLU)
-
+    set(_OPENGL_COMPILE_DEFS "")
     if(APPLE)
-        target_compile_definitions(
-            vclib-3rd-opengl
-            INTERFACE GL_SILENCE_DEPRECATION
-        )
+        set(_OPENGL_COMPILE_DEFS GL_SILENCE_DEPRECATION)
     endif()
 
-    list(APPEND VCLIB_RENDER_OPTIONAL_SYSTEM_LIBRARIES vclib-3rd-opengl)
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-opengl
+        MODULE RENDER
+        SYSTEM
+        LINK_LIBRARIES OpenGL::GL OpenGL::GLU
+        COMPILE_DEFINITIONS ${_OPENGL_COMPILE_DEFS}
+    )
 else()
-    message(
-        FATAL
-        ERROR
-        "- OpenGL is required - system-provided library not found."
+    vclib_3rdparty_not_found(
+        "OpenGL"
+        REQUIRED
+        MESSAGE "OpenGL is required - system-provided library not found."
     )
 endif()
