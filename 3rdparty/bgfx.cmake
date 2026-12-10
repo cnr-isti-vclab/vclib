@@ -7,8 +7,8 @@
 
 include(FetchContent)
 
-set(BGFX_VERSION 1.172.9657-622)
-set(BGFX_PRECOMPILED_TAG v1.1.1)
+set(BGFX_VERSION 1.175.9677-624)
+set(BGFX_PRECOMPILED_TAG v1.1.3)
 
 function(_vclib_download_precompiled_bgfx OUT_DIR OUT_PLATFORM)
     set(${OUT_DIR} "" PARENT_SCOPE)
@@ -31,16 +31,14 @@ function(_vclib_download_precompiled_bgfx OUT_DIR OUT_PLATFORM)
                 OR CMAKE_SIZEOF_VOID_P EQUAL 8
             )
         )
-            get_property(
-                _IS_MULTI_CONFIG
-                GLOBAL
-                PROPERTY GENERATOR_IS_MULTI_CONFIG
-            )
-            if(NOT _IS_MULTI_CONFIG AND CMAKE_BUILD_TYPE STREQUAL "Debug")
-                set(_PLATFORM "windows-x64-Debug")
-            else()
-                set(_PLATFORM "windows-x64")
-            endif()
+            set(_PLATFORM "windows-x64")
+        endif()
+    endif()
+
+    if(_PLATFORM)
+        get_property(_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+        if(NOT _IS_MULTI_CONFIG AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+            set(_PLATFORM "${_PLATFORM}-Debug")
         endif()
     endif()
 

@@ -16,17 +16,27 @@ if(VCLIB_ALLOW_DOWNLOAD_STB)
     )
     FetchContent_MakeAvailable(stb)
 
-    add_library(vclib-3rd-stb INTERFACE)
+    file(
+        CONFIGURE
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/stb_impl.cpp
+        CONTENT
+            "#define STB_IMAGE_IMPLEMENTATION\n#define STB_IMAGE_WRITE_IMPLEMENTATION\n#include <stb_image.h>\n#include <stb_image_write.h>\n"
+    )
+
+    add_library(vclib-3rd-stb STATIC ${CMAKE_CURRENT_BINARY_DIR}/stb_impl.cpp)
+
+    vclib_disable_target_warnings(vclib-3rd-stb)
+    set_target_properties(vclib-3rd-stb PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
     target_include_directories(
         vclib-3rd-stb
-        INTERFACE
+        PUBLIC
             $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/stb_include>
             $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/stb_include/stb>
             $<INSTALL_INTERFACE:${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}>
             $<INSTALL_INTERFACE:${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}/stb>
     )
-    target_compile_definitions(vclib-3rd-stb INTERFACE VCLIB_WITH_STB)
+    target_compile_definitions(vclib-3rd-stb PUBLIC VCLIB_WITH_STB)
     list(APPEND VCLIB_CORE_3RDPARTY_LIBRARIES vclib-3rd-stb)
 
     if(VCLIB_ALLOW_INSTALL_STB)

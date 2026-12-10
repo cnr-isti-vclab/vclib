@@ -8,180 +8,267 @@
 #ifndef VCL_IO_MESH_GLTF_SAVE_H
 #define VCL_IO_MESH_GLTF_SAVE_H
 
+#include <vclib/io/exceptions.h>
 #include <vclib/io/file_info.h>
+#include <vclib/io/image/save.h>
 #include <vclib/io/mesh/settings.h>
 
 #include <vclib/algorithms/mesh.h>
 
-#include <algorithm>
+#include <fastgltf/core.hpp>
+#include <fastgltf/exporter.hpp>
+#include <fastgltf/types.hpp>
 
-#include <tiny_gltf.h>
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <filesystem>
+#include <list>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace vcl {
 
 namespace detail {
 
-inline static const std::string VCL_GLTF_ASSET_VERSION = "2.0";
 inline static const std::string VCL_GLTF_GENERATOR_NAME =
-    "vclib-tinygltf-exporter";
+    "vclib-fastgltf-exporter";
 
 struct GltfAccessors
 {
-    int pos      = -1;
-    int col      = -1;
-    int norm     = -1;
-    int texCoord = -1;
-    int tangent  = -1;
+    std::optional<std::size_t> pos;
+    std::optional<std::size_t> col;
+    std::optional<std::size_t> norm;
+    std::optional<std::size_t> texCoord;
+    std::optional<std::size_t> tangent;
 };
 
-inline std::pair<uint, uint> allocateInGltfBuffer(
-    tinygltf::Model& model,
-    size_t           size)
+inline std::pair<std::size_t, std::size_t> allocateInGltfBuffer(
+    fastgltf::Asset&   asset,
+    std::size_t        size,
+    const std::string& bufferName = "")
 {
-    if (model.buffers.empty()) {
-        model.buffers.emplace_back();
+    if (asset.buffers.empty()) {
+        fastgltf::Buffer buf;
+        buf.byteLength = 0;
+        buf.data       = fastgltf::sources::Vector {};
+        buf.name       = bufferName;
+        asset.buffers.push_back(std::move(buf));
     }
-    tinygltf::Buffer& buf = model.buffers.front();
+    fastgltf::Buffer& buf = asset.buffers.front();
+    auto&             vec = std::get<fastgltf::sources::Vector>(buf.data).bytes;
 
-    uint byteOffset = buf.data.size();
-    uint padding    = (4 - (byteOffset % 4)) % 4;
+    std::size_t byteOffset = vec.size();
+    std::size_t padding    = (4 - (byteOffset % 4)) % 4;
     byteOffset += padding;
 
-    buf.data.resize(byteOffset + size);
+    vec.resize(byteOffset + size);
+    buf.byteLength = vec.size();
 
     return {0, byteOffset};
 }
 
-inline std::pair<uint, tinygltf::BufferView&> addGltfBufferView(
-    tinygltf::Model& model,
-    uint             bufferIndex,
-    uint             byteOffset,
-    uint             byteLength,
-    int              bufferViewTarget = TINYGLTF_TARGET_ARRAY_BUFFER)
+template<typename T = std::byte>
+inline T* gltfBufferData(
+    fastgltf::Asset& asset,
+    std::size_t      bufferIndex,
+    std::size_t      byteOffset)
 {
-    model.bufferViews.emplace_back();
-    tinygltf::BufferView& bufView = model.bufferViews.back();
-    uint                  index   = model.bufferViews.size() - 1;
-    bufView.buffer                = bufferIndex;
+    auto& vec =
+        std::get<fastgltf::sources::Vector>(asset.buffers[bufferIndex].data)
+            .bytes;
+    return reinterpret_cast<T*>(vec.data() + byteOffset);
+}
+
+inline std::pair<std::size_t, fastgltf::BufferView&> addGltfBufferView(
+    fastgltf::Asset&                           asset,
+    std::size_t                                bufferIndex,
+    std::size_t                                byteOffset,
+    std::size_t                                byteLength,
+    fastgltf::optional<fastgltf::BufferTarget> target =
+        fastgltf::BufferTarget::ArrayBuffer)
+{
+    asset.bufferViews.emplace_back();
+    fastgltf::BufferView& bufView = asset.bufferViews.back();
+    std::size_t           index   = asset.bufferViews.size() - 1;
+    bufView.bufferIndex           = bufferIndex;
     bufView.byteOffset            = byteOffset;
     bufView.byteLength            = byteLength;
-    bufView.target                = bufferViewTarget;
+    bufView.target                = target;
 
     return {index, bufView};
 }
 
-inline std::pair<uint, tinygltf::Accessor&> addGltfAccessor(
-    tinygltf::Model&                       model,
-    std::pair<uint, tinygltf::BufferView&> bufferView,
-    int                                    componentType,
-    int                                    type,
-    bool                                   normalized = false)
+inline std::pair<std::size_t, fastgltf::Accessor&> addGltfAccessor(
+    fastgltf::Asset&        asset,
+    std::size_t             bufferViewIndex,
+    std::size_t             count,
+    fastgltf::ComponentType componentType,
+    fastgltf::AccessorType  type,
+    bool                    normalized = false)
 {
-    model.accessors.emplace_back();
-    tinygltf::Accessor& accessor = model.accessors.back();
-    uint                index    = model.accessors.size() - 1;
-    accessor.bufferView          = bufferView.first;
+    asset.accessors.emplace_back();
+    fastgltf::Accessor& accessor = asset.accessors.back();
+    std::size_t         index    = asset.accessors.size() - 1;
+    accessor.bufferViewIndex     = bufferViewIndex;
     accessor.componentType       = componentType;
     accessor.type                = type;
-    // count = bytes / (comp_bytes * num_comp_in_type)
-    accessor.count = bufferView.second.byteLength /
-                     (tinygltf::GetComponentSizeInBytes(componentType) *
-                      tinygltf::GetNumComponentsInType(type));
-    accessor.normalized = normalized;
+    accessor.count               = count;
+    accessor.normalized          = normalized;
 
     return {index, accessor};
 }
 
-inline std::pair<uint, tinygltf::Primitive&> addGltfPrimitive(
-    tinygltf::Mesh&      mesh,
-    const GltfAccessors& accessors,
-    int                  mode)
+inline std::pair<std::size_t, fastgltf::Primitive&> addGltfPrimitive(
+    fastgltf::Mesh&         mesh,
+    const GltfAccessors&    accessors,
+    fastgltf::PrimitiveType mode)
 {
     mesh.primitives.emplace_back();
-    tinygltf::Primitive& primitive   = mesh.primitives.back();
-    uint                 index       = mesh.primitives.size() - 1;
-    primitive.mode                   = mode;
-    primitive.attributes["POSITION"] = accessors.pos;
+    fastgltf::Primitive& primitive = mesh.primitives.back();
+    std::size_t          index     = mesh.primitives.size() - 1;
+    primitive.type                 = mode;
 
-    if (accessors.col >= 0)
-        primitive.attributes["COLOR_0"] = accessors.col;
+    if (accessors.pos.has_value())
+        primitive.attributes.push_back({"POSITION", *accessors.pos});
 
-    if (accessors.norm >= 0)
-        primitive.attributes["NORMAL"] = accessors.norm;
+    if (accessors.col.has_value())
+        primitive.attributes.push_back({"COLOR_0", *accessors.col});
 
-    if (accessors.tangent >= 0)
-        primitive.attributes["TANGENT"] = accessors.tangent;
+    if (accessors.norm.has_value())
+        primitive.attributes.push_back({"NORMAL", *accessors.norm});
+
+    if (accessors.tangent.has_value())
+        primitive.attributes.push_back({"TANGENT", *accessors.tangent});
 
     // if multiple textures per render pass become supported
     // multiple TEXCOORD must be set (TEXCOORD_1, etc...)
-    if (accessors.texCoord >= 0)
-        primitive.attributes["TEXCOORD_0"] = accessors.texCoord;
+    if (accessors.texCoord.has_value())
+        primitive.attributes.push_back({"TEXCOORD_0", *accessors.texCoord});
 
     return {index, primitive};
 }
 
 inline void addGltfIndexedPrimitive(
-    tinygltf::Model&     model,
-    tinygltf::Mesh&      mesh,
-    uint                 bufferIndex,
-    uint                 byteOffset,
-    uint                 byteLength,
-    const GltfAccessors& accessors,
-    int                  mode,
-    ushort               materialIndex = USHORT_NULL)
+    fastgltf::Asset&        asset,
+    fastgltf::Mesh&         mesh,
+    std::size_t             bufferIndex,
+    std::size_t             byteOffset,
+    std::size_t             byteLength,
+    const GltfAccessors&    accessors,
+    fastgltf::PrimitiveType mode,
+    ushort                  materialIndex = USHORT_NULL)
 {
     auto indBufView = addGltfBufferView(
-        model,
+        asset,
         bufferIndex,
         byteOffset,
         byteLength,
-        TINYGLTF_TARGET_ELEMENT_ARRAY_BUFFER);
+        fastgltf::BufferTarget::ElementArrayBuffer);
     auto indAccessor = addGltfAccessor(
-        model,
-        indBufView,
-        TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT,
-        TINYGLTF_TYPE_SCALAR);
+        asset,
+        indBufView.first,
+        byteLength / sizeof(uint),
+        fastgltf::ComponentType::UnsignedInt,
+        fastgltf::AccessorType::Scalar);
     auto primitive = addGltfPrimitive(mesh, accessors, mode);
 
-    primitive.second.indices = indAccessor.first;
+    primitive.second.indicesAccessor = indAccessor.first;
     if (materialIndex != USHORT_NULL) {
-        primitive.second.material = materialIndex;
+        primitive.second.materialIndex = materialIndex;
     }
 }
 
-inline uint addGltfSampler(
-    tinygltf::Model&         model,
+inline std::size_t addGltfSampler(
+    fastgltf::Asset&         asset,
     const TextureDescriptor& textureDescriptor)
 {
-    model.samplers.emplace_back();
-    tinygltf::Sampler& sampler = model.samplers.back();
-    uint               index   = model.samplers.size() - 1;
-    sampler.minFilter = static_cast<int>(textureDescriptor.minFilter());
-    sampler.magFilter = static_cast<int>(textureDescriptor.magFilter());
-    sampler.wrapS     = static_cast<int>(textureDescriptor.wrapU());
-    sampler.wrapT     = static_cast<int>(textureDescriptor.wrapV());
+    asset.samplers.emplace_back();
+    fastgltf::Sampler& sampler = asset.samplers.back();
+    std::size_t        index   = asset.samplers.size() - 1;
+
+    if (textureDescriptor.minFilter() !=
+        TextureDescriptor::MinificationFilter::NONE) {
+        sampler.minFilter = static_cast<fastgltf::Filter>(
+            toUnderlying(textureDescriptor.minFilter()));
+    }
+    if (textureDescriptor.magFilter() !=
+        TextureDescriptor::MagnificationFilter::NONE) {
+        sampler.magFilter = static_cast<fastgltf::Filter>(
+            toUnderlying(textureDescriptor.magFilter()));
+    }
+    sampler.wrapS =
+        static_cast<fastgltf::Wrap>(toUnderlying(textureDescriptor.wrapU()));
+    sampler.wrapT =
+        static_cast<fastgltf::Wrap>(toUnderlying(textureDescriptor.wrapV()));
 
     return index;
 }
 
-inline uint addGltfImage(
-    tinygltf::Model& model,
-    const Image&     image,
-    std::string      path,
-    bool             saveTextureImages)
+inline std::string normalizedGltfImagePath(const std::string& path)
 {
-    model.images.emplace_back();
-    tinygltf::Image& tImage = model.images.back();
-    uint             index  = model.images.size() - 1;
-    tImage.width            = image.width();
-    tImage.height           = image.height();
-    tImage.component        = 4; // channels
-    tImage.bits             = 8; // bits per channel
-    tImage.pixel_type       = TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE;
-    tImage.uri              = path;
+    const std::string ext = toLower(FileInfo::extension(path));
+    if (ext == ".png" || ext == ".jpg" || ext == ".jpeg") {
+        return path;
+    }
+    return std::filesystem::path(path)
+        .replace_extension(".png")
+        .generic_string();
+}
 
-    if (saveTextureImages)
-        tImage.image.assign(image.data(), image.data() + image.sizeInBytes());
+inline std::size_t addGltfImage(
+    fastgltf::Asset&             asset,
+    const Image&                 image,
+    const std::string&           path,
+    const std::filesystem::path& baseDir,
+    bool                         isBinary,
+    bool                         saveTextureImages,
+    const std::string&           bufferName)
+{
+    asset.images.emplace_back();
+    fastgltf::Image& tImage = asset.images.back();
+    std::size_t      index  = asset.images.size() - 1;
+
+    if (saveTextureImages) {
+        if (isBinary) {
+            std::vector<std::byte> encoded =
+                saveImageToBuffer<std::byte>(image, FileFormat("png"));
+            auto alloc =
+                allocateInGltfBuffer(asset, encoded.size(), bufferName);
+            std::copy(
+                encoded.begin(),
+                encoded.end(),
+                gltfBufferData<std::byte>(asset, alloc.first, alloc.second));
+            auto bv = addGltfBufferView(
+                asset, alloc.first, alloc.second, encoded.size(), std::nullopt);
+            tImage.data = fastgltf::sources::BufferView {
+                bv.first, fastgltf::MimeType::PNG};
+        }
+        else {
+            const std::string           outPath = normalizedGltfImagePath(path);
+            const std::filesystem::path fullImgPath =
+                baseDir.empty() ? std::filesystem::path(outPath) :
+                                  baseDir / outPath;
+            if (fullImgPath.has_parent_path()) {
+                std::filesystem::create_directories(fullImgPath.parent_path());
+            }
+            saveImage(image, fullImgPath.string());
+            tImage.data = fastgltf::sources::URI {
+                0,
+                fastgltf::box<fastgltf::URI>(std::in_place, outPath),
+                fastgltf::MimeType::None};
+        }
+    }
+    else {
+        tImage.data = fastgltf::sources::URI {
+            0,
+            fastgltf::box<fastgltf::URI>(std::in_place, path),
+            fastgltf::MimeType::None};
+    }
 
     return index;
 }
@@ -201,21 +288,24 @@ inline std::size_t hashSampler(const TextureDescriptor& textureDescriptor)
 }
 
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
-inline uint addGltfTexture(
-    tinygltf::Model&                       model,
-    const MeshType&                        mesh,
-    const TextureDescriptor&               textureDescriptor,
-    std::unordered_map<std::string, uint>& addedImages,
-    std::unordered_map<std::size_t, uint>& addedSamplers,
-    bool                                   saveTextureImages,
-    LogType&                               log = nullLogger)
+inline std::optional<std::size_t> addGltfTexture(
+    fastgltf::Asset&                              asset,
+    const MeshType&                               mesh,
+    const TextureDescriptor&                      textureDescriptor,
+    std::unordered_map<std::string, std::size_t>& addedImages,
+    std::unordered_map<std::size_t, std::size_t>& addedSamplers,
+    const std::filesystem::path&                  baseDir,
+    bool                                          isBinary,
+    bool                                          saveTextureImages,
+    const std::string&                            bufferName,
+    LogType&                                      log = nullLogger)
 {
     if (textureDescriptor.isNull()) {
         log.log(
             LogType::WARNING_LOG,
             "Cannot save empty texture: " + textureDescriptor.path());
 
-        return UINT_NULL;
+        return std::nullopt;
     }
 
     if (saveTextureImages &&
@@ -224,31 +314,31 @@ inline uint addGltfTexture(
             LogType::WARNING_LOG,
             "Cannot save empty image: " + textureDescriptor.path());
 
-        return UINT_NULL;
+        return std::nullopt;
     }
 
-    model.textures.emplace_back();
-    tinygltf::Texture& texture = model.textures.back();
-    uint               index   = model.textures.size() - 1;
-    uint               imageId = -1, samplerId = -1;
+    asset.textures.emplace_back();
+    fastgltf::Texture& texture     = asset.textures.back();
+    std::size_t        index       = asset.textures.size() - 1;
     std::size_t        samplerHash = hashSampler(textureDescriptor);
 
     if (!addedImages.contains(textureDescriptor.path())) {
-        imageId = addGltfImage(
-            model,
+        addedImages[textureDescriptor.path()] = addGltfImage(
+            asset,
             mesh.textureImage(textureDescriptor.path()),
             textureDescriptor.path(),
-            saveTextureImages);
-        addedImages[textureDescriptor.path()] = imageId;
+            baseDir,
+            isBinary,
+            saveTextureImages,
+            bufferName);
     }
 
     if (!addedSamplers.contains(samplerHash)) {
-        samplerId                  = addGltfSampler(model, textureDescriptor);
-        addedSamplers[samplerHash] = samplerId;
+        addedSamplers[samplerHash] = addGltfSampler(asset, textureDescriptor);
     }
 
-    texture.source  = addedImages[textureDescriptor.path()];
-    texture.sampler = addedSamplers[samplerHash];
+    texture.imageIndex   = addedImages[textureDescriptor.path()];
+    texture.samplerIndex = addedSamplers[samplerHash];
 
     return index;
 }
@@ -260,77 +350,167 @@ inline std::size_t hashTexture(const TextureDescriptor& textureDescriptor)
 }
 
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
-inline std::pair<uint, tinygltf::Material&> addGltfMaterial(
-    tinygltf::Model&                       model,
-    const MeshType&                        mesh,
-    const Material&                        material,
-    std::unordered_map<std::size_t, uint>& addedTextures,
-    std::unordered_map<std::string, uint>& addedImages,
-    std::unordered_map<std::size_t, uint>& addedSamplers,
-    bool                                   saveTextureImages,
-    LogType&                               log = nullLogger)
+inline std::pair<std::size_t, fastgltf::Material&> addGltfMaterial(
+    fastgltf::Asset&                              asset,
+    const MeshType&                               mesh,
+    const Material&                               material,
+    std::unordered_map<std::size_t, std::size_t>& addedTextures,
+    std::unordered_map<std::string, std::size_t>& addedImages,
+    std::unordered_map<std::size_t, std::size_t>& addedSamplers,
+    const std::filesystem::path&                  baseDir,
+    bool                                          isBinary,
+    bool                                          saveTextureImages,
+    const std::string&                            bufferName,
+    LogType&                                      log = nullLogger)
 {
-    model.materials.emplace_back();
-    tinygltf::Material& tMaterial = model.materials.back();
-    uint                index     = model.materials.size() - 1;
+    asset.materials.emplace_back();
+    fastgltf::Material& tMaterial = asset.materials.back();
+    std::size_t         index     = asset.materials.size() - 1;
 
     tMaterial.name = material.name();
 
-    // texture list
-    std::vector<Material::TextureType> textureTypes = {
+    auto addExtensionUsed = [&](const std::string& extName) {
+        if (std::find(
+                asset.extensionsUsed.begin(),
+                asset.extensionsUsed.end(),
+                extName) == asset.extensionsUsed.end()) {
+            asset.extensionsUsed.emplace_back(extName);
+        }
+    };
+
+    auto makeTexInfo = [](std::size_t texIdx) {
+        fastgltf::TextureInfo info;
+        info.textureIndex = texIdx;
+        return info;
+    };
+
+    auto ensureClearcoat = [&]() -> fastgltf::MaterialClearcoat& {
+        addExtensionUsed("KHR_materials_clearcoat");
+        if (!tMaterial.clearcoat.has_value()) {
+            tMaterial.clearcoat.emplace();
+        }
+        return *tMaterial.clearcoat;
+    };
+
+    auto ensureAnisotropy = [&]() -> fastgltf::MaterialAnisotropy& {
+        addExtensionUsed("KHR_materials_anisotropy");
+        if (!tMaterial.anisotropy.has_value()) {
+            tMaterial.anisotropy.emplace();
+        }
+        return *tMaterial.anisotropy;
+    };
+
+    auto ensureSpecular = [&]() -> fastgltf::MaterialSpecular& {
+        addExtensionUsed("KHR_materials_specular");
+        if (!tMaterial.specular.has_value()) {
+            tMaterial.specular.emplace();
+        }
+        return *tMaterial.specular;
+    };
+
+    const std::array<Material::TextureType, 11> textureTypes = {
         Material::TextureType::BASE_COLOR,
         Material::TextureType::METALLIC_ROUGHNESS,
         Material::TextureType::NORMAL,
         Material::TextureType::OCCLUSION,
-        Material::TextureType::EMISSIVE};
+        Material::TextureType::EMISSIVE,
+        Material::TextureType::CLEARCOAT,
+        Material::TextureType::CLEARCOAT_ROUGHNESS,
+        Material::TextureType::CLEARCOAT_NORMAL,
+        Material::TextureType::ANISOTROPY,
+        Material::TextureType::SPECULAR,
+        Material::TextureType::SPECULAR_COLOR};
 
     // textures
-    for (const Material::TextureType& type : textureTypes) {
+    for (Material::TextureType type : textureTypes) {
         auto textureDescriptor = material.textureDescriptor(toUnderlying(type));
         if (!textureDescriptor.isNull()) {
             std::size_t textureHash = hashTexture(textureDescriptor);
 
             if (!addedTextures.contains(textureHash)) {
-                uint textureId = addGltfTexture(
-                    model,
+                auto textureId = addGltfTexture(
+                    asset,
                     mesh,
                     textureDescriptor,
                     addedImages,
                     addedSamplers,
+                    baseDir,
+                    isBinary,
                     saveTextureImages,
+                    bufferName,
                     log);
-                addedTextures[textureHash] = textureId;
+                if (textureId.has_value()) {
+                    addedTextures[textureHash] = *textureId;
+                }
             }
 
-            if (addedTextures[textureHash] != UINT_NULL) {
-                int textureIndex = addedTextures[textureHash];
+            if (addedTextures.contains(textureHash)) {
+                std::size_t textureIndex = addedTextures[textureHash];
 
                 switch (type) {
                     using enum Material::TextureType;
 
                 case BASE_COLOR:
-                    tMaterial.pbrMetallicRoughness.baseColorTexture.index =
-                        textureIndex;
+                    tMaterial.pbrData.baseColorTexture =
+                        makeTexInfo(textureIndex);
                     break;
 
                 case METALLIC_ROUGHNESS:
-                    tMaterial.pbrMetallicRoughness.metallicRoughnessTexture
-                        .index = textureIndex;
+                    tMaterial.pbrData.metallicRoughnessTexture =
+                        makeTexInfo(textureIndex);
                     break;
 
-                case NORMAL:
-                    tMaterial.normalTexture.index = textureIndex;
-                    tMaterial.normalTexture.scale = material.normalScale();
+                case NORMAL: {
+                    fastgltf::NormalTextureInfo info;
+                    info.textureIndex       = textureIndex;
+                    info.scale              = material.normalScale();
+                    tMaterial.normalTexture = info;
                     break;
+                }
 
-                case OCCLUSION:
-                    tMaterial.occlusionTexture.index = textureIndex;
-                    tMaterial.occlusionTexture.strength =
-                        material.occlusionStrength();
+                case OCCLUSION: {
+                    fastgltf::OcclusionTextureInfo info;
+                    info.textureIndex          = textureIndex;
+                    info.strength              = material.occlusionStrength();
+                    tMaterial.occlusionTexture = info;
                     break;
+                }
 
                 case EMISSIVE:
-                    tMaterial.emissiveTexture.index = textureIndex;
+                    tMaterial.emissiveTexture = makeTexInfo(textureIndex);
+                    break;
+
+                case CLEARCOAT:
+                    ensureClearcoat().clearcoatTexture =
+                        makeTexInfo(textureIndex);
+                    break;
+
+                case CLEARCOAT_ROUGHNESS:
+                    ensureClearcoat().clearcoatRoughnessTexture =
+                        makeTexInfo(textureIndex);
+                    break;
+
+                case CLEARCOAT_NORMAL: {
+                    fastgltf::NormalTextureInfo info;
+                    info.textureIndex = textureIndex;
+                    info.scale        = material.clearcoatNormalScale();
+                    ensureClearcoat().clearcoatNormalTexture = info;
+                    break;
+                }
+
+                case ANISOTROPY:
+                    ensureAnisotropy().anisotropyTexture =
+                        makeTexInfo(textureIndex);
+                    break;
+
+                case SPECULAR:
+                    ensureSpecular().specularTexture =
+                        makeTexInfo(textureIndex);
+                    break;
+
+                case SPECULAR_COLOR:
+                    ensureSpecular().specularColorTexture =
+                        makeTexInfo(textureIndex);
                     break;
 
                 default:
@@ -344,23 +524,23 @@ inline std::pair<uint, tinygltf::Material&> addGltfMaterial(
     }
 
     // baseColorFactor
-    tMaterial.pbrMetallicRoughness.baseColorFactor = {
+    tMaterial.pbrData.baseColorFactor = fastgltf::math::nvec4(
         material.baseColor().redF(),
         material.baseColor().greenF(),
         material.baseColor().blueF(),
-        material.baseColor().alphaF()};
+        material.baseColor().alphaF());
 
     // metallicFactor
-    tMaterial.pbrMetallicRoughness.metallicFactor = material.metallic();
+    tMaterial.pbrData.metallicFactor = material.metallic();
 
     // roughnessFactor
-    tMaterial.pbrMetallicRoughness.roughnessFactor = material.roughness();
+    tMaterial.pbrData.roughnessFactor = material.roughness();
 
     // emissiveFactor
-    tMaterial.emissiveFactor = {
+    tMaterial.emissiveFactor = fastgltf::math::nvec3(
         material.emissiveColor().redF(),
         material.emissiveColor().greenF(),
-        material.emissiveColor().blueF()};
+        material.emissiveColor().blueF());
 
     // doubleSided
     tMaterial.doubleSided = material.doubleSided();
@@ -369,10 +549,10 @@ inline std::pair<uint, tinygltf::Material&> addGltfMaterial(
     switch (material.alphaMode()) {
         using enum Material::AlphaMode;
 
-    case ALPHA_MASK: tMaterial.alphaMode = "MASK"; break;
-    case ALPHA_BLEND: tMaterial.alphaMode = "BLEND"; break;
+    case ALPHA_MASK: tMaterial.alphaMode = fastgltf::AlphaMode::Mask; break;
+    case ALPHA_BLEND: tMaterial.alphaMode = fastgltf::AlphaMode::Blend; break;
     case ALPHA_OPAQUE:
-        tMaterial.alphaMode = "OPAQUE"; // default value
+        tMaterial.alphaMode = fastgltf::AlphaMode::Opaque; // default value
         break;
     }
 
@@ -382,39 +562,60 @@ inline std::pair<uint, tinygltf::Material&> addGltfMaterial(
     // extensions
     // KHR_materials_emissive_strength
     if (material.emissiveStrength() != 1.0f) {
-        static const std::string EXT = "KHR_materials_emissive_strength";
-        static const std::string VAL = "emissiveStrength";
+        tMaterial.emissiveStrength = material.emissiveStrength();
+        addExtensionUsed("KHR_materials_emissive_strength");
+    }
 
-        tinygltf::Value::Object emissiveStrengthExt;
-        emissiveStrengthExt[VAL] =
-            tinygltf::Value(static_cast<double>(material.emissiveStrength()));
-        tMaterial.extensions[EXT] = tinygltf::Value(emissiveStrengthExt);
+    // KHR_materials_clearcoat
+    if (material.clearcoatFactor() != 0.0f ||
+        material.clearcoatRoughness() != 0.0f ||
+        tMaterial.clearcoat.has_value()) {
+        auto& cc                    = ensureClearcoat();
+        cc.clearcoatFactor          = material.clearcoatFactor();
+        cc.clearcoatRoughnessFactor = material.clearcoatRoughness();
+    }
 
-        if (std::find(
-                model.extensionsUsed.begin(),
-                model.extensionsUsed.end(),
-                EXT) == model.extensionsUsed.end()) {
-            model.extensionsUsed.emplace_back(EXT);
-        }
+    // KHR_materials_anisotropy
+    if (material.anisotropyStrength() != 0.0f ||
+        material.anisotropyRotation() != 0.0f ||
+        tMaterial.anisotropy.has_value()) {
+        auto& aniso              = ensureAnisotropy();
+        aniso.anisotropyStrength = material.anisotropyStrength();
+        aniso.anisotropyRotation = material.anisotropyRotation();
+    }
+
+    // KHR_materials_specular
+    if (material.specularFactor() != 1.0f ||
+        material.specularColor() != Point3f(1.0f, 1.0f, 1.0f) ||
+        tMaterial.specular.has_value()) {
+        auto& spec               = ensureSpecular();
+        spec.specularFactor      = material.specularFactor();
+        spec.specularColorFactor = fastgltf::math::nvec3(
+            material.specularColor().x(),
+            material.specularColor().y(),
+            material.specularColor().z());
     }
 
     return {index, tMaterial};
 }
 
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
-void addMeshToTinygltfModel(
-    const MeshType&  m,
-    tinygltf::Model& tModel,
-    MeshInfo         meshInfo,
-    bool             saveTextureImages,
-    LogType&         log = nullLogger)
+void addMeshToFastgltfAsset(
+    const MeshType&              m,
+    fastgltf::Asset&             asset,
+    MeshInfo                     meshInfo,
+    const std::filesystem::path& baseDir,
+    bool                         isBinary,
+    bool                         saveTextureImages,
+    const std::string&           bufferName,
+    [[maybe_unused]] LogType&    log = nullLogger)
 {
     using IndexType = MeshType::IndexType;
 
     // mesh
-    tModel.meshes.emplace_back();
-    tinygltf::Mesh& mesh  = tModel.meshes.back();
-    uint            meshI = tModel.meshes.size() - 1;
+    asset.meshes.emplace_back();
+    fastgltf::Mesh& mesh  = asset.meshes.back();
+    std::size_t     meshI = asset.meshes.size() - 1;
 
     // vertices accessors
     GltfAccessors accessors;
@@ -448,22 +649,25 @@ void addMeshToTinygltfModel(
     IndexType totalVertices = m.vertexCount() + nV;
 
     // vertices position buffer, buffer view and accessor
-    auto posAlloc =
-        allocateInGltfBuffer(tModel, 3 * totalVertices * sizeof(float));
-    float* fd = reinterpret_cast<float*>(
-        tModel.buffers[posAlloc.first].data.data() + posAlloc.second);
+    auto posAlloc = allocateInGltfBuffer(
+        asset, 3 * totalVertices * sizeof(float), bufferName);
+    float* fd = gltfBufferData<float>(asset, posAlloc.first, posAlloc.second);
     vertexPositionsToBuffer(m, fd);
     if (exportWedgeTexCoord) {
         appendDuplicateVertexPositionsToBuffer(m, vertsToDuplicate, fd);
     }
 
     auto posBufView = addGltfBufferView(
-        tModel,
+        asset,
         posAlloc.first,
         posAlloc.second,
         3 * totalVertices * sizeof(float));
     auto posAccessor = addGltfAccessor(
-        tModel, posBufView, TINYGLTF_COMPONENT_TYPE_FLOAT, TINYGLTF_TYPE_VEC3);
+        asset,
+        posBufView.first,
+        totalVertices,
+        fastgltf::ComponentType::Float,
+        fastgltf::AccessorType::Vec3);
 
     Box3d bBox;
     if constexpr (HasBoundingBox<MeshType>) {
@@ -473,10 +677,14 @@ void addMeshToTinygltfModel(
         bBox = boundingBox(m).template cast<double>();
     }
 
-    posAccessor.second.maxValues =
-        std::vector<double> {bBox.max().x(), bBox.max().y(), bBox.max().z()};
-    posAccessor.second.minValues =
-        std::vector<double> {bBox.min().x(), bBox.min().y(), bBox.min().z()};
+    if (!bBox.isNull() && totalVertices > 0) {
+        posAccessor.second.updateBoundsToInclude(
+            fastgltf::math::dvec3(
+                bBox.min().x(), bBox.min().y(), bBox.min().z()));
+        posAccessor.second.updateBoundsToInclude(
+            fastgltf::math::dvec3(
+                bBox.max().x(), bBox.max().y(), bBox.max().z()));
+    }
 
     if constexpr (HasName<MeshType>) {
         if (!m.name().empty())
@@ -487,9 +695,10 @@ void addMeshToTinygltfModel(
 
     if constexpr (HasVertexColor<MeshType>) {
         if (meshInfo.hasVertexColor()) {
-            auto  colAlloc = allocateInGltfBuffer(tModel, 4 * totalVertices);
-            uint* ud       = reinterpret_cast<uint*>(
-                tModel.buffers[colAlloc.first].data.data() + colAlloc.second);
+            auto colAlloc =
+                allocateInGltfBuffer(asset, 4 * totalVertices, bufferName);
+            uint* ud =
+                gltfBufferData<uint>(asset, colAlloc.first, colAlloc.second);
             vertexColorsToBuffer(m, ud, vcl::Color::Format::ABGR);
             if (exportWedgeTexCoord) {
                 appendDuplicateVertexColorsToBuffer(
@@ -497,24 +706,25 @@ void addMeshToTinygltfModel(
             }
 
             auto colBufView = addGltfBufferView(
-                tModel, colAlloc.first, colAlloc.second, 4 * totalVertices);
+                asset, colAlloc.first, colAlloc.second, 4 * totalVertices);
             auto colAccessor = addGltfAccessor(
-                tModel,
-                colBufView,
-                TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE,
-                TINYGLTF_TYPE_VEC4);
-            // glTF requires normalized set to true for integer vertex colors
-            colAccessor.second.normalized = true;
+                asset,
+                colBufView.first,
+                totalVertices,
+                fastgltf::ComponentType::UnsignedByte,
+                fastgltf::AccessorType::Vec4,
+                true); // glTF requires normalized set to true for integer
+                       // colors
 
             accessors.col = colAccessor.first;
         }
     }
     if constexpr (HasVertexNormal<MeshType>) {
         if (meshInfo.hasVertexNormal()) {
-            auto normAlloc =
-                allocateInGltfBuffer(tModel, 3 * totalVertices * sizeof(float));
-            fd = reinterpret_cast<float*>(
-                tModel.buffers[normAlloc.first].data.data() + normAlloc.second);
+            auto normAlloc = allocateInGltfBuffer(
+                asset, 3 * totalVertices * sizeof(float), bufferName);
+            fd =
+                gltfBufferData<float>(asset, normAlloc.first, normAlloc.second);
             vertexNormalsToBuffer(m, fd, true);
             if (exportWedgeTexCoord) {
                 appendDuplicateVertexNormalsToBuffer(
@@ -522,25 +732,25 @@ void addMeshToTinygltfModel(
             }
 
             auto normBufView = addGltfBufferView(
-                tModel,
+                asset,
                 normAlloc.first,
                 normAlloc.second,
                 3 * totalVertices * sizeof(float));
             auto normAccessor = addGltfAccessor(
-                tModel,
-                normBufView,
-                TINYGLTF_COMPONENT_TYPE_FLOAT,
-                TINYGLTF_TYPE_VEC3);
+                asset,
+                normBufView.first,
+                totalVertices,
+                fastgltf::ComponentType::Float,
+                fastgltf::AccessorType::Vec3);
 
             accessors.norm = normAccessor.first;
         }
     }
     if (exportWedgeTexCoord || exportVertexTexCoord) {
-        auto texCoordAlloc =
-            allocateInGltfBuffer(tModel, 2 * totalVertices * sizeof(float));
-        fd = reinterpret_cast<float*>(
-            tModel.buffers[texCoordAlloc.first].data.data() +
-            texCoordAlloc.second);
+        auto texCoordAlloc = allocateInGltfBuffer(
+            asset, 2 * totalVertices * sizeof(float), bufferName);
+        fd = gltfBufferData<float>(
+            asset, texCoordAlloc.first, texCoordAlloc.second);
 
         if (exportWedgeTexCoord) {
             if constexpr (HasFaceWedgeTexCoords<MeshType>) {
@@ -553,25 +763,25 @@ void addMeshToTinygltfModel(
         }
 
         auto texCoordBufView = addGltfBufferView(
-            tModel,
+            asset,
             texCoordAlloc.first,
             texCoordAlloc.second,
             2 * totalVertices * sizeof(float));
         auto texCoordAccessor = addGltfAccessor(
-            tModel,
-            texCoordBufView,
-            TINYGLTF_COMPONENT_TYPE_FLOAT,
-            TINYGLTF_TYPE_VEC2);
+            asset,
+            texCoordBufView.first,
+            totalVertices,
+            fastgltf::ComponentType::Float,
+            fastgltf::AccessorType::Vec2);
 
         accessors.texCoord = texCoordAccessor.first;
     }
     if constexpr (HasVertexTangent<MeshType>) {
         if (meshInfo.hasVertexTangent()) {
-            auto tangentAlloc =
-                allocateInGltfBuffer(tModel, 4 * totalVertices * sizeof(float));
-            fd = reinterpret_cast<float*>(
-                tModel.buffers[tangentAlloc.first].data.data() +
-                tangentAlloc.second);
+            auto tangentAlloc = allocateInGltfBuffer(
+                asset, 4 * totalVertices * sizeof(float), bufferName);
+            fd = gltfBufferData<float>(
+                asset, tangentAlloc.first, tangentAlloc.second);
             vertexTangentsToBuffer(m, fd, true);
             if (exportWedgeTexCoord) {
                 appendDuplicateVertexTangentsToBuffer(
@@ -579,15 +789,16 @@ void addMeshToTinygltfModel(
             }
 
             auto tangentBufView = addGltfBufferView(
-                tModel,
+                asset,
                 tangentAlloc.first,
                 tangentAlloc.second,
                 4 * totalVertices * sizeof(float));
             auto tangentAccessor = addGltfAccessor(
-                tModel,
-                tangentBufView,
-                TINYGLTF_COMPONENT_TYPE_FLOAT,
-                TINYGLTF_TYPE_VEC4);
+                asset,
+                tangentBufView.first,
+                totalVertices,
+                fastgltf::ComponentType::Float,
+                fastgltf::AccessorType::Vec4);
 
             accessors.tangent = tangentAccessor.first;
         }
@@ -622,7 +833,7 @@ void addMeshToTinygltfModel(
                 // faces are sorted per material index and saved into an
                 // index buffer for each material chunk, a primitive is
                 // created with relative accessor and buffer view into the
-                // index buffer materials are saved into the model
+                // index buffer; materials are saved into the asset
 
                 using FaceType = ConstFaceType<MeshType>;
 
@@ -662,10 +873,11 @@ void addMeshToTinygltfModel(
                 const std::vector<IndexType> faceIndicesSortedByMaterialID =
                     sortFaceIndicesByFunction(m, faceComp, true);
                 auto indAlloc = allocateInGltfBuffer(
-                    tModel, 3 * triangulatedFaceCount(m) * sizeof(uint));
-                uint* ud = reinterpret_cast<uint*>(
-                    tModel.buffers[indAlloc.first].data.data() +
-                    indAlloc.second);
+                    asset,
+                    3 * triangulatedFaceCount(m) * sizeof(uint),
+                    bufferName);
+                uint* ud = gltfBufferData<uint>(
+                    asset, indAlloc.first, indAlloc.second);
                 TriPolyIndexBiMap indexMap;
 
                 triangulatedFaceVertexIndicesToBuffer(
@@ -677,10 +889,7 @@ void addMeshToTinygltfModel(
                 }
 
                 // permute the triangulated face vertex indices according to
-                // the face sorting by material ID (the function also edits
-                // the index map from polygonal faces (which still refers to
-                // the mesh ones) to the triangulated faces (which refers to
-                // the sorted triangles))
+                // the face sorting by material ID
                 permuteFaceVertexIndicesByFunctionToBuffer(
                     m, ud, faceComp, indexMap);
 
@@ -694,25 +903,25 @@ void addMeshToTinygltfModel(
                 }
 
                 ushort lastMaterialIndex = USHORT_NULL;
-                std::unordered_map<ushort, ushort> modelMaterialIndices {};
-                uint   chunkByteOffset    = indAlloc.second;
-                uint   chunkLength        = 0;
-                ushort modelMaterialIndex = USHORT_NULL;
-                std::unordered_map<std::size_t, uint> addedTextures = {};
-                std::unordered_map<std::string, uint> addedImages   = {};
-                std::unordered_map<std::size_t, uint> addedSamplers = {};
+                std::unordered_map<ushort, ushort> modelMaterialIndices;
+                std::size_t chunkByteOffset    = indAlloc.second;
+                std::size_t chunkLength        = 0;
+                ushort      modelMaterialIndex = USHORT_NULL;
+                std::unordered_map<std::size_t, std::size_t> addedTextures;
+                std::unordered_map<std::string, std::size_t> addedImages;
+                std::unordered_map<std::size_t, std::size_t> addedSamplers;
 
                 auto flushChunk = [&]() {
                     // buffer view, accessor and primitive
                     if (chunkLength > 0) {
                         addGltfIndexedPrimitive(
-                            tModel,
+                            asset,
                             mesh,
                             indAlloc.first,
                             chunkByteOffset,
                             chunkLength,
                             accessors,
-                            TINYGLTF_MODE_TRIANGLES,
+                            fastgltf::PrimitiveType::Triangles,
                             modelMaterialIndex);
                     }
                 };
@@ -731,7 +940,7 @@ void addMeshToTinygltfModel(
                             materialIndex = face.vertex(0).materialIndex();
                         }
                     }
-                    uint faceChunkLength =
+                    std::size_t faceChunkLength =
                         indexMap.triangleCount(
                             oldFaceIndices[faceCompactIndex]) *
                         3 * sizeof(uint);
@@ -750,20 +959,23 @@ void addMeshToTinygltfModel(
                     if constexpr (HasMaterials<MeshType>) {
                         if (materialIndex != USHORT_NULL &&
                             materialIndex < m.materialCount()) {
-                            // the material is added to the model if not already
+                            // the material is added to the asset if not already
                             // present
                             if (!modelMaterialIndices.contains(materialIndex)) {
                                 auto material = addGltfMaterial(
-                                    tModel,
+                                    asset,
                                     m,
                                     m.material(materialIndex),
                                     addedTextures,
                                     addedImages,
                                     addedSamplers,
+                                    baseDir,
+                                    isBinary,
                                     saveTextureImages,
+                                    bufferName,
                                     log);
                                 modelMaterialIndices[materialIndex] =
-                                    material.first;
+                                    static_cast<ushort>(material.first);
                             }
 
                             modelMaterialIndex =
@@ -793,10 +1005,11 @@ void addMeshToTinygltfModel(
             if (saveWithoutMaterial) {
                 // indices buffer, buffer view and accessor
                 auto indAlloc = allocateInGltfBuffer(
-                    tModel, 3 * triangulatedFaceCount(m) * sizeof(uint));
-                uint* ud = reinterpret_cast<uint*>(
-                    tModel.buffers[indAlloc.first].data.data() +
-                    indAlloc.second);
+                    asset,
+                    3 * triangulatedFaceCount(m) * sizeof(uint),
+                    bufferName);
+                uint* ud = gltfBufferData<uint>(
+                    asset, indAlloc.first, indAlloc.second);
 
                 TriPolyIndexBiMap indexMap;
                 triangulatedFaceVertexIndicesToBuffer(
@@ -808,13 +1021,13 @@ void addMeshToTinygltfModel(
                 }
 
                 addGltfIndexedPrimitive(
-                    tModel,
+                    asset,
                     mesh,
                     indAlloc.first,
                     indAlloc.second,
                     3 * triangulatedFaceCount(m) * sizeof(uint),
                     accessors,
-                    TINYGLTF_MODE_TRIANGLES);
+                    fastgltf::PrimitiveType::Triangles);
             }
         }
     }
@@ -823,47 +1036,95 @@ void addMeshToTinygltfModel(
     if constexpr (EdgeMeshConcept<MeshType>) {
         if (meshInfo.hasEdges() && m.edgeCount() > 0) {
             // indices buffer, buffer view and accessor
-            auto indAlloc =
-                allocateInGltfBuffer(tModel, 2 * m.edgeCount() * sizeof(uint));
-            uint* ud = reinterpret_cast<uint*>(
-                tModel.buffers[indAlloc.first].data.data() + indAlloc.second);
+            auto indAlloc = allocateInGltfBuffer(
+                asset, 2 * m.edgeCount() * sizeof(uint), bufferName);
+            uint* ud =
+                gltfBufferData<uint>(asset, indAlloc.first, indAlloc.second);
             edgeVertexIndicesToBuffer(m, ud);
 
             addGltfIndexedPrimitive(
-                tModel,
+                asset,
                 mesh,
                 indAlloc.first,
                 indAlloc.second,
                 2 * m.edgeCount() * sizeof(uint),
                 accessors,
-                TINYGLTF_MODE_LINE);
+                fastgltf::PrimitiveType::Lines);
         }
     }
 
     // points
-    if (mesh.primitives.size() == 0) {
+    if (mesh.primitives.empty()) {
         // since no primitives were added, the mesh has neither faces nor edges
-        auto primitive =
-            addGltfPrimitive(mesh, accessors, TINYGLTF_MODE_POINTS);
+        addGltfPrimitive(mesh, accessors, fastgltf::PrimitiveType::Points);
     }
 
     // node
-    tModel.nodes.emplace_back();
-    tinygltf::Node& node = tModel.nodes.back();
-    node.mesh            = meshI;
+    fastgltf::Node node;
+    node.meshIndex = meshI;
 
     if constexpr (HasTransformMatrix<MeshType>) {
-        if (!m.transformMatrix().isIdentity())
-            node.matrix = std::vector<double>(
-                m.transformMatrix().data(),
-                m.transformMatrix().data() + m.transformMatrix().size());
+        if (!m.transformMatrix().isIdentity()) {
+            fastgltf::math::nmat4x4 mat;
+            for (uint c = 0; c < 4; ++c) {
+                for (uint r = 0; r < 4; ++r) {
+                    mat.col(c)[r] =
+                        static_cast<fastgltf::num>(m.transformMatrix()(r, c));
+                }
+            }
+            node.transform = mat;
+        }
     }
 
-    uint nodeI = tModel.nodes.size() - 1;
+    asset.nodes.push_back(std::move(node));
+    std::size_t nodeI = asset.nodes.size() - 1;
 
     // scene
-    tinygltf::Scene& scene = tModel.scenes.back();
-    scene.nodes.push_back(nodeI);
+    asset.scenes.back().nodeIndices.push_back(nodeI);
+}
+
+inline fastgltf::Asset initFastGltfAsset()
+{
+    fastgltf::Asset asset;
+    asset.assetInfo.version.major = 2;
+    asset.assetInfo.version.minor = 0;
+    asset.assetInfo.generator     = VCL_GLTF_GENERATOR_NAME;
+    asset.scenes.emplace_back();
+    asset.defaultScene = 0;
+    return asset;
+}
+
+inline bool isBinaryGltfFile(
+    const std::string&  filename,
+    const SaveSettings& settings)
+{
+    const std::string ext = toLower(FileInfo::extension(filename));
+    return (ext == ".glb") ? true : (ext == ".gltf") ? false : settings.binary;
+}
+
+inline void writeFastGltfAsset(
+    const fastgltf::Asset& asset,
+    const std::string&     filename,
+    bool                   isBinary)
+{
+    fastgltf::FileExporter exporter;
+    fastgltf::Error        err = fastgltf::Error::None;
+
+    if (isBinary) {
+        err = exporter.writeGltfBinary(asset, std::filesystem::path(filename));
+    }
+    else {
+        err = exporter.writeGltfJson(
+            asset,
+            std::filesystem::path(filename),
+            fastgltf::ExportOptions::PrettyPrintJson);
+    }
+
+    if (err != fastgltf::Error::None) {
+        throw CannotOpenFileException(
+            "Failed to export mesh to glTF format: " + filename + ": " +
+            std::string(fastgltf::getErrorMessage(err)));
+    }
 }
 
 } // namespace detail
@@ -890,7 +1151,6 @@ void addMeshToTinygltfModel(
  * @param[in, out] log: The logger object to use for logging messages during
  * saving.
  */
-
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
 void saveGltf(
     const MeshType&     m,
@@ -898,47 +1158,27 @@ void saveGltf(
     const SaveSettings& settings = SaveSettings(),
     LogType&            log      = nullLogger)
 {
-    tinygltf::Model model {};
-    MeshInfo        meshInfo(m);
+    fastgltf::Asset asset    = detail::initFastGltfAsset();
+    const bool      isBinary = detail::isBinaryGltfFile(filename, settings);
+    const std::filesystem::path baseDir =
+        std::filesystem::path(filename).parent_path();
+    const std::string bufferName = FileInfo::fileNameWithoutExtension(filename);
 
-    model.asset.version   = detail::VCL_GLTF_ASSET_VERSION;
-    model.asset.generator = detail::VCL_GLTF_GENERATOR_NAME;
-
-    model.scenes.emplace_back();
-    model.defaultScene = 0;
-
-    // make sure that the given info contains only components that are actually
-    // available in the mesh. meshInfo will contain the intersection between the
-    // components that the user wants to save and the components that are
-    // available in the mesh.
+    MeshInfo meshInfo(m);
     if (!settings.info.isEmpty())
         meshInfo = settings.info.intersect(meshInfo);
 
-    detail::addMeshToTinygltfModel(
+    detail::addMeshToFastgltfAsset(
         m,
-        model,
+        asset,
         meshInfo,
-        settings.embedBuffers ||
-            settings.saveTextureImages, // saveTextureImages
+        baseDir,
+        isBinary,
+        settings.saveTextureImages,
+        bufferName,
         log);
 
-    std::string ext      = toLower(FileInfo::extension(filename));
-    bool        isBinary = (ext == ".glb")  ? true :
-                           (ext == ".gltf") ? false :
-                                              settings.binary;
-
-    tinygltf::TinyGLTF gltf;
-    bool               success = gltf.WriteGltfSceneToFile(
-        &model,
-        filename,
-        settings.embedBuffers, // embedImages
-        settings.embedBuffers, // embedBuffers
-        true,                  // pretty print
-        isBinary);             // write binary
-
-    if (!success)
-        throw std::runtime_error(
-            "Failed to export mesh to glTF format: " + filename);
+    detail::writeFastGltfAsset(asset, filename, isBinary);
 }
 
 /**
@@ -959,12 +1199,11 @@ void saveGltf(
  * @tparam LogType The type of logger to use. It must satisfy the LoggerConcept.
  *
  * @param[in] meshes: The range of meshes to save.
- * @param[in] filename: The filename of the file where to save the mesh data.
+ * @param[in] filename: The filename of the file where to save the meshes.
  * @param[in] settings: Settings for saving the file.
  * @param[in, out] log: The logger object to use for logging messages during
  * saving.
  */
-
 template<RangeOfMeshes Meshes, LoggerConcept LogType = NullLogger>
 void saveGltf(
     Meshes&&            meshes,
@@ -972,13 +1211,11 @@ void saveGltf(
     const SaveSettings& settings = SaveSettings(),
     LogType&            log      = nullLogger)
 {
-    tinygltf::Model model {};
-
-    model.asset.version   = detail::VCL_GLTF_ASSET_VERSION;
-    model.asset.generator = detail::VCL_GLTF_GENERATOR_NAME;
-
-    model.scenes.emplace_back();
-    model.defaultScene = 0;
+    fastgltf::Asset asset    = detail::initFastGltfAsset();
+    const bool      isBinary = detail::isBinaryGltfFile(filename, settings);
+    const std::filesystem::path baseDir =
+        std::filesystem::path(filename).parent_path();
+    const std::string bufferName = FileInfo::fileNameWithoutExtension(filename);
 
     for (const auto& mesh : meshes) {
         MeshInfo meshInfo(mesh);
@@ -990,32 +1227,18 @@ void saveGltf(
         if (!settings.info.isEmpty())
             meshInfo = settings.info.intersect(meshInfo);
 
-        detail::addMeshToTinygltfModel(
+        detail::addMeshToFastgltfAsset(
             mesh,
-            model,
+            asset,
             meshInfo,
-            settings.embedBuffers ||
-                settings.saveTextureImages, // saveTextureImages
+            baseDir,
+            isBinary,
+            settings.saveTextureImages,
+            bufferName,
             log);
     }
 
-    std::string ext      = toLower(FileInfo::extension(filename));
-    bool        isBinary = (ext == ".glb")  ? true :
-                           (ext == ".gltf") ? false :
-                                              settings.binary;
-
-    tinygltf::TinyGLTF gltf;
-    bool               success = gltf.WriteGltfSceneToFile(
-        &model,
-        filename,
-        settings.embedBuffers, // embedImages
-        settings.embedBuffers, // embedBuffers
-        true,                  // pretty print
-        isBinary);             // write binary
-
-    if (!success)
-        throw std::runtime_error(
-            "Failed to export meshes to glTF format: " + filename);
+    detail::writeFastGltfAsset(asset, filename, isBinary);
 }
 
 } // namespace vcl

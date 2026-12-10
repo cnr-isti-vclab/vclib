@@ -8,41 +8,58 @@
 #ifndef VCL_IO_CAMERA_GLTF_LOAD_H
 #define VCL_IO_CAMERA_GLTF_LOAD_H
 
+#include <vclib/io/exceptions.h>
 #include <vclib/io/file_info.h>
 
 #include <vclib/space/core.h>
 
-#include <tiny_gltf.h>
+#include <fastgltf/core.hpp>
+#include <fastgltf/tools.hpp>
+#include <fastgltf/types.hpp>
 
+#include <cassert>
+#include <filesystem>
+#include <numbers>
 #include <stdexcept>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace vcl {
 
-// Internal helper to load the glTF model once (no duplication).
+// Internal helper to load the glTF asset once (no duplication).
 namespace detail {
-inline tinygltf::Model loadTinyGltfCameraModel(const std::string& filename)
+
+inline fastgltf::Asset loadFastGltfCameraAsset(const std::string& filename)
 {
-    tinygltf::TinyGLTF loader;
-    tinygltf::Model    model;
-    std::string        err, warn;
-
-    std::string ext = toLower(FileInfo::extension(filename));
-    bool        ret = false;
-    if (ext == ".gltf")
-        ret = loader.LoadASCIIFromFile(&model, &err, &warn, filename);
-    else if (ext == ".glb")
-        ret = loader.LoadBinaryFromFile(&model, &err, &warn, filename);
-    else
+    const std::string ext = toLower(FileInfo::extension(filename));
+    if (ext != ".gltf" && ext != ".glb") {
         throw UnknownFileFormatException(ext);
+    }
 
-    if (!ret)
+    const std::filesystem::path filePath(filename);
+    const std::filesystem::path basePath = filePath.has_parent_path() ?
+                                               filePath.parent_path() :
+                                               std::filesystem::path(".");
+
+    auto data = fastgltf::GltfDataBuffer::FromPath(filePath);
+    if (data.error() != fastgltf::Error::None) {
         throw std::runtime_error(
-            "Failed to load glTF cameras: " + err +
-            (warn.empty() ? "" : " " + warn));
-    return model;
+            "Failed to load glTF cameras (" + filename +
+            "): " + std::string(fastgltf::getErrorMessage(data.error())));
+    }
+
+    fastgltf::Parser parser;
+    auto asset = parser.loadGltf(data.get(), basePath, fastgltf::Options::None);
+    if (asset.error() != fastgltf::Error::None) {
+        throw std::runtime_error(
+            "Failed to parse glTF cameras (" + filename +
+            "): " + std::string(fastgltf::getErrorMessage(asset.error())));
+    }
+
+    return std::move(asset.get());
 }
+
 } // namespace detail
 
 // Load all cameras from a glTF file.
@@ -50,73 +67,54 @@ template<CameraConcept CameraType = Camera<float>>
 inline std::vector<CameraType> loadCamerasGltf(const std::string& filename)
 {
     using Scalar          = typename CameraType::ScalarType;
-    tinygltf::Model model = detail::loadTinyGltfCameraModel(filename);
+    fastgltf::Asset asset = detail::loadFastGltfCameraAsset(filename);
 
     std::vector<CameraType> cams;
-    cams.reserve(model.cameras.size());
+    cams.reserve(asset.cameras.size());
 
-    for (size_t cameraIdx = 0; cameraIdx < model.cameras.size(); ++cameraIdx) {
-        const tinygltf::Camera& gltfCamera = model.cameras[cameraIdx];
+    for (std::size_t cameraIdx = 0; cameraIdx < asset.cameras.size();
+         ++cameraIdx) {
+        const fastgltf::Camera& gltfCamera = asset.cameras[cameraIdx];
         CameraType              camera;
 
-        if (gltfCamera.type == "perspective") {
+        if (const auto* persp = std::get_if<fastgltf::Camera::Perspective>(
+                &gltfCamera.camera)) {
             camera.projectionMode() = CameraType::ProjectionMode::PERSPECTIVE;
-            camera.fieldOfView() = gltfCamera.perspective.yfov * 180.0 / M_PI;
-            // TODO check what to do with the aspect ratio
-            camera.aspectRatio() = gltfCamera.perspective.aspectRatio;
-            camera.nearPlane()   = gltfCamera.perspective.znear;
-            camera.farPlane()    = gltfCamera.perspective.zfar;
+            camera.fieldOfView() =
+                static_cast<Scalar>(persp->yfov * 180.0 / std::numbers::pi);
+            if (persp->aspectRatio.has_value()) {
+                camera.aspectRatio() = static_cast<Scalar>(*persp->aspectRatio);
+            }
+            camera.nearPlane() = static_cast<Scalar>(persp->znear);
+            if (persp->zfar.has_value()) {
+                camera.farPlane() = static_cast<Scalar>(*persp->zfar);
+            }
         }
-        else if (gltfCamera.type == "orthographic") {
+        else if (
+            const auto* ortho = std::get_if<fastgltf::Camera::Orthographic>(
+                &gltfCamera.camera)) {
             camera.projectionMode() = CameraType::ProjectionMode::ORTHO;
-            camera.verticalHeight() = gltfCamera.orthographic.ymag * 2.0;
-            // TODO check what to do with the aspect ratio
+            camera.verticalHeight() = static_cast<Scalar>(ortho->ymag * 2.0);
             camera.aspectRatio() =
-                gltfCamera.orthographic.xmag / gltfCamera.orthographic.ymag;
-            camera.nearPlane() = gltfCamera.orthographic.znear;
-            camera.farPlane()  = gltfCamera.orthographic.zfar;
+                static_cast<Scalar>(ortho->xmag / ortho->ymag);
+            camera.nearPlane() = static_cast<Scalar>(ortho->znear);
+            camera.farPlane()  = static_cast<Scalar>(ortho->zfar);
         }
 
         bool foundNode = false;
-        for (const auto& node : model.nodes) {
-            if (node.camera == static_cast<int>(cameraIdx)) {
-                // create a vcl matrix44 of double, not typededuced
-                vcl::Matrix44d mat = vcl::Matrix44d::Identity();
-                if (node.matrix.size() == 16) {
-                    // copy node matrix to vcl matrix
-                    mat = vcl::Matrix44d(node.matrix.data());
+        for (const auto& node : asset.nodes) {
+            if (node.cameraIndex.has_value() &&
+                *node.cameraIndex == cameraIdx) {
+                const fastgltf::math::nmat4x4 fmat =
+                    fastgltf::getTransformMatrix(node);
+
+                vcl::Matrix44d mat;
+                for (uint c = 0; c < 4; ++c) {
+                    for (uint r = 0; r < 4; ++r) {
+                        mat(r, c) = static_cast<double>(fmat.col(c)[r]);
+                    }
                 }
-                else {
-                    // construct matrix from TRS
-                    vcl::Point3d     translation(0, 0, 0);
-                    vcl::Quaterniond rotation = vcl::Quaterniond::Identity();
-                    vcl::Point3d     scale(1, 1, 1);
-                    if (node.translation.size() == 3) {
-                        translation = vcl::Point3d(
-                            node.translation[0],
-                            node.translation[1],
-                            node.translation[2]);
-                    }
-                    if (node.rotation.size() == 4) {
-                        rotation = vcl::Quaterniond(
-                            node.rotation[0],
-                            node.rotation[1],
-                            node.rotation[2],
-                            node.rotation[3]);
-                    }
-                    if (node.scale.size() == 3) {
-                        scale = vcl::Point3d(
-                            node.scale[0], node.scale[1], node.scale[2]);
-                    }
-                    // robut contruction from TRS use affine type then convert
-                    // to matrix44
-                    vcl::Affine3d affine = vcl::Affine3d::Identity();
-                    affine.translate(translation);
-                    affine.rotate(rotation);
-                    affine.scale(scale);
-                    mat = affine.matrix();
-                }
-                // Use mat instead of node.matrix
+
                 typename CameraType::PointType eye(
                     mat(0, 3), mat(1, 3), mat(2, 3));
                 camera.eye() = eye;
@@ -146,7 +144,7 @@ inline std::vector<CameraType> loadCamerasGltf(const std::string& filename)
         cams.push_back(camera);
     }
 
-    assert(cams.size() == model.cameras.size());
+    assert(cams.size() == asset.cameras.size());
     return cams;
 }
 

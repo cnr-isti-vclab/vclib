@@ -40,7 +40,7 @@ if (Test-Path $activatePs1) {
     # Use the python executable from the newly created venv
     $pythonExe = Join-Path $projectRoot "$venvName\Scripts\python.exe"
     & $pythonExe -m pip install --upgrade pip
-    & $pythonExe -m pip install build wheel setuptools
+    & $pythonExe -m pip install build wheel setuptools pytest
     
     Write-Host "`nDone! The virtual environment is ready and the packages are installed." -ForegroundColor Green
     Write-Host "NOTE: A PowerShell script cannot activate a venv for you permanently." -ForegroundColor Yellow
