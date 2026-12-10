@@ -228,6 +228,10 @@ public:
         if (mWindow) {
             glfwSetFramebufferSizeCallback(mWindow, nullptr);
             // the render resources must be released while the window is valid
+            // (and, with OpenGL, while its context is current)
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+            glfwMakeContextCurrent(mWindow);
+#endif
             DerivedRenderApp::WM::close(derived());
             cleanup();
         }

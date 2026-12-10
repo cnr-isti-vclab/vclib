@@ -486,12 +486,18 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     static void surfaceShown(RenderApp* r) { r->wmSurfaceShown(); }
 
     /**
-     * @brief The WindowManagerType calls this member function right before the
-     * window is destroyed. The RenderApp propagates the close event to each
-     * Drawer object (in reverse order) and to the CanvasType, by calling their
-     * `onClose()` member function, that must release all the
-     * resources bound to the window. It must be called while the native window
-     * is still valid.
+     * @brief A WindowManagerType that destroys its native window while the
+     * RenderApp is still alive (e.g. glfw, when the window is closed) calls
+     * this member function right before destroying it, while the native window
+     * (and its rendering context, if any) is still valid and current.
+     *
+     * The RenderApp propagates the close event to each Drawer object (in
+     * reverse order) and to the CanvasType, by calling their `onClose()` member
+     * function, that must release the resources bound to the window.
+     *
+     * Window managers whose native window lives as long as the RenderApp do not
+     * need to call it: the canvas and the drawers release their resources in
+     * their destructors.
      */
     static void close(RenderApp* r) { r->wmClose(); }
 

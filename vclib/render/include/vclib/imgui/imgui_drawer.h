@@ -66,6 +66,12 @@ public:
 
     virtual void onInit(uint)
     {
+        // onInit runs again when Qt recreates the OpenGL context of the widget:
+        // the ImGui context and backends are still valid (the font texture is
+        // shared between the Qt contexts), keep them
+        if (mInitialized)
+            return;
+
         // setup ImGui context
         IMGUI_CHECKVERSION();
         mContext = ImGui::CreateContext();

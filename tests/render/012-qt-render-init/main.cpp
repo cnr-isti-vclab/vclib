@@ -16,10 +16,35 @@
 #include <QThread>
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
 #include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #endif
 
 #include <cstdlib>
 #include <iostream>
+#include <utility>
+#include <vector>
+
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+// Returns the size of a texture in the current context, {0, 0} if there is no
+// texture with that name.
+std::pair<GLint, GLint> textureSize(QOpenGLContext* context, GLuint texture)
+{
+    typedef void(QOPENGLF_APIENTRYP GetTexLevelParameteriv)(
+        GLenum, GLint, GLenum, GLint*);
+    auto getParameter = reinterpret_cast<GetTexLevelParameteriv>(
+        context->getProcAddress("glGetTexLevelParameteriv"));
+    QOpenGLFunctions* f = context->functions();
+
+    GLint width = 0, height = 0;
+    if (getParameter && f->glIsTexture(texture)) {
+        f->glBindTexture(GL_TEXTURE_2D, texture);
+        getParameter(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+        getParameter(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+        f->glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    return {width, height};
+}
+#endif
 
 template<typename App>
 class InitProbe : public vcl::PlainDrawer<App>
@@ -31,12 +56,45 @@ public:
     unsigned paints = 0;
     bool     valid  = true;
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    // texture created in the first context, checked in the following ones.
+    // Its size is unusual, so that it is not mistaken for a texture that Qt
+    // creates in a new context with the same name.
+    static constexpr GLsizei TEXTURE_WIDTH  = 3;
+    static constexpr GLsizei TEXTURE_HEIGHT = 5;
+
+    GLuint texture      = 0;
+    bool   textureValid = true;
+
+    bool hasTexture(QOpenGLContext* context) const
+    {
+        return textureSize(context, texture) ==
+               std::pair<GLint, GLint>(TEXTURE_WIDTH, TEXTURE_HEIGHT);
+    }
+#endif
+
     void onInit(vcl::uint) override
     {
         ++inits;
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
         auto* current = QOpenGLContext::currentContext();
         valid &= current && current == this->derived()->context();
+        if (!current)
+            return;
+        QOpenGLFunctions* f = current->functions();
+        if (texture == 0) {
+            const std::vector<unsigned char> pixels(
+                TEXTURE_WIDTH * TEXTURE_HEIGHT * 4, 255);
+            f->glGenTextures(1, &texture);
+            f->glBindTexture(GL_TEXTURE_2D, texture);
+            f->glTexImage2D(
+                GL_TEXTURE_2D, 0, GL_RGBA, TEXTURE_WIDTH, TEXTURE_HEIGHT, 0,
+                GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+            f->glBindTexture(GL_TEXTURE_2D, 0);
+        }
+        else {
+            textureValid &= hasTexture(current);
+        }
 #endif
     }
 
@@ -87,6 +145,36 @@ bool checkInitialization()
 #endif
 }
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+// Moving a QOpenGLWidget to another top-level window keeps the resources
+// created in its context. Without a common share group, Qt would give it a new
+// context that does not see them; with it, Qt keeps the context or creates one
+// in the same group (running the render initialization again).
+bool checkReparenting()
+{
+    using Widget =
+        vcl::RenderApp<vcl::qt::WidgetManager, vcl::Canvas, InitProbe>;
+
+    QWidget other; // declared first: it must outlive its child
+    other.resize(200, 160);
+
+    Widget widget("Render initialization", 160, 120);
+    if (!showAndWaitForPaint(widget) || widget.inits != 1 ||
+        widget.texture == 0)
+        return false;
+
+    widget.setParent(&other);
+    other.show();
+    if (!showAndWaitForPaint(widget) || !widget.textureValid)
+        return false;
+
+    widget.makeCurrent();
+    const bool kept = widget.hasTexture(widget.context());
+    widget.doneCurrent();
+    return kept;
+}
+#endif
+
 int main(int argc, char** argv)
 {
     if (!std::getenv("VCLIB_RUN_QT_WINDOW_TESTS"))
@@ -101,5 +189,11 @@ int main(int argc, char** argv)
         std::cerr << "Unexpected render initialization for a Qt window\n";
         return 1;
     }
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    if (!checkReparenting()) {
+        std::cerr << "GL resources lost when a Qt widget changed window\n";
+        return 1;
+    }
+#endif
     return 0;
 }

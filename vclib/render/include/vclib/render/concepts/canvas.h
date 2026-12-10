@@ -57,15 +57,18 @@ namespace vcl {
  * - `setDefaultClearColor(const Color& color) -> void`: Sets the default clear
  * color of the canvas to the specified color.
  * - `onInit() -> void`: Called when the canvas is initialized. This function
- * is called by the RenderApp class when the WindowManager of the vcl::RenderApp
- * is initialized. This function should contain all the initialization calls
- * that cannot be done in the constructor (e.g. because the WindowManager
- * could not guarantee the initialization of the backend context in the
- * constructor).
- * - `onClose() -> void`: Called when the window is closed, while the native
- * window is still valid (e.g. by the glfw WindowManager, before destroying the
- * window). The function must release all the resources bound to the window,
- * leaving the canvas empty; it must be safe to call it more than once.
+ * is called by the RenderApp class when the rendering context is ready. This
+ * function should contain all the initialization calls that cannot be done in
+ * the constructor (e.g. because the WindowManager could not guarantee the
+ * initialization of the backend context in the constructor). With Qt and
+ * OpenGL it is called again when Qt recreates the context, so it must only
+ * (re)set the state of the current context.
+ * - `onClose() -> void`: Called when a WindowManager destroys the native window
+ * while the RenderApp is still alive (e.g. glfw, when the window is closed),
+ * while the native window is still valid. The function must release all the
+ * resources bound to the window, leaving the canvas empty; it must be safe to
+ * call it more than once. The destructor must release them as well, because
+ * other window managers do not call it.
  * - `onResize(uint width, uint height) -> void`: Called when the canvas is
  * resized. This function is called by the RenderApp class when the
  * WindowManager of the vcl::RenderApp is resized. The function should resize

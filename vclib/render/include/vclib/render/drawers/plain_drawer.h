@@ -23,6 +23,9 @@ public:
 
     PlainDrawer(uint, uint) {}
 
+    // called when the rendering context is ready. With Qt and OpenGL it runs
+    // again if Qt recreates the context: it must only (re)set the state of the
+    // current context
     virtual void onInit(uint viewId) {}
 
     virtual void onResize(uint width, uint height) {}
@@ -35,7 +38,9 @@ public:
 
     virtual void onPostDraw() {}
 
-    // called when the window is closed: release the resources bound to it
+    // called before a window manager destroys the native window while the
+    // RenderApp is still alive (e.g. glfw): release the resources bound to it.
+    // Everything else must be released by the destructor
     virtual void onClose() {}
 
 protected:
