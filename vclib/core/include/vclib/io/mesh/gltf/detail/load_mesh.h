@@ -8,6 +8,7 @@
 #ifndef VCL_IO_MESH_GLTF_DETAIL_LOAD_MESH_H
 #define VCL_IO_MESH_GLTF_DETAIL_LOAD_MESH_H
 
+#include <vclib/io/image/load.h>
 #include <vclib/io/mesh/settings.h>
 
 #include <vclib/algorithms/mesh.h>
@@ -15,10 +16,23 @@
 #include <vclib/space/complex.h>
 #include <vclib/space/core.h>
 
-#include <tiny_gltf.h>
+#include <fastgltf/core.hpp>
+#include <fastgltf/tools.hpp>
+#include <fastgltf/types.hpp>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <map>
-#include <regex>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <variant>
 
 namespace vcl::detail {
 
@@ -34,328 +48,335 @@ enum class GltfAttrType {
 inline const std::array<std::string, 5>
     GLTF_ATTR_STR {"POSITION", "NORMAL", "COLOR_0", "TEXCOORD_0", "TANGENT"};
 
+using GltfPrimitiveAttributeKey = std::map<std::string, std::size_t>;
+
+template<typename Scalar, std::size_t N>
+using FastGltfVec = fastgltf::math::vec<
+    std::conditional_t<std::is_same_v<Scalar, double>, double, float>,
+    N>;
+
+inline GltfPrimitiveAttributeKey gltfPrimitiveAttributeKey(
+    const fastgltf::Primitive& p)
+{
+    GltfPrimitiveAttributeKey key;
+    for (const auto& attr : p.attributes) {
+        key.emplace(attr.name, attr.accessorIndex);
+    }
+    return key;
+}
+
+inline std::pair<const void*, std::size_t> getGltfDataSourceBytes(
+    const fastgltf::DataSource& data)
+{
+    return std::visit(
+        [](const auto& arg) -> std::pair<const void*, std::size_t> {
+            using T = std::decay_t<decltype(arg)>;
+            if constexpr (
+                std::is_same_v<T, fastgltf::sources::Array> ||
+                std::is_same_v<T, fastgltf::sources::Vector> ||
+                std::is_same_v<T, fastgltf::sources::ByteView>) {
+                return {arg.bytes.data(), arg.bytes.size()};
+            }
+            return {nullptr, 0};
+        },
+        data);
+}
+
+inline Image loadGltfTextureImage(
+    const fastgltf::Asset&       asset,
+    const fastgltf::Image&       img,
+    std::size_t                  textureId,
+    const std::filesystem::path& basePath,
+    std::string&                 uri)
+{
+    Image timg;
+    uri.clear();
+
+    std::visit(
+        [&](const auto& arg) {
+            using T = std::decay_t<decltype(arg)>;
+            if constexpr (std::is_same_v<T, fastgltf::sources::URI>) {
+                std::filesystem::path relPath = arg.uri->fspath();
+                uri                           = relPath.generic_string();
+                if (arg.uri->isLocalPath() && arg.fileByteOffset == 0) {
+                    std::filesystem::path fullPath = relPath;
+                    if (fullPath.is_relative() && !basePath.empty()) {
+                        fullPath = basePath / fullPath;
+                    }
+                    timg = loadImage(fullPath.string());
+                }
+            }
+            else if constexpr (std::is_same_v<T, fastgltf::sources::BufferView>) {
+                if (arg.bufferViewIndex < asset.bufferViews.size()) {
+                    const fastgltf::BufferView& bv =
+                        asset.bufferViews[arg.bufferViewIndex];
+                    if (bv.bufferIndex < asset.buffers.size()) {
+                        const auto [ptr, size] = getGltfDataSourceBytes(
+                            asset.buffers[bv.bufferIndex].data);
+                        if (ptr != nullptr &&
+                            bv.byteOffset + bv.byteLength <= size) {
+                            timg = loadImage(
+                                static_cast<const std::byte*>(ptr) +
+                                    bv.byteOffset,
+                                bv.byteLength);
+                        }
+                    }
+                }
+            }
+            else if constexpr (
+                std::is_same_v<T, fastgltf::sources::Array> ||
+                std::is_same_v<T, fastgltf::sources::Vector> ||
+                std::is_same_v<T, fastgltf::sources::ByteView>) {
+                timg = loadImage(arg.bytes.data(), arg.bytes.size());
+            }
+        },
+        img.data);
+
+    if (uri.empty()) {
+        uri = "texture_" + std::to_string(textureId);
+    }
+
+    return timg;
+}
+
 template<MeshConcept MeshType>
 int loadGltfPrimitiveMaterial(
-    MeshType&                  m,
-    const tinygltf::Model&     model,
-    const tinygltf::Primitive& p)
+    MeshType&                    m,
+    const fastgltf::Asset&       asset,
+    const fastgltf::Primitive&   p,
+    const std::filesystem::path& basePath)
 {
     int idx = -1;
 
-    if (p.material >= 0) {
+    if (p.materialIndex.has_value() &&
+        *p.materialIndex < asset.materials.size()) {
         vcl::Color          baseColor, emissiveColor;
         Material::AlphaMode alphaMode;
         double metallic, roughness, alphaCutoff, normalScale, occlusionStrength;
         bool   doubleSided;
-        int    baseColorTextureId, metallicRoughnessTextureId, normalTextureId,
+
+        using OptTexId = std::optional<std::size_t>;
+        OptTexId baseColorTextureId, metallicRoughnessTextureId, normalTextureId,
             occlusionTextureId, emissiveTextureId;
 
         // extensions data
-        double  clearcoatFactor             = 0.0;
-        double  clearcoatRoughness          = 0.0;
-        double  clearcoatNormalScale        = 1.0;
-        int     clearcoatTextureId          = -1;
-        int     clearcoatRoughnessTextureId = -1;
-        int     clearcoatNormalTextureId    = -1;
-        double  specularFactor              = 1.0;
-        Point3f specularColor               = Point3f(1.0, 1.0, 1.0);
-        int     specularTextureId           = -1;
-        int     specularColorTextureId      = -1;
-        double  emissiveStrength            = 1.0f;
-        double  anisotropyStrength          = 0.0;
-        double  anisotropyRotation          = 0.0;
-        int     anisotropyTextureId         = -1;
+        double   clearcoatFactor             = 0.0;
+        double   clearcoatRoughness          = 0.0;
+        double   clearcoatNormalScale        = 1.0;
+        OptTexId clearcoatTextureId;
+        OptTexId clearcoatRoughnessTextureId;
+        OptTexId clearcoatNormalTextureId;
+        double   specularFactor = 1.0;
+        Point3f  specularColor  = Point3f(1.0f, 1.0f, 1.0f);
+        OptTexId specularTextureId;
+        OptTexId specularColorTextureId;
+        double   emissiveStrength   = 1.0;
+        double   anisotropyStrength = 0.0;
+        double   anisotropyRotation = 0.0;
+        OptTexId anisotropyTextureId;
 
-        const tinygltf::Material& mat = model.materials[p.material];
+        const fastgltf::Material& mat = asset.materials[*p.materialIndex];
 
         std::string matName = mat.name;
 
+        auto getTexIndex = [](const auto& texOpt) -> OptTexId {
+            if (texOpt.has_value()) {
+                return texOpt->textureIndex;
+            }
+            return std::nullopt;
+        };
+
         // baseColorFactor
-        const std::vector<double>& vc =
-            mat.pbrMetallicRoughness.baseColorFactor; // has default value
-        for (uint i = 0; i < 4; i++)
-            baseColor[i] = vc[i] * 255.0;
+        for (uint i = 0; i < 4; ++i) {
+            baseColor[i] =
+                static_cast<uint8_t>(mat.pbrData.baseColorFactor[i] * 255.0);
+        }
 
         // baseColorTexture
-        baseColorTextureId =
-            mat.pbrMetallicRoughness.baseColorTexture
-                .index; // get the id of the texture, -1 if not present
+        baseColorTextureId = getTexIndex(mat.pbrData.baseColorTexture);
 
-        // metallicFactor
-        metallic = mat.pbrMetallicRoughness.metallicFactor; // has default value
-
-        // roughnessFactor
-        roughness =
-            mat.pbrMetallicRoughness.roughnessFactor; // has default value
+        // metallicFactor & roughnessFactor
+        metallic  = mat.pbrData.metallicFactor;
+        roughness = mat.pbrData.roughnessFactor;
 
         metallicRoughnessTextureId =
-            mat.pbrMetallicRoughness.metallicRoughnessTexture.index;
+            getTexIndex(mat.pbrData.metallicRoughnessTexture);
 
         // emissiveFactor
-        const std::vector<double>& emissiveFactor =
-            mat.emissiveFactor; // has default value
-        for (uint i = 0; i < 3; i++)
-            emissiveColor[i] = emissiveFactor[i] * 255.0;
+        for (uint i = 0; i < 3; ++i) {
+            emissiveColor[i] =
+                static_cast<uint8_t>(mat.emissiveFactor[i] * 255.0);
+        }
 
         // emissiveTexture
-        emissiveTextureId = mat.emissiveTexture.index;
+        emissiveTextureId = getTexIndex(mat.emissiveTexture);
 
         // normalTexture
-        normalTextureId = mat.normalTexture.index;
+        normalTextureId = getTexIndex(mat.normalTexture);
+        normalScale =
+            mat.normalTexture.has_value() ? mat.normalTexture->scale : 1.0;
 
         // occlusionTexture
-        occlusionTextureId = mat.occlusionTexture.index;
+        occlusionTextureId = getTexIndex(mat.occlusionTexture);
+        occlusionStrength  = mat.occlusionTexture.has_value()
+                                 ? mat.occlusionTexture->strength
+                                 : 1.0;
 
         // doubleSided
-        doubleSided = mat.doubleSided; // has default value
+        doubleSided = mat.doubleSided;
 
         // alphaMode
-        if (mat.alphaMode == "MASK")
+        switch (mat.alphaMode) {
+        case fastgltf::AlphaMode::Mask:
             alphaMode = Material::AlphaMode::ALPHA_MASK;
-        else if (mat.alphaMode == "BLEND")
+            break;
+        case fastgltf::AlphaMode::Blend:
             alphaMode = Material::AlphaMode::ALPHA_BLEND;
-        else
-            alphaMode = Material::AlphaMode::ALPHA_OPAQUE; // has default value
+            break;
+        case fastgltf::AlphaMode::Opaque:
+        default: alphaMode = Material::AlphaMode::ALPHA_OPAQUE; break;
+        }
 
         // alphaCutoff
-        alphaCutoff = mat.alphaCutoff; // has default value
-
-        // normalScale
-        normalScale = mat.normalTexture.scale;
-
-        // occlusionStrength
-        occlusionStrength = mat.occlusionTexture.strength;
+        alphaCutoff = mat.alphaCutoff;
 
         // extensions
 
         // KHR_materials_anisotropy
-        {
-            static const std::string EXT      = "KHR_materials_anisotropy";
-            static const std::string STRENGTH = "anisotropyStrength";
-            static const std::string ROTATION = "anisotropyRotation";
-            static const std::string TEXTURE  = "anisotropyTexture";
-            if (mat.extensions.contains(EXT)) {
-                const auto& anisotropyExt = mat.extensions.at(EXT);
-
-                if (anisotropyExt.Has(STRENGTH)) {
-                    anisotropyStrength =
-                        anisotropyExt.Get(STRENGTH).GetNumberAsDouble();
-                    anisotropyStrength =
-                        std::clamp(anisotropyStrength, 0.0, 1.0);
-                }
-
-                if (anisotropyExt.Has(ROTATION)) {
-                    anisotropyRotation =
-                        anisotropyExt.Get(ROTATION).GetNumberAsDouble();
-                }
-
-                if (anisotropyExt.Has(TEXTURE)) {
-                    auto& tex = anisotropyExt.Get(TEXTURE);
-                    if (tex.Has("index")) {
-                        anisotropyTextureId = tex.Get("index").GetNumberAsInt();
-                    }
-                }
-            }
+        if (mat.anisotropy.has_value()) {
+            anisotropyStrength = std::clamp(
+                static_cast<double>(mat.anisotropy->anisotropyStrength),
+                0.0,
+                1.0);
+            anisotropyRotation  = mat.anisotropy->anisotropyRotation;
+            anisotropyTextureId = getTexIndex(mat.anisotropy->anisotropyTexture);
         }
 
         // KHR_materials_clearcoat
-        {
-            static const std::string EXT        = "KHR_materials_clearcoat";
-            static const std::string FACTOR     = "clearcoatFactor";
-            static const std::string ROUGH      = "clearcoatRoughnessFactor";
-            static const std::string TEXTURE    = "clearcoatTexture";
-            static const std::string ROUGH_TEX  = "clearcoatRoughnessTexture";
-            static const std::string NORMAL_TEX = "clearcoatNormalTexture";
-            if (mat.extensions.contains(EXT)) {
-                const auto& clearcoatExt = mat.extensions.at(EXT);
-
-                if (clearcoatExt.Has(FACTOR))
-                    clearcoatFactor =
-                        clearcoatExt.Get(FACTOR).GetNumberAsDouble();
-
-                if (clearcoatExt.Has(ROUGH))
-                    clearcoatRoughness =
-                        clearcoatExt.Get(ROUGH).GetNumberAsDouble();
-
-                if (clearcoatExt.Has(TEXTURE)) {
-                    clearcoatTextureId =
-                        clearcoatExt.Get(TEXTURE).Get("index").GetNumberAsInt();
-                }
-
-                if (clearcoatExt.Has(ROUGH_TEX)) {
-                    clearcoatRoughnessTextureId = clearcoatExt.Get(ROUGH_TEX)
-                                                      .Get("index")
-                                                      .GetNumberAsInt();
-                }
-
-                if (clearcoatExt.Has(NORMAL_TEX)) {
-                    const auto& clearcoatNormalTexture =
-                        clearcoatExt.Get(NORMAL_TEX);
-                    clearcoatNormalTextureId =
-                        clearcoatNormalTexture.Get("index").GetNumberAsInt();
-                    if (clearcoatNormalTexture.Has("scale"))
-                        clearcoatNormalScale =
-                            clearcoatNormalTexture.Get("scale")
-                                .GetNumberAsDouble();
-                }
+        if (mat.clearcoat.has_value()) {
+            clearcoatFactor    = mat.clearcoat->clearcoatFactor;
+            clearcoatRoughness = mat.clearcoat->clearcoatRoughnessFactor;
+            clearcoatTextureId = getTexIndex(mat.clearcoat->clearcoatTexture);
+            clearcoatRoughnessTextureId =
+                getTexIndex(mat.clearcoat->clearcoatRoughnessTexture);
+            clearcoatNormalTextureId =
+                getTexIndex(mat.clearcoat->clearcoatNormalTexture);
+            if (mat.clearcoat->clearcoatNormalTexture.has_value()) {
+                clearcoatNormalScale =
+                    mat.clearcoat->clearcoatNormalTexture->scale;
             }
         }
 
         // KHR_materials_emissive_strength
-        {
-            static const std::string EXT = "KHR_materials_emissive_strength";
-            static const std::string VAL = "emissiveStrength";
-            if (mat.extensions.contains(EXT)) {
-                const auto& emissiveStrengthExt = mat.extensions.at(EXT);
-                if (emissiveStrengthExt.Has(VAL))
-                    emissiveStrength =
-                        emissiveStrengthExt.Get(VAL).GetNumberAsDouble();
-            }
-        }
+        emissiveStrength = mat.emissiveStrength;
 
         // KHR_materials_specular
-        {
-            static const std::string EXT       = "KHR_materials_specular";
-            static const std::string FACTOR    = "specularFactor";
-            static const std::string COLOR     = "specularColorFactor";
-            static const std::string TEXTURE   = "specularTexture";
-            static const std::string COLOR_TEX = "specularColorTexture";
-            if (mat.extensions.contains(EXT)) {
-                const auto& specularExt = mat.extensions.at(EXT);
-
-                if (specularExt.Has(FACTOR))
-                    specularFactor =
-                        specularExt.Get(FACTOR).GetNumberAsDouble();
-
-                if (specularExt.Has(COLOR))
-                    for (uint i = 0; i < 3; i++)
-                        specularColor[i] =
-                            specularExt.Get(COLOR).Get(i).GetNumberAsDouble();
-
-                if (specularExt.Has(TEXTURE))
-                    specularTextureId =
-                        specularExt.Get(TEXTURE).Get("index").GetNumberAsInt();
-
-                if (specularExt.Has(COLOR_TEX))
-                    specularColorTextureId = specularExt.Get(COLOR_TEX)
-                                                 .Get("index")
-                                                 .GetNumberAsInt();
-            }
+        if (mat.specular.has_value()) {
+            specularFactor = mat.specular->specularFactor;
+            specularColor  = Point3f(
+                mat.specular->specularColorFactor[0],
+                mat.specular->specularColorFactor[1],
+                mat.specular->specularColorFactor[2]);
+            specularTextureId = getTexIndex(mat.specular->specularTexture);
+            specularColorTextureId =
+                getTexIndex(mat.specular->specularColorTexture);
         }
 
         // function to load a texture in a material
-        auto loadTextureInMaterial = [&](Material&             mat,
-                                         int                   textureId,
+        auto loadTextureInMaterial = [&](Material&             vclMat,
+                                         OptTexId              textureIdOpt,
                                          Material::TextureType type) {
-            if (textureId != -1) {
-                const tinygltf::Image& img =
-                    model.images[model.textures[textureId].source];
-                // add the path of the texture to the mesh
-                std::string uri = img.uri;
-                uri = std::regex_replace(uri, std::regex("\\%20"), " ");
-                if (uri.empty()) {
-                    uri = "texture_" + std::to_string(textureId);
-                }
+            if (!textureIdOpt.has_value() ||
+                *textureIdOpt >= asset.textures.size()) {
+                return;
+            }
+            std::size_t              textureId = *textureIdOpt;
+            const fastgltf::Texture& tex       = asset.textures[textureId];
+            if (!tex.imageIndex.has_value() ||
+                *tex.imageIndex >= asset.images.size()) {
+                return;
+            }
+            const fastgltf::Image& img = asset.images[*tex.imageIndex];
 
-                vcl::TextureDescriptor& texture = mat.textureDescriptor(type);
+            std::string uri;
+            Image timg = loadGltfTextureImage(asset, img, textureId, basePath, uri);
 
-                texture.path() = uri;
+            vcl::TextureDescriptor& texture = vclMat.textureDescriptor(type);
+            texture.path()                  = uri;
 
-                // set sampler parameters
-                int samplerId = model.textures[textureId].sampler;
-                if (samplerId >= 0) {
-                    const tinygltf::Sampler& sampler =
-                        model.samplers[samplerId];
+            // set sampler parameters
+            if (tex.samplerIndex.has_value() &&
+                *tex.samplerIndex < asset.samplers.size()) {
+                const fastgltf::Sampler& sampler =
+                    asset.samplers[*tex.samplerIndex];
+                if (sampler.minFilter.has_value()) {
                     texture.minFilter() =
                         static_cast<TextureDescriptor::MinificationFilter>(
-                            sampler.minFilter);
+                            toUnderlying(*sampler.minFilter));
+                }
+                if (sampler.magFilter.has_value()) {
                     texture.magFilter() =
                         static_cast<TextureDescriptor::MagnificationFilter>(
-                            sampler.magFilter);
-                    texture.wrapU() =
-                        static_cast<TextureDescriptor::WrapMode>(sampler.wrapS);
-                    texture.wrapV() =
-                        static_cast<TextureDescriptor::WrapMode>(sampler.wrapT);
+                            toUnderlying(*sampler.magFilter));
                 }
-                else {
-                    assert(samplerId == -1);
-                    assert(
-                        texture.minFilter() ==
-                        TextureDescriptor::MinificationFilter::NONE);
-                    assert(
-                        texture.magFilter() ==
-                        TextureDescriptor::MagnificationFilter::NONE);
-                    assert(
-                        texture.wrapU() == TextureDescriptor::WrapMode::REPEAT);
-                    assert(
-                        texture.wrapV() == TextureDescriptor::WrapMode::REPEAT);
-                }
+                texture.wrapU() = static_cast<TextureDescriptor::WrapMode>(
+                    toUnderlying(sampler.wrapS));
+                texture.wrapV() = static_cast<TextureDescriptor::WrapMode>(
+                    toUnderlying(sampler.wrapT));
+            }
 
-                // if the image is valid, load it to the texture
-                if (img.image.size() > 0 &&
-                    (img.bits == 8 || img.component == 4)) {
-                    Image timg(img.image.data(), img.width, img.height);
-                    timg.colorSpace() = Material::textureTypeToColorSpace(type);
-
-                    m.pushTextureImage(uri, std::move(timg));
-                }
+            if (!timg.isNull()) {
+                timg.colorSpace() = Material::textureTypeToColorSpace(type);
+                m.pushTextureImage(uri, std::move(timg));
             }
         };
 
         /* Put the data in the mesh */
 
         if constexpr (HasMaterials<MeshType>) {
-            Material mat;
-            mat.name()                 = matName;
-            mat.baseColor()            = baseColor;
-            mat.metallic()             = metallic;
-            mat.roughness()            = roughness;
-            mat.emissiveColor()        = emissiveColor;
-            mat.alphaMode()            = alphaMode;
-            mat.alphaCutoff()          = alphaCutoff;
-            mat.doubleSided()          = doubleSided;
-            mat.normalScale()          = normalScale;
-            mat.occlusionStrength()    = occlusionStrength;
-            mat.specularFactor()       = specularFactor;
-            mat.specularColor()        = specularColor;
-            mat.emissiveStrength()     = emissiveStrength;
-            mat.clearcoatFactor()      = clearcoatFactor;
-            mat.clearcoatRoughness()   = clearcoatRoughness;
-            mat.clearcoatNormalScale() = clearcoatNormalScale;
-            mat.anisotropyStrength()   = anisotropyStrength;
-            mat.anisotropyRotation()   = anisotropyRotation;
+            Material vclMat;
+            vclMat.name()                 = matName;
+            vclMat.baseColor()            = baseColor;
+            vclMat.metallic()             = metallic;
+            vclMat.roughness()            = roughness;
+            vclMat.emissiveColor()        = emissiveColor;
+            vclMat.alphaMode()            = alphaMode;
+            vclMat.alphaCutoff()          = alphaCutoff;
+            vclMat.doubleSided()          = doubleSided;
+            vclMat.normalScale()          = normalScale;
+            vclMat.occlusionStrength()    = occlusionStrength;
+            vclMat.specularFactor()       = specularFactor;
+            vclMat.specularColor()        = specularColor;
+            vclMat.emissiveStrength()     = emissiveStrength;
+            vclMat.clearcoatFactor()      = clearcoatFactor;
+            vclMat.clearcoatRoughness()   = clearcoatRoughness;
+            vclMat.clearcoatNormalScale() = clearcoatNormalScale;
+            vclMat.anisotropyStrength()   = anisotropyStrength;
+            vclMat.anisotropyRotation()   = anisotropyRotation;
 
-            loadTextureInMaterial(
-                mat, baseColorTextureId, Material::TextureType::BASE_COLOR);
-            loadTextureInMaterial(
-                mat,
-                metallicRoughnessTextureId,
-                Material::TextureType::METALLIC_ROUGHNESS);
-            loadTextureInMaterial(
-                mat, normalTextureId, Material::TextureType::NORMAL);
-            loadTextureInMaterial(
-                mat, occlusionTextureId, Material::TextureType::OCCLUSION);
-            loadTextureInMaterial(
-                mat, emissiveTextureId, Material::TextureType::EMISSIVE);
-            loadTextureInMaterial(
-                mat, anisotropyTextureId, Material::TextureType::ANISOTROPY);
-            loadTextureInMaterial(
-                mat, clearcoatTextureId, Material::TextureType::CLEARCOAT);
-            loadTextureInMaterial(
-                mat,
-                clearcoatRoughnessTextureId,
-                Material::TextureType::CLEARCOAT_ROUGHNESS);
-            loadTextureInMaterial(
-                mat,
-                clearcoatNormalTextureId,
-                Material::TextureType::CLEARCOAT_NORMAL);
-            loadTextureInMaterial(
-                mat, specularTextureId, Material::TextureType::SPECULAR);
-            loadTextureInMaterial(
-                mat,
-                specularColorTextureId,
-                Material::TextureType::SPECULAR_COLOR);
-            m.pushMaterial(mat);
+            const std::array<std::pair<OptTexId, Material::TextureType>, 11>
+                textureSlots = {{
+                    {baseColorTextureId, Material::TextureType::BASE_COLOR},
+                    {metallicRoughnessTextureId,
+                     Material::TextureType::METALLIC_ROUGHNESS},
+                    {normalTextureId, Material::TextureType::NORMAL},
+                    {occlusionTextureId, Material::TextureType::OCCLUSION},
+                    {emissiveTextureId, Material::TextureType::EMISSIVE},
+                    {anisotropyTextureId, Material::TextureType::ANISOTROPY},
+                    {clearcoatTextureId, Material::TextureType::CLEARCOAT},
+                    {clearcoatRoughnessTextureId,
+                     Material::TextureType::CLEARCOAT_ROUGHNESS},
+                    {clearcoatNormalTextureId,
+                     Material::TextureType::CLEARCOAT_NORMAL},
+                    {specularTextureId, Material::TextureType::SPECULAR},
+                    {specularColorTextureId,
+                     Material::TextureType::SPECULAR_COLOR},
+                }};
+            for (const auto& [texId, texType] : textureSlots) {
+                loadTextureInMaterial(vclMat, texId, texType);
+            }
+
+            m.pushMaterial(vclMat);
             idx = m.materialCount() - 1; // index of the added material
             if constexpr (HasColor<MeshType>) {
                 // set mesh color to white when materials are used
@@ -370,176 +391,6 @@ int loadGltfPrimitiveMaterial(
     }
 
     return idx;
-}
-
-template<MeshConcept MeshType, typename Scalar>
-bool populateGltfVertices(
-    MeshType&     m,
-    const Scalar* posArray,
-    uint          stride,
-    uint          vertCount)
-{
-    using PositionType = PositionType<MeshType>;
-
-    uint base = m.addVertices(vertCount);
-
-    for (uint i = 0; i < vertCount; ++i) {
-        const Scalar* posBase = reinterpret_cast<const Scalar*>(
-            reinterpret_cast<const char*>(posArray) + (i) *stride);
-        m.vertex(base + i).position() =
-            PositionType(posBase[0], posBase[1], posBase[2]);
-    }
-    return true;
-}
-
-template<MeshConcept MeshType, typename Scalar>
-bool populateGltfVNormals(
-    MeshType&     m,
-    uint          firstVertex,
-    bool          enableOptionalComponents,
-    const Scalar* normArray,
-    unsigned int  stride,
-    unsigned int  vertCount)
-{
-    if constexpr (HasVertexNormal<MeshType>) {
-        using NormalType = VertexType<MeshType>::NormalType;
-
-        if (enableOptionalComponents)
-            enableIfVertexNormalOptional(m);
-
-        if (m.isVertexNormalAvailable()) {
-            for (unsigned int i = 0; i < vertCount; i++) {
-                const Scalar* normBase = reinterpret_cast<const Scalar*>(
-                    reinterpret_cast<const char*>(normArray) + i * stride);
-                m.vertex(firstVertex + i).normal() =
-                    NormalType(normBase[0], normBase[1], normBase[2]);
-            }
-            return true;
-        }
-        else {
-            return false;
-        }
-    }
-    else {
-        return false;
-    }
-}
-
-template<MeshConcept MeshType, typename Scalar>
-bool populateGltfVTangents(
-    MeshType&     m,
-    uint          firstVertex,
-    bool          enableOptionalComponents,
-    const Scalar* tangArray,
-    unsigned int  stride,
-    unsigned int  vertCount)
-{
-    if constexpr (HasVertexTangent<MeshType>) {
-        using TangentType = VertexType<MeshType>::TangentType;
-
-        if (enableOptionalComponents)
-            enableIfVertexTangentOptional(m);
-
-        if (m.isVertexTangentAvailable()) {
-            for (unsigned int i = 0; i < vertCount; i++) {
-                const Scalar* tangBase = reinterpret_cast<const Scalar*>(
-                    reinterpret_cast<const char*>(tangArray) + i * stride);
-                m.vertex(firstVertex + i).tangent() =
-                    TangentType(tangBase[0], tangBase[1], tangBase[2]);
-                bool rh = tangBase[3] >= 0;
-                m.vertex(firstVertex + i).tangentRightHanded() = rh;
-            }
-            return true;
-        }
-        else {
-            return false;
-        }
-    }
-    else {
-        return false;
-    }
-}
-
-template<MeshConcept MeshType, typename Scalar>
-bool populateGltfVColors(
-    MeshType&     m,
-    uint          firstVertex,
-    bool          enableOptionalComponents,
-    const Scalar* colorArray,
-    unsigned int  stride,
-    unsigned int  vertCount,
-    bool          colorWithAlpha)
-{
-    unsigned int nElemns = colorWithAlpha ? 4 : 3;
-    if constexpr (HasVertexColor<MeshType>) {
-        if (enableOptionalComponents)
-            enableIfVertexColorOptional(m);
-
-        if (m.isVertexColorAvailable()) {
-            for (unsigned int i = 0; i < vertCount * nElemns; i += nElemns) {
-                const Scalar* colorBase = reinterpret_cast<const Scalar*>(
-                    reinterpret_cast<const char*>(colorArray) +
-                    (i / nElemns) * stride);
-                const auto vi = firstVertex + i / nElemns;
-                vcl::Color c;
-                if constexpr (!std::is_floating_point<Scalar>::value) {
-                    uint alpha = nElemns == 4 ? colorBase[3] : 255;
-                    c          = vcl::Color(
-                        colorBase[0], colorBase[1], colorBase[2], alpha);
-                }
-                else {
-                    uint alpha = nElemns == 4 ? colorBase[3] * 255 : 255;
-                    c          = vcl::Color(
-                        colorBase[0] * 255,
-                        colorBase[1] * 255,
-                        colorBase[2] * 255,
-                        alpha);
-                }
-                m.vertex(vi).color() = c;
-            }
-            return true;
-        }
-        else {
-            return false;
-        }
-    }
-    else {
-        return false;
-    }
-}
-
-template<MeshConcept MeshType, typename Scalar>
-bool populateGltfVTextCoords(
-    MeshType&     m,
-    uint          firstVertex,
-    bool          enableOptionalComponents,
-    const Scalar* textCoordArray,
-    unsigned int  stride,
-    unsigned int  vertCount)
-{
-    if constexpr (HasVertexTexCoord<MeshType>) {
-        using TexCoordType = VertexType<MeshType>::TexCoordType;
-
-        if (enableOptionalComponents)
-            enableIfVertexTexCoordOptional(m);
-
-        if (m.isVertexTexCoordAvailable()) {
-            for (unsigned int i = 0; i < vertCount; i++) {
-                const Scalar* textCoordBase = reinterpret_cast<const Scalar*>(
-                    reinterpret_cast<const char*>(textCoordArray) + i * stride);
-
-                m.vertex(firstVertex + i).texCoord() =
-                    TexCoordType(textCoordBase[0], 1 - textCoordBase[1]);
-            }
-            return true;
-        }
-        else {
-            return false;
-        }
-    }
-    else {
-        return false;
-    }
 }
 
 template<MeshConcept MeshType, typename Scalar>
@@ -601,7 +452,7 @@ bool populateGltfLines(
             }
         }
         else {
-            lineCount    = m.vertexCount() / 2 - firstVertex;
+            lineCount    = (m.vertexCount() - firstVertex) / 2;
             IndexType ei = m.addEdges(lineCount);
             for (uint i = 0; i < lineCount * 2; i += 2, ++ei) {
                 auto e = m.edge(ei);
@@ -616,270 +467,263 @@ bool populateGltfLines(
 }
 
 /**
- * @brief given the attribute and the pointer to the data,
- * it calls the appropriate functions that put the data into the mesh
- * appropriately
- * @param attr
- * @param m
- * @param array: vector containing the data
- * @param stride:
- *     number of bytes between consecutive elements in the vector
- *     (only applies to vertex attributes; indices are always tightly packed)
- * @param number: number of elements contained in the data
- * @param colorWithAlpha: if attr is color, tells if color has 3 or 4 components
- */
-template<typename Scalar, MeshConcept MeshType>
-bool populateGltfAttr(
-    GltfAttrType  attr,
-    MeshType&     m,
-    uint          firstVertex,
-    bool          enableOptionalComponents,
-    const Scalar* array,
-    unsigned int  stride,
-    unsigned int  number,
-    bool          colorWithAlpha = true)
-{
-    using enum GltfAttrType;
-
-    switch (attr) {
-    case POSITION: return populateGltfVertices(m, array, stride, number);
-    case NORMAL:
-        return populateGltfVNormals(
-            m, firstVertex, enableOptionalComponents, array, stride, number);
-    case COLOR_0:
-        return populateGltfVColors(
-            m,
-            firstVertex,
-            enableOptionalComponents,
-            array,
-            stride,
-            number,
-            colorWithAlpha);
-    case TEXCOORD_0:
-        return populateGltfVTextCoords(
-            m, firstVertex, enableOptionalComponents, array, stride, number);
-    case TANGENT:
-        return populateGltfVTangents(
-            m, firstVertex, enableOptionalComponents, array, stride, number);
-    case TRI_INDICES:
-        return populateGltfTriangles(m, firstVertex, array, number / 3);
-    case LINE_INDICES:
-        return populateGltfLines(m, firstVertex, array, number / 2);
-    default: return false;
-    }
-}
-
-/**
- * @brief loads the attribute attr from the primitive p contained in the
- * gltf model. If the attribute is vertex position, sets also vertex pointers
- * vector ivp. For all the other parameters, ivp is a const input.
+ * @brief Loads the attribute `attr` from the primitive `p` contained in `asset`.
  *
- * If the primitive does not contain the attribute attr, nothing is done.
- * However, if the attribute is POSITION, then a MLException will be thrown.
+ * If `attr` is `POSITION` and the primitive does not contain it, throws
+ * `std::runtime_error`.
  *
- *
- * @param m
- * @param model
- * @param p
- * @param attr
- * @param textID: id of the texture in case of the attr is TEXCOORD_0
- * @return true if the attribute has been loaded
+ * @return true if the attribute has been loaded into the mesh.
  */
 template<MeshConcept MeshType>
 bool loadGltfAttribute(
     MeshType&                  m,
     uint                       startingVertex,
     bool                       enableOptionalComponents,
-    const tinygltf::Model&     model,
-    const tinygltf::Primitive& p,
+    const fastgltf::Asset&     asset,
+    const fastgltf::Primitive& p,
     GltfAttrType               attr)
 {
     using enum GltfAttrType;
 
-    const tinygltf::Accessor* accessor = nullptr;
-
-    // get the accessor associated to the attribute
-    if (attr != TRI_INDICES && attr != LINE_INDICES) {
-        auto it = p.attributes.find(GLTF_ATTR_STR[toUnderlying(attr)]);
-
-        if (it != p.attributes.end()) { // accessor found
-            accessor = &model.accessors[it->second];
+    if (attr == TRI_INDICES) {
+        if (p.type != fastgltf::PrimitiveType::Triangles) {
+            return false;
         }
-        else if (attr == POSITION) { // if we were looking for POSITION and
-                                     // didn't find any
+        if constexpr (HasFaces<MeshType>) {
+            using IndexType = IndexType<MeshType>;
+            if (p.indicesAccessor.has_value() &&
+                *p.indicesAccessor < asset.accessors.size()) {
+                const fastgltf::Accessor& accessor =
+                    asset.accessors[*p.indicesAccessor];
+                const uint      triCount = static_cast<uint>(accessor.count / 3);
+                const IndexType firstFace = m.addFaces(triCount);
+                fastgltf::iterateAccessorWithIndex<std::uint32_t>(
+                    asset,
+                    accessor,
+                    [&](std::uint32_t vertexIndex, std::size_t idx) {
+                        auto f = m.face(firstFace + idx / 3);
+                        if constexpr (HasPolygons<MeshType>) {
+                            if (idx % 3 == 0) {
+                                f.resizeVertices(3);
+                            }
+                        }
+                        f.setVertex(idx % 3, startingVertex + vertexIndex);
+                    });
+                return true;
+            }
+            return populateGltfTriangles<MeshType, uint>(
+                m, startingVertex, nullptr, 0);
+        }
+        return false;
+    }
+
+    if (attr == LINE_INDICES) {
+        if (p.type != fastgltf::PrimitiveType::Lines) {
+            return false;
+        }
+        if constexpr (HasEdges<MeshType>) {
+            using IndexType = IndexType<MeshType>;
+            if (p.indicesAccessor.has_value() &&
+                *p.indicesAccessor < asset.accessors.size()) {
+                const fastgltf::Accessor& accessor =
+                    asset.accessors[*p.indicesAccessor];
+                const uint lineCount = static_cast<uint>(accessor.count / 2);
+                const IndexType firstEdge  = m.addEdges(lineCount);
+                std::uint32_t   prevVertex = 0;
+                fastgltf::iterateAccessorWithIndex<std::uint32_t>(
+                    asset,
+                    accessor,
+                    [&](std::uint32_t vertexIndex, std::size_t idx) {
+                        if (idx % 2 == 0) {
+                            prevVertex = vertexIndex;
+                        }
+                        else {
+                            m.edge(firstEdge + idx / 2)
+                                .setVertices(
+                                    startingVertex + prevVertex,
+                                    startingVertex + vertexIndex);
+                        }
+                    });
+                return true;
+            }
+            return populateGltfLines<MeshType, uint>(
+                m, startingVertex, nullptr, 0);
+        }
+        return false;
+    }
+
+    auto attrIt = p.findAttribute(GLTF_ATTR_STR[toUnderlying(attr)]);
+    if (attrIt == p.attributes.end() ||
+        attrIt->accessorIndex >= asset.accessors.size()) {
+        if (attr == POSITION) {
             throw std::runtime_error("File has not 'Position' attribute");
         }
-    }
-    else { // if the attribute is triangle/lines indices
-        // if the mode is GL_TRIANGLES/GL_LINES and we have triangle/lines
-        // indices
-        if ((p.mode == TINYGLTF_MODE_TRIANGLES ||
-             p.mode == TINYGLTF_MODE_LINE) &&
-            p.indices >= 0 && (uint) p.indices < model.accessors.size()) {
-            accessor = &model.accessors[p.indices];
-        }
+        return false;
     }
 
-    // if we found an accessor of the attribute
-    if (accessor) {
-        // bufferview: contains infos on how to access buffer with the accessor
-        const tinygltf::BufferView& posbw =
-            model.bufferViews[accessor->bufferView];
+    const fastgltf::Accessor& accessor = asset.accessors[attrIt->accessorIndex];
 
-        // data of the whole buffer (vector of bytes);
-        // may contain also other data not associated to our attribute
-        const std::vector<unsigned char>& posdata =
-            model.buffers[posbw.buffer].data;
+    switch (attr) {
+    case POSITION: {
+        using PosType = PositionType<MeshType>;
+        using Scalar  = typename PosType::ScalarType;
+        using Vec3    = FastGltfVec<Scalar, 3>;
 
-        // offset where the data of the attribute starts
-        uint posOffset = posbw.byteOffset + accessor->byteOffset;
-        // hack:
-        // if the attribute is a color, textid is used to tell the size of the
-        // color (3 or 4 components)
-        bool colorWithAlpha = true;
-        if (attr == COLOR_0) {
-            if (accessor->type == TINYGLTF_TYPE_VEC3)
-                colorWithAlpha = false;
-        }
-
-        const uint elementSize =
-            tinygltf::GetNumComponentsInType(accessor->type) *
-            tinygltf::GetComponentSizeInBytes(accessor->componentType);
-        const uint stride =
-            (posbw.byteStride > elementSize) ? posbw.byteStride : elementSize;
-
-        // if data is float
-        if (accessor->componentType == TINYGLTF_COMPONENT_TYPE_FLOAT) {
-            // get the starting point of the data as float pointer
-            const float* posArray = (const float*) (posdata.data() + posOffset);
-            return populateGltfAttr(
-                attr,
-                m,
-                startingVertex,
-                enableOptionalComponents,
-                posArray,
-                stride,
-                accessor->count,
-                colorWithAlpha);
-        }
-        // if data is double
-        else if (accessor->componentType == TINYGLTF_COMPONENT_TYPE_DOUBLE) {
-            // get the starting point of the data as double pointer
-            const double* posArray =
-                (const double*) (posdata.data() + posOffset);
-            return populateGltfAttr(
-                attr,
-                m,
-                startingVertex,
-                enableOptionalComponents,
-                posArray,
-                stride,
-                accessor->count,
-                colorWithAlpha);
-        }
-        // if data is ubyte
-        else if (
-            accessor->componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE) {
-            // get the starting point of the data as uchar pointer
-            const unsigned char* triArray =
-                (const unsigned char*) (posdata.data() + posOffset);
-            return populateGltfAttr(
-                attr,
-                m,
-                startingVertex,
-                enableOptionalComponents,
-                triArray,
-                stride,
-                accessor->count,
-                colorWithAlpha);
-        }
-        // if data is ushort
-        else if (
-            accessor->componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT) {
-            // get the starting point of the data as ushort pointer
-            const unsigned short* triArray =
-                (const unsigned short*) (posdata.data() + posOffset);
-            return populateGltfAttr(
-                attr,
-                m,
-                startingVertex,
-                enableOptionalComponents,
-                triArray,
-                stride,
-                accessor->count,
-                colorWithAlpha);
-        }
-        // if data is uint
-        else if (
-            accessor->componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT) {
-            // get the starting point of the data as uint pointer
-            const uint* triArray = (const uint*) (posdata.data() + posOffset);
-            return populateGltfAttr(
-                attr,
-                m,
-                startingVertex,
-                enableOptionalComponents,
-                triArray,
-                stride,
-                accessor->count,
-                colorWithAlpha);
-        }
+        uint base = m.addVertices(static_cast<uint>(accessor.count));
+        fastgltf::iterateAccessorWithIndex<Vec3>(
+            asset, accessor, [&](const Vec3& pos, std::size_t idx) {
+                m.vertex(base + idx).position() =
+                    PosType(pos[0], pos[1], pos[2]);
+            });
+        return true;
     }
-    // if accessor not found and attribute is indices, it means that
-    // the mesh is not indexed, and triplets of contiguous vertices
-    // generate triangles
-    else if (attr == TRI_INDICES) {
-        // avoid explicitly the point clouds
-        if (p.mode != TINYGLTF_MODE_POINTS) {
-            // this case is managed when passing nullptr as data
-            return populateGltfAttr<unsigned char>(
-                attr,
-                m,
-                startingVertex,
-                enableOptionalComponents,
-                nullptr,
-                0,
-                0);
+    case NORMAL: {
+        if constexpr (HasVertexNormal<MeshType>) {
+            using NormalType = typename VertexType<MeshType>::NormalType;
+            using Scalar     = typename NormalType::ScalarType;
+            using Vec3       = FastGltfVec<Scalar, 3>;
+
+            if (enableOptionalComponents) {
+                enableIfVertexNormalOptional(m);
+            }
+            if (m.isVertexNormalAvailable()) {
+                fastgltf::iterateAccessorWithIndex<Vec3>(
+                    asset, accessor, [&](const Vec3& norm, std::size_t idx) {
+                        m.vertex(startingVertex + idx).normal() =
+                            NormalType(norm[0], norm[1], norm[2]);
+                    });
+                return true;
+            }
         }
+        return false;
     }
-    return false;
+    case COLOR_0: {
+        if constexpr (HasVertexColor<MeshType>) {
+            if (enableOptionalComponents) {
+                enableIfVertexColorOptional(m);
+            }
+            if (m.isVertexColorAvailable()) {
+                const float scale =
+                    (accessor.componentType == fastgltf::ComponentType::Float ||
+                     accessor.normalized)
+                        ? 255.0f
+                        : 1.0f;
+                auto toU8 = [scale](float val) {
+                    return static_cast<uint8_t>(
+                        std::clamp(std::lround(val * scale), 0L, 255L));
+                };
+                if (accessor.type == fastgltf::AccessorType::Vec3) {
+                    fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec3>(
+                        asset,
+                        accessor,
+                        [&](const fastgltf::math::fvec3& col, std::size_t idx) {
+                            m.vertex(startingVertex + idx).color() = vcl::Color(
+                                toU8(col[0]), toU8(col[1]), toU8(col[2]), 255);
+                        });
+                    return true;
+                }
+                else if (accessor.type == fastgltf::AccessorType::Vec4) {
+                    fastgltf::iterateAccessorWithIndex<fastgltf::math::fvec4>(
+                        asset,
+                        accessor,
+                        [&](const fastgltf::math::fvec4& col, std::size_t idx) {
+                            m.vertex(startingVertex + idx).color() = vcl::Color(
+                                toU8(col[0]),
+                                toU8(col[1]),
+                                toU8(col[2]),
+                                toU8(col[3]));
+                        });
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    case TEXCOORD_0: {
+        if constexpr (HasVertexTexCoord<MeshType>) {
+            using TexCoordType = typename VertexType<MeshType>::TexCoordType;
+            using Scalar       = typename TexCoordType::ScalarType;
+            using Vec2         = FastGltfVec<Scalar, 2>;
+
+            if (enableOptionalComponents) {
+                enableIfVertexTexCoordOptional(m);
+            }
+            if (m.isVertexTexCoordAvailable()) {
+                fastgltf::iterateAccessorWithIndex<Vec2>(
+                    asset, accessor, [&](const Vec2& tc, std::size_t idx) {
+                        m.vertex(startingVertex + idx).texCoord() =
+                            TexCoordType(tc[0], Scalar(1) - tc[1]);
+                    });
+                return true;
+            }
+        }
+        return false;
+    }
+    case TANGENT: {
+        if constexpr (HasVertexTangent<MeshType>) {
+            using TangentType = typename VertexType<MeshType>::TangentType;
+            using Scalar      = typename TangentType::ScalarType;
+            using Vec4        = FastGltfVec<Scalar, 4>;
+
+            if (enableOptionalComponents) {
+                enableIfVertexTangentOptional(m);
+            }
+            if (m.isVertexTangentAvailable()) {
+                fastgltf::iterateAccessorWithIndex<Vec4>(
+                    asset, accessor, [&](const Vec4& tang, std::size_t idx) {
+                        m.vertex(startingVertex + idx).tangent() =
+                            TangentType(tang[0], tang[1], tang[2]);
+                        m.vertex(startingVertex + idx).tangentRightHanded() =
+                            (tang[3] >= 0);
+                    });
+                return true;
+            }
+        }
+        return false;
+    }
+    default: return false;
+    }
 }
 
 /**
  * @brief loads the given primitive into the mesh
  * @param m
- * @param model
+ * @param info
+ * @param asset
  * @param p
+ * @param basePath
  */
 template<MeshConcept MeshType, LoggerConcept LogType>
 void loadGltfMeshPrimitive(
-    MeshType&                                   m,
-    MeshInfo&                                   info,
-    const tinygltf::Model&                      model,
-    const tinygltf::Primitive&                  p,
-    const LoadSettings&                         settings,
-    LogType&                                    log,
-    std::map<std::map<std::string, int>, uint>& loadedAttributeFirstVertices)
+    MeshType&                             m,
+    MeshInfo&                             info,
+    const fastgltf::Asset&                asset,
+    const fastgltf::Primitive&            p,
+    const std::filesystem::path&          basePath,
+    const LoadSettings&                       settings,
+    [[maybe_unused]] LogType&                 log,
+    std::map<GltfPrimitiveAttributeKey, uint>& loadedAttributeFirstVertices)
 {
-    int materialId = loadGltfPrimitiveMaterial(m, model, p);
+    int materialId = loadGltfPrimitiveMaterial(m, asset, p, basePath);
 
-    uint firstVertex      = 0;
-    bool sharedAttributes = false;
-    auto attrIt           = loadedAttributeFirstVertices.find(p.attributes);
+    uint                             firstVertex      = 0;
+    bool                             sharedAttributes = false;
+    const GltfPrimitiveAttributeKey  attrKey = gltfPrimitiveAttributeKey(p);
+    auto attrIt = loadedAttributeFirstVertices.find(attrKey);
     if (attrIt != loadedAttributeFirstVertices.end()) {
         firstVertex      = attrIt->second;
         sharedAttributes = true;
     }
     else {
         firstVertex = m.vertexCount();
-        loadedAttributeFirstVertices.emplace(p.attributes, firstVertex);
+        loadedAttributeFirstVertices.emplace(attrKey, firstVertex);
 
         // load vertex position attribute
         loadGltfAttribute(
             m,
             firstVertex,
             settings.enableOptionalComponents,
-            model,
+            asset,
             p,
             GltfAttrType::POSITION);
         info.setVertices();
@@ -888,7 +732,7 @@ void loadGltfMeshPrimitive(
             m,
             firstVertex,
             settings.enableOptionalComponents,
-            model,
+            asset,
             p,
             GltfAttrType::NORMAL);
         if (lvn) {
@@ -899,7 +743,7 @@ void loadGltfMeshPrimitive(
             m,
             firstVertex,
             settings.enableOptionalComponents,
-            model,
+            asset,
             p,
             GltfAttrType::COLOR_0);
         if (lvc) {
@@ -910,7 +754,7 @@ void loadGltfMeshPrimitive(
             m,
             firstVertex,
             settings.enableOptionalComponents,
-            model,
+            asset,
             p,
             GltfAttrType::TEXCOORD_0);
         if (lvt) {
@@ -921,7 +765,7 @@ void loadGltfMeshPrimitive(
             m,
             firstVertex,
             settings.enableOptionalComponents,
-            model,
+            asset,
             p,
             GltfAttrType::TANGENT);
         if (lvtan) {
@@ -943,14 +787,14 @@ void loadGltfMeshPrimitive(
     }
 
     if constexpr (HasFaces<MeshType>) {
-        // if primitive mode is GL_TRIANGLES
-        if (p.mode == TINYGLTF_MODE_TRIANGLES) {
+        // if primitive type is TRIANGLES
+        if (p.type == fastgltf::PrimitiveType::Triangles) {
             uint firstFace = m.faceCount();
             bool lti       = loadGltfAttribute(
                 m,
                 firstVertex,
                 settings.enableOptionalComponents,
-                model,
+                asset,
                 p,
                 GltfAttrType::TRI_INDICES);
             if (lti) {
@@ -974,16 +818,16 @@ void loadGltfMeshPrimitive(
     }
 
     if constexpr (HasEdges<MeshType>) {
-        // if primitive mode is GL_LINES, we can load edges
-        if (p.mode == TINYGLTF_MODE_LINE) {
-            bool lti = loadGltfAttribute(
+        // if primitive type is LINES, we can load edges
+        if (p.type == fastgltf::PrimitiveType::Lines) {
+            bool lei = loadGltfAttribute(
                 m,
                 firstVertex,
                 settings.enableOptionalComponents,
-                model,
+                asset,
                 p,
                 GltfAttrType::LINE_INDICES);
-            if (lti) {
+            if (lei) {
                 info.setEdges();
                 info.setEdgeVertexReferences();
             }
@@ -994,21 +838,31 @@ void loadGltfMeshPrimitive(
 /**
  * @brief loads the given primitive into the mesh
  * @param m
- * @param model
+ * @param info
+ * @param asset
  * @param p
+ * @param basePath
  */
 template<MeshConcept MeshType, LoggerConcept LogType>
 void loadGltfMeshPrimitive(
-    MeshType&                  m,
-    MeshInfo&                  info,
-    const tinygltf::Model&     model,
-    const tinygltf::Primitive& p,
-    const LoadSettings&        settings,
-    LogType&                   log)
+    MeshType&                    m,
+    MeshInfo&                    info,
+    const fastgltf::Asset&       asset,
+    const fastgltf::Primitive&   p,
+    const std::filesystem::path& basePath,
+    const LoadSettings&          settings,
+    LogType&                     log)
 {
-    std::map<std::map<std::string, int>, uint> loadedAttributeFirstVertices;
+    std::map<GltfPrimitiveAttributeKey, uint> loadedAttributeFirstVertices;
     loadGltfMeshPrimitive(
-        m, info, model, p, settings, log, loadedAttributeFirstVertices);
+        m,
+        info,
+        asset,
+        p,
+        basePath,
+        settings,
+        log,
+        loadedAttributeFirstVertices);
 }
 
 /**
@@ -1016,36 +870,46 @@ void loadGltfMeshPrimitive(
  * It merges all the primitives in the loaded mesh.
  *
  * @param m: the mesh that will contain the loaded mesh
- * @param tm: tinygltf structure of the mesh to load
- * @param model: tinygltf file
+ * @param fm: fastgltf structure of the mesh to load
+ * @param asset: fastgltf asset
+ * @param basePath: directory containing the glTF file, used to resolve external
+ * texture URIs
  */
 template<
     MeshConcept     MeshType,
     Matrix44Concept MatrixType,
     LoggerConcept   LogType>
 void gltfLoadMesh(
-    MeshType&              m,
-    MeshInfo&              info,
-    const tinygltf::Mesh&  tm,
-    const tinygltf::Model& model,
-    const MatrixType&      transf,
-    const LoadSettings&    settings,
-    LogType&               log)
+    MeshType&                    m,
+    MeshInfo&                    info,
+    const fastgltf::Mesh&        fm,
+    const fastgltf::Asset&       asset,
+    const std::filesystem::path& basePath,
+    const MatrixType&            transf,
+    const LoadSettings&          settings,
+    LogType&                     log)
 {
     if constexpr (HasName<MeshType>) {
-        if (!tm.name.empty()) {
-            m.name() = tm.name;
+        if (!fm.name.empty()) {
+            m.name() = fm.name;
         }
     }
 
-    log.startProgress("Reading primitives", tm.primitives.size());
+    log.startProgress("Reading primitives", fm.primitives.size());
 
-    std::map<std::map<std::string, int>, uint> loadedAttributeFirstVertices;
+    std::map<GltfPrimitiveAttributeKey, uint> loadedAttributeFirstVertices;
 
     // for each primitive, load it into the mesh
-    for (uint i = 0; const tinygltf::Primitive& p : tm.primitives) {
+    for (uint i = 0; const fastgltf::Primitive& p : fm.primitives) {
         loadGltfMeshPrimitive(
-            m, info, model, p, settings, log, loadedAttributeFirstVertices);
+            m,
+            info,
+            asset,
+            p,
+            basePath,
+            settings,
+            log,
+            loadedAttributeFirstVertices);
         log.progress(++i);
     }
 
@@ -1063,8 +927,8 @@ void gltfLoadMesh(
     log.log(
         LogType::MESSAGE_LOG,
         "Loaded mesh '{}' with {} primitives.",
-        tm.name,
-        tm.primitives.size());
+        fm.name,
+        fm.primitives.size());
 }
 
 } // namespace vcl::detail

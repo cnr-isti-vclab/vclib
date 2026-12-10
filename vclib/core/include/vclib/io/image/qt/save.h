@@ -8,14 +8,44 @@
 #ifndef VCL_IO_IMAGE_QT_SAVE_H
 #define VCL_IO_IMAGE_QT_SAVE_H
 
+#include "../detail/buffer.h"
+
+#include <vclib/io/exceptions.h>
 #include <vclib/io/file_format.h>
 #include <vclib/io/file_info.h>
 
+#include <QBuffer>
+#include <QByteArray>
 #include <QImage>
 
+#include <algorithm>
+#include <cstddef>
 #include <set>
+#include <stdexcept>
+#include <string>
 
 namespace vcl::qt {
+
+namespace detail {
+
+inline QImage createQtImage(int w, int h, const unsigned char* data)
+{
+    QImage image(w, h, QImage::Format_RGBA8888);
+    std::copy(
+        data,
+        data + static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4,
+        image.bits());
+    return image;
+}
+
+inline int qtSaveQuality(const FileFormat& ff, uint quality)
+{
+    // -1 is default compression for PNG (0 is max compression, 90 means
+    // almost NO compression)
+    return (ff == FileFormat("png")) ? -1 : static_cast<int>(quality);
+}
+
+} // namespace detail
 
 inline std::set<FileFormat> saveImageFormats()
 {
@@ -38,20 +68,49 @@ inline void saveImageData(
     const unsigned char* data,
     uint                 quality = 90)
 {
-    QImage image(w, h, QImage::Format_RGBA8888);
-    std::copy(data, data + w * h * 4, image.bits());
-    int         qtQuality = quality;
-    std::string ext       = toLower(FileInfo::extension(filename));
-    if (ext == ".png") {
-        qtQuality = -1; // -1 is default compression, 0 is max compression (90
-                        // means almost NO compression)
-    }
+    QImage     image = detail::createQtImage(w, h, data);
+    FileFormat ff    = FileInfo::fileFormat(filename);
 
-    bool res = image.save(QString::fromStdString(filename), nullptr, qtQuality);
+    bool res = image.save(
+        QString::fromStdString(filename),
+        nullptr,
+        detail::qtSaveQuality(ff, quality));
     if (!res) {
         throw std::runtime_error(
             "Failed to save image data to file: " + filename);
     }
+}
+
+template<vcl::detail::ByteBufferConcept Container>
+inline void saveImageData(
+    Container&           buffer,
+    const FileFormat&    format,
+    int                  w,
+    int                  h,
+    const unsigned char* data,
+    uint                 quality = 90)
+{
+    const std::string ext =
+        format.extensions().empty() ? std::string() : format.extensions().front();
+    if (!saveImageFormats().contains(format)) {
+        throw UnknownFileFormatException(ext);
+    }
+
+    QImage     image = detail::createQtImage(w, h, data);
+    QByteArray ba;
+    QBuffer    qBuf(&ba);
+    qBuf.open(QIODevice::WriteOnly);
+
+    bool res = image.save(
+        &qBuf, ext.c_str(), detail::qtSaveQuality(format, quality));
+    if (!res) {
+        throw std::runtime_error(
+            "Failed to save image data to buffer with format: " + ext);
+    }
+
+    buffer.clear();
+    vcl::detail::appendBytesToBuffer(
+        buffer, ba.constData(), static_cast<std::size_t>(ba.size()));
 }
 
 } // namespace vcl::qt

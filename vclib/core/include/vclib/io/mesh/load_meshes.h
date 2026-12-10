@@ -8,7 +8,7 @@
 #ifndef VCL_IO_MESH_LOAD_MESHES_H
 #define VCL_IO_MESH_LOAD_MESHES_H
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include "gltf/load.h"
 #endif
 
@@ -36,7 +36,7 @@ inline std::set<FileFormat> loadMeshesFormats()
 {
     std::set<FileFormat> ff;
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     ff.insert(gltfFileFormat());
 #endif
 
@@ -77,7 +77,7 @@ std::vector<MeshInfo> loadMeshesWithInfo(
 
     std::vector<MeshInfo> loadedInfo;
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     if (ff == gltfFileFormat()) {
         loadGltf(meshes, filename, loadedInfo, settings, log);
     }
