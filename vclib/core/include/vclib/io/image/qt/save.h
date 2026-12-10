@@ -90,8 +90,9 @@ inline void saveImageData(
     const unsigned char* data,
     uint                 quality = 90)
 {
-    const std::string ext =
-        format.extensions().empty() ? std::string() : format.extensions().front();
+    const std::string ext = format.extensions().empty() ?
+                                std::string() :
+                                format.extensions().front();
     if (!saveImageFormats().contains(format)) {
         throw UnknownFileFormatException(ext);
     }
@@ -101,8 +102,8 @@ inline void saveImageData(
     QBuffer    qBuf(&ba);
     qBuf.open(QIODevice::WriteOnly);
 
-    bool res = image.save(
-        &qBuf, ext.c_str(), detail::qtSaveQuality(format, quality));
+    bool res =
+        image.save(&qBuf, ext.c_str(), detail::qtSaveQuality(format, quality));
     if (!res) {
         throw std::runtime_error(
             "Failed to save image data to buffer with format: " + ext);

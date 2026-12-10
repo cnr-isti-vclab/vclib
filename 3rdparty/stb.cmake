@@ -26,10 +26,7 @@ if(VCLIB_ALLOW_DOWNLOAD_STB)
     add_library(vclib-3rd-stb STATIC ${CMAKE_CURRENT_BINARY_DIR}/stb_impl.cpp)
 
     vclib_disable_target_warnings(vclib-3rd-stb)
-    set_target_properties(
-        vclib-3rd-stb
-        PROPERTIES POSITION_INDEPENDENT_CODE ON
-    )
+    set_target_properties(vclib-3rd-stb PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
     target_include_directories(
         vclib-3rd-stb

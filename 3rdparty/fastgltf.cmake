@@ -35,12 +35,20 @@ if(VCLIB_ALLOW_DOWNLOAD_FASTGLTF)
 
     FetchContent_MakeAvailable(fastgltf)
 
-    if(DEFINED _vclib_prev_disable_simdjson AND NOT _vclib_prev_disable_simdjson STREQUAL "")
-        set(CMAKE_DISABLE_FIND_PACKAGE_simdjson "${_vclib_prev_disable_simdjson}")
+    if(
+        DEFINED _vclib_prev_disable_simdjson
+        AND NOT _vclib_prev_disable_simdjson STREQUAL ""
+    )
+        set(CMAKE_DISABLE_FIND_PACKAGE_simdjson
+            "${_vclib_prev_disable_simdjson}"
+        )
     else()
         unset(CMAKE_DISABLE_FIND_PACKAGE_simdjson)
     endif()
-    if(DEFINED _vclib_prev_disable_simdutf AND NOT _vclib_prev_disable_simdutf STREQUAL "")
+    if(
+        DEFINED _vclib_prev_disable_simdutf
+        AND NOT _vclib_prev_disable_simdutf STREQUAL ""
+    )
         set(CMAKE_DISABLE_FIND_PACKAGE_simdutf "${_vclib_prev_disable_simdutf}")
     else()
         unset(CMAKE_DISABLE_FIND_PACKAGE_simdutf)
@@ -57,10 +65,7 @@ if(VCLIB_ALLOW_DOWNLOAD_FASTGLTF)
 
     list(APPEND VCLIB_CORE_3RDPARTY_LIBRARIES vclib-3rd-fastgltf)
 
-    target_compile_definitions(
-        vclib-3rd-fastgltf
-        INTERFACE VCLIB_WITH_FASTGLTF
-    )
+    target_compile_definitions(vclib-3rd-fastgltf INTERFACE VCLIB_WITH_FASTGLTF)
 else()
     if(VCLIB_BUILD_MODULE_RENDER)
         message(

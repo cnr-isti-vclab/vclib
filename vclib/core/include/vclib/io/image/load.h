@@ -69,9 +69,9 @@ inline std::set<FileFormat> loadImageFormats()
 }
 
 inline std::shared_ptr<unsigned char> loadImageData(
-    const std::string&     filename,
-    [[maybe_unused]] int&  w,
-    [[maybe_unused]] int&  h)
+    const std::string&    filename,
+    [[maybe_unused]] int& w,
+    [[maybe_unused]] int& h)
 {
     FileFormat ff = FileInfo::fileFormat(filename);
 
@@ -90,7 +90,8 @@ inline std::shared_ptr<unsigned char> loadImageData(
 }
 
 /**
- * @brief Loads raw RGBA8 image pixel data from an encoded image buffer in memory.
+ * @brief Loads raw RGBA8 image pixel data from an encoded image buffer in
+ * memory.
  *
  * @param[in] buffer: Pointer to the encoded image bytes in memory.
  * @param[in] size: Size of the encoded image buffer in bytes.

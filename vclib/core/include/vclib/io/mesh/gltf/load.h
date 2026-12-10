@@ -132,9 +132,9 @@ void loadGltf(
     }
 
     const std::filesystem::path filePath(filename);
-    const std::filesystem::path basePath =
-        filePath.has_parent_path() ? filePath.parent_path()
-                                   : std::filesystem::path(".");
+    const std::filesystem::path basePath = filePath.has_parent_path() ?
+                                               filePath.parent_path() :
+                                               std::filesystem::path(".");
 
     auto data = fastgltf::GltfDataBuffer::FromPath(filePath);
     if (data.error() != fastgltf::Error::None) {

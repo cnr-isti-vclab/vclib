@@ -51,9 +51,8 @@ inline const std::array<std::string, 5>
 using GltfPrimitiveAttributeKey = std::map<std::string, std::size_t>;
 
 template<typename Scalar, std::size_t N>
-using FastGltfVec = fastgltf::math::vec<
-    std::conditional_t<std::is_same_v<Scalar, double>, double, float>,
-    N>;
+using FastGltfVec = fastgltf::math::
+    vec<std::conditional_t<std::is_same_v<Scalar, double>, double, float>, N>;
 
 inline GltfPrimitiveAttributeKey gltfPrimitiveAttributeKey(
     const fastgltf::Primitive& p)
@@ -106,7 +105,9 @@ inline Image loadGltfTextureImage(
                     timg = loadImage(fullPath.string());
                 }
             }
-            else if constexpr (std::is_same_v<T, fastgltf::sources::BufferView>) {
+            else if constexpr (std::is_same_v<
+                                   T,
+                                   fastgltf::sources::BufferView>) {
                 if (arg.bufferViewIndex < asset.bufferViews.size()) {
                     const fastgltf::BufferView& bv =
                         asset.bufferViews[arg.bufferViewIndex];
@@ -156,13 +157,13 @@ int loadGltfPrimitiveMaterial(
         bool   doubleSided;
 
         using OptTexId = std::optional<std::size_t>;
-        OptTexId baseColorTextureId, metallicRoughnessTextureId, normalTextureId,
-            occlusionTextureId, emissiveTextureId;
+        OptTexId baseColorTextureId, metallicRoughnessTextureId,
+            normalTextureId, occlusionTextureId, emissiveTextureId;
 
         // extensions data
-        double   clearcoatFactor             = 0.0;
-        double   clearcoatRoughness          = 0.0;
-        double   clearcoatNormalScale        = 1.0;
+        double   clearcoatFactor      = 0.0;
+        double   clearcoatRoughness   = 0.0;
+        double   clearcoatNormalScale = 1.0;
         OptTexId clearcoatTextureId;
         OptTexId clearcoatRoughnessTextureId;
         OptTexId clearcoatNormalTextureId;
@@ -218,9 +219,9 @@ int loadGltfPrimitiveMaterial(
 
         // occlusionTexture
         occlusionTextureId = getTexIndex(mat.occlusionTexture);
-        occlusionStrength  = mat.occlusionTexture.has_value()
-                                 ? mat.occlusionTexture->strength
-                                 : 1.0;
+        occlusionStrength  = mat.occlusionTexture.has_value() ?
+                                 mat.occlusionTexture->strength :
+                                 1.0;
 
         // doubleSided
         doubleSided = mat.doubleSided;
@@ -248,8 +249,9 @@ int loadGltfPrimitiveMaterial(
                 static_cast<double>(mat.anisotropy->anisotropyStrength),
                 0.0,
                 1.0);
-            anisotropyRotation  = mat.anisotropy->anisotropyRotation;
-            anisotropyTextureId = getTexIndex(mat.anisotropy->anisotropyTexture);
+            anisotropyRotation = mat.anisotropy->anisotropyRotation;
+            anisotropyTextureId =
+                getTexIndex(mat.anisotropy->anisotropyTexture);
         }
 
         // KHR_materials_clearcoat
@@ -299,7 +301,8 @@ int loadGltfPrimitiveMaterial(
             const fastgltf::Image& img = asset.images[*tex.imageIndex];
 
             std::string uri;
-            Image timg = loadGltfTextureImage(asset, img, textureId, basePath, uri);
+            Image       timg =
+                loadGltfTextureImage(asset, img, textureId, basePath, uri);
 
             vcl::TextureDescriptor& texture = vclMat.textureDescriptor(type);
             texture.path()                  = uri;
@@ -355,23 +358,26 @@ int loadGltfPrimitiveMaterial(
             vclMat.anisotropyRotation()   = anisotropyRotation;
 
             const std::array<std::pair<OptTexId, Material::TextureType>, 11>
-                textureSlots = {{
-                    {baseColorTextureId, Material::TextureType::BASE_COLOR},
-                    {metallicRoughnessTextureId,
-                     Material::TextureType::METALLIC_ROUGHNESS},
-                    {normalTextureId, Material::TextureType::NORMAL},
-                    {occlusionTextureId, Material::TextureType::OCCLUSION},
-                    {emissiveTextureId, Material::TextureType::EMISSIVE},
-                    {anisotropyTextureId, Material::TextureType::ANISOTROPY},
-                    {clearcoatTextureId, Material::TextureType::CLEARCOAT},
-                    {clearcoatRoughnessTextureId,
-                     Material::TextureType::CLEARCOAT_ROUGHNESS},
-                    {clearcoatNormalTextureId,
-                     Material::TextureType::CLEARCOAT_NORMAL},
-                    {specularTextureId, Material::TextureType::SPECULAR},
-                    {specularColorTextureId,
-                     Material::TextureType::SPECULAR_COLOR},
-                }};
+                textureSlots = {
+                    {
+                     {baseColorTextureId, Material::TextureType::BASE_COLOR},
+                     {metallicRoughnessTextureId,
+                         Material::TextureType::METALLIC_ROUGHNESS},
+                     {normalTextureId, Material::TextureType::NORMAL},
+                     {occlusionTextureId, Material::TextureType::OCCLUSION},
+                     {emissiveTextureId, Material::TextureType::EMISSIVE},
+                     {anisotropyTextureId,
+                         Material::TextureType::ANISOTROPY},
+                     {clearcoatTextureId, Material::TextureType::CLEARCOAT},
+                     {clearcoatRoughnessTextureId,
+                         Material::TextureType::CLEARCOAT_ROUGHNESS},
+                     {clearcoatNormalTextureId,
+                         Material::TextureType::CLEARCOAT_NORMAL},
+                     {specularTextureId, Material::TextureType::SPECULAR},
+                     {specularColorTextureId,
+                         Material::TextureType::SPECULAR_COLOR},
+                     }
+            };
             for (const auto& [texId, texType] : textureSlots) {
                 loadTextureInMaterial(vclMat, texId, texType);
             }
@@ -467,7 +473,8 @@ bool populateGltfLines(
 }
 
 /**
- * @brief Loads the attribute `attr` from the primitive `p` contained in `asset`.
+ * @brief Loads the attribute `attr` from the primitive `p` contained in
+ * `asset`.
  *
  * If `attr` is `POSITION` and the primitive does not contain it, throws
  * `std::runtime_error`.
@@ -495,7 +502,7 @@ bool loadGltfAttribute(
                 *p.indicesAccessor < asset.accessors.size()) {
                 const fastgltf::Accessor& accessor =
                     asset.accessors[*p.indicesAccessor];
-                const uint      triCount = static_cast<uint>(accessor.count / 3);
+                const uint triCount = static_cast<uint>(accessor.count / 3);
                 const IndexType firstFace = m.addFaces(triCount);
                 fastgltf::iterateAccessorWithIndex<std::uint32_t>(
                     asset,
@@ -605,9 +612,9 @@ bool loadGltfAttribute(
             if (m.isVertexColorAvailable()) {
                 const float scale =
                     (accessor.componentType == fastgltf::ComponentType::Float ||
-                     accessor.normalized)
-                        ? 255.0f
-                        : 1.0f;
+                     accessor.normalized) ?
+                        255.0f :
+                        1.0f;
                 auto toU8 = [scale](float val) {
                     return static_cast<uint8_t>(
                         std::clamp(std::lround(val * scale), 0L, 255L));
@@ -695,20 +702,20 @@ bool loadGltfAttribute(
  */
 template<MeshConcept MeshType, LoggerConcept LogType>
 void loadGltfMeshPrimitive(
-    MeshType&                             m,
-    MeshInfo&                             info,
-    const fastgltf::Asset&                asset,
-    const fastgltf::Primitive&            p,
-    const std::filesystem::path&          basePath,
-    const LoadSettings&                       settings,
-    [[maybe_unused]] LogType&                 log,
+    MeshType&                                  m,
+    MeshInfo&                                  info,
+    const fastgltf::Asset&                     asset,
+    const fastgltf::Primitive&                 p,
+    const std::filesystem::path&               basePath,
+    const LoadSettings&                        settings,
+    [[maybe_unused]] LogType&                  log,
     std::map<GltfPrimitiveAttributeKey, uint>& loadedAttributeFirstVertices)
 {
     int materialId = loadGltfPrimitiveMaterial(m, asset, p, basePath);
 
-    uint                             firstVertex      = 0;
-    bool                             sharedAttributes = false;
-    const GltfPrimitiveAttributeKey  attrKey = gltfPrimitiveAttributeKey(p);
+    uint                            firstVertex      = 0;
+    bool                            sharedAttributes = false;
+    const GltfPrimitiveAttributeKey attrKey = gltfPrimitiveAttributeKey(p);
     auto attrIt = loadedAttributeFirstVertices.find(attrKey);
     if (attrIt != loadedAttributeFirstVertices.end()) {
         firstVertex      = attrIt->second;

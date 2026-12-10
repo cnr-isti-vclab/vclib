@@ -60,8 +60,7 @@ inline std::pair<std::size_t, std::size_t> allocateInGltfBuffer(
         asset.buffers.push_back(std::move(buf));
     }
     fastgltf::Buffer& buf = asset.buffers.front();
-    auto&             vec =
-        std::get<fastgltf::sources::Vector>(buf.data).bytes;
+    auto&             vec = std::get<fastgltf::sources::Vector>(buf.data).bytes;
 
     std::size_t byteOffset = vec.size();
     std::size_t padding    = (4 - (byteOffset % 4)) % 4;
@@ -86,10 +85,10 @@ inline T* gltfBufferData(
 }
 
 inline std::pair<std::size_t, fastgltf::BufferView&> addGltfBufferView(
-    fastgltf::Asset&                         asset,
-    std::size_t                              bufferIndex,
-    std::size_t                              byteOffset,
-    std::size_t                              byteLength,
+    fastgltf::Asset&                           asset,
+    std::size_t                                bufferIndex,
+    std::size_t                                byteOffset,
+    std::size_t                                byteLength,
     fastgltf::optional<fastgltf::BufferTarget> target =
         fastgltf::BufferTarget::ArrayBuffer)
 {
@@ -105,12 +104,12 @@ inline std::pair<std::size_t, fastgltf::BufferView&> addGltfBufferView(
 }
 
 inline std::pair<std::size_t, fastgltf::Accessor&> addGltfAccessor(
-    fastgltf::Asset&         asset,
-    std::size_t              bufferViewIndex,
-    std::size_t              count,
-    fastgltf::ComponentType  componentType,
-    fastgltf::AccessorType   type,
-    bool                     normalized = false)
+    fastgltf::Asset&        asset,
+    std::size_t             bufferViewIndex,
+    std::size_t             count,
+    fastgltf::ComponentType componentType,
+    fastgltf::AccessorType  type,
+    bool                    normalized = false)
 {
     asset.accessors.emplace_back();
     fastgltf::Accessor& accessor = asset.accessors.back();
@@ -216,7 +215,9 @@ inline std::string normalizedGltfImagePath(const std::string& path)
     if (ext == ".png" || ext == ".jpg" || ext == ".jpeg") {
         return path;
     }
-    return std::filesystem::path(path).replace_extension(".png").generic_string();
+    return std::filesystem::path(path)
+        .replace_extension(".png")
+        .generic_string();
 }
 
 inline std::size_t addGltfImage(
@@ -236,21 +237,22 @@ inline std::size_t addGltfImage(
         if (isBinary) {
             std::vector<std::byte> encoded =
                 saveImageToBuffer<std::byte>(image, FileFormat("png"));
-            auto alloc = allocateInGltfBuffer(asset, encoded.size(), bufferName);
+            auto alloc =
+                allocateInGltfBuffer(asset, encoded.size(), bufferName);
             std::copy(
                 encoded.begin(),
                 encoded.end(),
                 gltfBufferData<std::byte>(asset, alloc.first, alloc.second));
             auto bv = addGltfBufferView(
                 asset, alloc.first, alloc.second, encoded.size(), std::nullopt);
-            tImage.data =
-                fastgltf::sources::BufferView {bv.first, fastgltf::MimeType::PNG};
+            tImage.data = fastgltf::sources::BufferView {
+                bv.first, fastgltf::MimeType::PNG};
         }
         else {
             const std::string           outPath = normalizedGltfImagePath(path);
             const std::filesystem::path fullImgPath =
-                baseDir.empty() ? std::filesystem::path(outPath)
-                                : baseDir / outPath;
+                baseDir.empty() ? std::filesystem::path(outPath) :
+                                  baseDir / outPath;
             if (fullImgPath.has_parent_path()) {
                 std::filesystem::create_directories(fullImgPath.parent_path());
             }
@@ -586,8 +588,8 @@ inline std::pair<std::size_t, fastgltf::Material&> addGltfMaterial(
     if (material.specularFactor() != 1.0f ||
         material.specularColor() != Point3f(1.0f, 1.0f, 1.0f) ||
         tMaterial.specular.has_value()) {
-        auto& spec          = ensureSpecular();
-        spec.specularFactor = material.specularFactor();
+        auto& spec               = ensureSpecular();
+        spec.specularFactor      = material.specularFactor();
         spec.specularColorFactor = fastgltf::math::nvec3(
             material.specularColor().x(),
             material.specularColor().y(),
@@ -677,9 +679,11 @@ void addMeshToFastgltfAsset(
 
     if (!bBox.isNull() && totalVertices > 0) {
         posAccessor.second.updateBoundsToInclude(
-            fastgltf::math::dvec3(bBox.min().x(), bBox.min().y(), bBox.min().z()));
+            fastgltf::math::dvec3(
+                bBox.min().x(), bBox.min().y(), bBox.min().z()));
         posAccessor.second.updateBoundsToInclude(
-            fastgltf::math::dvec3(bBox.max().x(), bBox.max().y(), bBox.max().z()));
+            fastgltf::math::dvec3(
+                bBox.max().x(), bBox.max().y(), bBox.max().z()));
     }
 
     if constexpr (HasName<MeshType>) {
@@ -691,7 +695,7 @@ void addMeshToFastgltfAsset(
 
     if constexpr (HasVertexColor<MeshType>) {
         if (meshInfo.hasVertexColor()) {
-            auto  colAlloc =
+            auto colAlloc =
                 allocateInGltfBuffer(asset, 4 * totalVertices, bufferName);
             uint* ud =
                 gltfBufferData<uint>(asset, colAlloc.first, colAlloc.second);
@@ -709,7 +713,8 @@ void addMeshToFastgltfAsset(
                 totalVertices,
                 fastgltf::ComponentType::UnsignedByte,
                 fastgltf::AccessorType::Vec4,
-                true); // glTF requires normalized set to true for integer colors
+                true); // glTF requires normalized set to true for integer
+                       // colors
 
             accessors.col = colAccessor.first;
         }
@@ -718,8 +723,8 @@ void addMeshToFastgltfAsset(
         if (meshInfo.hasVertexNormal()) {
             auto normAlloc = allocateInGltfBuffer(
                 asset, 3 * totalVertices * sizeof(float), bufferName);
-            fd = gltfBufferData<float>(
-                asset, normAlloc.first, normAlloc.second);
+            fd =
+                gltfBufferData<float>(asset, normAlloc.first, normAlloc.second);
             vertexNormalsToBuffer(m, fd, true);
             if (exportWedgeTexCoord) {
                 appendDuplicateVertexNormalsToBuffer(
@@ -875,8 +880,8 @@ void addMeshToFastgltfAsset(
                     asset,
                     3 * triangulatedFaceCount(m) * sizeof(uint),
                     bufferName);
-                uint* ud =
-                    gltfBufferData<uint>(asset, indAlloc.first, indAlloc.second);
+                uint* ud = gltfBufferData<uint>(
+                    asset, indAlloc.first, indAlloc.second);
                 TriPolyIndexBiMap indexMap;
 
                 triangulatedFaceVertexIndicesToBuffer(
@@ -902,12 +907,10 @@ void addMeshToFastgltfAsset(
                 }
 
                 ushort lastMaterialIndex = USHORT_NULL;
-                std::unordered_map<ushort, ushort>           modelMaterialIndices;
-                std::size_t                                  chunkByteOffset =
-                    indAlloc.second;
-                std::size_t                                  chunkLength = 0;
-                ushort                                       modelMaterialIndex =
-                    USHORT_NULL;
+                std::unordered_map<ushort, ushort> modelMaterialIndices;
+                std::size_t chunkByteOffset    = indAlloc.second;
+                std::size_t chunkLength        = 0;
+                ushort      modelMaterialIndex = USHORT_NULL;
                 std::unordered_map<std::size_t, std::size_t> addedTextures;
                 std::unordered_map<std::string, std::size_t> addedImages;
                 std::unordered_map<std::size_t, std::size_t> addedSamplers;
@@ -1009,8 +1012,8 @@ void addMeshToFastgltfAsset(
                     asset,
                     3 * triangulatedFaceCount(m) * sizeof(uint),
                     bufferName);
-                uint* ud =
-                    gltfBufferData<uint>(asset, indAlloc.first, indAlloc.second);
+                uint* ud = gltfBufferData<uint>(
+                    asset, indAlloc.first, indAlloc.second);
 
                 TriPolyIndexBiMap indexMap;
                 triangulatedFaceVertexIndicesToBuffer(
@@ -1100,9 +1103,7 @@ inline bool isBinaryGltfFile(
     const SaveSettings& settings)
 {
     const std::string ext = toLower(FileInfo::extension(filename));
-    return (ext == ".glb")  ? true :
-           (ext == ".gltf") ? false :
-                              settings.binary;
+    return (ext == ".glb") ? true : (ext == ".gltf") ? false : settings.binary;
 }
 
 inline void writeFastGltfAsset(
@@ -1161,10 +1162,11 @@ void saveGltf(
     const SaveSettings& settings = SaveSettings(),
     LogType&            log      = nullLogger)
 {
-    fastgltf::Asset             asset      = detail::initFastGltfAsset();
-    const bool                  isBinary   = detail::isBinaryGltfFile(filename, settings);
-    const std::filesystem::path baseDir    = std::filesystem::path(filename).parent_path();
-    const std::string           bufferName = FileInfo::fileNameWithoutExtension(filename);
+    fastgltf::Asset asset    = detail::initFastGltfAsset();
+    const bool      isBinary = detail::isBinaryGltfFile(filename, settings);
+    const std::filesystem::path baseDir =
+        std::filesystem::path(filename).parent_path();
+    const std::string bufferName = FileInfo::fileNameWithoutExtension(filename);
 
     MeshInfo meshInfo(m);
     if (!settings.info.isEmpty())
@@ -1213,10 +1215,11 @@ void saveGltf(
     const SaveSettings& settings = SaveSettings(),
     LogType&            log      = nullLogger)
 {
-    fastgltf::Asset             asset      = detail::initFastGltfAsset();
-    const bool                  isBinary   = detail::isBinaryGltfFile(filename, settings);
-    const std::filesystem::path baseDir    = std::filesystem::path(filename).parent_path();
-    const std::string           bufferName = FileInfo::fileNameWithoutExtension(filename);
+    fastgltf::Asset asset    = detail::initFastGltfAsset();
+    const bool      isBinary = detail::isBinaryGltfFile(filename, settings);
+    const std::filesystem::path baseDir =
+        std::filesystem::path(filename).parent_path();
+    const std::string bufferName = FileInfo::fileNameWithoutExtension(filename);
 
     for (const auto& mesh : meshes) {
         MeshInfo meshInfo(mesh);

@@ -38,7 +38,8 @@ inline std::shared_ptr<unsigned char> qtImageToRgbaData(
         const std::size_t byteSize =
             static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4;
         ptr = std::shared_ptr<unsigned char>(
-            new unsigned char[byteSize], std::default_delete<unsigned char[]>());
+            new unsigned char[byteSize],
+            std::default_delete<unsigned char[]>());
         std::copy(img.bits(), img.bits() + byteSize, ptr.get());
     }
     return ptr;

@@ -34,10 +34,10 @@ namespace detail {
 
 template<typename SaveFnQt, typename SaveFnStb, typename SaveFnBmp>
 inline void dispatchSaveImage(
-    const FileFormat&          format,
+    const FileFormat&            format,
     [[maybe_unused]] SaveFnQt&&  saveQt,
     [[maybe_unused]] SaveFnStb&& saveStb,
-    SaveFnBmp&&                saveBmp)
+    SaveFnBmp&&                  saveBmp)
 {
 #ifdef VCLIB_WITH_QT
     if (qt::saveImageFormats().contains(format)) {

@@ -38,23 +38,23 @@ inline fastgltf::Asset loadFastGltfCameraAsset(const std::string& filename)
     }
 
     const std::filesystem::path filePath(filename);
-    const std::filesystem::path basePath =
-        filePath.has_parent_path() ? filePath.parent_path()
-                                   : std::filesystem::path(".");
+    const std::filesystem::path basePath = filePath.has_parent_path() ?
+                                               filePath.parent_path() :
+                                               std::filesystem::path(".");
 
     auto data = fastgltf::GltfDataBuffer::FromPath(filePath);
     if (data.error() != fastgltf::Error::None) {
         throw std::runtime_error(
-            "Failed to load glTF cameras (" + filename + "): " +
-            std::string(fastgltf::getErrorMessage(data.error())));
+            "Failed to load glTF cameras (" + filename +
+            "): " + std::string(fastgltf::getErrorMessage(data.error())));
     }
 
     fastgltf::Parser parser;
     auto asset = parser.loadGltf(data.get(), basePath, fastgltf::Options::None);
     if (asset.error() != fastgltf::Error::None) {
         throw std::runtime_error(
-            "Failed to parse glTF cameras (" + filename + "): " +
-            std::string(fastgltf::getErrorMessage(asset.error())));
+            "Failed to parse glTF cameras (" + filename +
+            "): " + std::string(fastgltf::getErrorMessage(asset.error())));
     }
 
     return std::move(asset.get());
@@ -77,14 +77,13 @@ inline std::vector<CameraType> loadCamerasGltf(const std::string& filename)
         const fastgltf::Camera& gltfCamera = asset.cameras[cameraIdx];
         CameraType              camera;
 
-        if (const auto* persp =
-                std::get_if<fastgltf::Camera::Perspective>(&gltfCamera.camera)) {
+        if (const auto* persp = std::get_if<fastgltf::Camera::Perspective>(
+                &gltfCamera.camera)) {
             camera.projectionMode() = CameraType::ProjectionMode::PERSPECTIVE;
             camera.fieldOfView() =
                 static_cast<Scalar>(persp->yfov * 180.0 / std::numbers::pi);
             if (persp->aspectRatio.has_value()) {
-                camera.aspectRatio() =
-                    static_cast<Scalar>(*persp->aspectRatio);
+                camera.aspectRatio() = static_cast<Scalar>(*persp->aspectRatio);
             }
             camera.nearPlane() = static_cast<Scalar>(persp->znear);
             if (persp->zfar.has_value()) {

@@ -15,7 +15,7 @@
 namespace vcl::detail {
 
 template<typename Container>
-concept ByteBufferConcept = requires(Container c, std::size_t n) {
+concept ByteBufferConcept = requires (Container c, std::size_t n) {
     typename Container::value_type;
     requires sizeof(typename Container::value_type) == 1;
     c.clear();

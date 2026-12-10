@@ -21,11 +21,7 @@ namespace vcl {
 namespace detail {
 
 template<typename WriteFn>
-inline void writeBmp(
-    WriteFn&&            write,
-    int                  w,
-    int                  h,
-    const unsigned char* data)
+inline void writeBmp(WriteFn&& write, int w, int h, const unsigned char* data)
 {
     // BMP file header
     unsigned char fileHeader[14] = {
