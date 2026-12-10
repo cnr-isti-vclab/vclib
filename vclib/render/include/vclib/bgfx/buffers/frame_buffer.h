@@ -155,6 +155,7 @@ public:
         destroy();
 
         if (count > 0) {
+            Context::instance(); // creates the context, if not done yet
             mHandle =
                 bgfx::createFrameBuffer(count, textureHandles, destroyTextures);
 

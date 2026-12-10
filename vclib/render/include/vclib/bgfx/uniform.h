@@ -52,6 +52,7 @@ public:
         uint16_t                size = 1) :
             mUniformName(name), mUniformType(type), mArraySize(size)
     {
+        Context::instance(); // creates the context, if not done yet
         mUniformHandle = bgfx::createUniform(name.c_str(), type, size);
     }
 

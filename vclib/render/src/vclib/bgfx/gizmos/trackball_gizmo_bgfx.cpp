@@ -123,11 +123,6 @@ void TrackballGizmoBGFX::setTransform(const vcl::Matrix44f& mtx)
     mTransform = mtx;
 }
 
-void TrackballGizmoBGFX::init()
-{
-    // Empty
-}
-
 void TrackballGizmoBGFX::draw(uint viewId)
 {
     using enum VertFragProgram;

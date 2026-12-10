@@ -71,6 +71,7 @@ public:
         bgfx::ReleaseFn    releaseFn = nullptr)
     {
         if (vertNum != 0) {
+            Context::instance(); // creates the context, if not done yet
             uint64_t flags = flagsForType(attribType, attribNumPerVertex);
             flags |= flagsForAccess(access);
 
@@ -199,6 +200,7 @@ public:
     {
         destroy();
 
+        Context::instance(); // creates the context, if not done yet
         mHandle = bgfx::createVertexBuffer(data, layout, flags);
         assert(bgfx::isValid(mHandle));
     }

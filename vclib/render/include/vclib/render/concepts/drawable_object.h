@@ -23,7 +23,6 @@ concept DrawableObjectConcept =
 
         // non const requirements
         requires IsConst<T> || requires {
-            { obj.init() } -> std::same_as<void>;
             { obj.setVisibility(bool()) } -> std::same_as<void>;
             { obj.draw(s) } -> std::same_as<void>;
             { obj.name() } -> std::same_as<std::string&>;

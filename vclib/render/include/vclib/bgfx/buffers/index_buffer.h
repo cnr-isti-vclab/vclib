@@ -65,6 +65,7 @@ public:
         bgfx::ReleaseFn    releaseFn = nullptr)
     {
         if (bufferSize != 0) {
+            Context::instance(); // creates the context, if not done yet
             uint64_t flags = flagsForType(type);
             flags |= flagsForAccess(access);
             create(
@@ -148,6 +149,7 @@ public:
     {
         destroy();
 
+        Context::instance(); // creates the context, if not done yet
         mHandle = bgfx::createIndexBuffer(indices, flags);
         assert(bgfx::isValid(mHandle));
     }

@@ -63,9 +63,11 @@ public:
 
         mFormat = format;
 
-        if (width != 0 && height != 0)
+        if (width != 0 && height != 0) {
+            Context::instance(); // creates the context, if not done yet
             mHandle = bgfx::createTexture2D(
                 width, height, hasMips, nLayers, format, flags, data);
+        }
     }
 
     /**

@@ -64,8 +64,6 @@ public:
 
     // AbstractGizmo interface
 
-    void init() override;
-
     void draw(uint viewId = 0) override;
 
     bool isVisible() const override;
