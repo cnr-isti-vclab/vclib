@@ -19,7 +19,6 @@ TextView::TextView()
 
 TextView::~TextView()
 {
-    assert(Context::isInitialized());
     enableText(false);
 }
 
@@ -45,10 +44,12 @@ void TextView::enableText(bool b)
 
     mTextEnabled = b;
     if (!b) {
-        assert(Context::isInitialized());
-        auto& ctx = Context::instance();
-        for (auto& pair : mViews) {
-            ctx.releaseViewId(pair.second);
+        // after the context shutdown, the view ids are already gone
+        if (Context::isInitialized()) {
+            auto& ctx = Context::instance();
+            for (auto& pair : mViews) {
+                ctx.releaseViewId(pair.second);
+            }
         }
         mViews.clear();
     }

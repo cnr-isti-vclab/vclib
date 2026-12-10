@@ -117,8 +117,9 @@ using Application = ApplicationT<ApplicationType::DEFAULT>;
  * HeadlessMeshViewer).
  *
  * It does not run any event loop: its only purpose is to shut down the render
- * context when it goes out of scope. Therefore, it must be created before any
- * headless viewer or drawable object, so that it is destroyed after them.
+ * context when it goes out of scope. Viewers and drawable objects may be
+ * destroyed before or after it: after the shutdown, bgfx has already released
+ * their GPU resources, and destroying them does not touch the context.
  *
  * @code{.cpp}
  * int main(int argc, char** argv) {

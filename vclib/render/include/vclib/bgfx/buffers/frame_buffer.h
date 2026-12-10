@@ -94,10 +94,9 @@ public:
     {
         // Destroy owned textures first
         for (auto& tex : mOwnedTextures) {
-            if (bgfx::isValid(tex)) {
-                assert(Context::isInitialized());
+            // after the context shutdown, bgfx has already freed it
+            if (bgfx::isValid(tex) && Context::isInitialized())
                 bgfx::destroy(tex);
-            }
         }
         mOwnedTextures.clear();
 

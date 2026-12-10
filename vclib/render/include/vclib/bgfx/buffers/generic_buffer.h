@@ -41,12 +41,16 @@ public:
 
     /**
      * @brief Destroy the Buffer.
+     *
+     * It never creates the bgfx context: if the context has already been shut
+     * down, the buffer is just invalidated.
      */
     void destroy()
     {
         if (bgfx::isValid(mHandle)) {
-            assert(Context::isInitialized());
-            bgfx::destroy(mHandle);
+            // after the context shutdown, bgfx has already freed it
+            if (Context::isInitialized())
+                bgfx::destroy(mHandle);
             mHandle = BGFX_INVALID_HANDLE;
         }
     }

@@ -80,11 +80,7 @@ public:
         onResize(width, height);
     }
 
-    ~CanvasBGFX()
-    {
-        if (Context::isInitialized()) // TODO check why there was a check
-        onClose();
-    }
+    ~CanvasBGFX() { onClose(); }
 
     Point2<uint> size() const { return mSize; }
 

@@ -138,7 +138,7 @@ bgfx::ViewId Context::requestViewId(bool highPriority)
 void Context::releaseViewId(bgfx::ViewId viewId)
 {
     std::lock_guard<std::mutex> lock(sMutex);
-    instance().mViewSet.insert(viewId);
+    mViewSet.insert(viewId);
 }
 
 bool Context::isDefaultWindow(void* windowHandle) const

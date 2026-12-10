@@ -68,6 +68,11 @@ public:
     /**
      * @brief Return the context instance.
      *
+     * If the context does not exist yet, it is created: on the given window,
+     * or headless if no window handle is given. Every vclib bgfx object calls
+     * it before creating GPU resources, so that they can be created before any
+     * window. Destroying them never calls it.
+     *
      * @param[in] windowHandle: The window handle.
      * @param[in] displayHandle: The display handle.
      *
@@ -87,6 +92,14 @@ public:
 
     static bool isInitialized();
 
+    /**
+     * @brief Destroys the context and shuts down bgfx, releasing all the GPU
+     * resources. The Application classes call it in their destructor.
+     *
+     * vclib objects that still own bgfx resources may be destroyed afterwards:
+     * they only invalidate their handles. They must not be used after a new
+     * context has been created, because their handles belong to the old one.
+     */
     static void shutdown();
 
     static bgfx::RendererType::Enum renderType();

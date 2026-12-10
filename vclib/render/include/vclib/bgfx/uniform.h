@@ -77,8 +77,9 @@ public:
     void destroy()
     {
         if (bgfx::isValid(mUniformHandle)) {
-            assert(Context::isInitialized());
-            bgfx::destroy(mUniformHandle);
+            // after the context shutdown, bgfx has already freed it
+            if (Context::isInitialized())
+                bgfx::destroy(mUniformHandle);
             mUniformHandle = BGFX_INVALID_HANDLE;
         }
     }

@@ -583,12 +583,17 @@ struct OcornutImguiContext
 	{
 		// ImGuizmo::Destroy();
 
+		// after the vcl::Context shutdown, bgfx has already freed every
+		// handle: only the ImGui state is cleared
+		const bool bgfxAlive = vcl::Context::isInitialized();
+
 		for (ImTextureData* texData : ImGui::GetPlatformIO().Textures)
 		{
 			if (1 == texData->RefCount && ImTextureID_Invalid != texData->GetTexID() )
 			{
 				ImGui::TextureBgfx tex = bx::bitCast<ImGui::TextureBgfx>(texData->GetTexID() );
-				bgfx::destroy(tex.handle);
+				if (bgfxAlive)
+					bgfx::destroy(tex.handle);
 				texData->SetTexID(ImTextureID_Invalid);
 				texData->SetStatus(ImTextureStatus_Destroyed);
 			}
@@ -608,9 +613,11 @@ struct OcornutImguiContext
 			| ImGuiBackendFlags_RendererHasTextures
 			);
 
-		bgfx::destroy(s_tex);
-
-		bgfx::destroy(u_imageLodEnabled);
+		if (bgfxAlive)
+		{
+			bgfx::destroy(s_tex);
+			bgfx::destroy(u_imageLodEnabled);
+		}
 		// bgfx::destroy(u_imguiOutput);
 		// bgfx::destroy(m_imageProgram);
 		// bgfx::destroy(m_program);

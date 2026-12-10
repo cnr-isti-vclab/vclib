@@ -259,7 +259,10 @@ private:
             mInitialized = false;
         }
 #ifdef VCLIB_RENDER_BACKEND_BGFX
-        if (vcl::Context::instance().isValidViewId(mImguiViewId)) {
+        // never create the context here: if it has been shut down, the view
+        // id is already gone
+        if (vcl::Context::isInitialized() &&
+            vcl::Context::instance().isValidViewId(mImguiViewId)) {
             vcl::Context::instance().releaseViewId(mImguiViewId);
         }
         mImguiViewId = BGFX_INVALID_VIEW;
