@@ -23,22 +23,27 @@ void Context::init(
     vcl::NativeWindowHandleType windowType)
 {
     std::lock_guard<std::mutex> lock(sMutex);
-    if (sInstancePtr == nullptr) {
-        sInstancePtr = new Context(windowHandle, displayHandle, windowType);
+    if (sInstancePtr.load() == nullptr) {
+        sInstancePtr.store(
+            new Context(windowHandle, displayHandle, windowType));
     }
 }
 
 bool Context::isInitialized()
 {
-    return sInstancePtr != nullptr;
+    return sInstancePtr.load() != nullptr;
 }
 
 void Context::shutdown()
 {
     std::lock_guard<std::mutex> lock(sMutex);
-    if (sInstancePtr != nullptr) {
-        delete sInstancePtr;
-        sInstancePtr = nullptr;
+
+    Context* ctx = sInstancePtr.load();
+    if (ctx != nullptr) {
+        // the pointer is reset after the destruction: the destructor still
+        // needs isInitialized() to be true (e.g. to destroy static uniforms)
+        delete ctx;
+        sInstancePtr.store(nullptr);
     }
 }
 
@@ -413,10 +418,12 @@ Context& Context::instance(
     void*                       displayHandle,
     vcl::NativeWindowHandleType windowType)
 {
-    if (!sInstancePtr) {
+    Context* ctx = sInstancePtr.load();
+    if (ctx == nullptr) {
         Context::init(windowHandle, displayHandle, windowType);
+        ctx = sInstancePtr.load();
     }
-    return *sInstancePtr;
+    return *ctx;
 }
 
 } // namespace vcl

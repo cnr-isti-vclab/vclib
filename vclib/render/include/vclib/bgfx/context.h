@@ -16,6 +16,7 @@
 
 #include <bgfx/bgfx.h>
 
+#include <atomic>
 #include <functional>
 #include <mutex>
 #include <set>
@@ -50,9 +51,11 @@ class Context
 
     inline static uint sResetFlags = BGFX_RESET_VSYNC;
 
-    // singleton
-    inline static Context*   sInstancePtr = nullptr;
-    inline static std::mutex sMutex;
+    // singleton: the pointer is atomic because it is read without locking the
+    // mutex (instance() and isInitialized() are called everywhere, also while
+    // shutdown() holds the mutex, from the destructors of the static uniforms)
+    inline static std::atomic<Context*> sInstancePtr = nullptr;
+    inline static std::mutex            sMutex;
 
     std::vector<std::reference_wrapper<vcl::Uniform>> mStaticUniforms;
 
