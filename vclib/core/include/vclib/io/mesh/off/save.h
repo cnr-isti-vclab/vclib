@@ -82,8 +82,9 @@ void saveOff(
         }
         if constexpr (HasVertexTexCoord<MeshType>) {
             if (meshInfo.hasVertexTexCoord()) {
+                // convert VCLib top-left V to OFF bottom-left V
                 io::writeDouble(fp, v.texCoord().u(), false);
-                io::writeDouble(fp, v.texCoord().v(), false);
+                io::writeDouble(fp, 1 - v.texCoord().v(), false);
             }
         }
 

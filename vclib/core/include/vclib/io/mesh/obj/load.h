@@ -558,11 +558,11 @@ void loadObj(
                 if constexpr (
                     HasVertexTexCoord<MeshType> ||
                     HasFaceWedgeTexCoords<MeshType>) {
-                    // save the texcoord for later
+                    // save the texcoord for later (convert OBJ bottom-left V to
+                    // VCLib top-left V)
                     TexCoordd tf;
-                    for (uint i = 0; i < 2; ++i) {
-                        tf[i] = io::readDouble<double>(token);
-                    }
+                    tf.u() = io::readDouble<double>(token);
+                    tf.v() = 1.0 - io::readDouble<double>(token);
                     texCoords.push_back(tf);
                 }
             }

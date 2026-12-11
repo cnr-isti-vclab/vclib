@@ -142,9 +142,10 @@ void saveObj(
         }
         if constexpr (HasVertexTexCoord<MeshType>) {
             if (meshInfo.hasVertexTexCoord()) {
+                // convert VCLib top-left V to OBJ bottom-left V
                 fp << "vt ";
                 io::writeFloat(fp, v.texCoord().u(), false);
-                io::writeFloat(fp, v.texCoord().v(), false);
+                io::writeFloat(fp, 1 - v.texCoord().v(), false);
                 fp << std::endl;
             }
         }
@@ -186,10 +187,11 @@ void saveObj(
                 }
                 if constexpr (HasFaceWedgeTexCoords<MeshType>) {
                     if (meshInfo.hasFaceWedgeTexCoords()) {
+                        // convert VCLib top-left V to OBJ bottom-left V
                         for (const auto& wt : f.wedges().texCoords()) {
                             fp << "vt ";
                             io::writeFloat(fp, wt.u(), false);
-                            io::writeFloat(fp, wt.v(), false);
+                            io::writeFloat(fp, 1 - wt.v(), false);
                             fp << std::endl;
                         }
                     }

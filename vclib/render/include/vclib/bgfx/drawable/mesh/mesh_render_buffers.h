@@ -836,26 +836,27 @@ private:
 
             uint materialId  = pathPair.second / N_TEXTURE_TYPES;
             uint textureType = pathPair.second % N_TEXTURE_TYPES;
-            // copy the image because it could be not loaded,
-            // and at the end it needs to be mirrored.
-            vcl::Image txtImg = mesh.textureImage(path);
-            if (txtImg.isNull()) { // try to load it just for rendering
+            // Avoid copying the image if it is already loaded in the mesh.
+            const vcl::Image* txtImgPtr = &mesh.textureImage(path);
+            vcl::Image        loadedImg;
+            if (txtImgPtr->isNull()) { // try to load it just for rendering
                 try {
-                    txtImg = vcl::loadImage(mesh.meshBasePath() + path);
-                    txtImg.colorSpace() = Material::textureTypeToColorSpace(
+                    loadedImg = vcl::loadImage(mesh.meshBasePath() + path);
+                    loadedImg.colorSpace() = Material::textureTypeToColorSpace(
                         static_cast<Material::TextureType>(textureType));
                 }
                 catch (...) {
                     // do nothing
                 }
-                if (txtImg.isNull()) {
+                if (loadedImg.isNull()) {
                     // still null, use a dummy texture
-                    txtImg = createCheckBoardImage(512);
+                    loadedImg = createCheckBoardImage(512);
                 }
+                txtImgPtr = &loadedImg;
             }
 
             // if loading succeeded (or dummy texture has been created)
-            if (!txtImg.isNull()) {
+            if (!txtImgPtr->isNull()) {
                 const TextureDescriptor& tex =
                     mesh.material(materialId).textureDescriptor(textureType);
                 using enum TextureDescriptor::MinificationFilter;
@@ -867,9 +868,8 @@ private:
                     minFilter >= NEAREST_MIPMAP_NEAREST ||
                     minFilter == NONE; // default LINEAR_MIPMAP_LINEAR
 
-                txtImg.mirror();
                 setTexture(
-                    txtImg,
+                    *txtImgPtr,
                     path,
                     hasMips,
                     textureType == toUnderlying(Material::TextureType::NORMAL));

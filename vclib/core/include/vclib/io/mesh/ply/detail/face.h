@@ -80,9 +80,10 @@ void setPlyFaceWedgeTexCoords(
     if (FaceType::VERTEX_COUNT > 0 && FaceType::VERTEX_COUNT != wedges.size())
         splitFace = true;
     if (!splitFace) {
+        // convert PLY bottom-left V to VCLib top-left V
         for (uint i = 0; i < wedges.size(); ++i) {
             f.wedge(i).texCoord().u() = wedges[i].first;
-            f.wedge(i).texCoord().v() = wedges[i].second;
+            f.wedge(i).texCoord().v() = Scalar(1) - wedges[i].second;
         }
     }
     else { // the face has been splitted
@@ -100,9 +101,11 @@ void setPlyFaceWedgeTexCoords(
                         "Bad vertex index for face " + std::to_string(ff));
                 }
                 // p is the position of the vertex in the polygon
+                // convert PLY bottom-left V to VCLib top-left V
                 uint p                             = it - vids.begin();
                 m.face(ff).wedge(i).texCoord().u() = wedges[p].first;
-                m.face(ff).wedge(i).texCoord().v() = wedges[p].second;
+                m.face(ff).wedge(i).texCoord().v() =
+                    Scalar(1) - wedges[p].second;
             }
         }
     }
@@ -340,9 +343,10 @@ void writePlyFaces(
                 if constexpr (HasFaceWedgeTexCoords<MeshType>) {
                     io::writeProperty(
                         file, f.vertexCount() * 2, p.listSizeType, format);
+                    // convert VCLib top-left V to PLY bottom-left V
                     for (const auto& tc : f.wedges().texCoords()) {
                         io::writeProperty(file, tc.u(), p.type, format);
-                        io::writeProperty(file, tc.v(), p.type, format);
+                        io::writeProperty(file, 1 - tc.v(), p.type, format);
                     }
                     hasBeenWritten = true;
                 }

@@ -143,7 +143,7 @@ if __name__ == "__main__":
     vcl_modules = ['bindings', 'core', 'external', 'render']
 
     # paths in which headings should not be replaced
-    exclude_paths = ['bgfx/text/font', 'bgfx/font', 'bgfx_imgui']
+    exclude_paths = ['update/mikktspace', 'bgfx/text/font', 'bgfx/font', 'bgfx_imgui']
 
     os.chdir('../vclib/')
     for module in vcl_modules:

@@ -26,6 +26,11 @@ namespace vcl {
  * coordinate, with an additional assert that the values are in the range [0,
  * 1].
  *
+ * VCLib uses the top-left texture coordinate convention: `(0, 0)` is the
+ * top-left corner of the image and `(1, 1)` is the bottom-right corner (`+u`
+ * right, `+v` down), matching `vcl::Image`, glTF 2.0, bgfx, and modern graphics
+ * APIs (Vulkan, Direct3D, Metal, WebGPU).
+ *
  * @tparam Scalar: The scalar type of the texture coordinate components.
  *
  * @ingroup space_core

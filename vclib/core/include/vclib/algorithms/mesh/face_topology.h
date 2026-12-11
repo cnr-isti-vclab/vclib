@@ -14,6 +14,8 @@
 #include <vclib/space/core.h>
 
 #include <set>
+#include <type_traits>
+#include <vector>
 
 namespace vcl {
 
@@ -585,6 +587,114 @@ std::set<FaceType> floodFacePatch(FaceType seed, auto&& faceSelector)
         }
     }
     return faces;
+}
+
+/**
+ * @brief Splits vertices of a mesh at face corners with incompatible
+ * per-corner attributes, assigning the attribute to each (original or newly
+ * created) vertex.
+ *
+ * For each face corner `(f, c)`, this function queries the corner attribute via
+ * @p cornerAttrGetter `(f.index(), c)`. When multiple incident corners of the
+ * same vertex produce incompatible attributes (according to @p isCompatible),
+ * the vertex is duplicated (preserving all non-reference components via
+ * `importFrom(origVert, false)`), the face corner reference is updated to the
+ * new vertex, and @p assignToVertex is invoked on it.
+ *
+ * Note that unreferenced vertices are left untouched, and vertex/face
+ * adjacencies (if present) are not updated when vertices are split.
+ *
+ * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
+ * @tparam CornerAttrGetter: Callable `attr(IndexType<MeshType> faceIdx, uint
+ * cornerIdx)` returning the per-corner attribute value.
+ * @tparam CompatibilityPred: Callable `bool(const Attr&, const Attr&)`
+ * returning `true` if two corner attributes can share the same vertex.
+ * @tparam VertexAssigner: Callable `void(VertexProxy, const Attr&)` assigning
+ * the attribute to a vertex.
+ *
+ * @param[in,out] mesh: The mesh whose vertices may be split.
+ * @param[in] cornerAttrGetter: Returns the attribute for `(faceIdx,
+ * cornerIdx)`.
+ * @param[in] isCompatible: Predicate testing compatibility of two attributes.
+ * @param[in] assignToVertex: Writes the attribute to a vertex.
+ * @return The number of newly created (split) vertices.
+ *
+ * @ingroup algorithms_mesh
+ */
+template<
+    FaceMeshConcept MeshType,
+    typename CornerAttrGetter,
+    typename CompatibilityPred,
+    typename VertexAssigner>
+IndexType<MeshType> splitVerticesByCornerAttribute(
+    MeshType&           mesh,
+    CornerAttrGetter&&  cornerAttrGetter,
+    CompatibilityPred&& isCompatible,
+    VertexAssigner&&    assignToVertex)
+{
+    using IdxType = IndexType<MeshType>;
+    using AttrType = std::remove_cvref_t<
+        std::invoke_result_t<CornerAttrGetter, IdxType, uint>>;
+
+    struct VertexVariant
+    {
+        IdxType  vertexIdx;
+        AttrType attr;
+    };
+
+    // For each original vertex, track all (vertexIdx, attr) variants created so
+    // far so compatible corners can reuse the same vertex. Because addVertex()
+    // appends past origVertSize, newly created vertices are never revisited as
+    // vid on subsequent corners.
+    const IdxType origVertSize = mesh.vertexContainerSize();
+    std::vector<std::vector<VertexVariant>> vertVariants(origVertSize);
+    IdxType                                 splitCount = 0;
+
+    for (auto f : mesh.faces()) {
+        const IdxType fi = f.index();
+        const uint    nv = f.vertexCount();
+
+        for (uint c = 0; c < nv; ++c) {
+            const IdxType  vid  = f.vertexIndex(c);
+            const AttrType attr = cornerAttrGetter(fi, c);
+
+            auto& variants = vertVariants[vid];
+            if (variants.empty()) {
+                // First corner visiting this vertex: assign directly in place.
+                assignToVertex(mesh.vertex(vid), attr);
+                variants.push_back({vid, attr});
+            }
+            else {
+                // Look for an already-created variant compatible with attr.
+                IdxType matchedVid = MeshType::NULL_INDEX;
+                for (const auto& var : variants) {
+                    if (isCompatible(var.attr, attr)) {
+                        matchedVid = var.vertexIdx;
+                        break;
+                    }
+                }
+
+                if (matchedVid != MeshType::NULL_INDEX) {
+                    if (matchedVid != vid) {
+                        f.setVertex(c, matchedVid);
+                    }
+                }
+                else {
+                    // Incompatible attribute: duplicate vertex and rebind face.
+                    // Re-fetch mesh.vertex(vid) after addVertex() because
+                    // growing the vertex container may reallocate its buffers.
+                    const IdxType newVid = mesh.addVertex();
+                    mesh.vertex(newVid).importFrom(mesh.vertex(vid), false);
+                    assignToVertex(mesh.vertex(newVid), attr);
+                    f.setVertex(c, newVid);
+                    variants.push_back({newVid, attr});
+                    ++splitCount;
+                }
+            }
+        }
+    }
+
+    return splitCount;
 }
 
 } // namespace vcl

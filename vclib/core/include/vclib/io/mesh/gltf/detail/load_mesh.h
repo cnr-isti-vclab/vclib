@@ -659,7 +659,7 @@ bool loadGltfAttribute(
                 fastgltf::iterateAccessorWithIndex<Vec2>(
                     asset, accessor, [&](const Vec2& tc, std::size_t idx) {
                         m.vertex(startingVertex + idx).texCoord() =
-                            TexCoordType(tc[0], Scalar(1) - tc[1]);
+                            TexCoordType(tc[0], tc[1]);
                     });
                 return true;
             }
