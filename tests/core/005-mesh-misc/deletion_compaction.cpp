@@ -230,6 +230,14 @@ TEST_CASE("Deletion Compaction - parallelFor on non compact mesh")
         ++compactPosCount;
     });
     REQUIRE(compactPosCount == mesh.vertexCount());
+
+    // parallelFor on a non-random-access transform_view (e.g. poolSTL fallback)
+    auto transformed =
+        mesh.vertices() |
+        std::views::transform([](auto v) -> Point3f& { return v.position(); });
+    std::atomic<std::size_t> transformedCount = 0;
+    vcl::parallelFor(transformed, [&](Point3f&) { ++transformedCount; });
+    REQUIRE(transformedCount == mesh.vertexCount());
 }
 
 TEST_CASE("Deletion Compaction")

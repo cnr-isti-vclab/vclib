@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <iterator>
 #include <thread>
 #include <type_traits>
 #include <vector>
@@ -33,6 +34,14 @@ concept IndexedSkippingIterator = requires (const It& it, const It& end) {
     { end.index() } -> std::convertible_to<std::size_t>;
     it.parentContainer()->isElementDeleted(it.index());
 };
+
+template<typename It>
+concept LegacyRandomAccessIterator =
+    std::random_access_iterator<It> &&
+    requires { typename std::iterator_traits<It>::iterator_category; } &&
+    std::derived_from<
+        typename std::iterator_traits<It>::iterator_category,
+        std::random_access_iterator_tag>;
 
 template<typename Policy, typename Iterator, typename Lambda>
 void parallelForImpl(Policy&& p, Iterator begin, Iterator end, Lambda&& F)
@@ -89,7 +98,14 @@ void parallelForImpl(Policy&& p, Iterator begin, Iterator end, Lambda&& F)
         }
         return;
     }
-    std::for_each(p, begin, end, F);
+    if constexpr (LegacyRandomAccessIterator<Iterator>) {
+        std::for_each(p, begin, end, F);
+    }
+    else {
+        for (; begin != end; ++begin) {
+            F(*begin);
+        }
+    }
 }
 
 } // namespace detail

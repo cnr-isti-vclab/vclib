@@ -1354,18 +1354,22 @@ private:
             if constexpr (comp::HasComponent<CompId::POSITION, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::POSITION>()) {
-                    auto posview = this->template elements<ELEM_ID>(startFrom) |
-                                   views::positions;
-                    multiplyPointsByMatrix(posview, matrix);
+                    auto posSpan = this->Cont::elements(false)
+                                       .positions()
+                                       .span()
+                                       .subspan(startFrom);
+                    multiplyPointsByMatrix(posSpan, matrix);
                 }
             }
 
             if constexpr (comp::HasComponent<CompId::NORMAL, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::NORMAL>()) {
-                    auto norview = this->template elements<ELEM_ID>(startFrom) |
-                                   views::normals;
-                    multiplyNormalsByMatrix(norview, matrix);
+                    auto norSpan = this->Cont::elements(false)
+                                       .normals()
+                                       .span()
+                                       .subspan(startFrom);
+                    multiplyNormalsByMatrix(norSpan, matrix);
                 }
             }
 
@@ -1384,18 +1388,25 @@ private:
             if constexpr (comp::HasComponent<CompId::TANGENT, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::TANGENT>()) {
-                    auto tanview = this->template elements<ELEM_ID>(startFrom) |
-                                   views::tangents;
-                    multiplyNormalsByMatrix(tanview, matrix);
+                    auto tanSpan = this->Cont::elements(false)
+                                       .tangents()
+                                       .span()
+                                       .subspan(startFrom);
+                    using TangentPoint =
+                        std::remove_cvref_t<decltype(tanSpan[0].first)>;
+                    using TangentScalar = typename TangentPoint::ScalarType;
 
-                    Matrix33<double> m33 =
-                        matrix.template cast<double>().block(0, 0, 3, 3);
-                    if (m33.determinant() < 0) {
-                        for (auto e :
-                             this->template elements<ELEM_ID>(startFrom)) {
-                            e.tangentRightHanded() = !e.tangentRightHanded();
+                    Matrix33<TangentScalar> m33 =
+                        matrix.template cast<TangentScalar>().block(0, 0, 3, 3);
+                    const bool flipHandedness = m33.determinant() < 0;
+                    removeScalingFromMatrixInPlace(m33);
+
+                    parallelFor(tanSpan, [&](auto& t) {
+                        t.first = m33 * t.first;
+                        if (flipHandedness) {
+                            t.second = !t.second;
                         }
-                    }
+                    });
                 }
             }
 
