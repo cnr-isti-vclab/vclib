@@ -118,8 +118,10 @@ using Application = ApplicationT<ApplicationType::DEFAULT>;
  *
  * It does not run any event loop: its only purpose is to shut down the render
  * context when it goes out of scope. Viewers and drawable objects may be
- * destroyed before or after it: after the shutdown, bgfx has already released
- * their GPU resources, and destroying them does not touch the context.
+ * destroyed before or after it, as long as no other application (i.e. a new
+ * context) is created in the meantime: after the shutdown, bgfx has already
+ * released their GPU resources, and destroying them does not touch the
+ * context.
  *
  * @code{.cpp}
  * int main(int argc, char** argv) {

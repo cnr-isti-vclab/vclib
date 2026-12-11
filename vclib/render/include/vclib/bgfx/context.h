@@ -99,10 +99,16 @@ public:
      * @brief Destroys the context and shuts down bgfx, releasing all the GPU
      * resources. The Application classes call it in their destructor.
      *
-     * vclib objects that still own bgfx resources may be destroyed afterwards:
-     * they only invalidate their handles. They must not be used after a new
-     * context has been created, because their handles belong to the old one.
+     * vclib objects that still own bgfx resources may be destroyed afterwards,
+     * as long as no new context has been created in the meantime: they only
+     * invalidate their handles. Destroy them before creating a new context:
+     * bgfx reuses handle (and view id) values, so destroying them later would
+     * release resources of the new context.
      */
+    // TODO: if needed, objects that outlive a context could be detected with a
+    // context generation number: incremented at each context creation, stored
+    // by each object when it creates its handles, and compared when it
+    // destroys them (if it differs, the handles are only invalidated).
     static void shutdown();
 
     static bgfx::RendererType::Enum renderType();
