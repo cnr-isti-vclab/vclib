@@ -1151,13 +1151,13 @@ public:
      * }
      * @endcode
      *
-     * Using handles allows to access more efficiently to custom components
-     * rather accessing from an element object. However, note that references
-     * are bound to the container of the mesh.
+     * Using handles allows to access custom components directly in contiguous
+     * memory rather than performing a name lookup on every element access.
      *
-     * @note Since the handle contains references, any operation that changes
-     * the size of the container could be destructive and invalidate the
-     * references contained in the handle.
+     * @note Because the handle refers to the underlying column container rather
+     * than individual elements, it remains valid when elements are added,
+     * resized, or compacted. It is invalidated only if the custom component is
+     * deleted/replaced or the mesh is destroyed or overwritten.
      *
      * @tparam ELEM_ID: the ID of the element.
      * @tparam K: the type of the custom component.
