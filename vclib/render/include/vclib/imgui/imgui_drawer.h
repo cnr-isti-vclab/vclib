@@ -68,7 +68,15 @@ public:
     {
         // onInit runs again when Qt recreates the OpenGL context of the widget:
         // the ImGui context and backends are still valid (the font texture is
-        // shared between the Qt contexts), keep them
+        // shared between the Qt contexts), keep them.
+        // Known limitation (OpenGL 2 only, not handled): the textures are
+        // shared only if Qt::AA_ShareOpenGLContexts is set before the
+        // QApplication is created, as vcl::qt::Application does. If the
+        // application creates its own QApplication without it, Qt gives a
+        // widget moved to another top-level window a new context that does not
+        // share them: ImGui's textures (and the textures of the OpenGL 2
+        // drawable objects) belong to the destroyed context, and they are not
+        // drawn anymore.
         if (mInitialized)
             return;
 
