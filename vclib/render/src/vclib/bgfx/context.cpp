@@ -338,9 +338,11 @@ Context::Context(
         // Headless context: initialized when no window handle is provided
         mIsHeadless = true;
 #ifdef __APPLE__
-        // macOS requires a window to initialize bgfx, so we create a dummy 1x1
-        // hidden window
-        mWindowHandle = vcl::createWindow("", 1, 1, mDisplayHandle, true);
+        // bgfx (Metal) needs a surface also without a window: use a
+        // CAMetalLayer that is not attached to any window. Unlike a hidden
+        // window, it does not need the window server nor the main thread, and
+        // it is released in the destructor.
+        mWindowHandle = detail::createMetalLayer();
 #else
         mWindowHandle  = nullptr;
         mDisplayHandle = displayHandle;
@@ -415,6 +417,13 @@ Context::~Context()
     }
     mStaticUniforms.clear();
     bgfx::shutdown();
+#ifdef __APPLE__
+    if (mIsHeadless) {
+        // bgfx released its own reference to the layer in shutdown()
+        detail::releaseMetalLayer(mWindowHandle);
+        mWindowHandle = nullptr;
+    }
+#endif // __APPLE__
 }
 
 Context& Context::instance(

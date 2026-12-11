@@ -11,7 +11,6 @@
 #include <vclib/base.h>
 #include <vclib/bgfx/context.h>
 #include <vclib/bgfx/read_from_gpu_buffer.h>
-#include <vclib/bgfx/system/native_window_handle.h>
 #include <vclib/io/image.h>
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/input.h>
