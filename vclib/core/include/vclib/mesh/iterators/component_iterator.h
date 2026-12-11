@@ -17,11 +17,15 @@
 namespace vcl::mesh {
 
 /**
- * @brief Random-access iterator over a single component column in an
+ * @brief Bidirectional iterator over a single component column in an
  * ElementContainer.
  *
  * It yields references to the component data. By default, it jumps elements
  * that are marked as deleted (jumpDeleted = true).
+ *
+ * Models `std::bidirectional_iterator` (for both `iterator_concept` and
+ * `iterator_category`). For a contiguous `std::span` over a compact column,
+ * use `ComponentView::span()`.
  *
  * @tparam COMP_ID: The ID of the component to iterate over.
  * @tparam ContainerType: The type of the container (mutable or const).
@@ -92,13 +96,6 @@ public:
     }
 
     pointer operator->() const { return &(operator*()); }
-
-    friend ComponentIterator operator+(
-        std::integral auto       n,
-        const ComponentIterator& it)
-    {
-        return it + static_cast<difference_type>(n);
-    }
 };
 
 } // namespace vcl::mesh

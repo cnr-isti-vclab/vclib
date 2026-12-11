@@ -61,9 +61,14 @@ TEST_CASE("Edges - Edge Concepts")
 
     // Iterators and Ranges
     static_assert(
-        std::random_access_iterator<MyEdgeMesh::EdgeContainer::Iterator>);
+        std::bidirectional_iterator<MyEdgeMesh::EdgeContainer::Iterator>);
     static_assert(
-        std::random_access_iterator<MyEdgeMesh::EdgeContainer::ConstIterator>);
+        std::bidirectional_iterator<MyEdgeMesh::EdgeContainer::ConstIterator>);
+    static_assert(
+        std::same_as<
+            std::iterator_traits<
+                MyEdgeMesh::EdgeContainer::Iterator>::iterator_category,
+            std::input_iterator_tag>);
     static_assert(
         EdgeRangeConcept<decltype(std::declval<MyEdgeMesh>().edges())>);
     static_assert(

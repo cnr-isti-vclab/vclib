@@ -31,7 +31,8 @@ class WedgeIterator
     uint     mIndex = 0;
 
 public:
-    using iterator_category = std::random_access_iterator_tag;
+    using iterator_concept  = std::random_access_iterator_tag;
+    using iterator_category = std::input_iterator_tag;
     using value_type        = WedgeProxy<FaceType>;
     using difference_type   = std::ptrdiff_t;
     using reference         = WedgeProxy<FaceType>;

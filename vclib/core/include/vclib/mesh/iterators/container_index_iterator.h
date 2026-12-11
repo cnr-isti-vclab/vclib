@@ -11,7 +11,7 @@
 #include <vclib/base.h>
 
 #include <cassert>
-#include <compare>
+#include <concepts>
 #include <iterator>
 #include <type_traits>
 
@@ -29,18 +29,26 @@ concept ContainerIndexIteratorConcept =
     };
 
 /**
- * @brief Base class for random-access iterators that index into an
+ * @brief Base class for bidirectional iterators that index into an
  * ElementContainer.
  *
  * It manages the container pointer, current element index, skipping of deleted
- * elements, random-access movement arithmetic, and comparisons using C++23
- * deducing this.
+ * elements, bidirectional traversal (`++` and `--`), and equality comparisons
+ * using C++23 deducing this.
  *
- * @note When the iterator jumps deleted elements and the container is not
- * compact, `+=`, `-=`, `+`, `-` and the difference between two iterators have
- * linear cost, since the deleted elements must be skipped one by one. For
- * parallel iterations, use vcl::parallelFor, which handles this case
- * efficiently.
+ * Because skipping deleted elements cannot satisfy O(1) random-access
+ * arithmetic on non-compact containers, this iterator models
+ * `std::bidirectional_iterator` (`iterator_concept =
+ * std::bidirectional_iterator_tag`). Its legacy `iterator_category` is
+ * `std::bidirectional_iterator_tag` when `ReferenceType` is a real lvalue
+ * reference (e.g. `ComponentIterator`), and `std::input_iterator_tag` when
+ * `ReferenceType` is a prvalue proxy (e.g. `ElementIterator`), in full
+ * compliance with C++17 and C++20/23 iterator requirements.
+ *
+ * For parallel iteration over mesh elements or components, use
+ * `vcl::parallelFor`, which splits the underlying container index space into
+ * chunks automatically. For contiguous random-access views over a single
+ * component column, use `ComponentView::span()`.
  *
  * Derived classes (such as ElementIterator and ComponentIterator) only need to
  * provide `operator*()` and `operator->()`.
@@ -61,13 +69,16 @@ public:
     using ContainerTraits = std::remove_cv_t<ContainerType>;
     using IndexType       = ContainerTraits::IndexType;
 
-    // Modern C++ standard iterator traits
-    using difference_type   = std::ptrdiff_t;
-    using value_type        = ValueType;
-    using reference         = ReferenceType;
-    using pointer           = PointerType;
-    using iterator_concept  = std::random_access_iterator_tag;
-    using iterator_category = std::random_access_iterator_tag;
+    // Standard C++20/23 and legacy C++17 iterator traits
+    using difference_type  = std::ptrdiff_t;
+    using value_type       = ValueType;
+    using reference        = ReferenceType;
+    using pointer          = PointerType;
+    using iterator_concept = std::bidirectional_iterator_tag;
+    using iterator_category = std::conditional_t<
+        std::is_reference_v<ReferenceType>,
+        std::bidirectional_iterator_tag,
+        std::input_iterator_tag>;
 
 protected:
     ContainerType* mContainer   = nullptr;
@@ -149,99 +160,12 @@ public:
         return tmp;
     }
 
-    // Addition assignment
-    decltype(auto) operator+=(this auto&& self, difference_type n)
-    {
-        if (!self.mJumpDeleted ||
-            (self.mContainer && self.mContainer->isElementContainerCompact())) {
-            self.mIndex = static_cast<IndexType>(
-                static_cast<difference_type>(self.mIndex) + n);
-            return (self);
-        }
-        if (n > 0) {
-            while (n--) {
-                ++self;
-            }
-        }
-        else if (n < 0) {
-            while (n++) {
-                --self;
-            }
-        }
-        return (self);
-    }
-
-    // Subtraction assignment
-    decltype(auto) operator-=(this auto&& self, difference_type n)
-    {
-        return (self += -n);
-    }
-
-    // Addition
-    auto operator+(this const auto& self, std::integral auto n)
-    {
-        auto tmp = self;
-        tmp += static_cast<difference_type>(n);
-        return tmp;
-    }
-
-    // Subtraction (offset)
-    auto operator-(this const auto& self, std::integral auto n)
-    {
-        auto tmp = self;
-        tmp -= static_cast<difference_type>(n);
-        return tmp;
-    }
-
-    // Subtraction (difference between iterators)
-    template<ContainerIndexIteratorConcept OtherIt>
-    difference_type operator-(this const auto& self, const OtherIt& other)
-    {
-        return self.differenceImpl(other);
-    }
-
-    // Subscript
-    decltype(auto) operator[](this const auto& self, std::integral auto n)
-    {
-        return *(self + static_cast<difference_type>(n));
-    }
-
-    // Comparisons
+    // Equality comparison (operator!= synthesized in C++20)
     template<ContainerIndexIteratorConcept OtherIt>
     bool operator==(this const auto& self, const OtherIt& other)
     {
         return self.mIndex == other.index() &&
                self.mContainer == other.parentContainer();
-    }
-
-    template<ContainerIndexIteratorConcept OtherIt>
-    auto operator<=>(this const auto& self, const OtherIt& other)
-    {
-        return self.mIndex <=> other.index();
-    }
-
-    template<ContainerIndexIteratorConcept OtherIt>
-    bool operator<(this const auto& self, const OtherIt& other)
-    {
-        return self.mIndex < other.index();
-    }
-
-    template<ContainerIndexIteratorConcept OtherIt>
-    bool operator<=(this const auto& self, const OtherIt& other)
-    {
-        return self.mIndex <= other.index();
-    }
-
-    template<ContainerIndexIteratorConcept OtherIt>
-    bool operator>(this const auto& self, const OtherIt& other)
-    {
-        return self.mIndex > other.index();
-    }
-
-    template<ContainerIndexIteratorConcept OtherIt>
-    bool operator>=(this const auto& self, const OtherIt& other)
-    {
-        return self.mIndex >= other.index();
     }
 
 protected:
@@ -261,37 +185,6 @@ protected:
             while (mIndex > 0 && mContainer->isElementDeleted(mIndex)) {
                 --mIndex;
             }
-        }
-    }
-
-    template<typename OtherIt>
-    difference_type differenceImpl(const OtherIt& other) const
-    {
-        if (!mJumpDeleted ||
-            (mContainer && mContainer->isElementContainerCompact())) {
-            return static_cast<difference_type>(mIndex) -
-                   static_cast<difference_type>(other.index());
-        }
-        if (mIndex == other.index()) {
-            return 0;
-        }
-        if (mIndex > other.index()) {
-            auto            it   = other;
-            difference_type diff = 0;
-            while (it.index() < mIndex) {
-                ++it;
-                ++diff;
-            }
-            return diff;
-        }
-        else {
-            auto            it   = *this;
-            difference_type diff = 0;
-            while (it.index() < other.index()) {
-                ++it;
-                ++diff;
-            }
-            return -diff;
         }
     }
 };

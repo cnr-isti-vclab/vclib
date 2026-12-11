@@ -133,11 +133,8 @@ inline void testIteratorDistanceWithDeleted(MyMesh& mesh)
 
     auto vertices = mesh.vertices();
     REQUIRE(
-        static_cast<std::size_t>(vertices.end() - vertices.begin()) == active);
-    REQUIRE(
-        static_cast<std::size_t>(vertices.begin() - vertices.end()) ==
-        0 - active);
-    REQUIRE(std::ranges::distance(vertices) == static_cast<long>(active));
+        static_cast<std::size_t>(std::ranges::distance(vertices)) == active);
+    REQUIRE(vertices.size() == active);
 
     // backward iteration must skip the deleted tail
     REQUIRE(vertices.back().index() == mesh.vertexContainerSize() - 2);
@@ -155,21 +152,25 @@ inline void testIteratorDistanceWithDeleted(MyMesh& mesh)
     REQUIRE(visited == active);
     REQUIRE(!visitedDeleted);
 
-    // component views
+    // component views (span throws when skipping on non-compact mesh)
     auto positions = mesh.vertices().positions();
     REQUIRE(
-        static_cast<std::size_t>(positions.end() - positions.begin()) ==
-        active);
+        static_cast<std::size_t>(std::ranges::distance(positions)) == active);
+    REQUIRE_THROWS_AS(positions.span(), vcl::MissingCompactnessException);
 
-    // jumpDeleted = false covers the whole container
+    // jumpDeleted = false covers the whole container and allows raw span
     auto all = mesh.vertices(false);
     REQUIRE(
-        static_cast<std::size_t>(all.end() - all.begin()) ==
+        static_cast<std::size_t>(std::ranges::distance(all)) ==
         mesh.vertexContainerSize());
+    auto allPosSpan = all.positions().span();
+    REQUIRE(allPosSpan.size() == mesh.vertexContainerSize());
+    REQUIRE(allPosSpan.data() == all.positions().data());
 
     // default constructed view must not dereference a null container
     decltype(mesh.vertices().positions()) emptyView;
     REQUIRE(emptyView.begin() == emptyView.end());
+    REQUIRE(emptyView.span().empty());
 }
 
 TEST_CASE("Deletion Compaction - parallelFor on non compact mesh")
@@ -213,6 +214,22 @@ TEST_CASE("Deletion Compaction - parallelFor on non compact mesh")
     vcl::parallelFor(
         decltype(mesh.vertices().positions()) {}, [&](Point3f&) { ++count; });
     REQUIRE(count == mesh.vertexContainerSize());
+
+    // parallelFor on a compact mesh (exercises branchless chunked path)
+    mesh.compact();
+    REQUIRE(mesh.isCompact());
+    std::vector<int> compactHits(mesh.vertexCount(), 0);
+    vcl::parallelFor(mesh.vertices(), [&](auto v) { ++compactHits[v.index()]; });
+    for (std::size_t i = 0; i < compactHits.size(); ++i) {
+        REQUIRE(compactHits[i] == 1);
+    }
+    auto posSpan = mesh.vertices().positions().span();
+    REQUIRE(posSpan.size() == mesh.vertexCount());
+    std::atomic<std::size_t> compactPosCount = 0;
+    vcl::parallelFor(mesh.vertices().positions(), [&](Point3f&) {
+        ++compactPosCount;
+    });
+    REQUIRE(compactPosCount == mesh.vertexCount());
 }
 
 TEST_CASE("Deletion Compaction")

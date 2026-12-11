@@ -103,6 +103,8 @@ public:
 
     bool isCompact() const { return mContainer && mContainer->isCompact(); }
 
+    bool jumpDeleted() const noexcept { return mJumpDeleted; }
+
     template<CompId COMP_ID>
     bool isComponentAvailable() const
     {

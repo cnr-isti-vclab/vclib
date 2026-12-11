@@ -9,6 +9,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <iterator>
+#include <ranges>
+
 inline void testConstMeshColors(const MyMesh& constMesh)
 {
     // Mesh color const correctness
@@ -85,19 +88,23 @@ inline void testProxyAndComponentViewConversions(
     REQUIRE(constPosView[0] == Point3f(0.0f, 0.0f, 1.0f));
 }
 
-inline void testIteratorArithmetic(MyMesh& mesh)
+inline void testBidirectionalIteratorNavigation(MyMesh& mesh)
 {
     auto it  = mesh.vertices().begin();
-    auto it2 = it + 2;
-    // Test operator-(integral) when literal 1 is passed
-    auto it1 = it2 - 1;
+    auto it2 = std::ranges::next(it, 2);
+    REQUIRE(it2.index() == 2);
+
+    auto it1 = std::ranges::prev(it2, 1);
     REQUIRE(it1.index() == 1);
-    // Test operator-(iterator) difference
-    REQUIRE((it2 - it1) == 1);
-    REQUIRE((it1 - it) == 1);
-    // Test friend operator+(integral, it)
-    auto it1_from_left = 1 + it;
-    REQUIRE(it1_from_left == it1);
+    REQUIRE(std::ranges::distance(mesh.vertices()) == 4);
+
+    // Mutable to const iterator conversion and comparison
+    MyMesh::VertexContainer::ConstIterator cit1 = it1;
+    REQUIRE(cit1 == it1);
+    ++cit1;
+    REQUIRE(cit1 == it2);
+    --cit1;
+    REQUIRE(cit1 == it1);
 }
 
 inline void testIndexIfCompact(MyMesh& mesh)
@@ -122,6 +129,6 @@ TEST_CASE("Const Correctness")
     testConstComponentViews(constMesh);
     testConstElementProxies(mesh, constMesh);
     testProxyAndComponentViewConversions(mesh, constMesh);
-    testIteratorArithmetic(mesh);
+    testBidirectionalIteratorNavigation(mesh);
     testIndexIfCompact(mesh);
 }
