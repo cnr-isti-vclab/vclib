@@ -158,6 +158,10 @@ bool Context::isValidViewId(bgfx::ViewId viewId) const
 
 bgfx::TextureFormat::Enum Context::defaultDepthFormat()
 {
+    // creates the context, if not done yet: the supported formats are known
+    // only after bgfx::init
+    instance();
+
     const bgfx::TextureFormat::Enum depthFormats[] = {
         bgfx::TextureFormat::D24S8,
         bgfx::TextureFormat::D32FS8,
