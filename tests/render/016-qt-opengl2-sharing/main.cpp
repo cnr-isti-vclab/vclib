@@ -185,17 +185,16 @@ int checkSuccessiveApplications(int& argc, char** argv)
 
     // a texture of the next application with the name of the lost one
     vcl::qt::Application next(argc, argv);
-    const GLuint         texture = lostTexture;
     if (inSharedContext([&] {
-            createTexture(texture, OTHER_TEXTURE_SIZE);
-            return textureSize(texture);
+            createTexture(lostTexture, OTHER_TEXTURE_SIZE);
+            return textureSize(lostTexture);
         }) != OTHER_TEXTURE_SIZE) {
         std::cerr << "Could not create a texture with a given name\n";
         return 1;
     }
 
     destroyed.reset();
-    if (inSharedContext([&] { return textureSize(texture); }) !=
+    if (inSharedContext([&] { return textureSize(lostTexture); }) !=
         OTHER_TEXTURE_SIZE) {
         std::cerr << "A mesh destroyed after another application was created "
                      "deleted a texture of that application\n";
@@ -208,7 +207,7 @@ int checkSuccessiveApplications(int& argc, char** argv)
         drawn->draw();
         drawnTexture = textureOf(*drawn);
         drawnSize    = textureSize(drawnTexture);
-        otherSize    = textureSize(texture);
+        otherSize    = textureSize(lostTexture);
     });
     if (drawnSize != TEST_TEXTURE_SIZE || otherSize != OTHER_TEXTURE_SIZE) {
         std::cerr << "A mesh drawn with another application did not upload "
@@ -221,7 +220,8 @@ int checkSuccessiveApplications(int& argc, char** argv)
                      "another application\n";
         return 1;
     }
-    vcl::callWithSharedOpenGLContext([&] { glDeleteTextures(1, &texture); });
+    vcl::callWithSharedOpenGLContext(
+        [&] { glDeleteTextures(1, &lostTexture); });
     return 0;
 }
 
@@ -271,8 +271,9 @@ int checkThrowingFunction(int& argc, char** argv)
 }
 
 /**
- * @brief Test the OpenGL 2 resources of the Qt viewers, and the ones of meshes
- * that outlive their application.
+ * @brief Test the OpenGL 2 resources of the Qt viewers, the ones of meshes
+ * that outlive their application, and that a function that throws in the
+ * shared context restores the previous context.
  */
 int main(int argc, char** argv)
 {

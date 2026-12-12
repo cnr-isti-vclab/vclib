@@ -209,15 +209,14 @@ int checkSuccessiveApplications(int& argc, char** argv)
     // a texture of the next application with the name of the lost one
     vcl::glfw::Application next(argc, argv);
     glfwMakeContextCurrent(next.openGLShareWindow());
-    const GLuint texture = lostTexture;
-    createTexture(texture, OTHER_TEXTURE_SIZE);
-    if (textureSize(texture) != OTHER_TEXTURE_SIZE) {
+    createTexture(lostTexture, OTHER_TEXTURE_SIZE);
+    if (textureSize(lostTexture) != OTHER_TEXTURE_SIZE) {
         std::cerr << "Could not create a texture with a given name\n";
         return 1;
     }
 
     destroyed.reset();
-    if (textureSize(texture) != OTHER_TEXTURE_SIZE) {
+    if (textureSize(lostTexture) != OTHER_TEXTURE_SIZE) {
         std::cerr << "A mesh destroyed after another application was created "
                      "deleted a texture of that application\n";
         return 1;
@@ -226,7 +225,7 @@ int checkSuccessiveApplications(int& argc, char** argv)
     drawn->draw();
     const GLuint drawnTexture = textureOf(*drawn);
     if (textureSize(drawnTexture) != TEST_TEXTURE_SIZE ||
-        textureSize(texture) != OTHER_TEXTURE_SIZE) {
+        textureSize(lostTexture) != OTHER_TEXTURE_SIZE) {
         std::cerr << "A mesh drawn with another application did not upload "
                      "its textures again\n";
         return 1;
@@ -237,7 +236,7 @@ int checkSuccessiveApplications(int& argc, char** argv)
                      "another application\n";
         return 1;
     }
-    glDeleteTextures(1, &texture);
+    glDeleteTextures(1, &lostTexture);
     return 0;
 }
 
@@ -267,8 +266,9 @@ int checkThrowingFunction(int& argc, char** argv)
 }
 
 /**
- * @brief Test the OpenGL 2 resources shared by the GLFW windows, and the ones
- * of meshes that outlive their application.
+ * @brief Test the OpenGL 2 resources shared by the GLFW windows, the ones of
+ * meshes that outlive their application, and that a function that throws in
+ * the shared context restores the previous context.
  */
 int main(int argc, char** argv)
 {

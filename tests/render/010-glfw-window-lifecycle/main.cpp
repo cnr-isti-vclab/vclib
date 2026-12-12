@@ -143,11 +143,13 @@ bool closedOnce(unsigned expected, const char* when)
 }
 
 /**
- * @brief Test repainting on resize and repeated swap-chain updates after
- * closing the default window, that the window hints set before creating the
- * first window are kept, and that the drawers of a window are closed once,
- * with the window alive: when it is closed, when it is destroyed, or when the
- * application is destroyed.
+ * @brief Test the lifecycle of the GLFW windows: that the window hints set
+ * before creating the first window are kept, repainting on resize, repeated
+ * swap-chain updates, and that the drawers of a window are closed once, with
+ * the window alive: when it is closed, when it is destroyed, when the
+ * application closes it (also when the close of a drawer throws, or destroys
+ * another window), or when the application is destroyed. Also test that no
+ * window can be created without an application.
  */
 int main(int argc, char** argv)
 {
