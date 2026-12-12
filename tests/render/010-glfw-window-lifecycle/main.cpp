@@ -13,9 +13,11 @@
 #include <vclib/render/render_app.h>
 
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 
 // written by the drawers when they are closed, read after their destruction
 unsigned closes      = 0;
@@ -72,6 +74,37 @@ using ThrowingWindow = vcl::RenderApp<
     vcl::Canvas,
     PaintCounter,
     ThrowingClose>;
+
+template<typename App>
+class PreviewOwner : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+    std::unique_ptr<App> preview;
+
+    void onClose() override { preview.reset(); }
+};
+
+bool testCloseWithPreview(vcl::glfw::Application& app)
+{
+    using Viewer =
+        vcl::RenderApp<vcl::glfw::WindowManager, vcl::Canvas, PreviewOwner>;
+    auto owner   = std::make_unique<Viewer>();
+    auto preview = std::make_unique<Viewer>();
+    // Put the preview immediately after its owner in the window registry.
+    if (std::less<vcl::glfw::WindowManagerBase*> {}(preview.get(), owner.get()))
+        owner.swap(preview);
+    owner->preview = std::move(preview);
+
+    glfwSetWindowShouldClose(owner->glfwWindow(), GLFW_TRUE);
+    glfwSetWindowShouldClose(owner->preview->glfwWindow(), GLFW_TRUE);
+    app.exec();
+    if (owner->glfwWindow() || owner->preview) {
+        std::cerr << "Closing the owner did not close both windows\n";
+        return false;
+    }
+    return true;
+}
 
 bool testResizeCallback(Window& window)
 {
@@ -202,6 +235,9 @@ int main(int argc, char** argv)
         app->exec();
     }
     if (!closedOnce(4, "when the close of another drawer threw"))
+        return 1;
+
+    if (!testCloseWithPreview(*app))
         return 1;
 
     // outliving the application

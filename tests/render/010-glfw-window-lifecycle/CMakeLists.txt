@@ -6,13 +6,13 @@
 # obtain one at https://mozilla.org/MPL/2.0/.
 
 vclib_add_test(
-    010-glfw-window-resize
+    010-glfw-window-lifecycle
     MODULE render
     SOURCES main.cpp
 )
 
 # This test requires an interactive desktop; opt in with
 # VCLIB_RUN_GLFW_WINDOW_TESTS=1.
-if(TEST 010-glfw-window-resize)
-    set_tests_properties(010-glfw-window-resize PROPERTIES SKIP_RETURN_CODE 77)
+if(TEST 010-glfw-window-lifecycle)
+    set_tests_properties(010-glfw-window-lifecycle PROPERTIES SKIP_RETURN_CODE 77)
 endif()
