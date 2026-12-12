@@ -26,7 +26,6 @@
 #endif
 
 #include <cstdint>
-#include <iostream>
 #include <utility>
 #include <vector>
 
@@ -46,24 +45,12 @@ inline TextureSize textureSize(GLuint texture)
     return {width, height};
 }
 
-// the texture names searched by findTexture() are below this one
-constexpr GLuint SEARCHED_TEXTURE_NAMES = 4096;
-
-// name of a texture with the given size in the current context, 0 if there is
-// none. OpenGL cannot list the textures, and the meshes do not expose their
-// names: this searches the names from 1 to SEARCHED_TEXTURE_NAMES - 1, where
-// the drivers usually allocate the first names of a share group (OpenGL does
-// not require it), and says so on the standard error if it finds none.
-inline GLuint findTexture(TextureSize size)
+// name of the texture of a mesh made by texturedTriangle(), 0 if it has not
+// been uploaded in the share group of the current application
+inline GLuint textureOf(const vcl::DrawableMesh<vcl::TriMesh>& mesh)
 {
-    for (GLuint texture = 1; texture < SEARCHED_TEXTURE_NAMES; ++texture) {
-        if (glIsTexture(texture) && textureSize(texture) == size)
-            return texture;
-    }
-    std::cerr << "No texture of size " << size.first << "x" << size.second
-              << " among the names below " << SEARCHED_TEXTURE_NAMES
-              << " (the driver may allocate texture names above them)\n";
-    return 0;
+    const std::vector<vcl::uint> names = mesh.textureNames();
+    return names.size() == 1 ? names.front() : 0;
 }
 
 // creates a texture with the given name and size in the current context: in an

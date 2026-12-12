@@ -101,8 +101,8 @@ int checkSharedResources(int& argc, char** argv)
     first->makeCurrent();
     mesh->draw();
     otherMesh->draw();
-    const GLuint meshTexture  = findTexture(MESH_TEXTURE_SIZE);
-    const GLuint otherTexture = findTexture(OTHER_TEXTURE_SIZE);
+    const GLuint meshTexture  = textureOf(*mesh);
+    const GLuint otherTexture = textureOf(*otherMesh);
     second->makeCurrent();
     if (meshTexture == 0 || otherTexture == 0 ||
         textureSize(meshTexture) != MESH_TEXTURE_SIZE ||
@@ -175,10 +175,10 @@ int checkSuccessiveApplications(int& argc, char** argv)
     const GLuint lostTexture = inSharedContext([&] {
         destroyed->draw();
         drawn->draw();
-        return findTexture(MESH_TEXTURE_SIZE);
+        return textureOf(*destroyed);
     });
     if (lostTexture == 0) {
-        std::cerr << "The texture of a mesh was not found\n";
+        std::cerr << "A drawn mesh did not upload its texture\n";
         return 1;
     }
     app.reset();
@@ -203,13 +203,14 @@ int checkSuccessiveApplications(int& argc, char** argv)
     }
 
     GLuint      drawnTexture = 0;
-    TextureSize otherSize;
+    TextureSize drawnSize, otherSize;
     vcl::callWithSharedOpenGLContext([&] {
         drawn->draw();
-        drawnTexture = findTexture(TEST_TEXTURE_SIZE);
+        drawnTexture = textureOf(*drawn);
+        drawnSize    = textureSize(drawnTexture);
         otherSize    = textureSize(texture);
     });
-    if (drawnTexture == 0 || otherSize != OTHER_TEXTURE_SIZE) {
+    if (drawnSize != TEST_TEXTURE_SIZE || otherSize != OTHER_TEXTURE_SIZE) {
         std::cerr << "A mesh drawn with another application did not upload "
                      "its textures again\n";
         return 1;

@@ -151,6 +151,19 @@ public:
 
     using AbstractDrawableMesh::boundingBox;
 
+    /**
+     * @brief Returns the OpenGL names of the textures of the mesh, uploaded
+     * when it is first drawn with a textured surface. The vector is empty
+     * before, and after the application whose share group holds them has been
+     * destroyed (see sharedOpenGLContextGeneration()).
+     */
+    std::vector<uint> textureNames() const
+    {
+        if (mTexturesGeneration != sharedOpenGLContextGeneration())
+            return {};
+        return mTextID;
+    }
+
     // AbstractDrawableMesh implementation
 
     void updateRenderSettingsCapabilities() override

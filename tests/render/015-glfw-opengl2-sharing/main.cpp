@@ -125,7 +125,7 @@ int checkSharedResources(int& argc, char** argv)
         texturedTriangle(MESH_TEXTURE_SIZE));
     glfwMakeContextCurrent(first->glfwWindow());
     mesh->draw();
-    const GLuint meshTexture = findTexture(MESH_TEXTURE_SIZE);
+    const GLuint meshTexture = textureOf(*mesh);
     glfwMakeContextCurrent(second->glfwWindow());
     if (meshTexture == 0 || textureSize(meshTexture) != MESH_TEXTURE_SIZE) {
         std::cerr << "The texture of a mesh drawn in a window is not valid in "
@@ -199,9 +199,9 @@ int checkSuccessiveApplications(int& argc, char** argv)
     auto drawn = std::make_unique<Mesh>(texturedTriangle(TEST_TEXTURE_SIZE));
     destroyed->draw();
     drawn->draw();
-    const GLuint lostTexture = findTexture(MESH_TEXTURE_SIZE);
+    const GLuint lostTexture = textureOf(*destroyed);
     if (lostTexture == 0) {
-        std::cerr << "The texture of a mesh was not found\n";
+        std::cerr << "A drawn mesh did not upload its texture\n";
         return 1;
     }
     app.reset();
@@ -224,8 +224,9 @@ int checkSuccessiveApplications(int& argc, char** argv)
     }
 
     drawn->draw();
-    const GLuint drawnTexture = findTexture(TEST_TEXTURE_SIZE);
-    if (drawnTexture == 0 || textureSize(texture) != OTHER_TEXTURE_SIZE) {
+    const GLuint drawnTexture = textureOf(*drawn);
+    if (textureSize(drawnTexture) != TEST_TEXTURE_SIZE ||
+        textureSize(texture) != OTHER_TEXTURE_SIZE) {
         std::cerr << "A mesh drawn with another application did not upload "
                      "its textures again\n";
         return 1;
