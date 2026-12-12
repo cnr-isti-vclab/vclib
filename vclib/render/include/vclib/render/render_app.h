@@ -47,7 +47,8 @@ namespace vcl {
  *    or, if the window manager defers it (Qt with OpenGL 2), when the window
  *    is first shown. If an `onInit()` throws, the drawers already initialized
  *    (in reverse order) and the canvas are closed, the RenderApp is closed as
- *    in step 4, and the exception propagates.
+ *    in step 4, and the exception propagates. The same happens if the first
+ *    `onResize()` of the drawers (see step 3) throws.
  * 3. Rendering: resize, paint and input events reach the canvas and the
  *    drawers only between initialization and close. The canvas receives the
  *    resizes also before the initialization; the drawers receive the last
@@ -254,9 +255,10 @@ private:
     /***** Member functions called by WindowManagerType *****/
     // Documentation is in the RenderApp::WM inner class
 
-    // If an onInit throws, the drawers already initialized and the canvas are
-    // closed, in reverse order, before rethrowing, and the state becomes
-    // CLOSED: nothing is forwarded any more.
+    // If an onInit, or the delivery of the last resize received before the
+    // initialization, throws, what has been initialized is closed, in reverse
+    // order, before rethrowing, and the state becomes CLOSED: nothing is
+    // forwarded any more.
     void initRender()
     {
         if (mRenderState != RenderState::NONE)
@@ -284,7 +286,13 @@ private:
         if (mPendingDrawersSize) {
             const Point2<uint> size = *mPendingDrawersSize;
             mPendingDrawersSize.reset();
-            cnvResizeDrawers(size.x(), size.y());
+            try {
+                cnvResizeDrawers(size.x(), size.y());
+            }
+            catch (...) {
+                wmClose();
+                throw;
+            }
         }
     }
 
@@ -618,8 +626,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * context at each paint. A window manager that does not defer
      * initialization does not call it: the RenderApp constructor initializes.
      *
-     * If an `onInit()` throws, the RenderApp closes what has been initialized
-     * and ignores the following calls, and the exception propagates.
+     * If an `onInit()`, or the first `onResize()` of the drawers, throws, the
+     * RenderApp closes what has been initialized and ignores the following
+     * calls, and the exception propagates.
      */
     static void init(RenderApp* r)
     {

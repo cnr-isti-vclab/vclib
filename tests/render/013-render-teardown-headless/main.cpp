@@ -194,6 +194,64 @@ TEST_CASE("A throwing onInit closes what was initialized")
     REQUIRE(events == expected);
 }
 
+// a drawer that resizes the window during its initialization
+template<typename App>
+class ResizingDrawer : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onInit(vcl::uint) override
+    {
+        events.push_back("init resizing drawer");
+        static_cast<App*>(this)->resize(640, 480);
+    }
+
+    void onClose() override { events.push_back("close resizing drawer"); }
+};
+
+template<typename App>
+class ThrowingResizeDrawer : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onInit(vcl::uint) override { events.push_back("init drawer"); }
+
+    void onResize(vcl::uint, vcl::uint) override
+    {
+        throw std::runtime_error("onResize");
+    }
+
+    void onClose() override { events.push_back("close drawer"); }
+};
+
+using ResizeThrowingViewer = vcl::RenderApp<
+    vcl::HeadlessManager,
+    CanvasProbe,
+    ResizingDrawer,
+    ThrowingResizeDrawer>;
+
+// The drawers receive a resize received during the initialization right after
+// it, in the constructor: if that throws, all the drawers are closed, in
+// reverse order, then the canvas, and the exception propagates.
+TEST_CASE("A throwing first resize closes what was initialized")
+{
+    vcl::HeadlessApplication app;
+    events.clear();
+    REQUIRE_THROWS_AS(
+        ResizeThrowingViewer("Throwing", 320, 240), std::runtime_error);
+    const std::vector<std::string> expected = {
+        "init canvas",
+        "init resizing drawer",
+        "resize canvas",
+        "init drawer",
+        "close drawer",
+        "close resizing drawer",
+        "close canvas"};
+    REQUIRE(events == expected);
+}
+
 // A headless window manager that defers the initialization, like the Qt ones
 // with OpenGL 2: it initializes when told.
 template<typename App>
