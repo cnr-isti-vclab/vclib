@@ -127,7 +127,7 @@ TEST_CASE("Drawers are initialized and closed once")
     }
 }
 
-// the initializations and closes of the probes below, in order
+// the initializations, resizes and closes of the probes below, in order
 std::vector<std::string> events;
 
 template<typename App>
@@ -142,6 +142,12 @@ public:
     {
         Base::onInit();
         events.push_back("init canvas");
+    }
+
+    void onResize(vcl::uint width, vcl::uint height)
+    {
+        events.push_back("resize canvas");
+        Base::onResize(width, height);
     }
 
     void onClose()
@@ -207,6 +213,8 @@ public:
 
     void paint() { App::WM::paint(app()); }
 
+    void close() { App::WM::close(app()); }
+
 private:
     App* app() { return static_cast<App*>(this); }
 };
@@ -267,4 +275,43 @@ TEST_CASE("A resize before the initialization reaches the drawers")
     DeferredViewer other("Deferred", 120, 80);
     other.initialize();
     REQUIRE(other.resizes == 0);
+}
+
+using DeferredProbeViewer =
+    vcl::RenderApp<DeferredManager, CanvasProbe, DrawerProbe>;
+
+// A window closed before the initialization is never initialized: the
+// following calls of the window manager are ignored.
+TEST_CASE("A window closed before the initialization is never initialized")
+{
+    vcl::HeadlessApplication app;
+    events.clear();
+    {
+        DeferredProbeViewer viewer("Closed early", 320, 240);
+        viewer.close();
+        viewer.resize(640, 480);
+        viewer.initialize();
+    }
+    REQUIRE(events.empty());
+}
+
+using DeferredThrowingViewer =
+    vcl::RenderApp<DeferredManager, CanvasProbe, DrawerProbe, ThrowingDrawer>;
+
+// After an onInit has thrown, the calls of the window manager are ignored: the
+// canvas is neither resized after its close nor initialized again.
+TEST_CASE("A failed initialization closes the viewer")
+{
+    vcl::HeadlessApplication app;
+    DeferredThrowingViewer   viewer("Throwing", 320, 240);
+    events.clear();
+    REQUIRE_THROWS_AS(viewer.initialize(), std::runtime_error);
+    const std::vector<std::string> expected = {
+        "init canvas", "init drawer", "close drawer", "close canvas"};
+    REQUIRE(events == expected);
+
+    events.clear();
+    viewer.resize(640, 480);
+    viewer.initialize();
+    REQUIRE(events.empty());
 }

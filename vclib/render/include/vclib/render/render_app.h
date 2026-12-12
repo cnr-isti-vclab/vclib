@@ -46,8 +46,8 @@ namespace vcl {
  *    once, when the rendering context is ready: at the end of the constructor
  *    or, if the window manager defers it (Qt with OpenGL 2), when the window
  *    is first shown. If an `onInit()` throws, the drawers already initialized
- *    (in reverse order) and the canvas are closed, and the exception
- *    propagates.
+ *    (in reverse order) and the canvas are closed, the RenderApp is closed as
+ *    in step 4, and the exception propagates.
  * 3. Rendering: resize, paint and input events reach the canvas and the
  *    drawers only between initialization and close. The canvas receives the
  *    resizes also before the initialization; the drawers receive the last
@@ -56,7 +56,8 @@ namespace vcl {
  *    called once, only if they have been initialized: when the window manager
  *    destroys the window (glfw: when the user closes it, or when the
  *    glfw::Application is destroyed), or else at the beginning of the
- *    RenderApp destructor. After the close, the RenderApp can only be
+ *    RenderApp destructor. A window closed before the initialization is
+ *    never initialized. After the close, the RenderApp can only be
  *    destroyed.
  * 5. Destruction: the drawers, in reverse order, the canvas, then the window
  *    manager.
@@ -102,10 +103,11 @@ class RenderApp :
         (DrawerConcept<Drawers<RenderApp>> && ...),
         "All the Drawer types must satisfy the DrawerConcept.");
 
-    // Lifecycle of the canvas and the drawers, NONE -> INITIALIZED -> CLOSED.
-    // NONE: only the canvas receives resizes, the drawers receive the last one
-    // when initialized. INITIALIZED: everything is forwarded. CLOSED: nothing
-    // is forwarded.
+    // Lifecycle of the canvas and the drawers, NONE -> INITIALIZED -> CLOSED,
+    // or NONE -> CLOSED when the window is closed before the initialization or
+    // the initialization fails. NONE: only the canvas receives resizes, the
+    // drawers receive the last one when initialized. INITIALIZED: everything
+    // is forwarded. CLOSED: nothing is forwarded.
     enum class RenderState { NONE, INITIALIZED, CLOSED };
 
     KeyModifiers mKeyModifiers = {KeyModifier::NO_MODIFIER};
@@ -253,18 +255,26 @@ private:
     // Documentation is in the RenderApp::WM inner class
 
     // If an onInit throws, the drawers already initialized and the canvas are
-    // closed, in reverse order, before rethrowing: the state stays NONE.
+    // closed, in reverse order, before rethrowing, and the state becomes
+    // CLOSED: nothing is forwarded any more.
     void initRender()
     {
         if (mRenderState != RenderState::NONE)
             return;
 
-        CanvasType::onInit();
+        try {
+            CanvasType::onInit();
+        }
+        catch (...) {
+            mRenderState = RenderState::CLOSED;
+            throw;
+        }
         if constexpr (sizeof...(Drawers) > 0) {
             try {
                 initDrawers<Drawers...>();
             }
             catch (...) {
+                mRenderState = RenderState::CLOSED;
                 CanvasType::onClose();
                 throw;
             }
@@ -344,9 +354,11 @@ private:
 
     void wmClose()
     {
-        if (mRenderState != RenderState::INITIALIZED)
+        // a window closed before the initialization is never initialized
+        const bool initialized = mRenderState == RenderState::INITIALIZED;
+        mRenderState           = RenderState::CLOSED;
+        if (!initialized)
             return;
-        mRenderState = RenderState::CLOSED;
 
         // release the resources of the drawers (in reverse order of
         // initialization), then the ones of the canvas
@@ -605,6 +617,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * calls do nothing. The canvas and the drawers set the state of the new
      * context at each paint. A window manager that does not defer
      * initialization does not call it: the RenderApp constructor initializes.
+     *
+     * If an `onInit()` throws, the RenderApp closes what has been initialized
+     * and ignores the following calls, and the exception propagates.
      */
     static void init(RenderApp* r)
     {
@@ -651,7 +666,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * reverse order) and to the CanvasType, by calling their `onClose()` member
      * function, that must release the resources bound to the window. It does
      * so only once, and only if they have been initialized; later calls of any
-     * RenderApp::WM member function are ignored.
+     * RenderApp::WM member function are ignored, also when the window is
+     * closed before the initialization.
      *
      * Window managers whose native window lives as long as the RenderApp do not
      * need to call it: the RenderApp destructor closes the canvas and the

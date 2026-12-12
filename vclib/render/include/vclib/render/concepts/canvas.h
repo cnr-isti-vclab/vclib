@@ -47,7 +47,8 @@ namespace vcl {
  *   that may already acquire the resources of the window here);
  * - `onInit`: once, when the rendering context is ready;
  * - `onResize`: when the window is resized, also before `onInit`, never after
- *   `onClose`;
+ *   `onClose` or after an `onInit` (of the canvas or of a drawer) that has
+ *   thrown;
  * - `onPaint`: only between `onInit` and `onClose`;
  * - `onClose`: once, only if `onInit` has returned, with the window alive;
  * - destructor: it releases what is still acquired, because `onClose` may not

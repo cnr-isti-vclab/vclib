@@ -25,7 +25,7 @@ namespace vcl {
  *   shown: a window that is never shown is never initialized. If the
  *   `onInit` of a drawer throws, the drawers initialized before it are
  *   closed, in reverse order, then the canvas; its own `onClose` is not
- *   called.
+ *   called, and no other member function is called afterwards.
  * - `onResize`, the draw member functions (`onDraw`, `onDrawContent`,
  *   `onDrawId`, `onPostDraw`) and the input events are called only after
  *   `onInit` and before `onClose`. If the window has been resized before
