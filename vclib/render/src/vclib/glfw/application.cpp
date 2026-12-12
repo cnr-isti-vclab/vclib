@@ -205,8 +205,10 @@ int Application::exec() {
             WindowManagerBase* win = *it;
             if (win->shouldClose()) {
                 // unregistered first, in case its close throws
-                it = mWindows.erase(it);
+                mWindows.erase(it);
                 win->destroyWindow();
+                // A close callback may have destroyed the next window.
+                it = mWindows.upper_bound(win);
             } else {
                 ++it;
             }
