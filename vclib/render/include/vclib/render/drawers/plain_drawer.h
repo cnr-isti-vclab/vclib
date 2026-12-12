@@ -28,7 +28,9 @@ namespace vcl {
  *   called.
  * - `onResize`, the draw member functions (`onDraw`, `onDrawContent`,
  *   `onDrawId`, `onPostDraw`) and the input events are called only after
- *   `onInit` and before `onClose`.
+ *   `onInit` and before `onClose`. If the window has been resized before
+ *   `onInit`, `onResize` is called with the last size right after it, before
+ *   the first draw.
  * - `onClose()` is called once, only if `onInit` has returned: when the
  *   window manager destroys the window (glfw: when the user closes it, or when
  *   the glfw::Application is destroyed), or else when the RenderApp is

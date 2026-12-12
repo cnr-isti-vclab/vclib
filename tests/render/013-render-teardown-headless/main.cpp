@@ -187,3 +187,84 @@ TEST_CASE("A throwing onInit closes what was initialized")
         "init canvas", "init drawer", "close drawer", "close canvas"};
     REQUIRE(events == expected);
 }
+
+// A headless window manager that defers the initialization, like the Qt ones
+// with OpenGL 2: it initializes when told.
+template<typename App>
+class DeferredManager : public vcl::HeadlessManager<App>
+{
+public:
+    static constexpr bool DEFER_RENDER_INIT = true;
+
+    using vcl::HeadlessManager<App>::HeadlessManager;
+
+    void initialize() { App::WM::init(app()); }
+
+    void resize(vcl::uint width, vcl::uint height)
+    {
+        App::WM::resize(app(), width, height);
+    }
+
+    void paint() { App::WM::paint(app()); }
+
+private:
+    App* app() { return static_cast<App*>(this); }
+};
+
+template<typename App>
+class ResizeProbe : public vcl::PlainDrawer<App>
+{
+public:
+    vcl::Point2<vcl::uint> drawerSize;
+    unsigned               resizes = 0;
+
+    // the sizes of the drawer and of the canvas at the first draw
+    vcl::Point2<vcl::uint> drawerSizeAtDraw;
+    vcl::Point2<vcl::uint> canvasSizeAtDraw;
+
+    ResizeProbe() = default;
+
+    ResizeProbe(vcl::uint width, vcl::uint height) :
+            vcl::PlainDrawer<App>(width, height), drawerSize(width, height)
+    {
+    }
+
+    void onResize(vcl::uint width, vcl::uint height) override
+    {
+        drawerSize = {width, height};
+        ++resizes;
+    }
+
+    void onDraw(vcl::uint) override
+    {
+        if (canvasSizeAtDraw == vcl::Point2<vcl::uint>()) {
+            drawerSizeAtDraw = drawerSize;
+            canvasSizeAtDraw = App::DRW::canvasSize(static_cast<App*>(this));
+        }
+    }
+};
+
+using DeferredViewer = vcl::
+    RenderApp<DeferredManager, vcl::Canvas, vcl::ViewerDrawer, ResizeProbe>;
+
+// With a deferred initialization, the drawers receive the last resize before
+// it right after it, before the first paint.
+TEST_CASE("A resize before the initialization reaches the drawers")
+{
+    vcl::HeadlessApplication app;
+    DeferredViewer           viewer("Deferred", 120, 80);
+    viewer.resize(320, 240);
+    viewer.resize(640, 480);
+    REQUIRE(viewer.resizes == 0);
+
+    viewer.initialize();
+    REQUIRE(viewer.resizes == 1);
+    viewer.paint();
+    REQUIRE(viewer.canvasSizeAtDraw == vcl::Point2<vcl::uint>(640, 480));
+    REQUIRE(viewer.drawerSizeAtDraw == vcl::Point2<vcl::uint>(640, 480));
+
+    // without resizes before the initialization, the drawers receive none
+    DeferredViewer other("Deferred", 120, 80);
+    other.initialize();
+    REQUIRE(other.resizes == 0);
+}

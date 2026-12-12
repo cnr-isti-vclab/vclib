@@ -17,6 +17,8 @@
 
 #include <vclib/space/core/point.h>
 
+#include <optional>
+
 namespace vcl {
 
 /**
@@ -47,7 +49,9 @@ namespace vcl {
  *    (in reverse order) and the canvas are closed, and the exception
  *    propagates.
  * 3. Rendering: resize, paint and input events reach the canvas and the
- *    drawers only between initialization and close.
+ *    drawers only between initialization and close. The canvas receives the
+ *    resizes also before the initialization; the drawers receive the last
+ *    one right after it, before the first paint.
  * 4. Close: `onClose()` of each drawer, in reverse order, then of the canvas,
  *    called once, only if they have been initialized: when the window manager
  *    destroys the window (glfw: when the user closes it, or when the
@@ -99,12 +103,16 @@ class RenderApp :
         "All the Drawer types must satisfy the DrawerConcept.");
 
     // Lifecycle of the canvas and the drawers, NONE -> INITIALIZED -> CLOSED.
-    // NONE: only the canvas receives resizes. INITIALIZED: everything is
-    // forwarded. CLOSED: nothing is forwarded.
+    // NONE: only the canvas receives resizes, the drawers receive the last one
+    // when initialized. INITIALIZED: everything is forwarded. CLOSED: nothing
+    // is forwarded.
     enum class RenderState { NONE, INITIALIZED, CLOSED };
 
     KeyModifiers mKeyModifiers = {KeyModifier::NO_MODIFIER};
     RenderState  mRenderState  = RenderState::NONE;
+
+    // the last size received before the initialization, for the drawers
+    std::optional<Point2<uint>> mPendingDrawersSize;
 
     // hide CanvasType member functions
     using CanvasType::onInit;
@@ -262,6 +270,12 @@ private:
             }
         }
         mRenderState = RenderState::INITIALIZED;
+
+        if (mPendingDrawersSize) {
+            const Point2<uint> size = *mPendingDrawersSize;
+            mPendingDrawersSize.reset();
+            cnvResizeDrawers(size.x(), size.y());
+        }
     }
 
     template<
@@ -294,6 +308,8 @@ private:
         CanvasType::onResize(width, height);
         if (mRenderState == RenderState::INITIALIZED)
             cnvResizeDrawers(width, height);
+        else
+            mPendingDrawersSize = Point2<uint>(width, height);
     }
 
     void wmPaint()
@@ -600,8 +616,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * @brief The WindowManagerType calls this member function when the window
      * is resized, telling the new width and height in pixels. The RenderApp
      * propagates the resize event to the CanvasType (also before the
-     * initialization) and to each Drawer object (only after it), by calling
-     * the `onResize(uint, uint)` member function.
+     * initialization) and to each Drawer object (only after it: the drawers
+     * receive the last size received before the initialization right after
+     * it), by calling the `onResize(uint, uint)` member function.
      *
      * @param width
      * @param height
