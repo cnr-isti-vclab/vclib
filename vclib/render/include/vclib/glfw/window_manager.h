@@ -87,7 +87,6 @@ public:
         }
 
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
-        // must be done before setting the window hints
         glfwApp->initBgfxContext();
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
         glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);

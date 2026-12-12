@@ -74,6 +74,24 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
     if (!glfwInit()) {
         throw std::runtime_error("Failed to initialize GLFW");
     }
+
+    // The hidden window is created now, because creating a window resets
+    // the window hints: the hints that the caller sets before creating a
+    // viewer are kept.
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    // default surface of bgfx, see initBgfxContext()
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    mBgfxDefaultWindow = glfwCreateWindow(1, 1, "", nullptr, nullptr);
+#endif
+    glfwDefaultWindowHints();
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    if (!hiddenWindow()) {
+        glfwTerminate();
+        s_instance = nullptr;
+        throw std::runtime_error("Failed to create the hidden GLFW window");
+    }
+#endif
 }
 
 Application::~Application() {
@@ -105,15 +123,6 @@ void Application::initBgfxContext()
 {
     const bool initializing = !vcl::Context::isInitialized();
     if (initializing) {
-        if (!mBgfxDefaultWindow) {
-            glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-            glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-            mBgfxDefaultWindow = glfwCreateWindow(1, 1, "", nullptr, nullptr);
-            glfwDefaultWindowHints();
-            if (!mBgfxDefaultWindow)
-                throw std::runtime_error(
-                    "Failed to create bgfx default GLFW window");
-        }
         vcl::Context::init(
             detail::WindowManagerNative::winId(mBgfxDefaultWindow),
             detail::WindowManagerNative::displayId(),
@@ -121,9 +130,8 @@ void Application::initBgfxContext()
     }
     else if (
         !vcl::Context::instance().isHeadless() &&
-        (!mBgfxDefaultWindow ||
-         !vcl::Context::instance().isDefaultWindow(
-             detail::WindowManagerNative::winId(mBgfxDefaultWindow)))) {
+        !vcl::Context::instance().isDefaultWindow(
+            detail::WindowManagerNative::winId(mBgfxDefaultWindow))) {
         throw std::runtime_error(
             "GLFW windows require a bgfx context initialized by GLFW or "
             "a headless bgfx context");

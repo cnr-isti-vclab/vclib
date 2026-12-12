@@ -63,6 +63,15 @@ private:
     GLFWwindow* mBgfxDefaultWindow = nullptr;
 #endif
 
+    GLFWwindow* hiddenWindow() const
+    {
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+        return mBgfxDefaultWindow;
+#else
+        return nullptr;
+#endif
+    }
+
     // Centralized static GLFW callbacks
     static void framebufferSizeCallback(GLFWwindow* window, int width, int height);
     static void contentScaleCallback(GLFWwindow* window, float xscale, float yscale);
