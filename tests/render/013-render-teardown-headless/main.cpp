@@ -9,6 +9,7 @@
 
 #include <vclib/bgfx/context.h>
 #include <vclib/render/application.h>
+#include <vclib/render/canvas.h>
 #include <vclib/render/drawable/drawable_mesh.h>
 #include <vclib/render/drawers/plain_drawer.h>
 #include <vclib/render/drawers/viewer_drawer.h>
@@ -20,6 +21,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 // Render objects can be created before any viewer, and destroyed before or
 // after the application that shuts down the context.
@@ -121,4 +125,65 @@ TEST_CASE("Drawers are initialized and closed once")
         REQUIRE(lifecycle.inits == 1);
         REQUIRE(lifecycle.closes == 1);
     }
+}
+
+// the initializations and closes of the probes below, in order
+std::vector<std::string> events;
+
+template<typename App>
+class CanvasProbe : public vcl::Canvas<App>
+{
+    using Base = vcl::Canvas<App>;
+
+public:
+    using Base::Base;
+
+    void onInit()
+    {
+        Base::onInit();
+        events.push_back("init canvas");
+    }
+
+    void onClose()
+    {
+        events.push_back("close canvas");
+        Base::onClose();
+    }
+};
+
+template<typename App>
+class DrawerProbe : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onInit(vcl::uint) override { events.push_back("init drawer"); }
+
+    void onClose() override { events.push_back("close drawer"); }
+};
+
+template<typename App>
+class ThrowingDrawer : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onInit(vcl::uint) override { throw std::runtime_error("onInit"); }
+
+    void onClose() override { events.push_back("close throwing drawer"); }
+};
+
+using ThrowingViewer = vcl::
+    RenderApp<vcl::HeadlessManager, CanvasProbe, DrawerProbe, ThrowingDrawer>;
+
+// When an onInit throws, the drawers initialized before it are closed, in
+// reverse order, then the canvas, and the exception propagates.
+TEST_CASE("A throwing onInit closes what was initialized")
+{
+    vcl::HeadlessApplication app;
+    events.clear();
+    REQUIRE_THROWS_AS(ThrowingViewer("Throwing", 320, 240), std::runtime_error);
+    const std::vector<std::string> expected = {
+        "init canvas", "init drawer", "close drawer", "close canvas"};
+    REQUIRE(events == expected);
 }

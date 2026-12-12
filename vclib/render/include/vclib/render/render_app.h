@@ -43,7 +43,9 @@ namespace vcl {
  * 2. Initialization: `onInit()` of the canvas, then of each drawer, called
  *    once, when the rendering context is ready: at the end of the constructor
  *    or, if the window manager defers it (Qt with OpenGL 2), when the window
- *    is first shown.
+ *    is first shown. If an `onInit()` throws, the drawers already initialized
+ *    (in reverse order) and the canvas are closed, and the exception
+ *    propagates.
  * 3. Rendering: resize, paint and input events reach the canvas and the
  *    drawers only between initialization and close.
  * 4. Close: `onClose()` of each drawer, in reverse order, then of the canvas,
@@ -242,15 +244,41 @@ private:
     /***** Member functions called by WindowManagerType *****/
     // Documentation is in the RenderApp::WM inner class
 
+    // If an onInit throws, the drawers already initialized and the canvas are
+    // closed, in reverse order, before rethrowing: the state stays NONE.
     void initRender()
     {
         if (mRenderState != RenderState::NONE)
             return;
 
         CanvasType::onInit();
-        (static_cast<Drawers<RenderApp>*>(this)->onInit(CanvasType::viewId()),
-         ...);
+        if constexpr (sizeof...(Drawers) > 0) {
+            try {
+                initDrawers<Drawers...>();
+            }
+            catch (...) {
+                CanvasType::onClose();
+                throw;
+            }
+        }
         mRenderState = RenderState::INITIALIZED;
+    }
+
+    template<
+        template<typename> typename D,
+        template<typename> typename... Others>
+    void initDrawers()
+    {
+        static_cast<D<RenderApp>*>(this)->onInit(CanvasType::viewId());
+        if constexpr (sizeof...(Others) > 0) {
+            try {
+                initDrawers<Others...>();
+            }
+            catch (...) {
+                static_cast<D<RenderApp>*>(this)->onClose();
+                throw;
+            }
+        }
     }
 
     static consteval bool windowManagerDefersInit()
@@ -312,7 +340,9 @@ private:
         CanvasType::onClose();
     }
 
-    template<template<typename> typename D, template<typename> typename... Others>
+    template<
+        template<typename> typename D,
+        template<typename> typename... Others>
     void closeDrawers()
     {
         if constexpr (sizeof...(Others) > 0) {

@@ -22,11 +22,14 @@ namespace vcl {
  * - `onInit(viewId)` is called once, when the rendering context is ready,
  *   before any other member function. With a window manager that defers the
  *   initialization (Qt with OpenGL 2) this happens when the window is first
- *   shown: a window that is never shown is never initialized.
+ *   shown: a window that is never shown is never initialized. If the
+ *   `onInit` of a drawer throws, the drawers initialized before it are
+ *   closed, in reverse order, then the canvas; its own `onClose` is not
+ *   called.
  * - `onResize`, the draw member functions (`onDraw`, `onDrawContent`,
  *   `onDrawId`, `onPostDraw`) and the input events are called only after
  *   `onInit` and before `onClose`.
- * - `onClose()` is called once, only if `onInit` has been called: when the
+ * - `onClose()` is called once, only if `onInit` has returned: when the
  *   window manager destroys the window (glfw: when the user closes it, or when
  *   the glfw::Application is destroyed), or else when the RenderApp is
  *   destroyed. The drawers are closed in reverse order, then the canvas.
@@ -40,7 +43,8 @@ namespace vcl {
  *
  * - Acquire the rendering resources (e.g. GPU buffers, view ids) in `onInit`
  *   and release them in `onClose`. Do not rely on the destructor for them: it
- *   may run when no context is current.
+ *   may run when no context is current. If `onInit` throws, release first
+ *   what it has already acquired, as a constructor would.
  * - Release in the destructor only what the constructor acquired. The
  *   destructor runs after the RenderApp destructor: it must not use
  *   `derived()`.
@@ -80,7 +84,7 @@ public:
 
     virtual void onPostDraw() {}
 
-    // called once, if onInit has been called, while the window is still
+    // called once, if onInit has returned, while the window is still
     // alive: release what onInit acquired
     virtual void onClose() {}
 

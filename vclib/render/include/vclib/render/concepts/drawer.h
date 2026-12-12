@@ -17,7 +17,7 @@ namespace vcl {
  * RenderApp (its template parameters after the canvas).
  *
  * The RenderApp calls `onInit` once, when the rendering context is ready, and
- * `onClose` once, if `onInit` has been called (when the window is destroyed,
+ * `onClose` once, if `onInit` has returned (when the window is destroyed,
  * or when the RenderApp is destroyed). The other member functions are called
  * only between them. See PlainDrawer for the full contract, and derive the
  * drawers from it.

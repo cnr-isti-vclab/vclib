@@ -49,7 +49,7 @@ namespace vcl {
  * - `onResize`: when the window is resized, also before `onInit`, never after
  *   `onClose`;
  * - `onPaint`: only between `onInit` and `onClose`;
- * - `onClose`: once, only if `onInit` has been called, with the window alive;
+ * - `onClose`: once, only if `onInit` has returned, with the window alive;
  * - destructor: it releases what is still acquired, because `onClose` may not
  *   have been called (e.g. a window that has never been initialized).
  *
@@ -80,7 +80,7 @@ namespace vcl {
  * the constructor (e.g. because the WindowManager could not guarantee the
  * initialization of the backend context in the constructor). The state that
  * belongs to the context (e.g. OpenGL state) is set at each paint instead.
- * - `onClose() -> void`: Called once, if `onInit` has been called, when the
+ * - `onClose() -> void`: Called once, if `onInit` has returned, when the
  * WindowManager destroys the window (e.g. glfw) or when the RenderApp is
  * destroyed, after the drawers, while the native window is still valid. The
  * function must release all the resources bound to the window, leaving the
