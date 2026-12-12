@@ -186,8 +186,8 @@ public:
 
     // required by the WindowManagerConcept
     // because when the Canvas draws, then it requires the WindowManger to
-    // update. Here is empty because the show() method does and manages
-    // internally the loop.
+    // update. Here is empty because Application::exec() paints every window
+    // at each iteration of its loop.
     void update() {}
 
     void setContinuousRedraw(bool enabled) { (void) enabled; }

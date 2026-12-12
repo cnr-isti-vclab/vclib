@@ -23,10 +23,9 @@ public:
 
     TextDrawer(uint width, uint height)
     {
-        // TODO: this should be done in the member function onInit()
-        // however, when using glfw the onInit is called just before the
-        // show method is called, making impossible to add text before
-        // the window is shown
+        // TODO: this should be done in the member function onInit(), which
+        // every bgfx window manager calls at the end of the viewer
+        // constructor, before any text can be added
         mTextView.init(width, height);
     }
 

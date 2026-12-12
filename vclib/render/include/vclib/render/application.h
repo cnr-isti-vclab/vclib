@@ -90,8 +90,7 @@ using ApplicationT =
  * main event loop across different backends. For instance, when using Qt, this
  * instantiates a QApplication (with appropriate platform flags on Linux) and
  * exec() will block until the application closes.
- * For GLFW, viewer.show() handles the event loop directly, and exec() simply
- * returns 0.
+ * For GLFW, exec() runs the event loop until all the windows are closed.
  *
  * Example usage:
  * @code{.cpp}
