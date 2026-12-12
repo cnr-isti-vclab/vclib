@@ -18,7 +18,8 @@
 
 #include <GLFW/glfw3.h>
 
-#include <iostream>
+#include <stdexcept>
+#include <string>
 
 namespace vcl::glfw {
 
@@ -69,6 +70,12 @@ public:
     {
     }
 
+    /**
+     * @brief Creates the GLFW window.
+     *
+     * @throws std::runtime_error if no vcl::glfw::Application exists, or if
+     * the window cannot be created.
+     */
     WindowManager(
         const std::string& windowTitle,
         uint               width  = 1024,
@@ -82,8 +89,9 @@ public:
         // force Application check
         auto* glfwApp = Application::instance();
         if (!glfwApp) {
-            std::cerr << "Application instance not found!" << std::endl;
-            exit(EXIT_FAILURE);
+            throw std::runtime_error(
+                "A vcl::glfw::Application must be created before any GLFW "
+                "window");
         }
 
         // window whose OpenGL context is shared by the new one (OpenGL 2 only)
@@ -107,11 +115,8 @@ public:
 
         mWindow = glfwCreateWindow(
             width, height, windowTitle.c_str(), nullptr, shareWindow);
-        if (!mWindow) {
-            std::cerr << "Failed to create GLFW window" << std::endl;
-            glfwTerminate();
-            exit(EXIT_FAILURE);
-        }
+        if (!mWindow)
+            throw std::runtime_error("Failed to create the GLFW window");
 
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
         glfwMakeContextCurrent(mWindow);

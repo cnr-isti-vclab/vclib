@@ -250,5 +250,18 @@ int main(int argc, char** argv)
     fourth.reset();
     if (!closedOnce(5, "when the application was destroyed"))
         return 1;
+
+    // no window without an application
+    bool thrown = false;
+    try {
+        Window window("No application", 400, 300);
+    }
+    catch (const std::runtime_error&) {
+        thrown = true;
+    }
+    if (!thrown) {
+        std::cerr << "A window was created without an application\n";
+        return 1;
+    }
     return 0;
 }
