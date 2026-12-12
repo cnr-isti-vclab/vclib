@@ -13,6 +13,7 @@
 #include <vclib/render/drawable/abstract_drawable_mesh.h>
 
 #include <vclib/opengl2/drawable/draw_objects3.h>
+#include <vclib/opengl2/shared_context.h>
 
 #include <vclib/algorithms/mesh.h>
 #include <vclib/meshes.h>
@@ -113,7 +114,14 @@ public:
         swap(drawableMesh);
     }
 
-    ~DrawableMeshOpenGL2() = default;
+    ~DrawableMeshOpenGL2()
+    {
+        // the textures belong to the share group of the contexts of the
+        // application, while the current context may be the one of another
+        // window, or none
+        if (!mTextID.empty())
+            callWithSharedOpenGLContext([this] { unbindTextures(); });
+    }
 
     DrawableMeshOpenGL2& operator=(DrawableMeshOpenGL2 drawableMesh)
     {
