@@ -34,4 +34,7 @@ endif()
 
 if(TARGET vclib-3rd-qt)
     add_subdirectory(012-qt-render-init)
+    if(TARGET vclib-3rd-imgui)
+        add_subdirectory(014-qt-imgui-input)
+    endif()
 endif()
