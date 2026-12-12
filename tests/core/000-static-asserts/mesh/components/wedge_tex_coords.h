@@ -130,6 +130,19 @@ void wedgeTexCoordsComponentStaticAsserts()
         comp::HasOptionalWedgeTexCoords<PolyMeshFace&&>,
         "PolyMesh Face&& does not satisfy the HasOptionalWedgeTexCoords "
         "concept");
+
+    // memory layout guarantees for static TriangleWedgeTexCoords storage
+    using TriWedgeTCfData = face::TriangleWedgeTexCoordsf::DataType;
+    using TriWedgeTCdData = face::TriangleWedgeTexCoordsd::DataType;
+
+    static_assert(
+        std::is_standard_layout_v<TriWedgeTCfData> &&
+            sizeof(TriWedgeTCfData) == 6 * sizeof(float),
+        "TriangleWedgeTexCoordsf::DataType must be tightly packed");
+    static_assert(
+        std::is_standard_layout_v<TriWedgeTCdData> &&
+            sizeof(TriWedgeTCdData) == 6 * sizeof(double),
+        "TriangleWedgeTexCoordsd::DataType must be tightly packed");
 }
 
 #endif // COMP_WEDGE_TEX_COORDS_H

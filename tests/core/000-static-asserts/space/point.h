@@ -94,6 +94,52 @@ inline void pointStaticAsserts()
         PointIteratorConcept<std::vector<Point3d>::const_iterator>,
         "Vector of Point3 const iterator does not satisfy the "
         "PointIteratorConcept");
+
+    // memory layout guarantees
+    static_assert(
+        std::is_standard_layout_v<PointType> &&
+            sizeof(PointType) == 5 * sizeof(uint16_t),
+        "Point<uint16_t, 5> must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point2i> &&
+            sizeof(Point2i) == 2 * sizeof(int),
+        "Point2i must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point2f> &&
+            sizeof(Point2f) == 2 * sizeof(float),
+        "Point2f must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point2d> &&
+            sizeof(Point2d) == 2 * sizeof(double),
+        "Point2d must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point3i> &&
+            sizeof(Point3i) == 3 * sizeof(int),
+        "Point3i must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point3f> &&
+            sizeof(Point3f) == 3 * sizeof(float),
+        "Point3f must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point3d> &&
+            sizeof(Point3d) == 3 * sizeof(double),
+        "Point3d must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point4i> &&
+            sizeof(Point4i) == 4 * sizeof(int),
+        "Point4i must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point4f> &&
+            sizeof(Point4f) == 4 * sizeof(float),
+        "Point4f must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point4d> &&
+            sizeof(Point4d) == 4 * sizeof(double),
+        "Point4d must be tightly packed standard-layout");
+    static_assert(
+        std::is_standard_layout_v<Point4<uint8_t>> &&
+            sizeof(Point4<uint8_t>) == 4 * sizeof(uint8_t),
+        "Point4<uint8_t> must be tightly packed standard-layout");
 }
 
 #endif // POINT_H
