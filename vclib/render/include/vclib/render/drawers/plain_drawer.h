@@ -35,7 +35,9 @@ namespace vcl {
  * - `onClose()` is called once, only if `onInit` has returned: when the
  *   window manager destroys the window (glfw: when the user closes it, or when
  *   the glfw::Application is destroyed), or else when the RenderApp is
- *   destroyed. The drawers are closed in reverse order, then the canvas.
+ *   destroyed. The drawers are closed in reverse order, then the canvas. If
+ *   the `onClose` of a drawer throws, the others and the canvas are closed all
+ *   the same, then the exception propagates.
  * - From `onInit` to `onClose`, the window, the canvas and every drawer are
  *   alive, and `derived()` can be used.
  * - `onInit`, `onResize`, the draw member functions and `onClose` are called

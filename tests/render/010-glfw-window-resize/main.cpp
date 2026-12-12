@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 
 // written by the drawers when they are closed, read after their destruction
 unsigned closes      = 0;
@@ -56,6 +57,21 @@ using Window = vcl::RenderApp<
     vcl::Canvas,
     vcl::ViewerDrawer,
     PaintCounter>;
+
+template<typename App>
+class ThrowingClose : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onClose() override { throw std::runtime_error("onClose"); }
+};
+
+using ThrowingWindow = vcl::RenderApp<
+    vcl::glfw::WindowManager,
+    vcl::Canvas,
+    PaintCounter,
+    ThrowingClose>;
 
 bool testResizeCallback(Window& window)
 {
@@ -161,15 +177,42 @@ int main(int argc, char** argv)
     if (!closedOnce(3, "when the window was destroyed"))
         return 1;
 
+    // closed by the application, with a drawer that throws: the other drawers
+    // are closed, and the window unregistered and destroyed, before the
+    // exception propagates
+    {
+        ThrowingWindow throwing("Throwing", 400, 300);
+        throwing.show();
+        throwing.paint();
+        glfwSetWindowShouldClose(throwing.glfwWindow(), GLFW_TRUE);
+        bool thrown = false;
+        try {
+            app->exec();
+        }
+        catch (const std::runtime_error&) {
+            thrown = true;
+        }
+        if (!thrown || throwing.glfwWindow()) {
+            std::cerr << "A window whose close threw was not destroyed\n";
+            return 1;
+        }
+        if (!closedOnce(4, "when the close of another drawer threw"))
+            return 1;
+        // no window is left to run
+        app->exec();
+    }
+    if (!closedOnce(4, "when the close of another drawer threw"))
+        return 1;
+
     // outliving the application
     auto fourth = std::make_unique<Window>("Fourth", 400, 300);
     fourth->show();
     fourth->paint();
     app.reset();
-    if (!closedOnce(4, "when the application was destroyed"))
+    if (!closedOnce(5, "when the application was destroyed"))
         return 1;
     fourth.reset();
-    if (!closedOnce(4, "when the application was destroyed"))
+    if (!closedOnce(5, "when the application was destroyed"))
         return 1;
     return 0;
 }

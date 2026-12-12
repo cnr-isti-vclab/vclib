@@ -231,13 +231,20 @@ public:
         if (mWindow) {
             glfwSetFramebufferSizeCallback(mWindow, nullptr);
             // the render resources must be released while the window is valid
-            // (and, with OpenGL, while its context is current)
+            // (and, with OpenGL, while its context is current); the window is
+            // destroyed also when that throws
+            try {
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
-            runInRenderContext(
-                [this] { DerivedRenderApp::WM::close(derived()); });
+                runInRenderContext(
+                    [this] { DerivedRenderApp::WM::close(derived()); });
 #else
-            DerivedRenderApp::WM::close(derived());
+                DerivedRenderApp::WM::close(derived());
 #endif
+            }
+            catch (...) {
+                cleanup();
+                throw;
+            }
             cleanup();
         }
     }

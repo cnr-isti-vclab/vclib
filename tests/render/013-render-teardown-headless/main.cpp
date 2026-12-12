@@ -373,3 +373,56 @@ TEST_CASE("A failed initialization closes the viewer")
     viewer.initialize();
     REQUIRE(events.empty());
 }
+
+template<typename App>
+class RuntimeErrorOnClose : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onClose() override
+    {
+        events.push_back("close runtime error drawer");
+        throw std::runtime_error("onClose");
+    }
+};
+
+template<typename App>
+class LogicErrorOnClose : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onClose() override
+    {
+        events.push_back("close logic error drawer");
+        throw std::logic_error("onClose");
+    }
+};
+
+using ThrowingCloseViewer = vcl::RenderApp<
+    DeferredManager,
+    CanvasProbe,
+    LogicErrorOnClose,
+    DrawerProbe,
+    RuntimeErrorOnClose>;
+
+// When an onClose throws, the other drawers and the canvas are closed all the
+// same, then the first exception propagates.
+TEST_CASE("A throwing onClose closes the others")
+{
+    vcl::HeadlessApplication app;
+    events.clear();
+    {
+        ThrowingCloseViewer viewer("Throwing", 320, 240);
+        viewer.initialize();
+        events.clear();
+        REQUIRE_THROWS_AS(viewer.close(), std::runtime_error);
+    }
+    const std::vector<std::string> expected = {
+        "close runtime error drawer",
+        "close drawer",
+        "close logic error drawer",
+        "close canvas"};
+    REQUIRE(events == expected);
+}

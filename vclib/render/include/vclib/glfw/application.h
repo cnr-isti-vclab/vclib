@@ -26,8 +26,8 @@ public:
     virtual GLFWwindow* glfwWindow() const = 0;
 
     // closes the canvas and the drawers of the window (see
-    // RenderApp::WM::close) and destroys the window; the viewer can then only
-    // be destroyed
+    // RenderApp::WM::close) and destroys the window, also when a close throws
+    // (the exception then propagates); the viewer can then only be destroyed
     virtual void destroyWindow() = 0;
 
     // GLFW callback handling methods (to be called by Application)

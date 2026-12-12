@@ -17,6 +17,7 @@
 
 #include <vclib/space/core/point.h>
 
+#include <exception>
 #include <optional>
 
 namespace vcl {
@@ -57,7 +58,9 @@ namespace vcl {
  *    called once, only if they have been initialized: when the window manager
  *    destroys the window (glfw: when the user closes it, or when the
  *    glfw::Application is destroyed), or else at the beginning of the
- *    RenderApp destructor. A window closed before the initialization is
+ *    RenderApp destructor. If an `onClose()` throws, the others are called all
+ *    the same, then the first exception propagates (from the destructor, it
+ *    terminates the program). A window closed before the initialization is
  *    never initialized. After the close, the RenderApp can only be
  *    destroyed.
  * 5. Destruction: the drawers, in reverse order, the canvas, then the window
@@ -369,22 +372,41 @@ private:
             return;
 
         // release the resources of the drawers (in reverse order of
-        // initialization), then the ones of the canvas
+        // initialization), then the ones of the canvas: if an onClose throws,
+        // the others are called all the same, then the first exception
+        // propagates
+        std::exception_ptr error;
         if constexpr (sizeof...(Drawers) > 0) {
-            closeDrawers<Drawers...>();
+            closeDrawers<Drawers...>(error);
         }
-        CanvasType::onClose();
+        callClose([this] { CanvasType::onClose(); }, error);
+        if (error)
+            std::rethrow_exception(error);
     }
 
     template<
         template<typename> typename D,
         template<typename> typename... Others>
-    void closeDrawers()
+    void closeDrawers(std::exception_ptr& error)
     {
         if constexpr (sizeof...(Others) > 0) {
-            closeDrawers<Others...>();
+            closeDrawers<Others...>(error);
         }
-        static_cast<D<RenderApp>*>(this)->onClose();
+        callClose(
+            [this] { static_cast<D<RenderApp>*>(this)->onClose(); }, error);
+    }
+
+    // calls an onClose, storing the exception it throws, unless another one
+    // has already been stored
+    static void callClose(auto&& onClose, std::exception_ptr& error)
+    {
+        try {
+            onClose();
+        }
+        catch (...) {
+            if (!error)
+                error = std::current_exception();
+        }
     }
 
     void wmSetModifiers(const KeyModifiers& modifiers)
@@ -676,7 +698,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * function, that must release the resources bound to the window. It does
      * so only once, and only if they have been initialized; later calls of any
      * RenderApp::WM member function are ignored, also when the window is
-     * closed before the initialization.
+     * closed before the initialization. If an `onClose()` throws, the others
+     * are called all the same, then the first exception propagates: the window
+     * manager destroys the window anyway.
      *
      * Window managers whose native window lives as long as the RenderApp do not
      * need to call it: the RenderApp destructor closes the canvas and the

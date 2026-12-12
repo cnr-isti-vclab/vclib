@@ -204,8 +204,9 @@ int Application::exec() {
         for (auto it = mWindows.begin(); it != mWindows.end(); ) {
             WindowManagerBase* win = *it;
             if (win->shouldClose()) {
-                win->destroyWindow();
+                // unregistered first, in case its close throws
                 it = mWindows.erase(it);
+                win->destroyWindow();
             } else {
                 ++it;
             }
