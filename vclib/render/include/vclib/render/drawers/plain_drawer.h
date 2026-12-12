@@ -52,7 +52,8 @@ namespace vcl {
  *   window) without initializing the drawers again.
  *
  * Drawable objects (e.g. meshes) are not drawers: they may be shared by
- * several windows and outlive them, and they release their own resources.
+ * several windows and outlive them, and they release their own resources (see
+ * DrawableObjectConcept).
  */
 template<typename DerivedRenderApp>
 class PlainDrawer

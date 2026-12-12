@@ -56,8 +56,9 @@ public:
 using Viewer = vcl::RenderApp<vcl::glfw::WindowManager, vcl::Canvas, FontProbe>;
 
 // textures with unusual sizes, so that they are not mistaken for other ones
-constexpr TextureSize TEST_TEXTURE_SIZE = {3, 5};
-constexpr TextureSize MESH_TEXTURE_SIZE = {7, 11};
+constexpr TextureSize TEST_TEXTURE_SIZE  = {3, 5};
+constexpr TextureSize MESH_TEXTURE_SIZE  = {7, 11};
+constexpr TextureSize OTHER_TEXTURE_SIZE = {13, 3};
 
 GLuint createTestTexture()
 {
@@ -80,20 +81,13 @@ GLuint createTestTexture()
     return texture;
 }
 
-/**
- * @brief Test that the GLFW windows share their OpenGL resources with OpenGL
- * 2, also after the windows that created them are destroyed, that destroyed
- * viewers and meshes release their own textures, whatever OpenGL context is
- * current, that a destroyed viewer is closed with its context current, and
- * that the window hints set before creating the first viewer are kept.
- */
-int main(int argc, char** argv)
+// The GLFW windows share their OpenGL resources, also after the windows that
+// created them are destroyed; destroyed viewers and meshes release their own
+// textures, whatever OpenGL context is current; a destroyed viewer is closed
+// with its context current; the window hints set before creating the first
+// viewer are kept.
+int checkSharedResources(int& argc, char** argv)
 {
-    if (!std::getenv("VCLIB_RUN_GLFW_WINDOW_TESTS")) {
-        std::cerr << "Skipped: set VCLIB_RUN_GLFW_WINDOW_TESTS=1\n";
-        return 77;
-    }
-
     vcl::glfw::Application app(argc, argv);
 
     glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
@@ -187,4 +181,71 @@ int main(int argc, char** argv)
     }
     glDeleteTextures(1, &texture);
     return 0;
+}
+
+// A mesh that outlives its application neither deletes the textures of the
+// next application, that may have the same names, nor draws them: it uploads
+// its own textures again.
+int checkSuccessiveApplications(int& argc, char** argv)
+{
+    using Mesh = vcl::DrawableMesh<vcl::TriMesh>;
+
+    auto app = std::make_unique<vcl::glfw::Application>(argc, argv);
+    glfwMakeContextCurrent(app->openGLShareWindow());
+    auto destroyed =
+        std::make_unique<Mesh>(texturedTriangle(MESH_TEXTURE_SIZE));
+    auto drawn = std::make_unique<Mesh>(texturedTriangle(TEST_TEXTURE_SIZE));
+    destroyed->draw();
+    drawn->draw();
+    const GLuint lostTexture = findTexture(MESH_TEXTURE_SIZE);
+    app.reset();
+
+    vcl::glfw::Application next(argc, argv);
+    glfwMakeContextCurrent(next.openGLShareWindow());
+    Mesh mesh = texturedTriangle(OTHER_TEXTURE_SIZE);
+    mesh.draw();
+    const GLuint texture = findTexture(OTHER_TEXTURE_SIZE);
+    if (texture == 0 || texture != lostTexture) {
+        std::cerr << "The new application did not reuse the texture name of "
+                     "the previous one: the test does not apply\n";
+        return 1;
+    }
+
+    destroyed.reset();
+    if (textureSize(texture) != OTHER_TEXTURE_SIZE) {
+        std::cerr << "A mesh destroyed after another application was created "
+                     "deleted a texture of that application\n";
+        return 1;
+    }
+
+    drawn->draw();
+    const GLuint drawnTexture = findTexture(TEST_TEXTURE_SIZE);
+    if (drawnTexture == 0 || textureSize(texture) != OTHER_TEXTURE_SIZE) {
+        std::cerr << "A mesh drawn with another application did not upload "
+                     "its textures again\n";
+        return 1;
+    }
+    drawn.reset();
+    if (glIsTexture(drawnTexture)) {
+        std::cerr << "A mesh did not release the textures uploaded with "
+                     "another application\n";
+        return 1;
+    }
+    return 0;
+}
+
+/**
+ * @brief Test the OpenGL 2 resources shared by the GLFW windows, and the ones
+ * of meshes that outlive their application.
+ */
+int main(int argc, char** argv)
+{
+    if (!std::getenv("VCLIB_RUN_GLFW_WINDOW_TESTS")) {
+        std::cerr << "Skipped: set VCLIB_RUN_GLFW_WINDOW_TESTS=1\n";
+        return 77;
+    }
+
+    if (int result = checkSharedResources(argc, argv))
+        return result;
+    return checkSuccessiveApplications(argc, argv);
 }

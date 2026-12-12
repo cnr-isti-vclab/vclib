@@ -80,6 +80,9 @@ class DrawableMeshOpenGL2 : public AbstractDrawableMesh, public MeshType
 
     std::vector<uint> mTextID;
     bool              mTexturesDirty = true;
+    // generation of the share group of the textures, see
+    // sharedOpenGLContextGeneration()
+    uint mTexturesGeneration = 0;
 
 public:
     DrawableMeshOpenGL2() = default;
@@ -119,6 +122,7 @@ public:
         // the textures belong to the share group of the contexts of the
         // application, while the current context may be the one of another
         // window, or none
+        forgetLostTextures();
         if (!mTextID.empty())
             callWithSharedOpenGLContext([this] { unbindTextures(); });
     }
@@ -137,6 +141,7 @@ public:
         swap(mMRD, other.mMRD);
         swap(mTextID, other.mTextID);
         swap(mTexturesDirty, other.mTexturesDirty);
+        swap(mTexturesGeneration, other.mTexturesGeneration);
     }
 
     friend void swap(DrawableMeshOpenGL2& a, DrawableMeshOpenGL2& b)
@@ -526,6 +531,9 @@ private:
     // Upload pending texture data during a textured render pass.
     void bindTextures()
     {
+        // the textures are uploaded again in the share group of another
+        // application
+        forgetLostTextures();
         if (!mTexturesDirty)
             return;
 
@@ -536,6 +544,7 @@ private:
 
         mTextID.resize(mMRD.textureCount());
         glGenTextures(mMRD.textureCount(), mTextID.data());
+        mTexturesGeneration = sharedOpenGLContextGeneration();
 
         for (uint i = 0; i < mMRD.textureCount(); i++) {
             glBindTexture(GL_TEXTURE_2D, mTextID[i]);
@@ -553,6 +562,18 @@ private:
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        }
+    }
+
+    // The textures of an application that has been destroyed are gone with
+    // its share group, and their names may belong to textures of the current
+    // application: forget them, without deleting them.
+    void forgetLostTextures()
+    {
+        if (!mTextID.empty() &&
+            mTexturesGeneration != sharedOpenGLContextGeneration()) {
+            mTextID.clear();
+            mTexturesDirty = true;
         }
     }
 

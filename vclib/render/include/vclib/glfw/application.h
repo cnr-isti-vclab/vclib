@@ -58,8 +58,9 @@ public:
  * When the user closes a window, exec() closes its canvas and drawers and
  * destroys the window; the viewer object stays alive until its owner destroys
  * it. Destroying the Application does the same with the windows that are still
- * open, before shutting down the render backend and GLFW: the viewers may be
- * destroyed before or after the Application.
+ * open, before shutting down the render backend and GLFW: the viewers and the
+ * drawable objects may be destroyed before or after the Application (with
+ * bgfx, before another Application is created: see DrawableObjectConcept).
  *
  * The constructor creates a hidden window: with bgfx, its surface initializes
  * the bgfx context; with OpenGL 2, every window shares its context, so that

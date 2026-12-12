@@ -8,6 +8,10 @@
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/detail/window_manager_native.h>
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+#include <vclib/opengl2/shared_context.h>
+#endif
+
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -115,8 +119,10 @@ Application::~Application() {
         glfwDestroyWindow(mBgfxDefaultWindow);
 #endif
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    // the last window of the share group: its resources are gone
     if (mOpenGLShareWindow)
         glfwDestroyWindow(mOpenGLShareWindow);
+    vcl::detail::sharedOpenGLContextDestroyed();
 #endif
     glfwTerminate();
     s_instance = nullptr;

@@ -8,6 +8,7 @@
 #include "opengl2_textures.h"
 
 #include <vclib/imgui/imgui_drawer.h>
+#include <vclib/opengl2/shared_context.h>
 #include <vclib/qt/application.h>
 #include <vclib/qt/widget_manager.h>
 #include <vclib/render/canvas.h>
@@ -50,6 +51,7 @@ public:
 using Viewer = vcl::RenderApp<vcl::qt::WidgetManager, vcl::Canvas, FontProbe>;
 
 // textures with unusual sizes, so that they are not mistaken for other ones
+constexpr TextureSize TEST_TEXTURE_SIZE  = {3, 5};
 constexpr TextureSize MESH_TEXTURE_SIZE  = {7, 11};
 constexpr TextureSize OTHER_TEXTURE_SIZE = {13, 3};
 
@@ -73,18 +75,10 @@ void releaseCurrentContext()
         context->doneCurrent();
 }
 
-/**
- * @brief Test that destroyed Qt viewers and meshes release their own textures
- * with OpenGL 2, whatever OpenGL context is current, and that the teardown of
- * a Qt viewer does not use GLFW.
- */
-int main(int argc, char** argv)
+// Destroyed Qt viewers and meshes release their own textures, whatever OpenGL
+// context is current, and the teardown of a Qt viewer does not use GLFW.
+int checkSharedResources(int& argc, char** argv)
 {
-    if (!std::getenv("VCLIB_RUN_QT_WINDOW_TESTS")) {
-        std::cerr << "Skipped: set VCLIB_RUN_QT_WINDOW_TESTS=1\n";
-        return 77;
-    }
-
     vcl::qt::Application app(argc, argv);
 
     auto first  = std::make_unique<Viewer>("First", 200, 150);
@@ -154,4 +148,85 @@ int main(int argc, char** argv)
     }
 #endif
     return 0;
+}
+
+// calls fn with a context of the share group of the application current
+template<typename Fn>
+auto inSharedContext(Fn fn)
+{
+    decltype(fn()) result {};
+    vcl::callWithSharedOpenGLContext([&] { result = fn(); });
+    return result;
+}
+
+// A mesh that outlives its Qt application neither deletes the textures of the
+// next application, that may have the same names, nor draws them: it uploads
+// its own textures again.
+int checkSuccessiveApplications(int& argc, char** argv)
+{
+    using Mesh = vcl::DrawableMesh<vcl::TriMesh>;
+
+    auto app = std::make_unique<vcl::qt::Application>(argc, argv);
+    auto destroyed =
+        std::make_unique<Mesh>(texturedTriangle(MESH_TEXTURE_SIZE));
+    auto drawn = std::make_unique<Mesh>(texturedTriangle(TEST_TEXTURE_SIZE));
+    const GLuint lostTexture = inSharedContext([&] {
+        destroyed->draw();
+        drawn->draw();
+        return findTexture(MESH_TEXTURE_SIZE);
+    });
+    app.reset();
+
+    vcl::qt::Application next(argc, argv);
+    Mesh                 mesh    = texturedTriangle(OTHER_TEXTURE_SIZE);
+    const GLuint         texture = inSharedContext([&] {
+        mesh.draw();
+        return findTexture(OTHER_TEXTURE_SIZE);
+    });
+    if (texture == 0 || texture != lostTexture) {
+        std::cerr << "The new application did not reuse the texture name of "
+                     "the previous one: the test does not apply\n";
+        return 1;
+    }
+
+    destroyed.reset();
+    if (inSharedContext([&] { return textureSize(texture); }) !=
+        OTHER_TEXTURE_SIZE) {
+        std::cerr << "A mesh destroyed after another application was created "
+                     "deleted a texture of that application\n";
+        return 1;
+    }
+
+    const GLuint drawnTexture = inSharedContext([&] {
+        drawn->draw();
+        return findTexture(TEST_TEXTURE_SIZE);
+    });
+    if (drawnTexture == 0) {
+        std::cerr << "A mesh drawn with another application did not upload "
+                     "its textures again\n";
+        return 1;
+    }
+    drawn.reset();
+    if (inSharedContext([&] { return glIsTexture(drawnTexture); })) {
+        std::cerr << "A mesh did not release the textures uploaded with "
+                     "another application\n";
+        return 1;
+    }
+    return 0;
+}
+
+/**
+ * @brief Test the OpenGL 2 resources of the Qt viewers, and the ones of meshes
+ * that outlive their application.
+ */
+int main(int argc, char** argv)
+{
+    if (!std::getenv("VCLIB_RUN_QT_WINDOW_TESTS")) {
+        std::cerr << "Skipped: set VCLIB_RUN_QT_WINDOW_TESTS=1\n";
+        return 77;
+    }
+
+    if (int result = checkSharedResources(argc, argv))
+        return result;
+    return checkSuccessiveApplications(argc, argv);
 }

@@ -31,8 +31,34 @@ namespace vcl {
  * no application, or a QApplication created without
  * Qt::AA_ShareOpenGLContexts. The resources are then released with the
  * contexts that own them.
+ *
+ * @note The resources created with another application, destroyed since, must
+ * not be released here: the share group of the current application may have
+ * given their names to its own resources. See sharedOpenGLContextGeneration().
  */
 bool callWithSharedOpenGLContext(const std::function<void()>& fn);
+
+/**
+ * @brief Returns the generation of the share group of the OpenGL contexts of
+ * the application. It changes each time an application (vcl::glfw::Application
+ * or a QGuiApplication) is destroyed, together with its share group and the
+ * resources in it.
+ *
+ * The objects that own OpenGL resources store it when they create them. If it
+ * has changed, the resources are gone: their names may belong to resources of
+ * the current application, so the objects must neither use nor delete them,
+ * and create them again if needed.
+ *
+ * It must be called from the thread of the application.
+ */
+unsigned int sharedOpenGLContextGeneration();
+
+namespace detail {
+
+// Called by vcl::glfw::Application when it destroys its share group.
+void sharedOpenGLContextDestroyed();
+
+} // namespace detail
 
 } // namespace vcl
 

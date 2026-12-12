@@ -7,6 +7,8 @@
 
 #include <vclib/opengl2/shared_context.h>
 
+#include <atomic>
+
 #ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/application.h>
 #endif
@@ -21,6 +23,8 @@
 namespace vcl {
 
 namespace {
+
+std::atomic<unsigned int> sGeneration {1};
 
 #ifdef VCLIB_WITH_GLFW
 bool callWithGlfwSharedContext(const std::function<void()>& fn)
@@ -76,6 +80,27 @@ bool callWithQtSharedContext(const std::function<void()>& fn)
 }
 #endif
 
+#ifdef VCLIB_WITH_QT
+// The share group of the Qt contexts lives as long as the QGuiApplication: the
+// generation changes when the application is destroyed.
+void watchQtApplication()
+{
+    // the watched application, accessed only from its thread
+    static QGuiApplication* watched = nullptr;
+
+    // a QCoreApplication has no OpenGL contexts
+    auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
+    if (!app || app == watched || QThread::currentThread() != app->thread())
+        return;
+
+    watched = app;
+    QObject::connect(app, &QObject::destroyed, [] {
+        watched = nullptr;
+        detail::sharedOpenGLContextDestroyed();
+    });
+}
+#endif
+
 } // namespace
 
 bool callWithSharedOpenGLContext(const std::function<void()>& fn)
@@ -90,5 +115,22 @@ bool callWithSharedOpenGLContext(const std::function<void()>& fn)
 #endif
     return false;
 }
+
+unsigned int sharedOpenGLContextGeneration()
+{
+#ifdef VCLIB_WITH_QT
+    watchQtApplication();
+#endif
+    return sGeneration.load();
+}
+
+namespace detail {
+
+void sharedOpenGLContextDestroyed()
+{
+    ++sGeneration;
+}
+
+} // namespace detail
 
 } // namespace vcl
