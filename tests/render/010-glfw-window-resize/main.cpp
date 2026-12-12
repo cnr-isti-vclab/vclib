@@ -14,6 +14,11 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <memory>
+
+// written by the drawers when they are closed, read after their destruction
+unsigned closes      = 0;
+bool     closedAlive = true; // the window was alive when they were closed
 
 template<typename App>
 class PaintCounter : public vcl::PlainDrawer<App>
@@ -37,6 +42,12 @@ public:
         ++paints;
         lastPaintWidth  = lastWidth;
         lastPaintHeight = lastHeight;
+    }
+
+    void onClose() override
+    {
+        ++closes;
+        closedAlive &= static_cast<App*>(this)->glfwWindow() != nullptr;
     }
 };
 
@@ -72,9 +83,22 @@ bool testResizeCallback(Window& window)
     return true;
 }
 
+bool closedOnce(unsigned expected, const char* when)
+{
+    if (closes != expected || !closedAlive) {
+        std::cerr << "The drawers were not closed once, with the window alive, "
+                  << when << "\n";
+        return false;
+    }
+    return true;
+}
+
 /**
  * @brief Test repainting on resize and repeated swap-chain updates after
- * closing the default window.
+ * closing the default window, that the window hints set before creating the
+ * first window are kept, and that the drawers of a window are closed once,
+ * with the window alive: when it is closed, when it is destroyed, or when the
+ * application is destroyed.
  */
 int main(int argc, char** argv)
 {
@@ -83,9 +107,16 @@ int main(int argc, char** argv)
         return 77;
     }
 
-    vcl::glfw::Application app(argc, argv);
+    auto app = std::make_unique<vcl::glfw::Application>(argc, argv);
+    glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
     Window first("First", 400, 300);
+    glfwDefaultWindowHints();
     Window second("Second", 400, 300);
+    if (glfwGetWindowAttrib(first.glfwWindow(), GLFW_DECORATED)) {
+        std::cerr << "The window hints set before creating the first window "
+                     "were discarded\n";
+        return 1;
+    }
     first.show();
     second.show();
     glfwPollEvents();
@@ -96,11 +127,13 @@ int main(int argc, char** argv)
         return 1;
 
     first.destroyWindow();
-    app.unregisterWindow(&first);
+    app->unregisterWindow(&first);
     if (first.glfwWindow()) {
         std::cerr << "The closed window was not destroyed\n";
         return 1;
     }
+    if (!closedOnce(1, "when the window was closed"))
+        return 1;
 
     const auto framebuffer = second.frameBuffer();
     for (int i = 0; i < 10; ++i) {
@@ -116,6 +149,27 @@ int main(int argc, char** argv)
     }
 
     second.destroyWindow();
-    app.unregisterWindow(&second);
+    app->unregisterWindow(&second);
+    if (!closedOnce(2, "when the window was closed"))
+        return 1;
+
+    // destroyed without being closed
+    auto third = std::make_unique<Window>("Third", 400, 300);
+    third->show();
+    third->paint();
+    third.reset();
+    if (!closedOnce(3, "when the window was destroyed"))
+        return 1;
+
+    // outliving the application
+    auto fourth = std::make_unique<Window>("Fourth", 400, 300);
+    fourth->show();
+    fourth->paint();
+    app.reset();
+    if (!closedOnce(4, "when the application was destroyed"))
+        return 1;
+    fourth.reset();
+    if (!closedOnce(4, "when the application was destroyed"))
+        return 1;
     return 0;
 }

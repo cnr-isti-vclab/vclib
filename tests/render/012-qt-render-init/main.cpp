@@ -47,6 +47,25 @@ std::pair<GLint, GLint> textureSize(QOpenGLContext* context, GLuint texture)
 }
 #endif
 
+// written by the probes when they are closed, read after their destruction
+struct CloseRecord
+{
+    unsigned closes         = 0;
+    bool     contextCurrent = true; // the context of the window was current
+};
+
+CloseRecord closeRecord;
+
+// Makes no OpenGL context current: closing a window must make its own context
+// current.
+void releaseCurrentContext()
+{
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    if (QOpenGLContext* current = QOpenGLContext::currentContext())
+        current->doneCurrent();
+#endif
+}
+
 template<typename App>
 class InitProbe : public vcl::PlainDrawer<App>
 {
@@ -79,30 +98,48 @@ public:
         ++inits;
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
         auto* current = QOpenGLContext::currentContext();
-        valid &= current && current == this->derived()->context();
+        valid &= current && current == static_cast<App*>(this)->context();
         if (!current)
             return;
         QOpenGLFunctions* f = current->functions();
-        if (texture == 0) {
-            const std::vector<unsigned char> pixels(
-                TEXTURE_WIDTH * TEXTURE_HEIGHT * 4, 255);
-            f->glGenTextures(1, &texture);
-            f->glBindTexture(GL_TEXTURE_2D, texture);
-            f->glTexImage2D(
-                GL_TEXTURE_2D, 0, GL_RGBA, TEXTURE_WIDTH, TEXTURE_HEIGHT, 0,
-                GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-            f->glBindTexture(GL_TEXTURE_2D, 0);
-        }
-        else {
-            textureValid &= hasTexture(current);
-        }
+        const std::vector<unsigned char> pixels(
+            TEXTURE_WIDTH * TEXTURE_HEIGHT * 4, 255);
+        f->glGenTextures(1, &texture);
+        f->glBindTexture(GL_TEXTURE_2D, texture);
+        f->glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_RGBA,
+            TEXTURE_WIDTH,
+            TEXTURE_HEIGHT,
+            0,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            pixels.data());
+        f->glBindTexture(GL_TEXTURE_2D, 0);
 #endif
     }
 
     void onDraw(vcl::uint) override
     {
-        valid &= inits > 0;
+        valid &= inits == 1;
         ++paints;
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        // the texture is valid in the context of every frame
+        auto* current = QOpenGLContext::currentContext();
+        valid &= current && current == static_cast<App*>(this)->context();
+        if (current && texture != 0)
+            textureValid &= hasTexture(current);
+#endif
+    }
+
+    void onClose() override
+    {
+        ++closeRecord.closes;
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        closeRecord.contextCurrent &= QOpenGLContext::currentContext() ==
+                                      static_cast<App*>(this)->context();
+#endif
     }
 };
 
@@ -121,11 +158,9 @@ bool showAndWaitForPaint(Window& window)
     return window.paints > before && window.valid;
 }
 
-template<template<typename> typename Manager>
-bool checkInitialization()
+template<typename Window>
+bool initializedOnce(Window& window)
 {
-    using Window = vcl::RenderApp<Manager, vcl::Canvas, InitProbe>;
-    Window window("Render initialization", 160, 120);
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
     constexpr unsigned expectedAtConstruction = 0;
 #else
@@ -137,20 +172,51 @@ bool checkInitialization()
 
     window.hide();
     QCoreApplication::processEvents();
-    if (!showAndWaitForPaint(window))
+    return showAndWaitForPaint(window) && window.inits == 1;
+}
+
+// The render initialization runs once, and the close runs once, when the
+// window is destroyed, with the context of the window current (also when no
+// context was current before).
+template<template<typename> typename Manager>
+bool checkInitialization()
+{
+    using Window = vcl::RenderApp<Manager, vcl::Canvas, InitProbe>;
+
+    closeRecord = {};
+    bool initialized;
+    {
+        Window window("Render initialization", 160, 120);
+        initialized = initializedOnce(window);
+        releaseCurrentContext();
+    }
+    if (!initialized)
         return false;
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-    return window.inits == 1;
-#else
-    return true;
+    if (closeRecord.closes != 1 || !closeRecord.contextCurrent) {
+        std::cerr << "The drawers were not closed once, with the context of "
+                     "the window current\n";
+        return false;
+    }
+
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    // a window never shown is never initialized, then never closed
+    closeRecord = {};
+    {
+        Window window("Render initialization", 160, 120);
+    }
+    if (closeRecord.closes != 0) {
+        std::cerr << "A window never initialized was closed\n";
+        return false;
+    }
 #endif
+    return true;
 }
 
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
 // Moving a QOpenGLWidget to another top-level window keeps the resources
 // created in its context. Without a common share group, Qt would give it a new
 // context that does not see them; with it, Qt keeps the context or creates one
-// in the same group (running the render initialization again).
+// in the same group. The render initialization does not run again.
 bool checkReparenting()
 {
     using Widget =
@@ -166,7 +232,8 @@ bool checkReparenting()
 
     widget.setParent(&other);
     other.show();
-    if (!showAndWaitForPaint(widget) || !widget.textureValid)
+    if (!showAndWaitForPaint(widget) || !widget.textureValid ||
+        widget.inits != 1)
         return false;
 
     widget.makeCurrent();
@@ -220,8 +287,10 @@ bool checkStateAtEachFrame()
 
 int main(int argc, char** argv)
 {
-    if (!std::getenv("VCLIB_RUN_QT_WINDOW_TESTS"))
+    if (!std::getenv("VCLIB_RUN_QT_WINDOW_TESTS")) {
+        std::cerr << "Skipped: set VCLIB_RUN_QT_WINDOW_TESTS=1\n";
         return 77;
+    }
 
     vcl::qt::Application app(argc, argv);
     if (!checkInitialization<vcl::qt::WidgetManager>()) {

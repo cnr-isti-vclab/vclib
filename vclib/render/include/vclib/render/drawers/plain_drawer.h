@@ -12,6 +12,48 @@
 
 namespace vcl {
 
+/**
+ * @brief The PlainDrawer class is the base of the drawers: it implements every
+ * member function of the DrawerConcept doing nothing. Derive from it (or from
+ * EventDrawer, to receive input events) and override what you need.
+ *
+ * @par What the RenderApp guarantees
+ *
+ * - `onInit(viewId)` is called once, when the rendering context is ready,
+ *   before any other member function. With a window manager that defers the
+ *   initialization (Qt with OpenGL 2) this happens when the window is first
+ *   shown: a window that is never shown is never initialized.
+ * - `onResize`, the draw member functions (`onDraw`, `onDrawContent`,
+ *   `onDrawId`, `onPostDraw`) and the input events are called only after
+ *   `onInit` and before `onClose`.
+ * - `onClose()` is called once, only if `onInit` has been called: when the
+ *   window manager destroys the window (glfw: when the user closes it, or when
+ *   the glfw::Application is destroyed), or else when the RenderApp is
+ *   destroyed. The drawers are closed in reverse order, then the canvas.
+ * - From `onInit` to `onClose`, the window, the canvas and every drawer are
+ *   alive, and `derived()` can be used.
+ * - `onInit`, `onResize`, the draw member functions and `onClose` are called
+ *   with the rendering context of the window current. The input events are
+ *   not: do not render there, store the request and serve it at the next draw.
+ *
+ * @par What a drawer must do
+ *
+ * - Acquire the rendering resources (e.g. GPU buffers, view ids) in `onInit`
+ *   and release them in `onClose`. Do not rely on the destructor for them: it
+ *   may run when no context is current.
+ * - Release in the destructor only what the constructor acquired. The
+ *   destructor runs after the RenderApp destructor: it must not use
+ *   `derived()`.
+ * - Do not make contexts current, nor save and restore them: the window
+ *   manager does it.
+ * - Set the state that belongs to the context (e.g. OpenGL 2 `glEnable` and
+ *   light parameters) at each draw, not only in `onInit`: the window manager
+ *   may give the window a new context (Qt, when a widget changes top-level
+ *   window) without initializing the drawers again.
+ *
+ * Drawable objects (e.g. meshes) are not drawers: they may be shared by
+ * several windows and outlive them, and they release their own resources.
+ */
 template<typename DerivedRenderApp>
 class PlainDrawer
 {
@@ -23,9 +65,8 @@ public:
 
     PlainDrawer(uint, uint) {}
 
-    // called when the rendering context is ready. With Qt and OpenGL it runs
-    // again if Qt recreates the context: it must only (re)set the state of the
-    // current context
+    // called once, when the rendering context is ready: acquire the rendering
+    // resources here
     virtual void onInit(uint viewId) {}
 
     virtual void onResize(uint width, uint height) {}
@@ -38,9 +79,8 @@ public:
 
     virtual void onPostDraw() {}
 
-    // called before a window manager destroys the native window while the
-    // RenderApp is still alive (e.g. glfw): release the resources bound to it.
-    // Everything else must be released by the destructor
+    // called once, if onInit has been called, while the window is still
+    // alive: release what onInit acquired
     virtual void onClose() {}
 
 protected:

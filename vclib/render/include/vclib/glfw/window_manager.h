@@ -233,9 +233,11 @@ public:
             // the render resources must be released while the window is valid
             // (and, with OpenGL, while its context is current)
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
-            glfwMakeContextCurrent(mWindow);
-#endif
+            runInRenderContext(
+                [this] { DerivedRenderApp::WM::close(derived()); });
+#else
             DerivedRenderApp::WM::close(derived());
+#endif
             cleanup();
         }
     }
@@ -400,6 +402,21 @@ protected:
                 yoffset * TO_PIXEL_FACTOR);
         }
     }
+
+protected:
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    // Calls fn with the OpenGL context of the window current, then restores
+    // the previous one. The RenderApp uses it to close the canvas and the
+    // drawers.
+    void runInRenderContext(auto&& fn)
+    {
+        GLFWwindow* previous = glfwGetCurrentContext();
+        if (mWindow)
+            glfwMakeContextCurrent(mWindow);
+        fn();
+        glfwMakeContextCurrent(previous);
+    }
+#endif
 
 private:
     void cleanup()

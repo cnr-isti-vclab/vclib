@@ -36,6 +36,30 @@ namespace vcl {
  * modeled in this concept definition because any platform can have different
  * event handling.
  *
+ * @par Lifecycle
+ *
+ * The RenderApp owns the lifecycle of the canvas and the drawers (see
+ * vcl::RenderApp); the window manager only reports what happens to the window,
+ * through the vcl::RenderApp::WM member functions:
+ * - Its constructor creates the window, but must not call the RenderApp: the
+ *   canvas and the drawers are constructed after it.
+ * - It calls `init` when the rendering context is ready, if it defers the
+ *   initialization (see `DEFER_RENDER_INIT`).
+ * - It calls `resize`, `paint` and the input event functions when they
+ *   happen. With OpenGL, it makes the context of the window current before
+ *   `init`, `resize` and `paint`.
+ * - If it destroys the native window while the RenderApp is alive (e.g. glfw,
+ *   when the user closes the window), it calls `close` right before, with the
+ *   context of the window current, and then calls nothing else.
+ * - Otherwise the RenderApp destructor closes the canvas and the drawers,
+ *   before the window manager is destroyed. With OpenGL, the window manager
+ *   provides `runInRenderContext(fn)`, that the RenderApp uses to run the
+ *   close with the context of the window current (see
+ *   vcl::RenderApp::WM::close()).
+ *
+ * The RenderApp ignores the calls that do not fit the lifecycle (e.g. a paint
+ * before `init`, or any call after `close`).
+ *
  * @par Constructors
  *
  * The class must have the following constructors:
@@ -64,12 +88,12 @@ namespace vcl {
  * must be equal to one of the values of the @ref vcl::WindowManagerId struct.
  * - `DEFER_RENDER_INIT`: a `static constexpr bool`. When `false`, RenderApp
  * initializes the canvas and drawers at the end of its constructor, so the
- * rendering context must be ready by then. When `true`, the window manager must
- * call `RenderApp::WM::init()` after construction, when the rendering context
- * is ready and current, and before its first paint. If the context is
- * recreated, it calls it again for the new context: the `onInit()` member
- * functions of the canvas and drawers then run again and must only (re)set the
- * state of the current context.
+ * rendering context must be ready (and current) by then. When `true`, the
+ * window manager must call `RenderApp::WM::init()` after construction, when
+ * the rendering context is ready and current, and before its first paint. It
+ * may call it again when it gives the window a new context (e.g. Qt): only the
+ * first call initializes, and the canvas and drawers set the state of the new
+ * context at each paint.
  *
  * @par Member functions
  *

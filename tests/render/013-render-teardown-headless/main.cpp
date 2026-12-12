@@ -10,8 +10,12 @@
 #include <vclib/bgfx/context.h>
 #include <vclib/render/application.h>
 #include <vclib/render/drawable/drawable_mesh.h>
+#include <vclib/render/drawers/plain_drawer.h>
+#include <vclib/render/drawers/viewer_drawer.h>
+#include <vclib/render/headless_manager.h>
 #include <vclib/render/headless_mesh_viewer.h>
 #include <vclib/render/mesh_viewer.h>
+#include <vclib/render/render_app.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -49,4 +53,72 @@ TEST_CASE("Render objects outlive the application")
     other.pushDrawableObject(getDrawableMesh<vcl::TriMesh>("bimba.obj"));
     other.fitScene();
     REQUIRE_FALSE(other.screenshot().isNull());
+}
+
+// written by the probe, read after its destruction
+struct Lifecycle
+{
+    unsigned               inits  = 0;
+    unsigned               closes = 0;
+    vcl::Point2<vcl::uint> sizeAtClose;
+};
+
+Lifecycle lifecycle;
+
+template<typename App>
+class LifecycleProbe : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onInit(vcl::uint) override { ++lifecycle.inits; }
+
+    void onClose() override
+    {
+        ++lifecycle.closes;
+        // the RenderApp is alive when its drawers are closed
+        lifecycle.sizeAtClose = App::DRW::canvasSize(static_cast<App*>(this));
+    }
+};
+
+using ProbeViewer = vcl::RenderApp<
+    vcl::HeadlessManager,
+    vcl::Canvas,
+    vcl::ViewerDrawer,
+    LifecycleProbe>;
+
+// The drawers are initialized once, when the viewer is created, and closed
+// once, when it is destroyed, while the viewer is alive; also after the
+// application has shut down the context.
+TEST_CASE("Drawers are initialized and closed once")
+{
+    SECTION("Destroyed before the application")
+    {
+        vcl::HeadlessApplication app;
+        lifecycle = {};
+        {
+            ProbeViewer viewer("Lifecycle", 320, 240);
+            REQUIRE(lifecycle.inits == 1);
+            viewer.show(); // renders a frame
+            REQUIRE(lifecycle.closes == 0);
+        }
+        REQUIRE(lifecycle.inits == 1);
+        REQUIRE(lifecycle.closes == 1);
+        REQUIRE(lifecycle.sizeAtClose == vcl::Point2<vcl::uint>(320, 240));
+    }
+
+    SECTION("Destroyed after the application")
+    {
+        lifecycle = {};
+        std::optional<ProbeViewer> viewer;
+        {
+            vcl::HeadlessApplication app;
+            viewer.emplace("Lifecycle", 320, 240);
+            viewer->show(); // renders a frame
+        }
+        viewer.reset();
+        REQUIRE_FALSE(vcl::Context::isInitialized());
+        REQUIRE(lifecycle.inits == 1);
+        REQUIRE(lifecycle.closes == 1);
+    }
 }

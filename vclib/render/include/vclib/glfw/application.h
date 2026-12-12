@@ -25,7 +25,9 @@ public:
     virtual bool shouldClose() const = 0;
     virtual GLFWwindow* glfwWindow() const = 0;
 
-    // releases all the resources bound to the window and destroys it
+    // closes the canvas and the drawers of the window (see
+    // RenderApp::WM::close) and destroys the window; the viewer can then only
+    // be destroyed
     virtual void destroyWindow() = 0;
 
     // GLFW callback handling methods (to be called by Application)
@@ -39,6 +41,31 @@ public:
 
 /**
  * @brief Application class for GLFW backend.
+ *
+ * Create one Application before the GLFW viewers, then call exec(), that runs
+ * until all the windows are closed:
+ *
+ * @code{.cpp}
+ * int main(int argc, char** argv)
+ * {
+ *     vcl::glfw::Application app(argc, argv);
+ *     MyViewer viewer;
+ *     viewer.show();
+ *     return app.exec();
+ * }
+ * @endcode
+ *
+ * When the user closes a window, exec() closes its canvas and drawers and
+ * destroys the window; the viewer object stays alive until its owner destroys
+ * it. Destroying the Application does the same with the windows that are still
+ * open, before shutting down the render backend and GLFW: the viewers may be
+ * destroyed before or after the Application.
+ *
+ * The constructor creates a hidden window: with bgfx, its surface initializes
+ * the bgfx context; with OpenGL 2, every window shares its context, so that
+ * the OpenGL objects (e.g. textures) are valid in every window. The GLFW window
+ * hints set after the constructor (e.g. GLFW_DECORATED) apply to the viewers
+ * created next.
  */
 class Application
 {

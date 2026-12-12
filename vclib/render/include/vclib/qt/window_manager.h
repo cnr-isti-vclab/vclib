@@ -23,6 +23,7 @@
 #include <QWindow>
 
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
+#include <QOpenGLContext>
 #include <QOpenGLWindow>
 #endif
 
@@ -266,6 +267,23 @@ protected:
         QWindow::wheelEvent(event);
         update();
     }
+
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    // Calls fn with the OpenGL context of the window current, then restores
+    // the previous one. The RenderApp uses it to close the canvas and the
+    // drawers.
+    void runInRenderContext(auto&& fn)
+    {
+        QOpenGLContext* previous  = QOpenGLContext::currentContext();
+        QSurface* previousSurface = previous ? previous->surface() : nullptr;
+        makeCurrent();
+        fn();
+        if (previous && previousSurface)
+            previous->makeCurrent(previousSurface);
+        else
+            doneCurrent();
+    }
+#endif
 
 private:
     QMetaObject::Connection mContinuousRedrawConn;
