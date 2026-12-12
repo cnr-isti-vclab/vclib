@@ -478,7 +478,6 @@ private:
         return static_cast<const DerivedRenderApp*>(this);
     }
 
-private:
     void releaseResources()
     {
         mReadRequest = std::nullopt;

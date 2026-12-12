@@ -14,5 +14,8 @@ vclib_add_test(
 # This test requires an interactive desktop; opt in with
 # VCLIB_RUN_GLFW_WINDOW_TESTS=1.
 if(TEST 015-glfw-opengl2-sharing)
-    set_tests_properties(015-glfw-opengl2-sharing PROPERTIES SKIP_RETURN_CODE 77)
+    set_tests_properties(
+        015-glfw-opengl2-sharing
+        PROPERTIES SKIP_RETURN_CODE 77
+    )
 endif()
