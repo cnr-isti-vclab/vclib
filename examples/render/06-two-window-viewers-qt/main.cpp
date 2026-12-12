@@ -19,7 +19,7 @@ int main(int argc, char** argv)
     auto app = vcl::qt::Application(argc, argv);
 
     QWidget window2;
-    window2.setWindowTitle("Viewer Qt 1");
+    window2.setWindowTitle("Viewer Qt 2");
     window2.resize(1200, 600);
     auto* layout       = new QHBoxLayout(&window2);
     auto* viewer2      = new vcl::qt::ViewerWidget(&window2);
