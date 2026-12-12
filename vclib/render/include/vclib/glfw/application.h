@@ -52,6 +52,10 @@ public:
     void initBgfxContext();
 #endif
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    GLFWwindow* openGLShareWindow() const;
+#endif
+
     static Application* instance();
     void registerWindow(WindowManagerBase* win);
     void unregisterWindow(WindowManagerBase* win);
@@ -62,11 +66,16 @@ private:
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     GLFWwindow* mBgfxDefaultWindow = nullptr;
 #endif
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    GLFWwindow* mOpenGLShareWindow = nullptr;
+#endif
 
     GLFWwindow* hiddenWindow() const
     {
 #ifdef VCLIB_RENDER_BACKEND_BGFX
         return mBgfxDefaultWindow;
+#elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+        return mOpenGLShareWindow;
 #else
         return nullptr;
 #endif

@@ -75,7 +75,7 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
         throw std::runtime_error("Failed to initialize GLFW");
     }
 
-    // The hidden window is created now, because creating a window resets
+    // The hidden windows are created now, because creating a window resets
     // the window hints: the hints that the caller sets before creating a
     // viewer are kept.
 #ifdef VCLIB_RENDER_BACKEND_BGFX
@@ -83,9 +83,16 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     mBgfxDefaultWindow = glfwCreateWindow(1, 1, "", nullptr, nullptr);
+#elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+    // window whose OpenGL context is shared by every window, see
+    // openGLShareWindow()
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    mOpenGLShareWindow = glfwCreateWindow(1, 1, "", nullptr, nullptr);
 #endif
     glfwDefaultWindowHints();
-#ifdef VCLIB_RENDER_BACKEND_BGFX
+#if defined(VCLIB_RENDER_BACKEND_BGFX) || defined(VCLIB_RENDER_BACKEND_OPENGL2)
     if (!hiddenWindow()) {
         glfwTerminate();
         s_instance = nullptr;
@@ -106,6 +113,10 @@ Application::~Application() {
     // the default surface must outlive every window and bgfx
     if (mBgfxDefaultWindow)
         glfwDestroyWindow(mBgfxDefaultWindow);
+#endif
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    if (mOpenGLShareWindow)
+        glfwDestroyWindow(mOpenGLShareWindow);
 #endif
     glfwTerminate();
     s_instance = nullptr;
@@ -143,6 +154,19 @@ void Application::initBgfxContext()
         throw std::runtime_error(
             "The bgfx renderer does not support GLFW window swap chains");
     }
+}
+#endif
+
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+/**
+ * Returns an application-owned hidden window whose OpenGL context is shared by
+ * every GLFW window. The textures of the drawable objects and of ImGui are then
+ * valid in every window, also after the window where they were created is
+ * destroyed, as with Qt::AA_ShareOpenGLContexts in the Qt windows.
+ */
+GLFWwindow* Application::openGLShareWindow() const
+{
+    return mOpenGLShareWindow;
 }
 #endif
 
