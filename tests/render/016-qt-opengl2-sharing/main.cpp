@@ -1,0 +1,157 @@
+// VCLib - Visual Computing Library
+// Copyright (C) 2021-2026 Visual Computing Lab, ISTI - CNR.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public License,
+// v. 2.0. If a copy of the MPL was not distributed with this file, You can
+// obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "opengl2_textures.h"
+
+#include <vclib/imgui/imgui_drawer.h>
+#include <vclib/qt/application.h>
+#include <vclib/qt/widget_manager.h>
+#include <vclib/render/canvas.h>
+#include <vclib/render/render_app.h>
+
+#include <imgui/imgui.h>
+
+#ifdef VCLIB_WITH_GLFW
+#include <GLFW/glfw3.h>
+#endif
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QOpenGLContext>
+#include <QThread>
+
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+
+// records the ImGui font texture of a viewer
+template<typename App>
+class FontProbe : public vcl::imgui::ImGuiDrawer<App>
+{
+    using Base = vcl::imgui::ImGuiDrawer<App>;
+
+public:
+    using Base::Base;
+
+    GLuint fontTexture = 0;
+
+    void onPostDraw() override
+    {
+        // renders the frame, which uploads the font texture
+        Base::onPostDraw();
+        fontTexture = GLuint(ImGui::GetIO().Fonts->TexRef.GetTexID());
+    }
+};
+
+using Viewer = vcl::RenderApp<vcl::qt::WidgetManager, vcl::Canvas, FontProbe>;
+
+// textures with unusual sizes, so that they are not mistaken for other ones
+constexpr TextureSize MESH_TEXTURE_SIZE  = {7, 11};
+constexpr TextureSize OTHER_TEXTURE_SIZE = {13, 3};
+
+// repaints the viewer until the condition holds (or a timeout expires)
+template<typename Condition>
+bool waitFor(Viewer& viewer, Condition condition)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!condition() && timer.elapsed() < 3000) {
+        viewer.update();
+        QCoreApplication::processEvents();
+        QThread::msleep(5);
+    }
+    return condition();
+}
+
+void releaseCurrentContext()
+{
+    if (QOpenGLContext* context = QOpenGLContext::currentContext())
+        context->doneCurrent();
+}
+
+/**
+ * @brief Test that destroyed Qt viewers and meshes release their own textures
+ * with OpenGL 2, whatever OpenGL context is current, and that the teardown of
+ * a Qt viewer does not use GLFW.
+ */
+int main(int argc, char** argv)
+{
+    if (!std::getenv("VCLIB_RUN_QT_WINDOW_TESTS")) {
+        std::cerr << "Skipped: set VCLIB_RUN_QT_WINDOW_TESTS=1\n";
+        return 77;
+    }
+
+    vcl::qt::Application app(argc, argv);
+
+    auto first  = std::make_unique<Viewer>("First", 200, 150);
+    auto second = std::make_unique<Viewer>("Second", 200, 150);
+    first->show();
+    second->show();
+    if (!waitFor(*first, [&] { return first->fontTexture != 0; }) ||
+        !waitFor(*second, [&] { return second->fontTexture != 0; })) {
+        std::cerr << "The ImGui font textures were not created\n";
+        return 1;
+    }
+
+    // the textures of meshes drawn in a viewer are valid in the others
+    auto mesh = std::make_unique<vcl::DrawableMesh<vcl::TriMesh>>(
+        texturedTriangle(MESH_TEXTURE_SIZE));
+    auto otherMesh = std::make_unique<vcl::DrawableMesh<vcl::TriMesh>>(
+        texturedTriangle(OTHER_TEXTURE_SIZE));
+    first->makeCurrent();
+    mesh->draw();
+    otherMesh->draw();
+    const GLuint meshTexture  = findTexture(MESH_TEXTURE_SIZE);
+    const GLuint otherTexture = findTexture(OTHER_TEXTURE_SIZE);
+    second->makeCurrent();
+    if (meshTexture == 0 || otherTexture == 0 ||
+        textureSize(meshTexture) != MESH_TEXTURE_SIZE ||
+        textureSize(otherTexture) != OTHER_TEXTURE_SIZE) {
+        std::cerr << "The textures of a mesh drawn in a viewer are not valid "
+                     "in the others\n";
+        return 1;
+    }
+
+    // destroying a viewer while no context is current releases its own font
+    // texture, and not the one of the other viewer
+    const GLuint firstFont      = first->fontTexture;
+    const GLuint secondFont     = second->fontTexture;
+    const auto   secondFontSize = textureSize(secondFont);
+    releaseCurrentContext();
+    first.reset();
+    second->makeCurrent();
+    if (glIsTexture(firstFont) || textureSize(secondFont) != secondFontSize) {
+        std::cerr << "A viewer destroyed while no OpenGL context was current "
+                     "did not release exactly its own ImGui textures\n";
+        return 1;
+    }
+
+    // a mesh releases its textures when it is destroyed while the context of
+    // a viewer is current, or none
+    otherMesh.reset();
+    releaseCurrentContext();
+    mesh.reset();
+    second->makeCurrent();
+    const bool released = !glIsTexture(meshTexture) &&
+                          !glIsTexture(otherTexture) &&
+                          textureSize(secondFont) == secondFontSize;
+    second->doneCurrent();
+    if (!released) {
+        std::cerr << "A destroyed mesh did not release exactly its own "
+                     "textures\n";
+        return 1;
+    }
+
+#ifdef VCLIB_WITH_GLFW
+    // GLFW is not initialized in a Qt application
+    if (glfwGetError(nullptr) != GLFW_NO_ERROR) {
+        std::cerr << "The teardown of a Qt viewer called GLFW\n";
+        return 1;
+    }
+#endif
+    return 0;
+}
