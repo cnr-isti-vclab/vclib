@@ -41,9 +41,11 @@ public:
     {
     }
 
-    void onInit(uint viewId) override
+    void onDrawContent(uint) override
     {
-        ParentViewer::onInit(viewId);
+        // the OpenGL state is set at each frame: the window manager may give
+        // the window a new context (e.g. Qt, when a widget changes top-level
+        // window)
         glEnable(GL_LIGHTING);
         glEnable(GL_LIGHT0);
         glEnable(GL_DEPTH_TEST);
@@ -55,10 +57,7 @@ public:
 
         glLightfv(GL_LIGHT0, GL_AMBIENT, lightAmbient);
         glLightfv(GL_LIGHT0, GL_DIFFUSE, lightDiffuse);
-    }
 
-    void onDrawContent(uint) override
-    {
         auto         tmp = ParentViewer::light().direction();
         vcl::Point4f lPos(tmp.x(), tmp.y(), tmp.z(), 0.0f);
 

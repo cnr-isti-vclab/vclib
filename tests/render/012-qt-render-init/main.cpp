@@ -10,6 +10,7 @@
 #include <vclib/qt/window_manager.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/drawers/plain_drawer.h>
+#include <vclib/render/drawers/viewer_drawer.h>
 #include <vclib/render/render_app.h>
 
 #include <QElapsedTimer>
@@ -173,6 +174,48 @@ bool checkReparenting()
     widget.doneCurrent();
     return kept;
 }
+
+// records the OpenGL state set by the viewer drawer for its content
+template<typename App>
+class StateProbe : public vcl::ViewerDrawer<App>
+{
+    using Base = vcl::ViewerDrawer<App>;
+
+public:
+    using Base::Base;
+
+    unsigned paints = 0;
+    bool     valid  = true;
+    bool     lit    = false;
+
+    void onDrawContent(vcl::uint viewId) override
+    {
+        Base::onDrawContent(viewId);
+        ++paints;
+        lit = glIsEnabled(GL_LIGHTING) && glIsEnabled(GL_DEPTH_TEST);
+    }
+};
+
+// The viewer sets its OpenGL state at each frame: a new context that Qt gives
+// to the widget gets it as well.
+bool checkStateAtEachFrame()
+{
+    using Viewer =
+        vcl::RenderApp<vcl::qt::WidgetManager, vcl::Canvas, StateProbe>;
+
+    Viewer viewer("Render initialization", 160, 120);
+    if (!showAndWaitForPaint(viewer) || !viewer.lit)
+        return false;
+
+    // as in a new context
+    viewer.makeCurrent();
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    viewer.doneCurrent();
+    viewer.lit = false;
+
+    return showAndWaitForPaint(viewer) && viewer.lit;
+}
 #endif
 
 int main(int argc, char** argv)
@@ -192,6 +235,11 @@ int main(int argc, char** argv)
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
     if (!checkReparenting()) {
         std::cerr << "GL resources lost when a Qt widget changed window\n";
+        return 1;
+    }
+    if (!checkStateAtEachFrame()) {
+        std::cerr << "The OpenGL state of the viewer is not set at each "
+                     "frame\n";
         return 1;
     }
 #endif

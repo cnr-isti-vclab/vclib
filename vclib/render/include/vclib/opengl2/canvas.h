@@ -109,16 +109,12 @@ public:
      * Initialization is requires in some backends+window manager combinations,
      * and therefore it must be implemented (also if empty) in every Canvas
      * class.
+     *
+     * The OpenGL state of the canvas (viewport and clear color) is set at each
+     * paint instead: the window manager may give the window a new context
+     * (e.g. Qt, when a widget changes top-level window).
      */
-    void onInit()
-    {
-        glViewport(0, 0, mSize.x(), mSize.y());
-        glClearColor(
-            mDefaultClearColor.redF(),
-            mDefaultClearColor.greenF(),
-            mDefaultClearColor.blueF(),
-            mDefaultClearColor.alphaF());
-    }
+    void onInit() {}
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window is
@@ -136,7 +132,6 @@ public:
     void onResize(uint width, uint height)
     {
         mSize = {width, height};
-        glViewport(0, 0, width, height);
     }
 
     /**
@@ -145,6 +140,7 @@ public:
      */
     void onPaint()
     {
+        glViewport(0, 0, mSize.x(), mSize.y());
         glClearColor(
             mDefaultClearColor.redF(),
             mDefaultClearColor.greenF(),
