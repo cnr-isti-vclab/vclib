@@ -77,6 +77,12 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
 }
 
 Application::~Application() {
+    // windows that outlive the application are closed now, while glfw (and
+    // the render context) are still alive
+    for (WindowManagerBase* win : mWindows)
+        win->destroyWindow();
+    mWindows.clear();
+
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     vcl::Context::shutdown();
     // the default surface must outlive every window and bgfx
