@@ -690,8 +690,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * @endcode
      *
      * that calls `fn` with the context of the window current, then makes the
-     * previously current context (if any) current again. The destructor uses
-     * it for the close.
+     * previously current context (if any) current again, also when `fn`
+     * throws. The destructor uses it for the close.
      */
     static void close(RenderApp* r) { r->wmClose(); }
 

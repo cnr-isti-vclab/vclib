@@ -14,7 +14,8 @@ namespace vcl {
 
 /**
  * @brief Calls the given function with an OpenGL context of the application
- * current, then makes the previously current context (if any) current again.
+ * current, then makes the previously current context (if any) current again,
+ * also when the function throws.
  *
  * All the OpenGL contexts of the windows of an application share their
  * objects (textures, buffers...): vcl::glfw::Application shares the context of

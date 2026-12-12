@@ -22,12 +22,14 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QThread>
 
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 
 // records the ImGui font texture of a viewer
 template<typename App>
@@ -215,6 +217,51 @@ int checkSuccessiveApplications(int& argc, char** argv)
     return 0;
 }
 
+// A function that throws in the shared context leaves the previous context
+// current, also when it runs in a temporary context.
+int checkThrowingFunction(int& argc, char** argv)
+{
+    vcl::qt::Application app(argc, argv);
+    QOpenGLContext*      global = QOpenGLContext::globalShareContext();
+    if (!global) {
+        std::cerr << "The Qt application has no global share context\n";
+        return 1;
+    }
+
+    // a context that does not share with the application: the function runs
+    // in a temporary context
+    QOffscreenSurface surface;
+    surface.setFormat(global->format());
+    surface.create();
+    QOpenGLContext unrelated;
+    unrelated.setFormat(global->format());
+    if (!unrelated.create() || QOpenGLContext::areSharing(&unrelated, global)) {
+        std::cerr << "Could not create a context that does not share with the "
+                     "application\n";
+        return 1;
+    }
+
+    QOpenGLContext* const previousContexts[] = {&unrelated, nullptr};
+    for (QOpenGLContext* previous : previousContexts) {
+        if (previous)
+            previous->makeCurrent(&surface);
+        else
+            releaseCurrentContext();
+        try {
+            vcl::callWithSharedOpenGLContext(
+                [] { throw std::runtime_error("shared context"); });
+        }
+        catch (const std::runtime_error&) {
+        }
+        if (QOpenGLContext::currentContext() != previous) {
+            std::cerr << "A function that threw in the shared context did not "
+                         "restore the previous context\n";
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /**
  * @brief Test the OpenGL 2 resources of the Qt viewers, and the ones of meshes
  * that outlive their application.
@@ -228,5 +275,7 @@ int main(int argc, char** argv)
 
     if (int result = checkSharedResources(argc, argv))
         return result;
-    return checkSuccessiveApplications(argc, argv);
+    if (int result = checkSuccessiveApplications(argc, argv))
+        return result;
+    return checkThrowingFunction(argc, argv);
 }

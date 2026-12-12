@@ -10,6 +10,7 @@
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
 #include <vclib/imgui/imgui_drawer.h>
+#include <vclib/opengl2/shared_context.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/render_app.h>
 
@@ -20,6 +21,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 // written by the viewers when they are closed, read after their destruction
@@ -234,6 +236,31 @@ int checkSuccessiveApplications(int& argc, char** argv)
     return 0;
 }
 
+// A function that throws in the shared context leaves the previous context
+// current.
+int checkThrowingFunction(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    Viewer                 viewer("Throwing", 200, 150);
+
+    GLFWwindow* const previousContexts[] = {viewer.glfwWindow(), nullptr};
+    for (GLFWwindow* previous : previousContexts) {
+        glfwMakeContextCurrent(previous);
+        try {
+            vcl::callWithSharedOpenGLContext(
+                [] { throw std::runtime_error("shared context"); });
+        }
+        catch (const std::runtime_error&) {
+        }
+        if (glfwGetCurrentContext() != previous) {
+            std::cerr << "A function that threw in the shared context did not "
+                         "restore the previous context\n";
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /**
  * @brief Test the OpenGL 2 resources shared by the GLFW windows, and the ones
  * of meshes that outlive their application.
@@ -247,5 +274,7 @@ int main(int argc, char** argv)
 
     if (int result = checkSharedResources(argc, argv))
         return result;
-    return checkSuccessiveApplications(argc, argv);
+    if (int result = checkSuccessiveApplications(argc, argv))
+        return result;
+    return checkThrowingFunction(argc, argv);
 }

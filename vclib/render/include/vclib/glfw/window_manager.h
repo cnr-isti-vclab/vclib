@@ -410,11 +410,17 @@ protected:
     // drawers.
     void runInRenderContext(auto&& fn)
     {
-        GLFWwindow* previous = glfwGetCurrentContext();
+        // restores the previous context also when fn throws
+        struct Restorer
+        {
+            GLFWwindow* previous = glfwGetCurrentContext();
+
+            ~Restorer() { glfwMakeContextCurrent(previous); }
+        } restorer;
+
         if (mWindow)
             glfwMakeContextCurrent(mWindow);
         fn();
-        glfwMakeContextCurrent(previous);
     }
 #endif
 
