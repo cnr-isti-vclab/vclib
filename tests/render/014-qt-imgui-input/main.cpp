@@ -141,10 +141,46 @@ bool checkModifierKey(
     return down && released && !viewer.keysEverDown.contains(unexpected);
 }
 
+#ifdef Q_OS_MACOS
+// Qt sends the events of a modifier key only when the modifier changes: when
+// the left Shift is pressed, then the right one, and the left one is released,
+// then the right one, Qt sends only a press with the code of the left key and
+// a release with the code of the right key. The events store the modifiers
+// before them.
+bool checkOverlappingShiftKeys(Viewer& viewer)
+{
+    QKeyEvent press(
+        QEvent::KeyPress,
+        Qt::Key_Shift,
+        Qt::NoModifier,
+        LEFT_SHIFT.scanCode,
+        LEFT_SHIFT.virtualKey,
+        0);
+    QCoreApplication::sendEvent(&viewer, &press);
+    const bool down = waitFor(
+        viewer, [&] { return viewer.keysDown.contains(ImGuiKey_LeftShift); });
+
+    QKeyEvent release(
+        QEvent::KeyRelease,
+        Qt::Key_Shift,
+        Qt::ShiftModifier,
+        RIGHT_SHIFT.scanCode,
+        RIGHT_SHIFT.virtualKey,
+        0);
+    QCoreApplication::sendEvent(&viewer, &release);
+    const bool released = waitFor(viewer, [&] {
+        return !viewer.keysDown.contains(ImGuiKey_LeftShift) &&
+               !viewer.keysDown.contains(ImGuiKey_RightShift);
+    });
+    return down && released;
+}
+#endif
+
 /**
  * @brief Test that the input events of a Qt viewer reach its own ImGui context
  * when the context of another viewer is current, and that ImGui sees the
- * keyboard modifiers and tells the left modifier keys from the right ones.
+ * keyboard modifiers and tells the left modifier keys from the right ones,
+ * also when both Shift keys are down on macOS.
  */
 int main(int argc, char** argv)
 {
@@ -232,5 +268,13 @@ int main(int argc, char** argv)
                      "right ones\n";
         return 1;
     }
+
+#ifdef Q_OS_MACOS
+    if (!checkOverlappingShiftKeys(first)) {
+        std::cerr << "A Shift key stayed down after both Shift keys were "
+                     "released\n";
+        return 1;
+    }
+#endif
     return 0;
 }

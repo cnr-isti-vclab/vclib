@@ -232,6 +232,43 @@ static ImGuiKey ImGui_ImplQt_KeyToImGuiKey(const QKeyEvent* event)
 
 // ImGui derives io.KeyCtrl, io.KeyShift, ... and the shortcuts from the
 // ImGuiMod_* keys, not from the left/right modifier keys
+#ifdef Q_OS_MACOS
+// the key of the same modifier on the other side, or ImGuiKey_None
+static ImGuiKey ImGui_ImplQt_OtherSideKey(ImGuiKey key)
+{
+    switch (key) {
+    case ImGuiKey_LeftShift: return ImGuiKey_RightShift;
+    case ImGuiKey_RightShift: return ImGuiKey_LeftShift;
+    case ImGuiKey_LeftCtrl: return ImGuiKey_RightCtrl;
+    case ImGuiKey_RightCtrl: return ImGuiKey_LeftCtrl;
+    case ImGuiKey_LeftAlt: return ImGuiKey_RightAlt;
+    case ImGuiKey_RightAlt: return ImGuiKey_LeftAlt;
+    case ImGuiKey_LeftSuper: return ImGuiKey_RightSuper;
+    case ImGuiKey_RightSuper: return ImGuiKey_LeftSuper;
+    default: return ImGuiKey_None;
+    }
+}
+#endif
+
+static void ImGui_ImplQt_AddKeyEvent(const QKeyEvent* event, bool press)
+{
+    ImGuiIO&       io  = ImGui::GetIO();
+    const ImGuiKey key = ImGui_ImplQt_KeyToImGuiKey(event);
+    io.AddKeyEvent(key, press);
+#ifdef Q_OS_MACOS
+    // Qt sends the events of a modifier key only when the modifier changes:
+    // with both Shift keys down, the press of the second key and the release
+    // of the first one are not sent, and the release of the second key ends
+    // the press of the first one. The release of a modifier releases both its
+    // keys.
+    if (!press) {
+        const ImGuiKey other = ImGui_ImplQt_OtherSideKey(key);
+        if (other != ImGuiKey_None)
+            io.AddKeyEvent(other, false);
+    }
+#endif
+}
+
 static void ImGui_ImplQt_UpdateKeyboardModifiers(Qt::KeyboardModifiers mods)
 {
     const bool cmd = ImGui_ImplQt_CtrlIsCommand();
@@ -336,7 +373,7 @@ private:
                 QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
                 const bool press    = (event->type() == QEvent::KeyPress);
                 ImGui_ImplQt_UpdateKeyboardModifiers(keyEvent->modifiers());
-                io.AddKeyEvent(ImGui_ImplQt_KeyToImGuiKey(keyEvent), press);
+                ImGui_ImplQt_AddKeyEvent(keyEvent, press);
                 if (press && !keyEvent->text().isEmpty()) {
                     io.AddInputCharactersUTF8(
                         keyEvent->text().toUtf8().constData());
