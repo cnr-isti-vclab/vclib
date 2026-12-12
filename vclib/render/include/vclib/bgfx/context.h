@@ -74,7 +74,8 @@ public:
      * If the context does not exist yet, it is created: on the given window,
      * or headless if no window handle is given. Every vclib bgfx object calls
      * it before creating GPU resources, so that they can be created before any
-     * window. Destroying them never calls it.
+     * window. Destroying them never creates the context: they release their
+     * resources only if the context is initialized (see isInitialized()).
      *
      * @param[in] windowHandle: The window handle.
      * @param[in] displayHandle: The display handle.

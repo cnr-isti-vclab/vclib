@@ -56,7 +56,8 @@ unsigned int sharedOpenGLContextGeneration();
 
 namespace detail {
 
-// Called by vcl::glfw::Application when it destroys its share group.
+// Called when the share group of the application is destroyed: by
+// vcl::glfw::Application, and when the watched QGuiApplication is destroyed.
 void sharedOpenGLContextDestroyed();
 
 } // namespace detail

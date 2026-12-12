@@ -480,8 +480,9 @@ bool ImGui_ImplQt_Init(QWidget* widget)
         bd                         = IM_NEW(ImGui_ImplQt_Data)();
         io.BackendPlatformUserData = (void*) bd;
     }
-    // store widget and install event filter
-    bd->Widget      = widget; // TODO: handle multiple widgets
+    // store widget and install event filter: each widget has its own ImGui
+    // context, and so its own backend data
+    bd->Widget      = widget;
     bd->EventFilter = new ImGuiQtEventFilter(ImGui::GetCurrentContext());
     widget->setMouseTracking(true);
     widget->installEventFilter(bd->EventFilter);
