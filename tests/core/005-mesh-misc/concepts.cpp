@@ -462,31 +462,28 @@ TEST_CASE("Concepts - Iterator Concepts")
         std::bidirectional_iterator<MyMesh::VertexContainer::ConstIterator>);
     static_assert(
         !std::random_access_iterator<MyMesh::VertexContainer::Iterator>);
-    static_assert(
-        std::same_as<
-            std::iterator_traits<
-                MyMesh::VertexContainer::Iterator>::iterator_category,
-            std::input_iterator_tag>);
+    static_assert(std::same_as<
+                  std::iterator_traits<
+                      MyMesh::VertexContainer::Iterator>::iterator_category,
+                  std::input_iterator_tag>);
     static_assert(std::bidirectional_iterator<MyMesh::FaceContainer::Iterator>);
     static_assert(
         std::bidirectional_iterator<MyMesh::FaceContainer::ConstIterator>);
-    static_assert(
-        std::same_as<
-            std::iterator_traits<
-                MyMesh::FaceContainer::ConstIterator>::iterator_category,
-            std::input_iterator_tag>);
+    static_assert(std::same_as<
+                  std::iterator_traits<
+                      MyMesh::FaceContainer::ConstIterator>::iterator_category,
+                  std::input_iterator_tag>);
 
     // Bidirectional component iterators (real lvalue references ->
     // bidirectional_iterator_tag for both iterator_concept and
     // iterator_category)
-    using PosIter =
-        vcl::mesh::ComponentIterator<vcl::CompId::POSITION, MyMesh::VertexContainer>;
+    using PosIter = vcl::mesh::
+        ComponentIterator<vcl::CompId::POSITION, MyMesh::VertexContainer>;
     static_assert(std::bidirectional_iterator<PosIter>);
     static_assert(!std::random_access_iterator<PosIter>);
-    static_assert(
-        std::same_as<
-            std::iterator_traits<PosIter>::iterator_category,
-            std::bidirectional_iterator_tag>);
+    static_assert(std::same_as<
+                  std::iterator_traits<PosIter>::iterator_category,
+                  std::bidirectional_iterator_tag>);
     static_assert(std::bidirectional_iterator<vcl::mesh::ComponentIterator<
                       vcl::CompId::NORMAL,
                       MyMesh::VertexContainer>>);
@@ -500,8 +497,8 @@ TEST_CASE("Concepts - Iterator Concepts")
     // Bidirectional + sized ranges
     static_assert(std::ranges::bidirectional_range<
                   decltype(std::declval<MyMesh>().vertices())>);
-    static_assert(std::ranges::sized_range<
-                  decltype(std::declval<MyMesh>().vertices())>);
+    static_assert(
+        std::ranges::sized_range<decltype(std::declval<MyMesh>().vertices())>);
     static_assert(std::ranges::bidirectional_range<
                   decltype(std::declval<MyMesh>().faces())>);
     static_assert(std::ranges::bidirectional_range<
@@ -515,11 +512,14 @@ TEST_CASE("Concepts - Iterator Concepts")
                   decltype(std::declval<TangentMesh>().vertices().tangents())>);
 
     // Contiguous spans over compact ComponentViews
-    static_assert(std::ranges::contiguous_range<
-                  decltype(std::declval<MyMesh>().vertices().positions().span())>);
     static_assert(
         std::ranges::contiguous_range<
-            decltype(std::declval<const MyMesh>().vertices().positions().span())>);
+            decltype(std::declval<MyMesh>().vertices().positions().span())>);
+    static_assert(
+        std::ranges::contiguous_range<decltype(std::declval<const MyMesh>()
+                                                   .vertices()
+                                                   .positions()
+                                                   .span())>);
 
     // Views over elements and components
     static_assert(std::ranges::bidirectional_range<

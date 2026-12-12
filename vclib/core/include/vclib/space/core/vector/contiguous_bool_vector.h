@@ -70,7 +70,8 @@ class ContiguousBoolVector
         if (currentCap > MAX_SIZE / 2) {
             return minCap;
         }
-        return std::max(minCap, currentCap == 0 ? std::size_t(1) : currentCap * 2);
+        return std::max(
+            minCap, currentCap == 0 ? std::size_t(1) : currentCap * 2);
     }
 
 public:
@@ -179,8 +180,7 @@ public:
      * @param[in,out] other: The ContiguousBoolVector to move from.
      */
     ContiguousBoolVector(ContiguousBoolVector&& other) noexcept :
-            mData(std::move(other.mData)),
-            mSize(std::exchange(other.mSize, 0)),
+            mData(std::move(other.mData)), mSize(std::exchange(other.mSize, 0)),
             mCapacity(std::exchange(other.mCapacity, 0))
     {
     }
@@ -568,9 +568,7 @@ public:
     /**
      * @brief Swaps two ContiguousBoolVector instances in O(1) time.
      */
-    friend void swap(
-        ContiguousBoolVector& a,
-        ContiguousBoolVector& b) noexcept
+    friend void swap(ContiguousBoolVector& a, ContiguousBoolVector& b) noexcept
     {
         a.swap(b);
     }

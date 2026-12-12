@@ -98,15 +98,13 @@ TEMPLATE_TEST_CASE(
     using TriMesh = TestType;
 
     // Static checks for contiguous handle properties
-    static_assert(
-        std::contiguous_iterator<
-            typename vcl::CustomComponentVectorHandle<int>::Iterator>);
+    static_assert(std::contiguous_iterator<
+                  typename vcl::CustomComponentVectorHandle<int>::Iterator>);
     static_assert(
         std::contiguous_iterator<
             typename vcl::ConstCustomComponentVectorHandle<int>::Iterator>);
-    static_assert(
-        std::contiguous_iterator<
-            typename vcl::CustomComponentVectorHandle<bool>::Iterator>);
+    static_assert(std::contiguous_iterator<
+                  typename vcl::CustomComponentVectorHandle<bool>::Iterator>);
     static_assert(
         std::contiguous_iterator<
             typename vcl::ConstCustomComponentVectorHandle<bool>::Iterator>);
@@ -163,10 +161,8 @@ TEMPLATE_TEST_CASE(
         REQUIRE(visitedHandle.size() == 10);
 
         // Verify true contiguity and bool& / bool* support
-        static_assert(
-            std::same_as<decltype(visitedHandle[0]), bool&>);
-        static_assert(
-            std::same_as<decltype(visitedHandle.data()), bool*>);
+        static_assert(std::same_as<decltype(visitedHandle[0]), bool&>);
+        static_assert(std::same_as<decltype(visitedHandle.data()), bool*>);
 
         for (auto v : m.vertices()) {
             const auto   idx = v.index();
@@ -205,8 +201,8 @@ TEMPLATE_TEST_CASE(
         REQUIRE(idHandle.size() == 13);
         REQUIRE(origHandle.size() == 13);
         REQUIRE(visitedHandle.size() == 13);
-        REQUIRE(idHandle[0] == 10);  // old vertex 1
-        REQUIRE(idHandle[1] == 30);  // old vertex 3
+        REQUIRE(idHandle[0] == 10); // old vertex 1
+        REQUIRE(idHandle[1] == 30); // old vertex 3
         REQUIRE(idHandle[12] == 140);
         REQUIRE(visitedHandle[0] == false);
         REQUIRE(visitedHandle[12] == true);
@@ -222,7 +218,7 @@ TEMPLATE_TEST_CASE(
         m1.template addVertexCustomComponent<std::string>("tag");
 
         for (auto v : m1.vertices()) {
-            const auto i = v.index();
+            const auto i                             = v.index();
             v.template customComponent<int>("score") = static_cast<int>(i + 1);
             v.template customComponent<bool>("flag") = (i % 2 == 1);
             v.template customComponent<std::string>("tag") =
@@ -230,7 +226,7 @@ TEMPLATE_TEST_CASE(
         }
 
         // Deep copy independence
-        TriMesh mCopy = m1;
+        TriMesh mCopy                                          = m1;
         mCopy.vertex(0).template customComponent<int>("score") = 999;
         mCopy.vertex(0).template customComponent<bool>("flag") = true;
         REQUIRE(m1.vertex(0).template customComponent<int>("score") == 1);
@@ -241,8 +237,8 @@ TEMPLATE_TEST_CASE(
         REQUIRE(m1.vertexCount() == 8);
         REQUIRE(m1.vertex(4).template customComponent<int>("score") == 999);
         REQUIRE(m1.vertex(4).template customComponent<bool>("flag") == true);
-        REQUIRE(m1.vertex(5).template customComponent<std::string>("tag") ==
-                "v1");
+        REQUIRE(
+            m1.vertex(5).template customComponent<std::string>("tag") == "v1");
 
         // Cross-mesh importFrom (different index width)
         vcl::TriMesh64 m64;

@@ -70,11 +70,11 @@ public:
     using IndexType       = ContainerTraits::IndexType;
 
     // Standard C++20/23 and legacy C++17 iterator traits
-    using difference_type  = std::ptrdiff_t;
-    using value_type       = ValueType;
-    using reference        = ReferenceType;
-    using pointer          = PointerType;
-    using iterator_concept = std::bidirectional_iterator_tag;
+    using difference_type   = std::ptrdiff_t;
+    using value_type        = ValueType;
+    using reference         = ReferenceType;
+    using pointer           = PointerType;
+    using iterator_concept  = std::bidirectional_iterator_tag;
     using iterator_category = std::conditional_t<
         std::is_reference_v<ReferenceType>,
         std::bidirectional_iterator_tag,

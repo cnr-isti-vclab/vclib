@@ -1354,10 +1354,9 @@ private:
             if constexpr (comp::HasComponent<CompId::POSITION, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::POSITION>()) {
-                    auto posSpan = this->Cont::elements(false)
-                                       .positions()
-                                       .span()
-                                       .subspan(startFrom);
+                    auto posSpan =
+                        this->Cont::elements(false).positions().span().subspan(
+                            startFrom);
                     multiplyPointsByMatrix(posSpan, matrix);
                 }
             }
@@ -1365,10 +1364,9 @@ private:
             if constexpr (comp::HasComponent<CompId::NORMAL, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::NORMAL>()) {
-                    auto norSpan = this->Cont::elements(false)
-                                       .normals()
-                                       .span()
-                                       .subspan(startFrom);
+                    auto norSpan =
+                        this->Cont::elements(false).normals().span().subspan(
+                            startFrom);
                     multiplyNormalsByMatrix(norSpan, matrix);
                 }
             }
@@ -1388,10 +1386,9 @@ private:
             if constexpr (comp::HasComponent<CompId::TANGENT, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::TANGENT>()) {
-                    auto tanSpan = this->Cont::elements(false)
-                                       .tangents()
-                                       .span()
-                                       .subspan(startFrom);
+                    auto tanSpan =
+                        this->Cont::elements(false).tangents().span().subspan(
+                            startFrom);
                     using TangentPoint =
                         std::remove_cvref_t<decltype(tanSpan[0].first)>;
                     using TangentScalar = typename TangentPoint::ScalarType;

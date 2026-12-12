@@ -53,10 +53,8 @@ class CustomComponentVectorHandle
         std::is_same_v<RawType, bool>,
         ContiguousBoolVector,
         std::vector<RawType>>;
-    using VecType = std::conditional_t<
-        std::is_const_v<T>,
-        const StorageType,
-        StorageType>;
+    using VecType =
+        std::conditional_t<std::is_const_v<T>, const StorageType, StorageType>;
 
     VecType* mVec = nullptr;
 
@@ -90,8 +88,8 @@ public:
      * @brief Constructs a mutable handle bound to the given storage column.
      */
     explicit CustomComponentVectorHandle(StorageType& cc) noexcept
-        requires (!std::is_const_v<T>) :
-            mVec(&cc)
+        requires (!std::is_const_v<T>)
+            : mVec(&cc)
     {
     }
 
@@ -99,8 +97,8 @@ public:
      * @brief Constructs a const handle bound to the given storage column.
      */
     explicit CustomComponentVectorHandle(const StorageType& cc) noexcept
-        requires std::is_const_v<T> :
-            mVec(&cc)
+        requires std::is_const_v<T>
+            : mVec(&cc)
     {
     }
 

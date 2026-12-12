@@ -79,9 +79,7 @@ TEST_CASE("ContiguousBoolVector")
         std::same_as<decltype(std::declval<const CBV&>()[0]), const bool&>);
     static_assert(std::same_as<decltype(std::declval<CBV&>().data()), bool*>);
     static_assert(
-        std::same_as<
-            decltype(std::declval<const CBV&>().data()),
-            const bool*>);
+        std::same_as<decltype(std::declval<const CBV&>().data()), const bool*>);
     static_assert(vcl::HasMemberSerialization<CBV>);
 
     SECTION("Default, fill, initializer list, and range constructors")

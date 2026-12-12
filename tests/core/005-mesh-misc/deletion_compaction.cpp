@@ -219,16 +219,16 @@ TEST_CASE("Deletion Compaction - parallelFor on non compact mesh")
     mesh.compact();
     REQUIRE(mesh.isCompact());
     std::vector<int> compactHits(mesh.vertexCount(), 0);
-    vcl::parallelFor(mesh.vertices(), [&](auto v) { ++compactHits[v.index()]; });
+    vcl::parallelFor(
+        mesh.vertices(), [&](auto v) { ++compactHits[v.index()]; });
     for (std::size_t i = 0; i < compactHits.size(); ++i) {
         REQUIRE(compactHits[i] == 1);
     }
     auto posSpan = mesh.vertices().positions().span();
     REQUIRE(posSpan.size() == mesh.vertexCount());
     std::atomic<std::size_t> compactPosCount = 0;
-    vcl::parallelFor(mesh.vertices().positions(), [&](Point3f&) {
-        ++compactPosCount;
-    });
+    vcl::parallelFor(
+        mesh.vertices().positions(), [&](Point3f&) { ++compactPosCount; });
     REQUIRE(compactPosCount == mesh.vertexCount());
 
     // parallelFor on a non-random-access transform_view (e.g. poolSTL fallback)
