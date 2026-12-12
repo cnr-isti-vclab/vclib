@@ -177,17 +177,20 @@ int checkSuccessiveApplications(int& argc, char** argv)
         drawn->draw();
         return findTexture(MESH_TEXTURE_SIZE);
     });
+    if (lostTexture == 0) {
+        std::cerr << "The texture of a mesh was not found\n";
+        return 1;
+    }
     app.reset();
 
+    // a texture of the next application with the name of the lost one
     vcl::qt::Application next(argc, argv);
-    Mesh                 mesh    = texturedTriangle(OTHER_TEXTURE_SIZE);
-    const GLuint         texture = inSharedContext([&] {
-        mesh.draw();
-        return findTexture(OTHER_TEXTURE_SIZE);
-    });
-    if (texture == 0 || texture != lostTexture) {
-        std::cerr << "The new application did not reuse the texture name of "
-                     "the previous one: the test does not apply\n";
+    const GLuint         texture = lostTexture;
+    if (inSharedContext([&] {
+            createTexture(texture, OTHER_TEXTURE_SIZE);
+            return textureSize(texture);
+        }) != OTHER_TEXTURE_SIZE) {
+        std::cerr << "Could not create a texture with a given name\n";
         return 1;
     }
 
@@ -199,11 +202,14 @@ int checkSuccessiveApplications(int& argc, char** argv)
         return 1;
     }
 
-    const GLuint drawnTexture = inSharedContext([&] {
+    GLuint      drawnTexture = 0;
+    TextureSize otherSize;
+    vcl::callWithSharedOpenGLContext([&] {
         drawn->draw();
-        return findTexture(TEST_TEXTURE_SIZE);
+        drawnTexture = findTexture(TEST_TEXTURE_SIZE);
+        otherSize    = textureSize(texture);
     });
-    if (drawnTexture == 0) {
+    if (drawnTexture == 0 || otherSize != OTHER_TEXTURE_SIZE) {
         std::cerr << "A mesh drawn with another application did not upload "
                      "its textures again\n";
         return 1;
@@ -214,6 +220,7 @@ int checkSuccessiveApplications(int& argc, char** argv)
                      "another application\n";
         return 1;
     }
+    vcl::callWithSharedOpenGLContext([&] { glDeleteTextures(1, &texture); });
     return 0;
 }
 

@@ -200,16 +200,19 @@ int checkSuccessiveApplications(int& argc, char** argv)
     destroyed->draw();
     drawn->draw();
     const GLuint lostTexture = findTexture(MESH_TEXTURE_SIZE);
+    if (lostTexture == 0) {
+        std::cerr << "The texture of a mesh was not found\n";
+        return 1;
+    }
     app.reset();
 
+    // a texture of the next application with the name of the lost one
     vcl::glfw::Application next(argc, argv);
     glfwMakeContextCurrent(next.openGLShareWindow());
-    Mesh mesh = texturedTriangle(OTHER_TEXTURE_SIZE);
-    mesh.draw();
-    const GLuint texture = findTexture(OTHER_TEXTURE_SIZE);
-    if (texture == 0 || texture != lostTexture) {
-        std::cerr << "The new application did not reuse the texture name of "
-                     "the previous one: the test does not apply\n";
+    const GLuint texture = lostTexture;
+    createTexture(texture, OTHER_TEXTURE_SIZE);
+    if (textureSize(texture) != OTHER_TEXTURE_SIZE) {
+        std::cerr << "Could not create a texture with a given name\n";
         return 1;
     }
 
@@ -233,6 +236,7 @@ int checkSuccessiveApplications(int& argc, char** argv)
                      "another application\n";
         return 1;
     }
+    glDeleteTextures(1, &texture);
     return 0;
 }
 

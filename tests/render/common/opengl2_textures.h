@@ -26,6 +26,7 @@
 #endif
 
 #include <cstdint>
+#include <iostream>
 #include <utility>
 #include <vector>
 
@@ -45,15 +46,44 @@ inline TextureSize textureSize(GLuint texture)
     return {width, height};
 }
 
+// the texture names searched by findTexture() are below this one
+constexpr GLuint SEARCHED_TEXTURE_NAMES = 4096;
+
 // name of a texture with the given size in the current context, 0 if there is
-// none
+// none. OpenGL cannot list the textures, and the meshes do not expose their
+// names: this searches the names from 1 to SEARCHED_TEXTURE_NAMES - 1, where
+// the drivers usually allocate the first names of a share group (OpenGL does
+// not require it), and says so on the standard error if it finds none.
 inline GLuint findTexture(TextureSize size)
 {
-    for (GLuint texture = 1; texture < 4096; ++texture) {
+    for (GLuint texture = 1; texture < SEARCHED_TEXTURE_NAMES; ++texture) {
         if (glIsTexture(texture) && textureSize(texture) == size)
             return texture;
     }
+    std::cerr << "No texture of size " << size.first << "x" << size.second
+              << " among the names below " << SEARCHED_TEXTURE_NAMES
+              << " (the driver may allocate texture names above them)\n";
     return 0;
+}
+
+// creates a texture with the given name and size in the current context: in an
+// OpenGL 2 context, binding a name that is not in use creates a texture with
+// that name
+inline void createTexture(GLuint name, TextureSize size)
+{
+    const std::vector<std::uint32_t> pixels(size.first * size.second, ~0u);
+    glBindTexture(GL_TEXTURE_2D, name);
+    glTexImage2D(
+        GL_TEXTURE_2D,
+        0,
+        GL_RGBA,
+        size.first,
+        size.second,
+        0,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        pixels.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 // a triangle textured with an image of the given size (an unusual one, so that
