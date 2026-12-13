@@ -227,7 +227,8 @@ int checkSuccessiveApplications(int& argc, char** argv)
 
 // A function that throws in the shared context leaves the previous context
 // current, also when it runs in a temporary context. A previous context that
-// the function destroys is not made current again.
+// the function destroys, or whose surface it destroys, is not made current
+// again.
 int checkThrowingFunction(int& argc, char** argv)
 {
     vcl::qt::Application app(argc, argv);
@@ -269,16 +270,28 @@ int checkThrowingFunction(int& argc, char** argv)
         }
     }
 
-    auto destroyed = std::make_unique<QOpenGLContext>();
-    destroyed->setFormat(global->format());
-    if (!destroyed->create() || !destroyed->makeCurrent(&surface)) {
-        std::cerr << "Could not create a context\n";
-        return 1;
-    }
-    vcl::callWithSharedOpenGLContext([&] { destroyed.reset(); });
-    if (QOpenGLContext::currentContext()) {
-        std::cerr << "The shared context restored a destroyed context\n";
-        return 1;
+    for (bool destroySurface : {false, true}) {
+        auto previous        = std::make_unique<QOpenGLContext>();
+        auto previousSurface = std::make_unique<QOffscreenSurface>();
+        previous->setFormat(global->format());
+        previousSurface->setFormat(global->format());
+        previousSurface->create();
+        if (!previous->create() ||
+            !previous->makeCurrent(previousSurface.get())) {
+            std::cerr << "Could not create a context\n";
+            return 1;
+        }
+        vcl::callWithSharedOpenGLContext([&] {
+            if (destroySurface)
+                previousSurface.reset();
+            else
+                previous.reset();
+        });
+        if (QOpenGLContext::currentContext()) {
+            std::cerr << "The shared context restored a destroyed context or "
+                         "surface\n";
+            return 1;
+        }
     }
     return 0;
 }

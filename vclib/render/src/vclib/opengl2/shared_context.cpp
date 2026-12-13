@@ -71,7 +71,7 @@ bool callWithQtSharedContext(const std::function<void()>& fn)
     context.setFormat(global->format());
     context.setShareContext(global);
     // destroyed before the context
-    qt::detail::ContextRestorer restorer(&context);
+    qt::detail::ContextRestorer restorer;
     if (!context.create() || !context.makeCurrent(&surface))
         return false;
 

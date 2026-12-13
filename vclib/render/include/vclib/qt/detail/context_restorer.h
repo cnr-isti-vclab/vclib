@@ -10,31 +10,32 @@
 
 #include <QOpenGLContext>
 #include <QPointer>
+#include <QSurface>
 
 namespace vcl::qt::detail {
 
 // Makes the context that was current at its construction current again at its
-// destruction, also when an exception is thrown, after releasing the given
-// context if it is current. A previous context destroyed in the meantime (with
-// its surface) is not restored: no context is left current.
+// destruction, also when an exception is thrown, if both the context and its
+// surface are still alive. Otherwise, no context is left current.
 class ContextRestorer
 {
-    QOpenGLContext*          mContext;
     QPointer<QOpenGLContext> mPrevious = QOpenGLContext::currentContext();
-    QSurface* mPreviousSurface = mPrevious ? mPrevious->surface() : nullptr;
+    QSurface* mSurface = mPrevious ? mPrevious->surface() : nullptr;
+    // the Qt surfaces (QWindow, QOffscreenSurface) are QObjects
+    QPointer<QObject> mSurfaceObject = dynamic_cast<QObject*>(mSurface);
 
 public:
-    explicit ContextRestorer(QOpenGLContext* context) : mContext(context) {}
+    ContextRestorer() = default;
 
     ContextRestorer(const ContextRestorer&)            = delete;
     ContextRestorer& operator=(const ContextRestorer&) = delete;
 
     ~ContextRestorer()
     {
-        if (mContext && QOpenGLContext::currentContext() == mContext)
-            mContext->doneCurrent();
-        if (mPrevious && mPreviousSurface)
-            mPrevious->makeCurrent(mPreviousSurface);
+        if (mPrevious && mSurfaceObject && mPrevious->makeCurrent(mSurface))
+            return;
+        if (QOpenGLContext* current = QOpenGLContext::currentContext())
+            current->doneCurrent();
     }
 };
 

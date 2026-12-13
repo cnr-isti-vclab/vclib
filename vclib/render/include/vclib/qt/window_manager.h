@@ -275,7 +275,7 @@ protected:
     // drawers.
     void runInRenderContext(auto&& fn)
     {
-        detail::ContextRestorer restorer(context());
+        detail::ContextRestorer restorer;
         makeCurrent();
         fn();
     }
