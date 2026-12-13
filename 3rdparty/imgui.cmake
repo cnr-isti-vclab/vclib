@@ -5,13 +5,12 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
-set(IMGUI_VERSION 1.92.0)
+# set(IMGUI_VERSION 1.92.8)
+# ImGui 1.92.8 WIP, matching the version bundled by bgfx.
 
 if(VCLIB_ALLOW_DOWNLOAD_IMGUI)
     message(STATUS "- ImGui - using downloaded source")
 
-    # set(IMGUI_VERSION 1.92.8)
-    # ImGui 1.92.8 WIP, matching the version bundled by bgfx.
     set(IMGUI_REVISION 2dc64f99bcb7c16f5a314add49ec5db8905fa940)
 
     set(IMGUI_EXCLUDE_FROM_ALL_OPTION "")
