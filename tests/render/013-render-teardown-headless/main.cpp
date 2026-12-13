@@ -8,6 +8,7 @@
 #include "get_drawable_mesh.h"
 
 #include <vclib/bgfx/context.h>
+#include <vclib/bgfx/drawers/text_drawer.h>
 #include <vclib/render/application.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/drawable/drawable_mesh.h>
@@ -89,6 +90,7 @@ using ProbeViewer = vcl::RenderApp<
     vcl::HeadlessManager,
     vcl::Canvas,
     vcl::ViewerDrawer,
+    vcl::TextDrawer,
     LifecycleProbe>;
 
 // The drawers are initialized once, when the viewer is created, and closed
