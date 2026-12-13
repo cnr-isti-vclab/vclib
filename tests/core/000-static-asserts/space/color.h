@@ -29,6 +29,13 @@ inline void colorStaticAsserts()
         ColorConcept<Color&&>, "Color&& does not satisfy the ColorConcept");
 
     static_assert(Serializable<Color>, "Color is not serializable");
+
+    // memory layout guarantees
+    static_assert(
+        std::is_standard_layout_v<Color> &&
+            sizeof(Color) == 4 * sizeof(uint8_t) &&
+            sizeof(Color) == sizeof(uint32_t),
+        "Color must be a tightly packed 4-byte standard-layout type");
 }
 
 #endif // COLOR_H

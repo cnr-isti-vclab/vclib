@@ -34,7 +34,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install cmake ninja-build libtbb-dev catch2
     - name: Install dependencies
-      if: runner.os == 'macOS'
+      if: matrix.os == 'macos-latest'
       shell: bash
       run: |
         brew install catch2

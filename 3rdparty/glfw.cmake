@@ -5,14 +5,18 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
-find_package(glfw3 3.4 QUIET)
+vclib_find_system_3rdparty(NAME GLFW PACKAGE glfw3 VERSION 3.4 TARGET glfw)
 
-if(VCLIB_ALLOW_SYSTEM_GLFW AND glfw3_FOUND)
+if(VCLIB_USED_SYSTEM_GLFW)
     message(STATUS "- GLFW - using system-provided library")
-    set(VCLIB_USED_SYSTEM_GLFW ON CACHE INTERNAL "")
 
-    set(VCLIB_USES_GLFW TRUE)
-
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-glfw
+        MODULE RENDER
+        SYSTEM
+        LINK_LIBRARIES glfw
+        COMPILE_DEFINITIONS VCLIB_WITH_GLFW
+    )
 elseif(VCLIB_ALLOW_DOWNLOAD_GLFW)
     message(STATUS "- GLFW - using downloaded source")
 
@@ -32,27 +36,14 @@ elseif(VCLIB_ALLOW_DOWNLOAD_GLFW)
         GIT_TAG 3.4
         ${GLFW_EXCLUDE_FROM_ALL_OPTION}
     )
+    vclib_make_available_3rdparty(glfw3)
 
-    vclib_begin_3rdparty_install_scope()
-
-    FetchContent_MakeAvailable(glfw3)
-
-    vclib_end_3rdparty_install_scope()
-
-    set(VCLIB_USES_GLFW TRUE)
-endif()
-
-if(VCLIB_USES_GLFW)
-    add_library(vclib-3rd-glfw INTERFACE)
-    target_link_libraries(vclib-3rd-glfw INTERFACE glfw)
-
-    if(VCLIB_USED_SYSTEM_GLFW)
-        list(APPEND VCLIB_RENDER_OPTIONAL_SYSTEM_LIBRARIES vclib-3rd-glfw)
-    else()
-        list(APPEND VCLIB_RENDER_3RDPARTY_LIBRARIES vclib-3rd-glfw)
-    endif()
-
-    target_compile_definitions(vclib-3rd-glfw INTERFACE VCLIB_WITH_GLFW)
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-glfw
+        MODULE RENDER
+        LINK_LIBRARIES glfw
+        COMPILE_DEFINITIONS VCLIB_WITH_GLFW
+    )
 else()
-    message(STATUS "- GLFW - not found, skipping")
+    vclib_3rdparty_not_found("GLFW")
 endif()

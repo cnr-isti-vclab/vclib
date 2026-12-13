@@ -22,6 +22,8 @@
 #pragma clang diagnostic pop
 #endif
 
+#include <cstddef>
+#include <limits>
 #include <memory>
 #include <set>
 #include <string>
@@ -45,9 +47,29 @@ inline std::shared_ptr<unsigned char> loadImageData(
     int&               w,
     int&               h)
 {
-    std::shared_ptr<unsigned char> ptr(
+    return std::shared_ptr<unsigned char>(
         stbi_load(filename.c_str(), &w, &h, nullptr, 4), stbi_image_free);
-    return ptr;
+}
+
+inline std::shared_ptr<unsigned char> loadImageData(
+    const void* buffer,
+    std::size_t size,
+    int&        w,
+    int&        h)
+{
+    if (!buffer || size == 0 ||
+        size > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        return nullptr;
+    }
+    return std::shared_ptr<unsigned char>(
+        stbi_load_from_memory(
+            static_cast<const stbi_uc*>(buffer),
+            static_cast<int>(size),
+            &w,
+            &h,
+            nullptr,
+            4),
+        stbi_image_free);
 }
 
 } // namespace vcl::stb

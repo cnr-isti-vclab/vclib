@@ -8,11 +8,16 @@
 #ifndef VCL_IO_MESH_GLTF_LOAD_H
 #define VCL_IO_MESH_GLTF_LOAD_H
 
+#include <vclib/io/exceptions.h>
 #include <vclib/io/file_info.h>
 #include <vclib/io/mesh/settings.h>
 
 #include "detail/info.h"
 #include "detail/load_mesh.h"
+
+#include <cstddef>
+#include <filesystem>
+#include <string>
 
 namespace vcl {
 
@@ -20,24 +25,26 @@ namespace detail {
 
 template<Matrix44Concept MatrixType, LoggerConcept LogType>
 void loadGltfMeshesWhileTraversingNodes(
-    const tinygltf::Model& model,
-    auto&                  currentMeshIt,
-    auto&                  currentInfoIt,
-    MatrixType             currentMatrix,
-    uint                   currentNode,
-    const LoadSettings&    settings,
-    LogType&               log)
+    const fastgltf::Asset&       asset,
+    const std::filesystem::path& basePath,
+    auto&                        currentMeshIt,
+    auto&                        currentInfoIt,
+    MatrixType                   currentMatrix,
+    std::size_t                  currentNode,
+    const LoadSettings&          settings,
+    LogType&                     log)
 {
     currentMatrix =
-        currentMatrix * gltfCurrentNodeMatrix<MatrixType>(model, currentNode);
+        currentMatrix * gltfCurrentNodeMatrix<MatrixType>(asset, currentNode);
 
-    if (model.nodes[currentNode].mesh >= 0) {
-        int meshid = model.nodes[currentNode].mesh;
+    if (asset.nodes[currentNode].meshIndex.has_value()) {
+        const std::size_t meshid = *asset.nodes[currentNode].meshIndex;
         gltfLoadMesh(
             *currentMeshIt,
             *currentInfoIt,
-            model.meshes[meshid],
-            model,
+            asset.meshes[meshid],
+            asset,
+            basePath,
             currentMatrix,
             settings,
             log);
@@ -46,28 +53,28 @@ void loadGltfMeshesWhileTraversingNodes(
         ++currentInfoIt;
     }
     // for each child
-    for (int c : model.nodes[currentNode].children) {
-        if (c >= 0) { // if it is valid
-            // visit child
-            loadGltfMeshesWhileTraversingNodes(
-                model,
-                currentMeshIt,
-                currentInfoIt,
-                currentMatrix,
-                c,
-                settings,
-                log);
-        }
+    for (std::size_t c : asset.nodes[currentNode].children) {
+        // visit child
+        loadGltfMeshesWhileTraversingNodes(
+            asset,
+            basePath,
+            currentMeshIt,
+            currentInfoIt,
+            currentMatrix,
+            c,
+            settings,
+            log);
     }
 }
 
 template<MeshConcept MeshType, LoggerConcept LogType>
 void loadGltf(
-    tinygltf::Model&       model,
-    std::vector<MeshType>& meshes,
-    std::vector<MeshInfo>& infos,
-    const LoadSettings&    settings = LoadSettings(),
-    LogType&               log      = nullLogger)
+    const fastgltf::Asset&       asset,
+    std::vector<MeshType>&       meshes,
+    std::vector<MeshInfo>&       infos,
+    const std::filesystem::path& basePath = {},
+    const LoadSettings&          settings = LoadSettings(),
+    LogType&                     log      = nullLogger)
 {
     using ScalarType = ScalarType<MeshType>;
 
@@ -76,7 +83,7 @@ void loadGltf(
         typename MeshType::TransformMatrixType,
         Matrix44<ScalarType>>;
 
-    uint nMeshes = gltfMeshCount(model);
+    uint nMeshes = gltfMeshCount(asset);
 
     Matrix44m identityMatrix = Matrix44m::Identity();
 
@@ -88,13 +95,20 @@ void loadGltf(
     auto mit = meshes.begin();
     auto iit = infos.begin();
 
-    for (unsigned int s = 0; s < model.scenes.size(); ++s) {
-        const tinygltf::Scene& scene = model.scenes[s];
-        for (unsigned int n = 0; n < scene.nodes.size(); ++n) {
+    for (std::size_t s = 0; s < asset.scenes.size(); ++s) {
+        const fastgltf::Scene& scene = asset.scenes[s];
+        for (std::size_t n = 0; n < scene.nodeIndices.size(); ++n) {
             loadGltfMeshesWhileTraversingNodes(
-                model, mit, iit, identityMatrix, scene.nodes[n], settings, log);
+                asset,
+                basePath,
+                mit,
+                iit,
+                identityMatrix,
+                scene.nodeIndices[n],
+                settings,
+                log);
 
-            log.progress(s * scene.nodes.size() + n);
+            log.progress(static_cast<uint>(s * scene.nodeIndices.size() + n));
         }
     }
 
@@ -111,38 +125,40 @@ void loadGltf(
     const LoadSettings&    settings = LoadSettings(),
     LogType&               log      = nullLogger)
 {
-    tinygltf::TinyGLTF loader;
-    tinygltf::Model    model;
-
-    std::string err;
-    std::string warn;
-
     // Determine the file format from the filename extension
-    std::string ext = toLower(FileInfo::extension(filename));
-
-    bool ret = false;
-
-    if (ext == ".gltf") {
-        ret = loader.LoadASCIIFromFile(&model, &err, &warn, filename);
-    }
-    else if (ext == ".glb") {
-        ret = loader.LoadBinaryFromFile(&model, &err, &warn, filename);
-    }
-    else {
+    const std::string ext = toLower(FileInfo::extension(filename));
+    if (ext != ".gltf" && ext != ".glb") {
         throw UnknownFileFormatException(ext);
     }
 
-    if (!ret) {
+    const std::filesystem::path filePath(filename);
+    const std::filesystem::path basePath = filePath.has_parent_path() ?
+                                               filePath.parent_path() :
+                                               std::filesystem::path(".");
+
+    auto data = fastgltf::GltfDataBuffer::FromPath(filePath);
+    if (data.error() != fastgltf::Error::None) {
         throw CannotOpenFileException(
-            "Failed to load glTF file: " + filename + "\n" + err);
+            "Failed to load glTF file: " + filename + "\n" +
+            std::string(fastgltf::getErrorMessage(data.error())));
     }
 
-    if (!warn.empty()) {
-        log.log(
-            LogType::WARNING_LOG, "Warnings while loading glTF file: " + warn);
+    constexpr auto supportedExtensions =
+        fastgltf::Extensions::KHR_materials_anisotropy |
+        fastgltf::Extensions::KHR_materials_clearcoat |
+        fastgltf::Extensions::KHR_materials_emissive_strength |
+        fastgltf::Extensions::KHR_materials_specular;
+
+    fastgltf::Parser parser(supportedExtensions);
+    auto             asset = parser.loadGltf(
+        data.get(), basePath, fastgltf::Options::LoadExternalBuffers);
+    if (asset.error() != fastgltf::Error::None) {
+        throw CannotOpenFileException(
+            "Failed to parse glTF file: " + filename + "\n" +
+            std::string(fastgltf::getErrorMessage(asset.error())));
     }
 
-    detail::loadGltf(model, m, loadedInfo, settings, log);
+    detail::loadGltf(asset.get(), m, loadedInfo, basePath, settings, log);
 }
 
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
@@ -157,11 +173,13 @@ void loadGltf(
     std::vector<MeshInfo> infos;
     loadGltf(meshes, filename, infos, settings, log);
 
-    m          = std::move(meshes.front());
-    loadedInfo = std::move(infos.front());
-    for (std::size_t i = 1; i < meshes.size(); ++i) {
-        m.append(std::move(meshes[i]));
-        // todo manage infos
+    if (!meshes.empty()) {
+        m          = std::move(meshes.front());
+        loadedInfo = std::move(infos.front());
+        for (std::size_t i = 1; i < meshes.size(); ++i) {
+            m.append(std::move(meshes[i]));
+            // todo manage infos
+        }
     }
 }
 

@@ -23,12 +23,10 @@ SaveSettings makeSaveSettings(
     bool            saveTextureImages,
     bool            magicsMode,
     const MeshInfo& info,
-    bool            embedBuffers,
     bool            meshlabCompatibility)
 {
     SaveSettings settings;
     settings.binary               = binary;
-    settings.embedBuffers         = embedBuffers;
     settings.saveTextureImages    = saveTextureImages;
     settings.magicsMode           = magicsMode;
     settings.meshlabCompatibility = meshlabCompatibility;
@@ -63,7 +61,6 @@ void initSaveMesh(pybind11::module& m)
                    bool               saveTextureImages,
                    bool               magicsMode,
                    const MeshInfo&    info,
-                   bool               embedBuffers,
                    bool               meshlabCompatibility,
                    AbstractLogger&    log) {
                     auto settings = makeSaveSettings(
@@ -71,7 +68,6 @@ void initSaveMesh(pybind11::module& m)
                         saveTextureImages,
                         magicsMode,
                         info,
-                        embedBuffers,
                         meshlabCompatibility);
                     vcl::saveMesh(m, filename, settings, log);
                 },
@@ -81,7 +77,6 @@ void initSaveMesh(pybind11::module& m)
                 "save_texture_images"_a   = false,
                 "magics_mode"_a           = false,
                 "info"_a                  = MeshInfo(),
-                "embed_buffers"_a         = false,
                 "meshlab_compatibility"_a = true,
                 "log"_a                   = py::cast(&vcl::nullLogger));
 
@@ -90,7 +85,6 @@ void initSaveMesh(pybind11::module& m)
                 [](const std::vector<MeshType>& meshes,
                    const std::string&           filename,
                    bool                         binary,
-                   bool                         embedBuffers,
                    bool                         saveTextureImages,
                    bool                         magicsMode,
                    bool                         meshlabCompatibility,
@@ -101,14 +95,12 @@ void initSaveMesh(pybind11::module& m)
                         saveTextureImages,
                         magicsMode,
                         info,
-                        embedBuffers,
                         meshlabCompatibility);
                     vcl::saveMeshes(meshes, filename, settings, log);
                 },
                 "meshes"_a,
                 "filename"_a,
                 "binary"_a                = true,
-                "embed_buffers"_a         = false,
                 "save_texture_images"_a   = false,
                 "magics_mode"_a           = false,
                 "meshlab_compatibility"_a = true,

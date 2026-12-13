@@ -9,6 +9,7 @@
 #define VCL_SPACE_CORE_VECTOR_H
 
 #include "vector/bit_vector.h"
+#include "vector/contiguous_bool_vector.h"
 #include "vector/pointer_vector.h"
 #include "vector/vector.h"
 

@@ -13,7 +13,7 @@
 #include "ply/capability.h"
 #include "stl/capability.h"
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include "gltf/capability.h"
 #endif
 
@@ -36,7 +36,7 @@ inline MeshInfo formatCapability(const std::string& format)
     else if (ext == "stl") {
         return stlFormatCapability();
     }
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     else if (ext == "gltf" || ext == "glb") {
         return gltfFormatCapability();
     }

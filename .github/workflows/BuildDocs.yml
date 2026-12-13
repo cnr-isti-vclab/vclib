@@ -19,8 +19,8 @@ jobs:
           token: ${{ secrets.PAT }}
       - name: Delete old docs
         run: |
-          cd static/vclib
-          rm -R *
+          mkdir -p static/vclib
+          rm -rf static/vclib/*
       - name: Download new docs
         uses: actions/download-artifact@v8
         with:
