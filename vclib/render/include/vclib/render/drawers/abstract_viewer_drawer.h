@@ -508,6 +508,10 @@ public:
 
     void onClose() override
     {
+        // the editors may be held elsewhere (e.g. by GUI frames) and outlive
+        // the viewer: they release their rendering resources now
+        for (const auto& editor : mEditors)
+            editor->onClose();
         // drop the editors and our reference to the drawable objects, so that
         // their resources are released (if they are not shared elsewhere)
         mEditors.clear();
