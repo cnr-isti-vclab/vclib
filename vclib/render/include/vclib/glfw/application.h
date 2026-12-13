@@ -71,6 +71,8 @@ class Application
 {
 public:
     Application(int& argc, char** argv);
+    Application(const Application&) = delete;
+    Application& operator=(const Application&) = delete;
     ~Application();
 
     int exec();
