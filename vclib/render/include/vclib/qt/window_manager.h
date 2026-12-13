@@ -23,7 +23,8 @@
 #include <QWindow>
 
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
-#include <QOpenGLContext>
+#include "detail/context_restorer.h"
+
 #include <QOpenGLWindow>
 #endif
 
@@ -274,23 +275,7 @@ protected:
     // drawers.
     void runInRenderContext(auto&& fn)
     {
-        // restores the previous context also when fn throws
-        struct Restorer
-        {
-            WindowManager*  self;
-            QOpenGLContext* previous = QOpenGLContext::currentContext();
-            QSurface*       previousSurface =
-                previous ? previous->surface() : nullptr;
-
-            ~Restorer()
-            {
-                if (previous && previousSurface)
-                    previous->makeCurrent(previousSurface);
-                else
-                    self->doneCurrent();
-            }
-        } restorer {this};
-
+        detail::ContextRestorer restorer(context());
         makeCurrent();
         fn();
     }

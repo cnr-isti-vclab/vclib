@@ -11,9 +11,12 @@
 
 #ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/application.h>
+#include <vclib/glfw/detail/context_restorer.h>
 #endif
 
 #ifdef VCLIB_WITH_QT
+#include <vclib/qt/detail/context_restorer.h>
+
 #include <QGuiApplication>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
@@ -27,28 +30,13 @@ namespace {
 std::atomic<unsigned int> sGeneration {1};
 
 #ifdef VCLIB_WITH_GLFW
-// makes the context that was current at its construction current again at its
-// destruction, also when an exception is thrown
-class GlfwContextRestorer
-{
-    GLFWwindow* mPrevious = glfwGetCurrentContext();
-
-public:
-    GlfwContextRestorer() = default;
-
-    GlfwContextRestorer(const GlfwContextRestorer&)            = delete;
-    GlfwContextRestorer& operator=(const GlfwContextRestorer&) = delete;
-
-    ~GlfwContextRestorer() { glfwMakeContextCurrent(mPrevious); }
-};
-
 bool callWithGlfwSharedContext(const std::function<void()>& fn)
 {
     glfw::Application* app = glfw::Application::instance();
     if (!app)
         return false;
 
-    GlfwContextRestorer restorer;
+    glfw::detail::ContextRestorer restorer;
     glfwMakeContextCurrent(app->openGLShareWindow());
     fn();
     return true;
@@ -56,33 +44,6 @@ bool callWithGlfwSharedContext(const std::function<void()>& fn)
 #endif
 
 #ifdef VCLIB_WITH_QT
-// makes the context that was current at its construction current again at its
-// destruction, also when an exception is thrown, after releasing the given
-// temporary context
-class QtContextRestorer
-{
-    QOpenGLContext* mTemporary;
-    QOpenGLContext* mPrevious  = QOpenGLContext::currentContext();
-    QSurface* mPreviousSurface = mPrevious ? mPrevious->surface() : nullptr;
-
-public:
-    explicit QtContextRestorer(QOpenGLContext* temporary) :
-            mTemporary(temporary)
-    {
-    }
-
-    QtContextRestorer(const QtContextRestorer&)            = delete;
-    QtContextRestorer& operator=(const QtContextRestorer&) = delete;
-
-    ~QtContextRestorer()
-    {
-        if (QOpenGLContext::currentContext() == mTemporary)
-            mTemporary->doneCurrent();
-        if (mPrevious && mPreviousSurface)
-            mPrevious->makeCurrent(mPreviousSurface);
-    }
-};
-
 bool callWithQtSharedContext(const std::function<void()>& fn)
 {
     auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
@@ -110,7 +71,7 @@ bool callWithQtSharedContext(const std::function<void()>& fn)
     context.setFormat(global->format());
     context.setShareContext(global);
     // destroyed before the context
-    QtContextRestorer restorer(&context);
+    qt::detail::ContextRestorer restorer(&context);
     if (!context.create() || !context.makeCurrent(&surface))
         return false;
 

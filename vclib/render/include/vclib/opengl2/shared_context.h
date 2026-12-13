@@ -15,7 +15,9 @@ namespace vcl {
 /**
  * @brief Calls the given function with an OpenGL context of the application
  * current, then makes the previously current context (if any) current again,
- * also when the function throws.
+ * also when the function throws. A previous context destroyed in the meantime
+ * is not made current again, nor, with GLFW, the context of a window not
+ * created by VCLib: the calling thread is then left without a current context.
  *
  * All the OpenGL contexts of the windows of an application share their
  * objects (textures, buffers...): vcl::glfw::Application shares the context of

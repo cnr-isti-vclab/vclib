@@ -12,6 +12,7 @@
 #include <vclib/imgui/imgui_drawer.h>
 #include <vclib/opengl2/shared_context.h>
 #include <vclib/render/canvas.h>
+#include <vclib/render/drawers/plain_drawer.h>
 #include <vclib/render/render_app.h>
 
 #include <imgui/imgui.h>
@@ -27,6 +28,9 @@
 // written by the viewers when they are closed, read after their destruction
 unsigned closes         = 0;
 bool     contextCurrent = true; // the context of the window was current
+
+// GLFW errors, e.g. a destroyed window made current
+unsigned glfwErrors = 0;
 
 // records the ImGui font texture of a viewer, and its close
 template<typename App>
@@ -56,6 +60,17 @@ public:
 };
 
 using Viewer = vcl::RenderApp<vcl::glfw::WindowManager, vcl::Canvas, FontProbe>;
+
+// owns another window, destroyed when this one is closed
+template<typename App>
+class PreviewOwner : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+    std::unique_ptr<App> preview;
+
+    void onClose() override { preview.reset(); }
+};
 
 // textures with unusual sizes, so that they are not mistaken for other ones
 constexpr TextureSize TEST_TEXTURE_SIZE  = {3, 5};
@@ -247,7 +262,8 @@ int checkThrowingFunction(int& argc, char** argv)
     vcl::glfw::Application app(argc, argv);
     Viewer                 viewer("Throwing", 200, 150);
 
-    GLFWwindow* const previousContexts[] = {viewer.glfwWindow(), nullptr};
+    GLFWwindow* const previousContexts[] = {
+        viewer.glfwWindow(), app.openGLShareWindow(), nullptr};
     for (GLFWwindow* previous : previousContexts) {
         glfwMakeContextCurrent(previous);
         try {
@@ -265,10 +281,62 @@ int checkThrowingFunction(int& argc, char** argv)
     return 0;
 }
 
+// A previous context whose window was destroyed meanwhile (by a close, or by
+// the function called in the shared context) is not made current again, nor is
+// the context of a window that is not a VCLib one: no context is left current.
+int checkDestroyedPreviousContext(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    glfwSetErrorCallback([](int error, const char* description) {
+        ++glfwErrors;
+        std::cerr << "GLFW error " << error << ": " << description << '\n';
+    });
+    using Window =
+        vcl::RenderApp<vcl::glfw::WindowManager, vcl::Canvas, PreviewOwner>;
+    auto owner     = std::make_unique<Window>();
+    owner->preview = std::make_unique<Window>();
+    glfwMakeContextCurrent(owner->preview->glfwWindow());
+    owner.reset();
+    if (glfwErrors || glfwGetCurrentContext()) {
+        std::cerr << "Closing the owner restored its destroyed preview\n";
+        return 1;
+    }
+
+    auto viewer = std::make_unique<Window>();
+    glfwMakeContextCurrent(viewer->glfwWindow());
+    try {
+        vcl::callWithSharedOpenGLContext([&] {
+            viewer.reset();
+            // GLFW may reuse the old window address for the replacement.
+            viewer = std::make_unique<Window>();
+            throw std::runtime_error("shared context");
+        });
+        return 1;
+    }
+    catch (const std::runtime_error&) {
+        if (!viewer || glfwErrors || glfwGetCurrentContext()) {
+            std::cerr << "Unwinding restored a destroyed GLFW context\n";
+            return 1;
+        }
+    }
+
+    GLFWwindow* external =
+        glfwCreateWindow(64, 64, "External", nullptr, nullptr);
+    if (!external)
+        return 1;
+    glfwMakeContextCurrent(external);
+    vcl::callWithSharedOpenGLContext([&] { glfwDestroyWindow(external); });
+    if (glfwErrors || glfwGetCurrentContext()) {
+        std::cerr << "Restored an untracked GLFW context\n";
+        return 1;
+    }
+    return 0;
+}
+
 /**
  * @brief Test the OpenGL 2 resources shared by the GLFW windows, the ones of
  * meshes that outlive their application, and that a function that throws in
- * the shared context restores the previous context.
+ * the shared context restores the previous context, unless it was destroyed.
  */
 int main(int argc, char** argv)
 {
@@ -281,5 +349,7 @@ int main(int argc, char** argv)
         return result;
     if (int result = checkSuccessiveApplications(argc, argv))
         return result;
-    return checkThrowingFunction(argc, argv);
+    if (int result = checkThrowingFunction(argc, argv))
+        return result;
+    return checkDestroyedPreviousContext(argc, argv);
 }

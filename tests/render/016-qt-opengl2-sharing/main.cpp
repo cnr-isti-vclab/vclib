@@ -226,7 +226,8 @@ int checkSuccessiveApplications(int& argc, char** argv)
 }
 
 // A function that throws in the shared context leaves the previous context
-// current, also when it runs in a temporary context.
+// current, also when it runs in a temporary context. A previous context that
+// the function destroys is not made current again.
 int checkThrowingFunction(int& argc, char** argv)
 {
     vcl::qt::Application app(argc, argv);
@@ -267,13 +268,25 @@ int checkThrowingFunction(int& argc, char** argv)
             return 1;
         }
     }
+
+    auto destroyed = std::make_unique<QOpenGLContext>();
+    destroyed->setFormat(global->format());
+    if (!destroyed->create() || !destroyed->makeCurrent(&surface)) {
+        std::cerr << "Could not create a context\n";
+        return 1;
+    }
+    vcl::callWithSharedOpenGLContext([&] { destroyed.reset(); });
+    if (QOpenGLContext::currentContext()) {
+        std::cerr << "The shared context restored a destroyed context\n";
+        return 1;
+    }
     return 0;
 }
 
 /**
  * @brief Test the OpenGL 2 resources of the Qt viewers, the ones of meshes
  * that outlive their application, and that a function that throws in the
- * shared context restores the previous context.
+ * shared context restores the previous context, unless it was destroyed.
  */
 int main(int argc, char** argv)
 {

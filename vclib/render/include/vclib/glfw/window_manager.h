@@ -11,6 +11,10 @@
 #include "detail/window_manager_native.h"
 #include "input.h"
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+#include "detail/context_restorer.h"
+#endif
+
 #include <vclib/glfw/application.h>
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/window_managers.h>
@@ -94,9 +98,6 @@ public:
                 "window");
         }
 
-        // window whose OpenGL context is shared by the new one (OpenGL 2 only)
-        GLFWwindow* shareWindow = nullptr;
-
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
         glfwApp->initBgfxContext();
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
@@ -105,7 +106,6 @@ public:
         glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_TRUE);
 #endif
 #elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
-        shareWindow = glfwApp->openGLShareWindow();
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
         glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
@@ -113,8 +113,13 @@ public:
 
         glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        mWindow = detail::createContextWindow(
+            width, height, windowTitle.c_str(), glfwApp->openGLShareWindow());
+#else
         mWindow = glfwCreateWindow(
-            width, height, windowTitle.c_str(), nullptr, shareWindow);
+            width, height, windowTitle.c_str(), nullptr, nullptr);
+#endif
         if (!mWindow)
             throw std::runtime_error("Failed to create the GLFW window");
 
@@ -425,14 +430,7 @@ protected:
     // drawers.
     void runInRenderContext(auto&& fn)
     {
-        // restores the previous context also when fn throws
-        struct Restorer
-        {
-            GLFWwindow* previous = glfwGetCurrentContext();
-
-            ~Restorer() { glfwMakeContextCurrent(previous); }
-        } restorer;
-
+        detail::ContextRestorer restorer;
         if (mWindow)
             glfwMakeContextCurrent(mWindow);
         fn();
@@ -444,7 +442,11 @@ private:
     {
         if (mWindow) {
             glfwSetFramebufferSizeCallback(mWindow, nullptr);
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+            detail::destroyContextWindow(mWindow);
+#else
             glfwDestroyWindow(mWindow);
+#endif
             mWindow = nullptr;
         }
     }
