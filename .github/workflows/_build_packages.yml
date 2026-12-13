@@ -51,7 +51,6 @@ jobs:
       if: runner.os == 'macOS'
       shell: bash
       run: |
-        brew install cmake ninja
         brew install embree gmp mpfr
 
     - name: Install dependencies
@@ -61,6 +60,7 @@ jobs:
         choco install -y cmake ninja
 
     - name: Ccache
+      if: matrix.os != 'macos-26-intel'
       uses: hendrikmuhs/ccache-action@v1.2
       with:
         key: package-${{ matrix.os }}-${{ matrix.package_type }}
@@ -77,8 +77,11 @@ jobs:
       shell: bash
       run: |
         PRESET="vclib-${{ matrix.package_type }}-install"
-        cmake -S . -B build-vclib --preset=$PRESET \
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        CCACHE_ARGS=""
+        if [ "${{ matrix.os }}" != "macos-26-intel" ]; then
+          CCACHE_ARGS="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        fi
+        cmake -S . -B build-vclib --preset=$PRESET $CCACHE_ARGS
         cmake --build build-vclib
         cmake --install build-vclib --prefix "${{ github.workspace }}/install-vclib"
 
