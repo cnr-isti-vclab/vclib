@@ -22,6 +22,7 @@ TextManager::~TextManager()
 
 void TextManager::init()
 {
+    destroy(); // a second init releases the buffers of the first one
     mTextBufferManager = new bgfx::TextBufferManager(
         &Context::instance().fontManager().getBGFXFontManager());
 

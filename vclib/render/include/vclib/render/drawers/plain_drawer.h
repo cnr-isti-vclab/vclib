@@ -61,6 +61,11 @@ namespace vcl {
  *   `derived()`.
  * - Do not make contexts current, nor save and restore them: the window
  *   manager does it.
+ * - Do not create, hide or close viewers in the draw member functions (e.g.
+ *   from a GUI button): a new viewer may make its context current (GLFW with
+ *   OpenGL 2), and a hidden or closed one may submit a frame (bgfx), in the
+ *   middle of the draw of this window. Store the request and serve it outside
+ *   the draw.
  * - Set the state that belongs to the context (e.g. OpenGL 2 `glEnable` and
  *   light parameters) at each draw, not only in `onInit`: the window manager
  *   may give the window a new context (Qt, when a widget changes top-level
