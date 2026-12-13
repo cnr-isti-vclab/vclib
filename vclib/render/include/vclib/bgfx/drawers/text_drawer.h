@@ -19,14 +19,14 @@ class TextDrawer : public PlainDrawer<DerivedRenderApp>
     TextView mTextView;
 
 public:
-    TextDrawer() : TextDrawer(1, 1) {}
+    using PlainDrawer<DerivedRenderApp>::PlainDrawer;
 
-    TextDrawer(uint width, uint height)
+    // Every bgfx window manager calls it at the end of the viewer constructor:
+    // the text member functions can be used once the viewer is constructed.
+    void onInit(uint) override final
     {
-        // TODO: this should be done in the member function onInit(), which
-        // every bgfx window manager calls at the end of the viewer
-        // constructor, before any text can be added
-        mTextView.init(width, height);
+        const Point2<uint> size = DerivedRenderApp::DRW::canvasSize(derived());
+        mTextView.init(size.x(), size.y());
     }
 
     void onClose() override final { mTextView.enableText(false); }
