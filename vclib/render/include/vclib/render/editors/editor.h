@@ -137,8 +137,7 @@ public:
     virtual void onViewerSet() {}
 
     /**
-     * @brief Called by the viewer when it is closed (see PlainDrawer::onClose),
-     * while the rendering context is still initialized.
+     * @brief Called by the viewer when it is closed (see PlainDrawer::onClose).
      *
      * Subclasses that acquire rendering resources (e.g. in `drawContent()`)
      * must release them here, not in the destructor: the editor may outlive

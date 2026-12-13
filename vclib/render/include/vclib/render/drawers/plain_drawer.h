@@ -43,6 +43,10 @@ namespace vcl {
  * - `onInit`, `onResize`, the draw member functions and `onClose` are called
  *   with the rendering context of the window current. The input events are
  *   not: do not render there, store the request and serve it at the next draw.
+ *   A window that outlives its application is closed after the context has
+ *   been shut down: release the rendering resources only if the context is
+ *   still initialized, as the vclib render objects do (see
+ *   `vcl::Context::isInitialized()`).
  *
  * @par What a drawer must do
  *
