@@ -11,11 +11,11 @@ vclib_add_test(
     SOURCES main.cpp
 )
 
-# This test requires an interactive desktop; opt in with
-# VCLIB_RUN_GLFW_WINDOW_TESTS=1.
+# This test requires a display server; it skips with code 77 in CI or headless
+# environments (opt out with VCLIB_SKIP_WINDOW_TESTS=1 or `ctest -LE window`).
 if(TEST 010-glfw-window-lifecycle)
     set_tests_properties(
         010-glfw-window-lifecycle
-        PROPERTIES SKIP_RETURN_CODE 77
+        PROPERTIES SKIP_RETURN_CODE 77 LABELS "window"
     )
 endif()

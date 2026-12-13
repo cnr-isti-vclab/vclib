@@ -11,8 +11,11 @@ vclib_add_test(
     SOURCES main.cpp
 )
 
-# This test requires an interactive desktop; opt in with
-# VCLIB_RUN_QT_WINDOW_TESTS=1.
+# This test requires a display server; it skips with code 77 in CI or headless
+# environments (opt out with VCLIB_SKIP_WINDOW_TESTS=1 or `ctest -LE window`).
 if(TEST 012-qt-render-init)
-    set_tests_properties(012-qt-render-init PROPERTIES SKIP_RETURN_CODE 77)
+    set_tests_properties(
+        012-qt-render-init
+        PROPERTIES SKIP_RETURN_CODE 77 LABELS "window"
+    )
 endif()
