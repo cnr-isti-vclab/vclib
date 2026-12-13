@@ -159,8 +159,8 @@ public:
      *
      * If an overlay view has not yet been allocated for @p parentViewId, one is
      * requested from the Context. The overlay view is configured with the
-     * target framebuffer @p fbh and the 2D screen-space transform, and text
-     * draw calls are submitted.
+     * target framebuffer @p fbh and the 2D screen-space transform of the
+     * current size, and text draw calls are submitted.
      *
      * @param[in] parentViewId: The view ID of the parent view to overlay text
      * on.
@@ -169,7 +169,8 @@ public:
     void frame(bgfx::ViewId parentViewId, bgfx::FrameBufferHandle fbh);
 
     /**
-     * @brief Updates the viewport size and recalculates the projection matrix.
+     * @brief Updates the viewport size, used by the projection matrix of the
+     * next frame.
      *
      * Also updates the view rectangle for all currently active overlay views.
      *

@@ -93,7 +93,6 @@ void TextView::appendTransientText(
 
 void TextView::frame(bgfx::ViewId parentViewId, bgfx::FrameBufferHandle fbh)
 {
-    static uint cnt = 0;
     if (isTextEnabled()) {
         auto&        ctx = Context::instance();
         bgfx::ViewId myView;
@@ -111,6 +110,9 @@ void TextView::frame(bgfx::ViewId parentViewId, bgfx::FrameBufferHandle fbh)
         bgfx::setViewFrameBuffer(myView, fbh);
         bgfx::touch(myView);
 
+        // computed at each frame from the current size: the text may be
+        // enabled after the last resize
+        updateProjMatrix();
         bgfx::setViewTransform(myView, mTextViewMatrix, mTextProjMatrix);
 
         mTextManager.submit(myView);
@@ -123,7 +125,6 @@ void TextView::resize(uint width, uint height)
     mHeight = height;
 
     if (isTextEnabled()) {
-        updateProjMatrix();
         for (auto& pair : mViews) {
             bgfx::setViewRect(pair.second, 0, 0, mWidth, mHeight);
             bgfx::touch(pair.second);
