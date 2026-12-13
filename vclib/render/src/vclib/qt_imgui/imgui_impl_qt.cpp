@@ -90,12 +90,12 @@ static bool ImGui_ImplQt_IsRightKey(const QKeyEvent* event)
     default: return false;
     }
 #elif defined(Q_OS_WIN)
-    // scan code, prefixed with 0xE0 for the extended keys
+    // Qt sets bit 0x100 in the scan code for extended keys
     switch (event->nativeScanCode()) {
     case 0x0036: // right Shift
-    case 0xE01D: // right Ctrl
-    case 0xE038: // right Alt
-    case 0xE05C: // right Windows
+    case 0x011D: // right Ctrl
+    case 0x0138: // right Alt
+    case 0x015C: // right Windows
         return true;
     default: return false;
     }

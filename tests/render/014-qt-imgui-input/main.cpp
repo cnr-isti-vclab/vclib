@@ -91,10 +91,10 @@ constexpr NativeKey LEFT_SHIFT    = {0, 0x38};
 constexpr NativeKey RIGHT_SHIFT   = {0, 0x3C};
 constexpr NativeKey RIGHT_CONTROL = {0, 0x36};
 #elif defined(Q_OS_WIN)
-// scan codes (0xE0 prefix for the extended keys) and virtual keys
+// scan codes (bit 0x100 set for extended keys) and virtual keys
 constexpr NativeKey LEFT_SHIFT    = {0x002A, 0x10};
 constexpr NativeKey RIGHT_SHIFT   = {0x0036, 0x10};
-constexpr NativeKey RIGHT_CONTROL = {0xE01D, 0x11};
+constexpr NativeKey RIGHT_CONTROL = {0x011D, 0x11};
 #else
 // X11 and Wayland: key codes and XKB key symbols
 constexpr NativeKey LEFT_SHIFT    = {50, 0xffe1};
