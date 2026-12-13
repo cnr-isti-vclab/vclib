@@ -40,6 +40,15 @@ public:
     std::set<ImGuiKey> keysDown;     // down in the last frame
     std::set<ImGuiKey> keysEverDown; // down in any frame
 
+    void onInit(vcl::uint viewId) override
+    {
+        Base::onInit(viewId);
+        // the window manager may deactivate a viewer after the test sends its
+        // input (e.g. on Linux, when it activates the other viewer): ImGui
+        // would clear the input
+        ImGui::GetIO().ConfigDebugIgnoreFocusLoss = true;
+    }
+
     void onDraw(vcl::uint viewId) override
     {
         // makes the context of the viewer current and starts a frame, which
