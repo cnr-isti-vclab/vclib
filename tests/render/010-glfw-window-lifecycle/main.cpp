@@ -177,15 +177,6 @@ int main(int argc, char** argv)
     if (!testResizeCallback(first) || !testResizeCallback(second))
         return 1;
 
-    first.destroyWindow();
-    app->unregisterWindow(&first);
-    if (first.glfwWindow()) {
-        std::cerr << "The closed window was not destroyed\n";
-        return 1;
-    }
-    if (!closedOnce(1, "when the window was closed"))
-        return 1;
-
     const auto framebuffer = second.frameBuffer();
     for (int i = 0; i < 10; ++i) {
         second.resize(450 + 10 * i, 350 + 10 * i);
@@ -199,9 +190,14 @@ int main(int argc, char** argv)
         second.paint();
     }
 
-    second.destroyWindow();
-    app->unregisterWindow(&second);
-    if (!closedOnce(2, "when the window was closed"))
+    glfwSetWindowShouldClose(first.glfwWindow(), GLFW_TRUE);
+    glfwSetWindowShouldClose(second.glfwWindow(), GLFW_TRUE);
+    app->exec();
+    if (first.glfwWindow() || second.glfwWindow()) {
+        std::cerr << "A closed window was not destroyed\n";
+        return 1;
+    }
+    if (!closedOnce(2, "when the windows were closed"))
         return 1;
 
     // destroyed without being closed

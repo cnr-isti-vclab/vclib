@@ -12,7 +12,6 @@
 #include <vclib/opengl2/shared_context.h>
 #endif
 
-#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 
@@ -109,9 +108,8 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
 Application::~Application() {
     // windows that outlive the application are closed now, while glfw (and
     // the render context) are still alive
-    for (WindowManagerBase* win : mWindows)
-        win->destroyWindow();
-    mWindows.clear();
+    while (!mWindows.empty())
+        closeWindow(mWindows.begin());
 
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     vcl::Context::shutdown();
@@ -179,8 +177,10 @@ GLFWwindow* Application::openGLShareWindow() const
 }
 #endif
 
-void Application::registerWindow(WindowManagerBase* win) {
-    mWindows.insert(win);
+void Application::registerWindow(WindowManagerBase* win, CloseCallback close) {
+    if (!close)
+        throw std::invalid_argument("A GLFW window requires a close callback");
+    mWindows.emplace(win, close);
     
     GLFWwindow* window = win->glfwWindow();
     glfwSetWindowUserPointer(window, win);
@@ -198,16 +198,21 @@ void Application::unregisterWindow(WindowManagerBase* win) {
     mWindows.erase(win);
 }
 
+void Application::closeWindow(WindowRegistry::iterator it) {
+    const auto [win, close] = *it;
+    // Unregister first because the callback may throw or close another window.
+    mWindows.erase(it);
+    close(win);
+}
+
 int Application::exec() {
     while (!mWindows.empty()) {
         glfwPollEvents();
         
         for (auto it = mWindows.begin(); it != mWindows.end(); ) {
-            WindowManagerBase* win = *it;
+            WindowManagerBase* win = it->first;
             if (win->shouldClose()) {
-                // unregistered first, in case its close throws
-                mWindows.erase(it);
-                win->destroyWindow();
+                closeWindow(it);
                 // A close callback may have destroyed the next window.
                 it = mWindows.upper_bound(win);
             } else {
@@ -215,10 +220,8 @@ int Application::exec() {
             }
         }
         
-        std::for_each(mWindows.begin(), mWindows.end(),
-            [](WindowManagerBase* win) {
-                win->paint();
-        });
+        for (const auto& [win, close] : mWindows)
+            win->paint();
     }
     return 0;
 }

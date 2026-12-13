@@ -125,8 +125,9 @@ public:
         // get content scale (e.g. for macOS retina displays)
         glfwGetWindowContentScale(mWindow, &mScaleX, &mScaleY);
 
-        // register with Application
-        Application::instance()->registerWindow(this);
+        glfwApp->registerWindow(this, [](WindowManagerBase* win) {
+            static_cast<WindowManager*>(win)->destroyWindow();
+        });
     }
 
     virtual ~WindowManager() {
@@ -231,7 +232,8 @@ public:
         return mWindow;
     }
 
-    void destroyWindow() override
+private:
+    void destroyWindow()
     {
         if (mWindow) {
             glfwSetFramebufferSizeCallback(mWindow, nullptr);
@@ -254,6 +256,7 @@ public:
         }
     }
 
+public:
     // WindowManagerBase GLFW callback interface implementation
     void onGlfwFramebufferSize(int width, int height) override {
         glfwFramebufferSizeCallback(mWindow, width, height);

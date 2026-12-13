@@ -13,7 +13,7 @@
 #endif
 
 #include <GLFW/glfw3.h>
-#include <set>
+#include <map>
 
 namespace vcl::glfw {
 
@@ -23,11 +23,6 @@ public:
     virtual void paint() = 0;
     virtual bool shouldClose() const = 0;
     virtual GLFWwindow* glfwWindow() const = 0;
-
-    // closes the canvas and the drawers of the window (see
-    // RenderApp::WM::close) and destroys the window, also when a close throws
-    // (the exception then propagates); the viewer can then only be destroyed
-    virtual void destroyWindow() = 0;
 
     // GLFW callback handling methods (to be called by Application)
     virtual void onGlfwFramebufferSize(int width, int height) = 0;
@@ -86,12 +81,15 @@ public:
 #endif
 
     static Application* instance();
-    void registerWindow(WindowManagerBase* win);
+    using CloseCallback = void (*)(WindowManagerBase*);
+    void registerWindow(WindowManagerBase* win, CloseCallback close);
     void unregisterWindow(WindowManagerBase* win);
 
 private:
+    using WindowRegistry = std::map<WindowManagerBase*, CloseCallback>;
+
     static Application* s_instance;
-    std::set<WindowManagerBase*> mWindows;
+    WindowRegistry mWindows;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     GLFWwindow* mBgfxDefaultWindow = nullptr;
 #endif
@@ -109,6 +107,8 @@ private:
         return nullptr;
 #endif
     }
+
+    void closeWindow(WindowRegistry::iterator it);
 
     // Centralized static GLFW callbacks
     static void framebufferSizeCallback(GLFWwindow* window, int width, int height);
