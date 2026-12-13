@@ -5,6 +5,8 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "window_test.h"
+
 #include <vclib/imgui/imgui_drawer.h>
 #include <vclib/qt/application.h>
 #include <vclib/qt/widget_manager.h>
@@ -19,7 +21,6 @@
 #include <QMouseEvent>
 #include <QThread>
 
-#include <cstdlib>
 #include <iostream>
 #include <set>
 
@@ -193,10 +194,8 @@ bool checkOverlappingShiftKeys(Viewer& viewer)
  */
 int main(int argc, char** argv)
 {
-    if (!std::getenv("VCLIB_RUN_QT_WINDOW_TESTS")) {
-        std::cerr << "Skipped: set VCLIB_RUN_QT_WINDOW_TESTS=1\n";
-        return 77;
-    }
+    if (shouldSkipQtWindowTest())
+        return WINDOW_TEST_SKIP_CODE;
 
     vcl::qt::Application app(argc, argv);
 

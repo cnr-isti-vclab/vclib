@@ -6,6 +6,7 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "opengl2_textures.h"
+#include "window_test.h"
 
 #include <vclib/imgui/imgui_drawer.h>
 #include <vclib/opengl2/shared_context.h>
@@ -26,7 +27,6 @@
 #include <QOpenGLContext>
 #include <QThread>
 
-#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -303,10 +303,8 @@ int checkThrowingFunction(int& argc, char** argv)
  */
 int main(int argc, char** argv)
 {
-    if (!std::getenv("VCLIB_RUN_QT_WINDOW_TESTS")) {
-        std::cerr << "Skipped: set VCLIB_RUN_QT_WINDOW_TESTS=1\n";
-        return 77;
-    }
+    if (shouldSkipQtWindowTest())
+        return WINDOW_TEST_SKIP_CODE;
 
     if (int result = checkSharedResources(argc, argv))
         return result;

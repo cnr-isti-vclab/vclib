@@ -6,6 +6,7 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "opengl2_textures.h"
+#include "window_test.h"
 
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
@@ -19,7 +20,6 @@
 
 #include <GLFW/glfw3.h>
 
-#include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -340,10 +340,8 @@ int checkDestroyedPreviousContext(int& argc, char** argv)
  */
 int main(int argc, char** argv)
 {
-    if (!std::getenv("VCLIB_RUN_GLFW_WINDOW_TESTS")) {
-        std::cerr << "Skipped: set VCLIB_RUN_GLFW_WINDOW_TESTS=1\n";
-        return 77;
-    }
+    if (shouldSkipGlfwWindowTest())
+        return WINDOW_TEST_SKIP_CODE;
 
     if (int result = checkSharedResources(argc, argv))
         return result;

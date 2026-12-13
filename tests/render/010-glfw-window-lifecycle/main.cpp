@@ -5,6 +5,8 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "window_test.h"
+
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
 #include <vclib/render/canvas.h>
@@ -12,7 +14,6 @@
 #include <vclib/render/drawers/viewer_drawer.h>
 #include <vclib/render/render_app.h>
 
-#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -153,10 +154,8 @@ bool closedOnce(unsigned expected, const char* when)
  */
 int main(int argc, char** argv)
 {
-    if (!std::getenv("VCLIB_RUN_GLFW_WINDOW_TESTS")) {
-        std::cerr << "Skipped: set VCLIB_RUN_GLFW_WINDOW_TESTS=1\n";
-        return 77;
-    }
+    if (shouldSkipGlfwWindowTest())
+        return WINDOW_TEST_SKIP_CODE;
 
     auto app = std::make_unique<vcl::glfw::Application>(argc, argv);
     glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
