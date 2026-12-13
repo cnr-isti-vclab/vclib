@@ -76,6 +76,7 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
     s_instance = this;
     glfwSetErrorCallback(detail::glfwErrorCallback);
     if (!glfwInit()) {
+        s_instance = nullptr;
         throw std::runtime_error("Failed to initialize GLFW");
     }
 
