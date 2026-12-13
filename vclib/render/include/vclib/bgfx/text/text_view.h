@@ -45,7 +45,8 @@ namespace vcl {
  *
  * - **Resource & Lifecycle Management**: TextView allocates secondary view IDs
  * from the global Context on demand and automatically releases them when text
- * is disabled (@ref enableText(false)) or upon destruction.
+ * is disabled (@ref enableText(false)). @ref destroy (also called upon
+ * destruction) releases them and the text buffers.
  */
 class TextView
 {
@@ -69,8 +70,7 @@ public:
     TextView();
 
     /**
-     * @brief Destructor. Disables text rendering and releases all managed
-     * bgfx views back to the Context.
+     * @brief Destructor. Calls destroy().
      */
     ~TextView();
 
@@ -82,6 +82,14 @@ public:
      * @param[in] height: Viewport height in pixels.
      */
     void init(uint width, uint height);
+
+    /**
+     * @brief Disables text rendering and destroys the text buffers (see
+     * TextManager::destroy()). Does nothing if they are already destroyed, so
+     * it can be called more than once; init() makes the text view usable
+     * again.
+     */
+    void destroy();
 
     /**
      * @brief Enables or disables text rendering.

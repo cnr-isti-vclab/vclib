@@ -53,8 +53,7 @@ public:
     TextManager();
 
     /**
-     * @brief Destructor. Destroys the managed static and transient text buffers
-     * and frees the underlying bgfx::TextBufferManager.
+     * @brief Destructor. Calls destroy().
      */
     ~TextManager();
 
@@ -65,6 +64,16 @@ public:
      * Sets the initial default font to Droid Sans at size 20.
      */
     void init();
+
+    /**
+     * @brief Destroys the text buffers and the bgfx::TextBufferManager created
+     * by init(). Does nothing if there are none, so it can be called more than
+     * once.
+     *
+     * Call it while bgfx is initialized: after the shutdown of the Context, the
+     * bgfx::TextBufferManager cannot be deleted, and is leaked.
+     */
+    void destroy();
 
     /**
      * @brief Loads a TrueType font file from disk and registers it under the

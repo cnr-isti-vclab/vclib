@@ -17,11 +17,7 @@ TextManager::TextManager()
 
 TextManager::~TextManager()
 {
-    if (mTextBufferManager && Context::isInitialized()) {
-        mTextBufferManager->destroyTextBuffer(mTransientText);
-        mTextBufferManager->destroyTextBuffer(mStaticText);
-        delete mTextBufferManager;
-    }
+    destroy();
 }
 
 void TextManager::init()
@@ -36,6 +32,19 @@ void TextManager::init()
         FONT_TYPE_DISTANCE, bgfx::BufferType::Static);
 
     setCurrentFont(VclFont::DROID_SANS, 20);
+}
+
+void TextManager::destroy()
+{
+    if (!mTextBufferManager)
+        return;
+    // after the context shutdown, its destructor would use bgfx
+    if (Context::isInitialized()) {
+        mTextBufferManager->destroyTextBuffer(mTransientText);
+        mTextBufferManager->destroyTextBuffer(mStaticText);
+        delete mTextBufferManager;
+    }
+    mTextBufferManager = nullptr;
 }
 
 void TextManager::loadFont(

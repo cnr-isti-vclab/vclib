@@ -29,7 +29,9 @@ public:
         mTextView.init(size.x(), size.y());
     }
 
-    void onClose() override final { mTextView.enableText(false); }
+    // the text buffers are destroyed while bgfx is initialized, also when the
+    // viewer outlives its application
+    void onClose() override final { mTextView.destroy(); }
 
     void onResize(uint width, uint height) override final
     {

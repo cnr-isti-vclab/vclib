@@ -19,7 +19,7 @@ TextView::TextView()
 
 TextView::~TextView()
 {
-    enableText(false);
+    destroy();
 }
 
 void TextView::init(uint width, uint height)
@@ -53,6 +53,12 @@ void TextView::enableText(bool b)
         }
         mViews.clear();
     }
+}
+
+void TextView::destroy()
+{
+    enableText(false);
+    mTextManager.destroy();
 }
 
 bool TextView::isTextEnabled() const
