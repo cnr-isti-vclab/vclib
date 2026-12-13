@@ -10,6 +10,7 @@
 #include <vclib/render/canvas.h>
 
 #include <vclib/bgfx/programs/load_program.h>
+#include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
 #include <vclib/render/drawers/plain_drawer.h>
 #include <vclib/render/render_app.h>
@@ -116,6 +117,10 @@ int main(int argc, char** argv)
     std::cout << "=== VCLib Standalone Render Example: Custom Shader ==="
               << std::endl;
 
+    // The application must be created before any window: it runs the event
+    // loop
+    vcl::glfw::Application app(argc, argv);
+
     // Define a Window Type using GLFW as Window Manager, a Canvas, and our
     // QuadDrawer
     using WindowGLFW =
@@ -125,5 +130,6 @@ int main(int argc, char** argv)
     WindowGLFW window("VCLib Custom Shader Quad Example");
     window.show();
 
-    return 0;
+    // Run the render loop until the window is closed
+    return app.exec();
 }
