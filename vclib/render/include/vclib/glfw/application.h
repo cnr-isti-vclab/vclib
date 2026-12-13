@@ -51,7 +51,9 @@ public:
  *
  * When the user closes a window, exec() closes its canvas and drawers and
  * destroys the window; the viewer object stays alive until its owner destroys
- * it. Destroying the Application does the same with the windows that are still
+ * it, but it has no window and no rendering resources anymore: do not call its
+ * member functions (e.g. resize(), or the text ones), only destroy it.
+ * Destroying the Application does the same with the windows that are still
  * open, before shutting down the render backend and GLFW: the viewers and the
  * drawable objects may be destroyed before or after the Application (with
  * bgfx, before another Application is created: see DrawableObjectConcept).
