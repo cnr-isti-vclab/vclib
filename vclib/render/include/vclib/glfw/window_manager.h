@@ -27,8 +27,6 @@
 
 namespace vcl::glfw {
 
-
-
 template<typename DerivedRenderApp>
 class WindowManager : public WindowManagerBase
 {

@@ -8,10 +8,6 @@
 #ifndef VCL_GLFW_APPLICATION_H
 #define VCL_GLFW_APPLICATION_H
 
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-#include <vclib/bgfx/context.h>
-#endif
-
 #include <GLFW/glfw3.h>
 #include <map>
 

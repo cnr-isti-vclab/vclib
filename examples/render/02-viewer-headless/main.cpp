@@ -15,8 +15,7 @@
 
 int main(int argc, char** argv)
 {
-    // The headless application must outlive the viewer and the drawables:
-    // its destructor shuts down the render context.
+    // Shut down the render context when main returns (see HeadlessApplication).
     vcl::HeadlessApplication app(argc, argv);
 
     vcl::HeadlessViewer tw("Viewer Headless");

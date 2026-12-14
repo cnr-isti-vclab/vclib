@@ -8,6 +8,10 @@
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/detail/window_manager_native.h>
 
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+#include <vclib/bgfx/context.h>
+#endif
+
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
 #include <vclib/glfw/detail/context_restorer.h>
 #include <vclib/opengl2/shared_context.h>
@@ -80,9 +84,8 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
         throw std::runtime_error("Failed to initialize GLFW");
     }
 
-    // The hidden windows are created now, because creating a window resets
-    // the window hints: the hints that the caller sets before creating a
-    // viewer are kept.
+    // Create the hidden window now and reset the window hints afterwards, so
+    // any hints the caller sets before creating a viewer are preserved.
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     // default surface of bgfx, see initBgfxContext()
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
