@@ -134,7 +134,7 @@ concept WindowManagerConcept = requires (
     RemoveRef<T>(s, u, u);
     RemoveRef<T>(s, u, u, pPtr);
 
-    { obj.windowTitle() } -> std::same_as<const std::string&>;
+    { obj.windowTitle() } -> std::convertible_to<std::string>;
 
     { obj.width() } -> std::convertible_to<uint>;
     { obj.height() } -> std::convertible_to<uint>;

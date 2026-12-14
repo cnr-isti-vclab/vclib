@@ -38,7 +38,6 @@ class WindowManager :
         public QWindow
 #endif
 {
-    std::string mTitle;
 
 public:
     using ParentType = QWindow;
@@ -79,7 +78,7 @@ public:
         QWindow*           parent = nullptr) : WindowManager(parent)
     {
         setGeometry(100, 100, width, height);
-        setTitle(QString::fromStdString(windowTitle));
+        setWindowTitle(windowTitle);
     }
 
     ~WindowManager() override = default;
@@ -89,11 +88,10 @@ public:
         return QWindow::visibility() == QWindow::Minimized;
     }
 
-    const std::string& windowTitle() const { return mTitle; }
+    std::string windowTitle() const { return title().toStdString(); }
 
     void setWindowTitle(const std::string& title)
     {
-        mTitle = title;
         setTitle(QString::fromStdString(title));
     }
 

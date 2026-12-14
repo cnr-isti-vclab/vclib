@@ -88,19 +88,19 @@ public:
         QWidget*           parent = nullptr) : WidgetManager(parent)
     {
         setGeometry(100, 100, width, height);
-        setWindowTitle(windowTitle.c_str());
+        setWindowTitle(windowTitle);
     }
 
     ~WidgetManager() = default;
 
-    const std::string& windowTitle() const
+    std::string windowTitle() const
     {
         return QWidget::windowTitle().toStdString();
     }
 
     void setWindowTitle(const std::string& title)
     {
-        QWidget::setWindowTitle(title.c_str());
+        QWidget::setWindowTitle(QString::fromStdString(title));
     }
 
     Point2f dpiScale() const { return Point2f(pixelRatio(), pixelRatio()); }
