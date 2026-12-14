@@ -32,12 +32,9 @@ namespace vcl {
  *
  * RenderApp constructs the canvas with `(void* winId, uint width, uint height,
  * void* displayId, NativeWindowHandleType windowType)`. Width and height are
- * in pixels. The window manager supplies the native window handle (null for a
- * headless canvas), the display handle and the native window handle type.
- *
- * A canvas that only needs the current graphics context may declare
- * `static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;`. RenderApp then
- * passes nullptr for winId without asking the window manager for a handle.
+ * in pixels. The window manager supplies the native window handle (or `nullptr`
+ * when `NEEDS_NATIVE_WINDOW_HANDLE` is `false` or for a headless canvas), the
+ * display handle and the native window handle type.
  *
  * @par Lifecycle
  *
@@ -65,6 +62,15 @@ namespace vcl {
  * - `CallbackReadBuffer`: A type that represents the signature of the callback
  * function that will be called when the depth value is read from the depth
  * buffer of the Canvas. See the `onReadDepth` member function for more details.
+ *
+ * @par Static constants
+ *
+ * The class must have the following static constants:
+ * - `NEEDS_NATIVE_WINDOW_HANDLE`: a `static constexpr bool`. When `true`,
+ * RenderApp queries `winId()` from the window manager and passes it to the
+ * canvas constructor. When `false` (for example, a canvas that only uses the
+ * current graphics context), RenderApp passes `nullptr` for `winId` without
+ * asking the window manager for a handle.
  *
  * @par Member functions
  *
@@ -117,6 +123,8 @@ concept CanvasConcept = requires (
     std::string                               str,
     vcl::Image&                               img) {
     typename RemoveRef<T>::CallbackReadBuffer;
+
+    { RemoveRef<T>::NEEDS_NATIVE_WINDOW_HANDLE } -> std::same_as<const bool&>;
 
     RemoveRef<T>(vPtr, u, u, vPtr, NativeWindowHandleType::DEFAULT);
 

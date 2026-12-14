@@ -200,11 +200,9 @@ public:
 private:
     static void* canvasWindowId(WindowManagerType& windowManager)
     {
-        if constexpr (requires { CanvasType::NEEDS_NATIVE_WINDOW_HANDLE; }) {
-            if (!CanvasType::NEEDS_NATIVE_WINDOW_HANDLE)
-                return nullptr;
-        }
-        return reinterpret_cast<void*>(windowManager.winId());
+        if constexpr (CanvasType::NEEDS_NATIVE_WINDOW_HANDLE)
+            return reinterpret_cast<void*>(windowManager.winId());
+        return nullptr;
     }
 
     /**

@@ -37,6 +37,8 @@ protected:
 public:
     using CallbackReadBuffer = ReadBufferTypes::CallbackReadBuffer;
 
+    static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = true;
+
 private:
     void* mWinId = nullptr;
 
