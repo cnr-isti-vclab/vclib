@@ -40,7 +40,8 @@ private:
     // ---- BGFX rendering resources ----
     FrameBuffer                 mVisibleSelectionFB;
     FrameBuffer                 mComputePassFB;
-    std::array<bgfx::ViewId, 2> mVisibleSelectionViewIds = {};
+    std::array<bgfx::ViewId, 2> mVisibleSelectionViewIds = {
+        BGFX_INVALID_VIEW, BGFX_INVALID_VIEW};
     ScreenSpaceBox              mScreenSpaceBox;
 
     inline static const uint DEFAULT_VISIBLE_FACE_FB_SIZE = 4096u;
@@ -139,13 +140,11 @@ public:
         bgfx::touch(mVisibleSelectionViewIds[1]);
     }
 
-    ~SelectionEditorBGFX()
-    {
-        if (Context::isInitialized()) {
-            Context::instance().releaseViewId(mVisibleSelectionViewIds[0]);
-            Context::instance().releaseViewId(mVisibleSelectionViewIds[1]);
-        }
-    }
+    ~SelectionEditorBGFX() { releaseResources(); }
+
+    // the bgfx resources are released while bgfx is initialized, also when the
+    // editor outlives its viewer
+    void onClose() override { releaseResources(); }
 
     void onViewerSet() override
     {
@@ -209,7 +208,8 @@ public:
 
     void draw(uint viewId) override
     {
-        if (!isSelectionActive()) {
+        if (!isSelectionActive() || !mVisibleSelectionFB.isValid() ||
+            !mComputePassFB.isValid()) {
             mSelectionBox.reset();
             mSelectionAnchor.reset();
             return;
@@ -373,6 +373,27 @@ public:
     }
 
 private:
+    void releaseResources()
+    {
+        if (Context::isInitialized()) {
+            auto& ctx = Context::instance();
+            for (bgfx::ViewId& viewId : mVisibleSelectionViewIds) {
+                if (ctx.isValidViewId(viewId)) {
+                    bgfx::setViewFrameBuffer(viewId, BGFX_INVALID_HANDLE);
+                    ctx.releaseViewId(viewId);
+                }
+                viewId = BGFX_INVALID_VIEW;
+            }
+        }
+        else {
+            mVisibleSelectionViewIds.fill(BGFX_INVALID_VIEW);
+        }
+
+        mVisibleSelectionFB.destroy();
+        mComputePassFB.destroy();
+        mScreenSpaceBox.destroy();
+    }
+
     // ---- Settings helpers ----
 
     /**
