@@ -92,6 +92,14 @@ namespace vcl {
  * destroyed, after the drawers, while the native window is still valid. The
  * function must release all the resources bound to the window, leaving the
  * canvas empty.
+ * - `onSurfaceHidden() -> void`: Called when the window's native surface is
+ * hidden (while initialized and before `onClose`). Can be a no-op if the
+ * backend does not manage a per-window swap chain tied to the native surface.
+ * - `onSurfaceShown(void* winId) -> void`: Called when the window's native
+ * surface is shown (while initialized and before `onClose`), receiving the
+ * canvas window handle (or `nullptr` when `NEEDS_NATIVE_WINDOW_HANDLE` is
+ * `false`). Can be a no-op if the backend does not need to recreate a swap
+ * chain.
  * - `onResize(uint width, uint height) -> void`: Called when the canvas is
  * resized, also before `onInit`. This function is called by the RenderApp
  * class when the WindowManager of the vcl::RenderApp is resized. The function
@@ -138,6 +146,8 @@ concept CanvasConcept = requires (
         { obj.onInit() } -> std::same_as<void>; // qt+opengl requires init
         { obj.onResize(u, u) } -> std::same_as<void>;
         { obj.onClose() } -> std::same_as<void>;
+        { obj.onSurfaceHidden() } -> std::same_as<void>;
+        { obj.onSurfaceShown(vPtr) } -> std::same_as<void>;
         { obj.onPaint() } -> std::same_as<void>;
 
         { obj.onReadDepth(p, cbrb) } -> std::same_as<bool>;

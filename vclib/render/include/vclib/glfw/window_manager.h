@@ -213,6 +213,18 @@ public:
         return detail::WindowManagerNative::handleType();
     }
 
+    // Calls fn with the rendering context of the window current when applicable
+    // (OpenGL), then restores the previous one.
+    void runInRenderContext(auto&& fn)
+    {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        detail::ContextRestorer restorer;
+        if (mWindow)
+            glfwMakeContextCurrent(mWindow);
+#endif
+        fn();
+    }
+
 
     // WindowManagerBase interface implementation
     void paint() override {
@@ -242,12 +254,8 @@ private:
             // (and, with OpenGL, while its context is current); the window is
             // destroyed also when that throws
             try {
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
                 runInRenderContext(
                     [this] { DerivedRenderApp::WM::close(derived()); });
-#else
-                DerivedRenderApp::WM::close(derived());
-#endif
             }
             catch (...) {
                 cleanup();
@@ -378,19 +386,6 @@ public:
 
 protected:
     void* windowPtr() { return reinterpret_cast<void*>(mWindow); }
-
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-    // Calls fn with the OpenGL context of the window current, then restores
-    // the previous one. The RenderApp uses it to close the canvas and the
-    // drawers.
-    void runInRenderContext(auto&& fn)
-    {
-        detail::ContextRestorer restorer;
-        if (mWindow)
-            glfwMakeContextCurrent(mWindow);
-        fn();
-    }
-#endif
 
 private:
     void cleanup()

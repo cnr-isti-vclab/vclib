@@ -52,9 +52,9 @@ namespace vcl {
  *   when the user closes the window), it calls `close` right before, with the
  *   context of the window current, and then calls nothing else.
  * - Otherwise the RenderApp destructor closes the canvas and the drawers,
- *   before the window manager is destroyed. With OpenGL, the window manager
- *   provides `runInRenderContext(fn)`, that the RenderApp uses to run the
- *   close with the context of the window current (see
+ *   before the window manager is destroyed. It runs the close inside
+ *   `runInRenderContext(fn)`, which makes the window's rendering context current
+ *   when needed (e.g. OpenGL) and restores the previous one afterwards (see
  *   vcl::RenderApp::WM::close()).
  *
  * The RenderApp ignores the calls that do not fit the lifecycle (e.g. a paint
@@ -112,13 +112,18 @@ namespace vcl {
  * - `handleType() -> vcl::NativeWindowHandleType`: Returns the native window
  * handle type. Must be a static method.
  * - `update() -> void`: Updates the window.
+ * - `runInRenderContext(auto&& fn) -> void`: Calls `fn()` with the rendering
+ * context of the window current when applicable (e.g. OpenGL) and restores the
+ * previously current context afterwards; for window managers without a
+ * thread-local rendering context, simply calls `fn()`.
  */
 template<typename T>
 concept WindowManagerConcept = requires (
     T&&                                obj,
     typename RemoveRef<T>::ParentType* pPtr,
     std::string                        s,
-    uint                               u) {
+    uint                               u,
+    void (*fn)()) {
     typename RemoveRef<T>::ParentType;
 
     { RemoveRef<T>::WINDOW_MANAGER_ID } -> std::same_as<const uint&>;
@@ -149,6 +154,8 @@ concept WindowManagerConcept = requires (
         { obj.update() } -> std::same_as<void>;
 
         { obj.setContinuousRedraw(bool()) } -> std::same_as<void>;
+
+        { obj.runInRenderContext(fn) } -> std::same_as<void>;
     };
 };
 

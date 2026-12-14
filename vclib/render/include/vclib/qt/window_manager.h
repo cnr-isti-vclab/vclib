@@ -149,6 +149,17 @@ public:
 #endif
     }
 
+    // Calls fn with the rendering context of the window current when applicable
+    // (OpenGL), then restores the previous one.
+    void runInRenderContext(auto&& fn)
+    {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        detail::ContextRestorer restorer;
+        makeCurrent();
+#endif
+        fn();
+    }
+
 protected:
     bool event(QEvent* event) override
     {
@@ -275,18 +286,6 @@ protected:
         QWindow::wheelEvent(event);
         update();
     }
-
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-    // Calls fn with the OpenGL context of the window current, then restores
-    // the previous one. The RenderApp uses it to close the canvas and the
-    // drawers.
-    void runInRenderContext(auto&& fn)
-    {
-        detail::ContextRestorer restorer;
-        makeCurrent();
-        fn();
-    }
-#endif
 
 private:
     QMetaObject::Connection mContinuousRedrawConn;

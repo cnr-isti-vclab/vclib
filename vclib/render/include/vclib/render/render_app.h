@@ -127,11 +127,14 @@ class RenderApp :
     using CanvasType::onReadDepth;
     using CanvasType::onResize;
     using CanvasType::onScreenshot;
+    using CanvasType::onSurfaceHidden;
+    using CanvasType::onSurfaceShown;
     using CanvasType::setDefaultClearColor;
     using CanvasType::size;
 
     // hide WindowManagerType member functions
     using WindowManagerType::displayId;
+    using WindowManagerType::runInRenderContext;
     using WindowManagerType::winId;
 
 protected:
@@ -178,23 +181,14 @@ public:
      * glfw window that is still open).
      *
      * The destructor body runs before the destruction of any base class: the
-     * window, the canvas and the drawers are still alive. If the window manager
-     * provides `runInRenderContext()` (see RenderApp::WM::close()), the close
-     * runs with the rendering context of the window current.
+     * window, the canvas and the drawers are still alive. The close runs inside
+     * `WindowManagerType::runInRenderContext()`, so with OpenGL the rendering
+     * context of the window is current (see RenderApp::WM::close()).
      */
     ~RenderApp()
     {
-        if (mRenderState != RenderState::INITIALIZED)
-            return;
-
-        if constexpr (requires (RenderApp& r) {
-                          r.runInRenderContext([] {});
-                      }) {
+        if (mRenderState == RenderState::INITIALIZED)
             WindowManagerType::runInRenderContext([this] { wmClose(); });
-        }
-        else {
-            wmClose();
-        }
     }
 
 private:
@@ -364,26 +358,14 @@ private:
 
     void wmSurfaceHidden()
     {
-        if (mRenderState != RenderState::INITIALIZED)
-            return;
-
-        if constexpr (requires(CanvasType& canvas) {
-                          canvas.onSurfaceHidden();
-                      }) {
+        if (mRenderState == RenderState::INITIALIZED)
             CanvasType::onSurfaceHidden();
-        }
     }
 
     void wmSurfaceShown()
     {
-        if (mRenderState != RenderState::INITIALIZED)
-            return;
-
-        if constexpr (requires(CanvasType& canvas, void* window) {
-                          canvas.onSurfaceShown(window);
-                      }) {
-            CanvasType::onSurfaceShown((void*) WindowManagerType::winId());
-        }
+        if (mRenderState == RenderState::INITIALIZED)
+            CanvasType::onSurfaceShown(canvasWindowId(*this));
     }
 
     void wmClose()
@@ -702,18 +684,10 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      *
      * Window managers whose native window lives as long as the RenderApp do not
      * need to call it: the RenderApp destructor closes the canvas and the
-     * drawers, before any base class is destroyed. If the rendering context of
-     * the window may not be current then (e.g. OpenGL), the window manager
-     * provides, as a member function accessible to the RenderApp (e.g.
-     * protected):
-     *
-     * @code{.cpp}
-     * void runInRenderContext(auto&& fn);
-     * @endcode
-     *
-     * that calls `fn` with the context of the window current, then makes the
-     * previously current context (if any) current again, also when `fn`
-     * throws. The destructor uses it for the close.
+     * drawers, before any base class is destroyed, running the close inside
+     * `WindowManagerType::runInRenderContext(fn)` (which with OpenGL makes the
+     * context of the window current and restores the previous one afterwards,
+     * even if `fn` throws).
      */
     static void close(RenderApp* r) { r->wmClose(); }
 
