@@ -59,12 +59,16 @@ jobs:
       shell: bash
       run: |
         mkdir build
+        PARALLEL_ARGS="--parallel"
+        if [ "${{ matrix.os }}" = "ubuntu-26.04-arm" ]; then
+          PARALLEL_ARGS="--parallel 2"
+        fi
         CCACHE_ARGS=""
         if [ "${{ matrix.os }}" != "macos-26-intel" ]; then
           CCACHE_ARGS="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
         fi
         cmake -B build --preset=vclib-render-${{matrix.render_backend}}-ci $CCACHE_ARGS
-        cmake --build build --parallel
+        cmake --build build $PARALLEL_ARGS
     - name: Run Tests
       if: matrix.render_backend == 'bgfx'
       shell: bash
