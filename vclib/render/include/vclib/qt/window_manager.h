@@ -140,7 +140,14 @@ public:
 
     void* windowPtr() { return reinterpret_cast<void*>(winId()); }
 
-    void update() { QWindow::requestUpdate(); }
+    void update()
+    {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        QOpenGLWindow::update();
+#else
+        QWindow::requestUpdate();
+#endif
+    }
 
 protected:
     bool event(QEvent* event) override
