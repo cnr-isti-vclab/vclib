@@ -169,7 +169,7 @@ public:
                 height * WindowManagerType::dpiScale().y())...
     {
         if constexpr (!windowManagerDefersInit())
-            initRender();
+            wmInit();
     }
 
     /**
@@ -253,6 +253,53 @@ private:
             callEventFunForDrawers<Drawers<RenderApp>...>(lambda);
     }
 
+    static consteval bool windowManagerDefersInit()
+    {
+        return WindowManagerType::DEFER_RENDER_INIT;
+    }
+
+    template<
+        template<typename> typename D,
+        template<typename> typename... Others>
+    void initDrawers()
+    {
+        static_cast<D<RenderApp>*>(this)->onInit(CanvasType::viewId());
+        if constexpr (sizeof...(Others) > 0) {
+            try {
+                initDrawers<Others...>();
+            }
+            catch (...) {
+                static_cast<D<RenderApp>*>(this)->onClose();
+                throw;
+            }
+        }
+    }
+
+    template<
+        template<typename> typename D,
+        template<typename> typename... Others>
+    void closeDrawers(std::exception_ptr& error)
+    {
+        if constexpr (sizeof...(Others) > 0) {
+            closeDrawers<Others...>(error);
+        }
+        callClose(
+            [this] { static_cast<D<RenderApp>*>(this)->onClose(); }, error);
+    }
+
+    // calls an onClose, storing the exception it throws, unless another one
+    // has already been stored
+    static void callClose(auto&& onClose, std::exception_ptr& error)
+    {
+        try {
+            onClose();
+        }
+        catch (...) {
+            if (!error)
+                error = std::current_exception();
+        }
+    }
+
     /***** Member functions called by WindowManagerType *****/
     // Documentation is in the RenderApp::WM inner class
 
@@ -260,7 +307,7 @@ private:
     // initialization, throws, what has been initialized is closed, in reverse
     // order, before rethrowing, and the state becomes CLOSED: nothing is
     // forwarded any more.
-    void initRender()
+    void wmInit()
     {
         if (mRenderState != RenderState::NONE)
             return;
@@ -295,28 +342,6 @@ private:
                 throw;
             }
         }
-    }
-
-    template<
-        template<typename> typename D,
-        template<typename> typename... Others>
-    void initDrawers()
-    {
-        static_cast<D<RenderApp>*>(this)->onInit(CanvasType::viewId());
-        if constexpr (sizeof...(Others) > 0) {
-            try {
-                initDrawers<Others...>();
-            }
-            catch (...) {
-                static_cast<D<RenderApp>*>(this)->onClose();
-                throw;
-            }
-        }
-    }
-
-    static consteval bool windowManagerDefersInit()
-    {
-        return WindowManagerType::DEFER_RENDER_INIT;
     }
 
     void wmResize(uint width, uint height)
@@ -380,31 +405,6 @@ private:
         callClose([this] { CanvasType::onClose(); }, error);
         if (error)
             std::rethrow_exception(error);
-    }
-
-    template<
-        template<typename> typename D,
-        template<typename> typename... Others>
-    void closeDrawers(std::exception_ptr& error)
-    {
-        if constexpr (sizeof...(Others) > 0) {
-            closeDrawers<Others...>(error);
-        }
-        callClose(
-            [this] { static_cast<D<RenderApp>*>(this)->onClose(); }, error);
-    }
-
-    // calls an onClose, storing the exception it throws, unless another one
-    // has already been stored
-    static void callClose(auto&& onClose, std::exception_ptr& error)
-    {
-        try {
-            onClose();
-        }
-        catch (...) {
-            if (!error)
-                error = std::current_exception();
-        }
     }
 
     void wmSetModifiers(const KeyModifiers& modifiers)
@@ -653,7 +653,7 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     static void init(RenderApp* r)
     {
         if constexpr (windowManagerDefersInit())
-            r->initRender();
+            r->wmInit();
     }
 
     /**
