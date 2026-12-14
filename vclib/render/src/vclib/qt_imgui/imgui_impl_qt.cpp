@@ -504,6 +504,7 @@ void ImGui_ImplQt_Shutdown()
         bd->Widget->removeEventFilter(bd->EventFilter);
         delete bd->EventFilter;
     }
+    ImGui::GetMainViewport()->PlatformHandle = nullptr;
     IM_DELETE(bd);
     ImGui::GetIO().BackendPlatformUserData = nullptr;
 }

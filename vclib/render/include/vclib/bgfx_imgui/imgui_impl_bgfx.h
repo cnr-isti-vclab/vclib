@@ -1,5 +1,5 @@
 /*
- * Copyright 2011-2024 Branimir Karadzic. All rights reserved.
+ * Copyright 2011-2026 Branimir Karadzic. All rights reserved.
  * License: https://github.com/bkaradzic/bgfx/blob/master/LICENSE
  */
 
@@ -10,11 +10,17 @@
 #include <bx/bx.h>
 #include <imgui/imgui.h>
 
+// Icon headers used by the bgfx example fonts.
+// #include <iconfontheaders/icons_kenney.h>
+// #include <iconfontheaders/icons_font_awesome.h>
+// #include <iconfontheaders/icons_font_awesome_7_brands.h>
+// #include <iconfontheaders/icons_codicons.h>
+
 #define IMGUI_MBUT_LEFT   0x01
 #define IMGUI_MBUT_RIGHT  0x02
 #define IMGUI_MBUT_MIDDLE 0x04
 
-// NO
+// Color packing helper used by the examples.
 // inline uint32_t imguiRGBA(uint8_t _r, uint8_t _g, uint8_t _b, uint8_t _a = 255)
 // {
 // 	return 0
@@ -32,23 +38,33 @@ IMGUI_IMPL_API void     ImGui_ImplBgfx_Init();
 IMGUI_IMPL_API void     ImGui_ImplBgfx_Shutdown();
 // void imguiDestroy();
 
-IMGUI_IMPL_API void     ImGui_ImplBgfx_NewFrame(bgfx::ViewId viewId = 255);
-// void imguiBeginFrame(int32_t _mx, int32_t _my, uint8_t _button, int32_t _scroll, uint16_t _width, uint16_t _height, int _inputChar = -1, bgfx::ViewId _view = 255);
+IMGUI_IMPL_API void     ImGui_ImplBgfx_NewFrame(bgfx::ViewId viewId = UINT16_MAX);
+// void imguiBeginFrame(int32_t _mx, int32_t _my, uint8_t _button, int32_t _scroll, uint16_t _width, uint16_t _height, int _inputChar = -1, bgfx::ViewId _view = UINT16_MAX);
 IMGUI_IMPL_API void     ImGui_ImplBgfx_RenderDrawData(ImDrawData* draw_data);
 // void imguiEndFrame();
-// IMPORTANT this will become:
-// ImGui::Render();
-// ImGui_ImplBgfx_RenderDrawData(ImGui::GetDrawData());
 
-// Upstream output modes require its matching ImGui fragment shaders.
-// struct ImguiOutput
-// {
-// 	enum Enum { Srgb, Linear, Pq, Count };
-// };
-// void imguiSetOutput(ImguiOutput::Enum _output, float _white);
+// VCLib owns the swap chains. Its ImGui shaders use the default sRGB output.
 // void imguiSetSwapChainFlags(uint32_t _flags);
+
+// void imguiSetSwapChainColorSpace(bgfx::ColorSpace::Enum _colorSpace);
+
 // bgfx::FrameBufferHandle imguiGetFrameBuffer(const ImGuiViewport* _viewport);
 
+// struct ImguiOutput
+// {
+// 	enum Enum
+// 	{
+// 		Srgb,
+// 		Linear,
+// 		Pq,
+// 		Hlg,
+// 		DisplayP3,
+
+// 		Count
+// 	};
+// };
+
+// void imguiSetOutput(ImguiOutput::Enum _output, float _white);
 
 // namespace entry { class AppI; }
 // void showExampleDialog(entry::AppI* _app, const char* _errorText = NULL);
@@ -92,7 +108,7 @@ namespace ImGui
 		, const ImVec4& _borderCol = ImVec4(0.0f, 0.0f, 0.0f, 0.0f)
 		)
 	{
-		Image(toId(_handle, _flags, _mip), _size, _uv0, _uv1, _tintCol, _borderCol);
+		ImageWithBg(toId(_handle, _flags, _mip), _size, _uv0, _uv1, _borderCol, _tintCol);
 	}
 
 	// Helper function for passing bgfx::TextureHandle to ImGui::Image.
@@ -149,12 +165,6 @@ namespace ImGui
 //			|| ImGuizmo::IsOver()
 			;
 	}
-
-	///
-	// void PushEnabled(bool _enabled);
-
-	///
-	// void PopEnabled();
 
 } // namespace ImGui
 
