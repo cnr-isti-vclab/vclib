@@ -9,7 +9,7 @@
 #define VCL_GLFW_APPLICATION_H
 
 #include <GLFW/glfw3.h>
-#include <map>
+#include <set>
 
 namespace vcl::glfw {
 
@@ -19,6 +19,7 @@ public:
     virtual void paint() = 0;
     virtual bool shouldClose() const = 0;
     virtual GLFWwindow* glfwWindow() const = 0;
+    virtual void destroyWindow() = 0;
 
     // GLFW callback handling methods (to be called by Application)
     virtual void onGlfwFramebufferSize(int width, int height) = 0;
@@ -79,12 +80,11 @@ public:
 #endif
 
     static Application* instance();
-    using CloseCallback = void (*)(WindowManagerBase*);
-    void registerWindow(WindowManagerBase* win, CloseCallback close);
+    void registerWindow(WindowManagerBase* win);
     void unregisterWindow(WindowManagerBase* win);
 
 private:
-    using WindowRegistry = std::map<WindowManagerBase*, CloseCallback>;
+    using WindowRegistry = std::set<WindowManagerBase*>;
 
     static Application* s_instance;
     WindowRegistry mWindows;

@@ -181,10 +181,10 @@ GLFWwindow* Application::openGLShareWindow() const
 }
 #endif
 
-void Application::registerWindow(WindowManagerBase* win, CloseCallback close) {
-    if (!close)
-        throw std::invalid_argument("A GLFW window requires a close callback");
-    mWindows.emplace(win, close);
+void Application::registerWindow(WindowManagerBase* win) {
+    if (!win)
+        throw std::invalid_argument("A GLFW window cannot be null");
+    mWindows.insert(win);
     
     GLFWwindow* window = win->glfwWindow();
     glfwSetWindowUserPointer(window, win);
@@ -203,10 +203,11 @@ void Application::unregisterWindow(WindowManagerBase* win) {
 }
 
 void Application::closeWindow(WindowRegistry::iterator it) {
-    const auto [win, close] = *it;
-    // Unregister first because the callback may throw or close another window.
+    WindowManagerBase* win = *it;
+    // Unregister first because destroyWindow() may throw or close another
+    // window.
     mWindows.erase(it);
-    close(win);
+    win->destroyWindow();
 }
 
 int Application::exec() {
@@ -214,7 +215,7 @@ int Application::exec() {
         glfwPollEvents();
         
         for (auto it = mWindows.begin(); it != mWindows.end(); ) {
-            WindowManagerBase* win = it->first;
+            WindowManagerBase* win = *it;
             if (win->shouldClose()) {
                 closeWindow(it);
                 // A close callback may have destroyed the next window.
@@ -224,7 +225,7 @@ int Application::exec() {
             }
         }
         
-        for (const auto& [win, close] : mWindows)
+        for (WindowManagerBase* win : mWindows)
             win->paint();
     }
     return 0;
