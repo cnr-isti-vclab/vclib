@@ -15,14 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ['ubuntu-26.04', 'ubuntu-26.04-arm', 'macos-26-intel', 'macos-latest', 'windows-latest']
+        os: ['ubuntu-26.04', 'ubuntu-26.04-arm', 'macos-latest', 'windows-latest']
         module: ['core', 'external', 'render']
         integration_mode: ['${{ inputs.integration_mode }}']
         exclude:
-          - os: 'macos-26-intel'
-            integration_mode: 'installer'
           - os: 'macos-latest'
             integration_mode: 'installer'
+
     steps:
     - uses: actions/checkout@v7
       with:
@@ -51,13 +50,10 @@ jobs:
         fi
 
     - name: Install dependencies
-      if: runner.os == 'macOS'
+      if: runner.os == 'macOS' && matrix.module == 'external'
       shell: bash
       run: |
-        brew install tbb
-        if [ "${{ matrix.module }}" == "external" ]; then
-          brew install embree gmp mpfr
-        fi
+        brew install embree gmp mpfr
 
     - name: Install dependencies
       if: runner.os == 'Windows'
@@ -66,7 +62,6 @@ jobs:
         choco install -y cmake ninja
 
     - name: Ccache
-      if: matrix.os != 'macos-26-intel'
       uses: hendrikmuhs/ccache-action@v1.2
       with:
         key: standalone-${{ matrix.os }}-${{ matrix.integration_mode }}-${{ matrix.module }}
@@ -132,9 +127,7 @@ jobs:
         else
           ARGS="-DVCLIB_STANDALONE_USE_FETCHCONTENT=OFF -DCMAKE_PREFIX_PATH=${{ github.workspace }}/install-vclib"
         fi
-        if [ "${{ matrix.os }}" != "macos-26-intel" ]; then
-          ARGS="$ARGS -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
-        fi
+        ARGS="$ARGS -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
         echo "BASE_CMAKE_ARGS=$ARGS" >> $GITHUB_ENV
 
     - name: Configure Standalone Examples
