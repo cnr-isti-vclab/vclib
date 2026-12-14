@@ -182,11 +182,9 @@ protected:
     // current pixel ratio
     // values > 0 are used to detect changes in pixel ratio
     double mCurrentPixelRatio = -1.0;
-#endif
 
     bool event(QEvent* event) override
     {
-#ifdef Q_OS_MACOS
         if (event->type() == QEvent::DevicePixelRatioChange) {
             // save current ratio
             mCurrentPixelRatio = pixelRatio();
@@ -208,16 +206,9 @@ protected:
                 app->sendEvent(this, &resizeEvent);
             }
         }
-#endif
-        // if widgets' window is blocked or deactivated, reset mofiifers
-        if (event->type() == QEvent::WindowBlocked ||
-            event->type() == QEvent::WindowDeactivate) {
-            DerivedRenderApp::WM::setModifiers(
-                derived(), {KeyModifier::NO_MODIFIER});
-        }
-
         return Base::event(event);
     }
+#endif
 
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
     void resizeEvent(QResizeEvent* event) override
