@@ -17,6 +17,7 @@
 #include <vclib/opengl2/shared_context.h>
 #endif
 
+#include <cassert>
 #include <iostream>
 #include <stdexcept>
 
