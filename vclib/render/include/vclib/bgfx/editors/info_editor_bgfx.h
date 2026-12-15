@@ -186,8 +186,8 @@ public:
         mTextView.frame(viewId, Base::viewerCanvasFrameBuffer());
     }
 
-    // the text buffers are destroyed while bgfx is initialized, also when the
-    // editor outlives its viewer
+    // the text buffers, created at the first draw, are destroyed while bgfx is
+    // initialized, also when the editor outlives its viewer
     void onClose() override
     {
         mTextView.destroy();

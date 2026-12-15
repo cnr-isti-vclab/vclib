@@ -145,10 +145,8 @@ public:
 };
 
 template<typename Window>
-bool showAndWaitForPaint(Window& window)
+bool waitForPaint(Window& window, unsigned before)
 {
-    const unsigned before = window.paints;
-    window.show();
     QElapsedTimer timer;
     timer.start();
     while (window.paints == before && timer.elapsed() < 3000) {
@@ -157,6 +155,14 @@ bool showAndWaitForPaint(Window& window)
         QThread::msleep(5);
     }
     return window.paints > before && window.valid;
+}
+
+template<typename Window>
+bool showAndWaitForPaint(Window& window)
+{
+    const unsigned before = window.paints;
+    window.show();
+    return waitForPaint(window, before);
 }
 
 template<typename Window>
@@ -169,6 +175,11 @@ bool initializedOnce(Window& window)
 #endif
     if (window.inits != expectedAtConstruction ||
         !showAndWaitForPaint(window) || window.inits != 1)
+        return false;
+
+    // A repaint driven only by update(), without hide/show or resize.
+    QCoreApplication::processEvents();
+    if (!waitForPaint(window, window.paints) || window.inits != 1)
         return false;
 
     window.hide();

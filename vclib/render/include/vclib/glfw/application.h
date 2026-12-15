@@ -8,14 +8,15 @@
 #ifndef VCL_GLFW_APPLICATION_H
 #define VCL_GLFW_APPLICATION_H
 
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-#include <vclib/bgfx/context.h>
-#endif
-
 #include <GLFW/glfw3.h>
-#include <map>
+#include <set>
 
 namespace vcl::glfw {
+
+class Application;
+
+template<typename DerivedRenderApp>
+class WindowManager;
 
 class WindowManagerBase {
 public:
@@ -31,6 +32,12 @@ public:
     virtual void onGlfwMouseButton(int button, int action, int mods) = 0;
     virtual void onGlfwCursorPos(double xpos, double ypos) = 0;
     virtual void onGlfwScroll(double xoffset, double yoffset) = 0;
+
+private:
+    friend class Application;
+
+    // Only Application destroys a window, after unregistering it.
+    virtual void destroyWindow() = 0;
 };
 
 /**
@@ -83,12 +90,16 @@ public:
 #endif
 
     static Application* instance();
-    using CloseCallback = void (*)(WindowManagerBase*);
-    void registerWindow(WindowManagerBase* win, CloseCallback close);
-    void unregisterWindow(WindowManagerBase* win);
 
 private:
-    using WindowRegistry = std::map<WindowManagerBase*, CloseCallback>;
+    template<typename>
+    friend class WindowManager;
+
+    // Only a WindowManager registers and unregisters itself.
+    void registerWindow(WindowManagerBase* win);
+    void unregisterWindow(WindowManagerBase* win);
+
+    using WindowRegistry = std::set<WindowManagerBase*>;
 
     static Application* s_instance;
     WindowRegistry mWindows;

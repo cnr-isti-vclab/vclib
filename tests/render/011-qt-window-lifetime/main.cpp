@@ -33,7 +33,7 @@ public:
     using vcl::PlainDrawer<App>::PlainDrawer;
     unsigned paints = 0;
 
-    void onDraw(uint) override { ++paints; }
+    void onDraw(vcl::uint) override { ++paints; }
 };
 
 void repaint(QWidget& widget)

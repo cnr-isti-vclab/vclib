@@ -220,6 +220,12 @@ public:
     }
 
     /**
+     * @brief Calls `fn()` directly (headless windows have no thread-local
+     * rendering context to make current).
+     */
+    void runInRenderContext(auto&& fn) { fn(); }
+
+    /**
      * @brief Toggles continuous redraw mode.
      * @param[in] enabled: Whether to enable continuous redraw.
      * @note In a headless environment, continuous redraw might lead to an

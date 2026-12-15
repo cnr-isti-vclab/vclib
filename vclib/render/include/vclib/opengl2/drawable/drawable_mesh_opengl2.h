@@ -124,7 +124,7 @@ public:
         // window, or none
         forgetLostTextures();
         if (!mTextID.empty())
-            callWithSharedOpenGLContext([this] { unbindTextures(); });
+            runInSharedOpenGLContext([this] { unbindTextures(); });
     }
 
     DrawableMeshOpenGL2& operator=(DrawableMeshOpenGL2 drawableMesh)

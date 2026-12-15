@@ -27,8 +27,6 @@
 
 namespace vcl::glfw {
 
-
-
 template<typename DerivedRenderApp>
 class WindowManager : public WindowManagerBase
 {
@@ -123,16 +121,10 @@ public:
         if (!mWindow)
             throw std::runtime_error("Failed to create the GLFW window");
 
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwMakeContextCurrent(mWindow);
-#endif
-
         // get content scale (e.g. for macOS retina displays)
         glfwGetWindowContentScale(mWindow, &mScaleX, &mScaleY);
 
-        glfwApp->registerWindow(this, [](WindowManagerBase* win) {
-            static_cast<WindowManager*>(win)->destroyWindow();
-        });
+        glfwApp->registerWindow(this);
     }
 
     virtual ~WindowManager() {
@@ -217,16 +209,27 @@ public:
         return detail::WindowManagerNative::handleType();
     }
 
+    // Calls fn with the rendering context of the window current when applicable
+    // (OpenGL), then restores the previous one.
+    void runInRenderContext(auto&& fn)
+    {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        detail::ContextRestorer restorer;
+        if (mWindow)
+            glfwMakeContextCurrent(mWindow);
+#endif
+        fn();
+    }
+
 
     // WindowManagerBase interface implementation
     void paint() override {
+        runInRenderContext([this] {
+            DerivedRenderApp::WM::paint(derived());
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwMakeContextCurrent(mWindow);
+            glfwSwapBuffers(mWindow);
 #endif
-        DerivedRenderApp::WM::paint(derived());
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwSwapBuffers(mWindow);
-#endif
+        });
     }
 
     bool shouldClose() const override {
@@ -238,20 +241,15 @@ public:
     }
 
 private:
-    void destroyWindow()
+    void destroyWindow() override
     {
         if (mWindow) {
-            glfwSetFramebufferSizeCallback(mWindow, nullptr);
             // the render resources must be released while the window is valid
             // (and, with OpenGL, while its context is current); the window is
             // destroyed also when that throws
             try {
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
                 runInRenderContext(
                     [this] { DerivedRenderApp::WM::close(derived()); });
-#else
-                DerivedRenderApp::WM::close(derived());
-#endif
             }
             catch (...) {
                 cleanup();
@@ -263,64 +261,24 @@ private:
 
 public:
     // WindowManagerBase GLFW callback interface implementation
-    void onGlfwFramebufferSize(int width, int height) override {
-        glfwFramebufferSizeCallback(mWindow, width, height);
-    }
-
-    void onGlfwContentScale(float xscale, float yscale) override {
-        glfwContentScaleCallback(mWindow, xscale, yscale);
-    }
-
-    void onGlfwKey(int key, int scancode, int action, int mods) override {
-        glfwKeyCallback(mWindow, key, scancode, action, mods);
-    }
-
-    void onGlfwMouseButton(int button, int action, int mods) override {
-        glfwMouseButtonCallback(mWindow, button, action, mods);
-    }
-
-    void onGlfwCursorPos(double xpos, double ypos) override {
-        glfwCursorPosCallback(mWindow, xpos, ypos);
-    }
-
-    void onGlfwScroll(double xoffset, double yoffset) override {
-        glfwScrollCallback(mWindow, xoffset, yoffset);
-    }
-
-protected:
-    void* windowPtr() { return reinterpret_cast<void*>(mWindow); }
-
-    // callbacks
-    virtual void glfwFramebufferSizeCallback(GLFWwindow*, int width, int height)
+    void onGlfwFramebufferSize(int width, int height) override
     {
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwMakeContextCurrent(mWindow);
-#endif
-        DerivedRenderApp::WM::resize(derived(), width, height);
+        runInRenderContext(
+            [&] { DerivedRenderApp::WM::resize(derived(), width, height); });
     }
 
-    virtual void glfwContentScaleCallback(
-        GLFWwindow*,
-        float xscale,
-        float yscale)
+    void onGlfwContentScale(float xscale, float yscale) override
     {
         mScaleX = xscale;
         mScaleY = yscale;
 
         int width, height;
         glfwGetFramebufferSize(mWindow, &width, &height);
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwMakeContextCurrent(mWindow);
-#endif
-        DerivedRenderApp::WM::resize(derived(), width, height);
+        runInRenderContext(
+            [&] { DerivedRenderApp::WM::resize(derived(), width, height); });
     }
 
-    virtual void glfwKeyCallback(
-        GLFWwindow*,
-        int key,
-        int,
-        int action,
-        int mods)
+    void onGlfwKey(int key, int, int action, int mods) override
     {
         // Fix modifiers: some GLFW backends (e.g., X11, Wayland) may report
         // incorrect modifier states when the modifier key itself is
@@ -341,11 +299,7 @@ protected:
         }
     }
 
-    virtual void glfwMouseButtonCallback(
-        GLFWwindow* win,
-        int         button,
-        int         action,
-        int         mods)
+    void onGlfwMouseButton(int button, int action, int mods) override
     {
         vcl::MouseButton::Enum btn = glfw::fromGLFW((glfw::MouseButton) button);
 
@@ -353,8 +307,7 @@ protected:
             derived(), glfw::fromGLFW((glfw::KeyboardModifiers) mods));
 
         Point2d pos;
-        Point2f scale;
-        glfwGetCursorPos(win, &pos.x(), &pos.y());
+        glfwGetCursorPos(mWindow, &pos.x(), &pos.y());
 #if defined(__APPLE__)
         // macOS has coherent coordinates with content scale
         pos.x() *= dpiScale().x();
@@ -393,7 +346,7 @@ protected:
         }
     }
 
-    virtual void glfwCursorPosCallback(GLFWwindow*, double xpos, double ypos)
+    void onGlfwCursorPos(double xpos, double ypos) override
     {
 #if defined(__APPLE__)
         // macOS has coherent coordinates with content scale
@@ -409,39 +362,25 @@ protected:
         DerivedRenderApp::WM::mouseMove(derived(), xpos, ypos);
     }
 
-    virtual void glfwScrollCallback(GLFWwindow*, double xoffset, double yoffset)
+    void onGlfwScroll(double xoffset, double yoffset) override
     {
-        {
-            // This is ok for macOS
-            // TODO: check other platforms
-            // TODO: check if content scale must be used
-            const double TO_PIXEL_FACTOR = 10;
-            DerivedRenderApp::WM::mouseScroll(
-                derived(),
-                xoffset * TO_PIXEL_FACTOR,
-                yoffset * TO_PIXEL_FACTOR);
-        }
+        // This is ok for macOS
+        // TODO: check other platforms
+        // TODO: check if content scale must be used
+        const double TO_PIXEL_FACTOR = 10;
+        DerivedRenderApp::WM::mouseScroll(
+            derived(),
+            xoffset * TO_PIXEL_FACTOR,
+            yoffset * TO_PIXEL_FACTOR);
     }
 
 protected:
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-    // Calls fn with the OpenGL context of the window current, then restores
-    // the previous one. The RenderApp uses it to close the canvas and the
-    // drawers.
-    void runInRenderContext(auto&& fn)
-    {
-        detail::ContextRestorer restorer;
-        if (mWindow)
-            glfwMakeContextCurrent(mWindow);
-        fn();
-    }
-#endif
+    void* windowPtr() { return reinterpret_cast<void*>(mWindow); }
 
 private:
     void cleanup()
     {
         if (mWindow) {
-            glfwSetFramebufferSizeCallback(mWindow, nullptr);
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
             detail::destroyContextWindow(mWindow);
 #else

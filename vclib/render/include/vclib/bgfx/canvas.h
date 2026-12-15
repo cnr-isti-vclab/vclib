@@ -37,6 +37,8 @@ protected:
 public:
     using CallbackReadBuffer = ReadBufferTypes::CallbackReadBuffer;
 
+    static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = true;
+
 private:
     void* mWinId = nullptr;
 
@@ -147,10 +149,12 @@ public:
 
         if (bgfx::isValid(mFbh) || Context::instance().isValidViewId(mViewId)) {
             releaseResources();
-            // Wait for the render thread to process deferred destruction.
+            // Wait for the render thread to process deferred destruction and
+            // to complete a submitted read, which writes into mReadRequest
             bgfx::frame();
             bgfx::frame();
         }
+        mReadRequest = std::nullopt;
     }
 
     void onSurfaceHidden()
@@ -480,8 +484,6 @@ private:
 
     void releaseResources()
     {
-        mReadRequest = std::nullopt;
-
         if (bgfx::isValid(mFbh))
             bgfx::destroy(mFbh);
         mFbh = BGFX_INVALID_HANDLE;
