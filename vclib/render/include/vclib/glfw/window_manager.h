@@ -127,7 +127,8 @@ public:
         glfwApp->registerWindow(this);
     }
 
-    virtual ~WindowManager() {
+    virtual ~WindowManager()
+    {
         if (Application::instance()) {
             Application::instance()->unregisterWindow(this);
         }
@@ -161,15 +162,9 @@ public:
         glfwSetWindowSize(mWindow, width, height);
     }
 
-    void show()
-    {
-        glfwShowWindow(mWindow);
-    }
+    void show() { glfwShowWindow(mWindow); }
 
-    void hide()
-    {
-        glfwHideWindow(mWindow);
-    }
+    void hide() { glfwHideWindow(mWindow); }
 
     void showMaximized()
     {
@@ -221,9 +216,9 @@ public:
         fn();
     }
 
-
     // WindowManagerBase interface implementation
-    void paint() override {
+    void paint() override
+    {
         runInRenderContext([this] {
             DerivedRenderApp::WM::paint(derived());
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
@@ -232,13 +227,9 @@ public:
         });
     }
 
-    bool shouldClose() const override {
-        return glfwWindowShouldClose(mWindow);
-    }
+    bool shouldClose() const override { return glfwWindowShouldClose(mWindow); }
 
-    GLFWwindow* glfwWindow() const override {
-        return mWindow;
-    }
+    GLFWwindow* glfwWindow() const override { return mWindow; }
 
 private:
     void destroyWindow() override
@@ -369,9 +360,7 @@ public:
         // TODO: check if content scale must be used
         const double TO_PIXEL_FACTOR = 10;
         DerivedRenderApp::WM::mouseScroll(
-            derived(),
-            xoffset * TO_PIXEL_FACTOR,
-            yoffset * TO_PIXEL_FACTOR);
+            derived(), xoffset * TO_PIXEL_FACTOR, yoffset * TO_PIXEL_FACTOR);
     }
 
 protected:

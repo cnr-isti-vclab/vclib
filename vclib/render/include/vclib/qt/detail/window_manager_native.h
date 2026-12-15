@@ -37,9 +37,10 @@ public:
      */
     static void initBgfxContext()
     {
-        // Reuse the application-owned window; QPointer clears when Qt deletes it.
+        // Reuse the application-owned window; QPointer clears when Qt deletes
+        // it.
         static QPointer<QWindow> defaultWindow;
-        const bool initializing = !vcl::Context::isInitialized();
+        const bool               initializing = !vcl::Context::isInitialized();
         if (initializing) {
             if (!defaultWindow) {
                 auto window = std::make_unique<QWindow>();
@@ -60,9 +61,9 @@ public:
         }
         else if (
             !vcl::Context::instance().isHeadless() &&
-            (!defaultWindow || !vcl::Context::instance().isDefaultWindow(
-                                   reinterpret_cast<void*>(
-                                       defaultWindow->winId())))) {
+            (!defaultWindow ||
+             !vcl::Context::instance().isDefaultWindow(
+                 reinterpret_cast<void*>(defaultWindow->winId())))) {
             throw std::runtime_error(
                 "Qt windows require a bgfx context initialized by Qt or "
                 "a headless bgfx context");

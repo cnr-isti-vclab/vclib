@@ -109,7 +109,7 @@ bool testCloseWithPreview(vcl::glfw::Application& app)
 
 bool testResizeCallback(Window& window)
 {
-    GLFWwindow* native = window.glfwWindow();
+    GLFWwindow* native   = window.glfwWindow();
     auto        callback = glfwSetFramebufferSizeCallback(native, nullptr);
     glfwSetFramebufferSizeCallback(native, callback);
     if (!callback) {

@@ -57,9 +57,9 @@ namespace vcl {
  *   context of the window current, and then calls nothing else.
  * - Otherwise the RenderApp destructor closes the canvas and the drawers,
  *   before the window manager is destroyed. It runs the close inside
- *   `runInRenderContext(fn)`, which makes the window's rendering context current
- *   when needed (e.g. OpenGL) and restores the previous one afterwards (see
- *   vcl::RenderApp::WM::close()).
+ *   `runInRenderContext(fn)`, which makes the window's rendering context
+ * current when needed (e.g. OpenGL) and restores the previous one afterwards
+ * (see vcl::RenderApp::WM::close()).
  *
  * The RenderApp ignores the calls that do not fit the lifecycle (e.g. a paint
  * before `init`, or any call after `close`).

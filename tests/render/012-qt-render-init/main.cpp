@@ -102,7 +102,7 @@ public:
         valid &= current && current == static_cast<App*>(this)->context();
         if (!current)
             return;
-        QOpenGLFunctions* f = current->functions();
+        QOpenGLFunctions*                f = current->functions();
         const std::vector<unsigned char> pixels(
             TEXTURE_WIDTH * TEXTURE_HEIGHT * 4, 255);
         f->glGenTextures(1, &texture);

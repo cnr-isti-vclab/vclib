@@ -38,7 +38,6 @@ class WindowManager :
         public QWindow
 #endif
 {
-
 public:
     using ParentType = QWindow;
 

@@ -22,7 +22,7 @@ int main(int argc, char** argv)
         vcl::RenderApp<vcl::HeadlessManager, vcl::Canvas, HelloTriangleDrawer>;
 
     vcl::HeadlessApplication app;
-    WindowHeadless win("Hello Triangle Headless");
+    WindowHeadless           win("Hello Triangle Headless");
 
     // Request a screenshot
     std::string screenshotFilename = "screenshot.png";

@@ -41,8 +41,9 @@ private:
     FrameBuffer                 mVisibleSelectionFB;
     FrameBuffer                 mComputePassFB;
     std::array<bgfx::ViewId, 2> mVisibleSelectionViewIds = {
-        BGFX_INVALID_VIEW, BGFX_INVALID_VIEW};
-    ScreenSpaceBox              mScreenSpaceBox;
+        BGFX_INVALID_VIEW,
+        BGFX_INVALID_VIEW};
+    ScreenSpaceBox mScreenSpaceBox;
 
     inline static const uint DEFAULT_VISIBLE_FACE_FB_SIZE = 4096u;
     uint                     mVisibleFaceFBSize = DEFAULT_VISIBLE_FACE_FB_SIZE;

@@ -59,7 +59,7 @@ public:
         void*,
         uint width,
         uint height,
-        void* = nullptr,
+        void*                       = nullptr,
         vcl::NativeWindowHandleType = vcl::NativeWindowHandleType::DEFAULT) :
             mSize(width, height)
     {
@@ -141,10 +141,7 @@ public:
      * @param width
      * @param height
      */
-    void onResize(uint width, uint height)
-    {
-        mSize = {width, height};
-    }
+    void onResize(uint width, uint height) { mSize = {width, height}; }
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window asks

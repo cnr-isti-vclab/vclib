@@ -125,8 +125,8 @@ class RenderApp :
     std::optional<Point2<uint>> mPendingDrawersSize;
 
     // hide CanvasType member functions
-    using CanvasType::onInit;
     using CanvasType::onClose;
+    using CanvasType::onInit;
     using CanvasType::onPaint;
     using CanvasType::onReadDepth;
     using CanvasType::onResize;

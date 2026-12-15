@@ -17,7 +17,7 @@
 int main(int argc, char** argv)
 {
     vcl::HeadlessApplication app;
-    vcl::HeadlessMeshViewer mv("VCLib Headless Mesh Viewer");
+    vcl::HeadlessMeshViewer  mv("VCLib Headless Mesh Viewer");
 
     // load and set up a drawable mesh
     auto mesh = getDrawableMesh<vcl::TriMesh>();
