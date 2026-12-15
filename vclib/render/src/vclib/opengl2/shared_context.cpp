@@ -58,6 +58,8 @@ bool runInQtSharedContext(const std::function<void()>& fn)
 
     QOpenGLContext* previous = QOpenGLContext::currentContext();
     if (previous && QOpenGLContext::areSharing(previous, global)) {
+        // fn may make another context current
+        qt::detail::ContextRestorer restorer;
         fn();
         return true;
     }
