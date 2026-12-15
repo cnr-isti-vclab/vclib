@@ -40,6 +40,14 @@ inline WindowManagerBase& windowManager(GLFWwindow* window)
     return *wm;
 }
 
+// event polling blocks during an interactive resize on Windows and macOS, not
+// on X11 and Wayland
+inline bool pollingBlocksDuringResize()
+{
+    const int platform = glfwGetPlatform();
+    return platform == GLFW_PLATFORM_WIN32 || platform == GLFW_PLATFORM_COCOA;
+}
+
 } // namespace detail
 
 Application* Application::s_instance = nullptr;
@@ -48,8 +56,10 @@ Application* Application::s_instance = nullptr;
 void Application::framebufferSizeCallback(GLFWwindow* window, int width, int height) {
     WindowManagerBase& wm = detail::windowManager(window);
     wm.onGlfwFramebufferSize(width, height);
-    // Event polling can block during an interactive resize.
-    if (width > 0 && height > 0)
+    // where event polling blocks during an interactive resize, exec() cannot
+    // paint: paint here. Elsewhere exec() paints once after the queued resize
+    // events, while painting here would wait for the vertical sync at each.
+    if (width > 0 && height > 0 && detail::pollingBlocksDuringResize())
         wm.paint();
 }
 

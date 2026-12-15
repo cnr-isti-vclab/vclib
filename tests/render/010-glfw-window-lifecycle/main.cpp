@@ -121,13 +121,29 @@ bool testResizeCallback(Window& window)
     glfwGetFramebufferSize(native, &width, &height);
     width += 10;
     height += 10;
+    // the callback paints only where event polling blocks during an
+    // interactive resize, otherwise exec() paints after the events
+    const int  platform = glfwGetPlatform();
+    const bool paints =
+        platform == GLFW_PLATFORM_WIN32 || platform == GLFW_PLATFORM_COCOA;
     const unsigned before = window.paints;
     callback(native, width, height);
-    if (window.paints != before + 1 || window.lastWidth != unsigned(width) ||
-        window.lastHeight != unsigned(height) ||
-        window.lastPaintWidth != unsigned(width) ||
+    if (window.lastWidth != unsigned(width) ||
+        window.lastHeight != unsigned(height)) {
+        std::cerr << "Framebuffer resize did not resize the window\n";
+        return false;
+    }
+    if (window.paints != before + (paints ? 1 : 0)) {
+        std::cerr << "Framebuffer resize "
+                  << (paints ? "did not repaint" : "repainted")
+                  << " the window\n";
+        return false;
+    }
+    if (!paints)
+        window.paint();
+    if (window.lastPaintWidth != unsigned(width) ||
         window.lastPaintHeight != unsigned(height)) {
-        std::cerr << "Framebuffer resize did not resize and repaint the window\n";
+        std::cerr << "The window was not painted with the new size\n";
         return false;
     }
     return true;
@@ -145,12 +161,13 @@ bool closedOnce(unsigned expected, const char* when)
 
 /**
  * @brief Test the lifecycle of the GLFW windows: that the window hints set
- * before creating the first window are kept, repainting on resize, repeated
- * swap-chain updates, and that the drawers of a window are closed once, with
- * the window alive: when it is closed, when it is destroyed, when the
- * application closes it (also when the close of a drawer throws, or destroys
- * another window), or when the application is destroyed. Also test that no
- * window can be created without an application.
+ * before creating the first window are kept, resizing (repainting where event
+ * polling blocks during an interactive resize), repeated swap-chain updates,
+ * and that the drawers of a window are closed once, with the window alive:
+ * when it is closed, when it is destroyed, when the application closes it
+ * (also when the close of a drawer throws, or destroys another window), or
+ * when the application is destroyed. Also test that no window can be created
+ * without an application.
  */
 int main(int argc, char** argv)
 {
