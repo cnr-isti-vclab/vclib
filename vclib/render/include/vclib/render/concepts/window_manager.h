@@ -44,10 +44,14 @@ namespace vcl {
  * - Its constructor creates the window, but must not call the RenderApp: the
  *   canvas and the drawers are constructed after it.
  * - It calls `init` when the rendering context is ready, if it defers the
- *   initialization (see `DEFER_RENDER_INIT`).
+ *   initialization (see `DEFER_RENDER_INIT`). Otherwise the RenderApp
+ *   constructor initializes, inside `runInRenderContext(fn)`.
  * - It calls `resize`, `paint` and the input event functions when they
  *   happen. With OpenGL, it makes the context of the window current before
  *   `init`, `resize` and `paint`.
+ * - It calls `surfaceHidden` and `surfaceShown` when the native surface of
+ *   the window is hidden and shown (e.g. Qt, which may destroy the native
+ *   surface of a hidden window).
  * - If it destroys the native window while the RenderApp is alive (e.g. glfw,
  *   when the user closes the window), it calls `close` right before, with the
  *   context of the window current, and then calls nothing else.
@@ -98,7 +102,8 @@ namespace vcl {
  * @par Member functions
  *
  * The class must have the following member functions:
- * - `windowTitle() -> const std::string&`: Returns the title of the window.
+ * - `windowTitle() -> std::string`: Returns the title of the window (any type
+ * convertible to `std::string`).
  * - `setWindowTitle(const std::string&) -> void`: Sets the title of the window.
  * - `width() -> uint`: Returns the width of the window.
  * - `height() -> uint`: Returns the height of the window.

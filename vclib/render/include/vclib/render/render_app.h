@@ -45,11 +45,12 @@ namespace vcl {
  *    constructed, in this order. The rendering context may not be ready yet.
  * 2. Initialization: `onInit()` of the canvas, then of each drawer, called
  *    once, when the rendering context is ready: at the end of the constructor
- *    or, if the window manager defers it (Qt with OpenGL 2), when the window
- *    is first shown. If an `onInit()` throws, the drawers already initialized
- *    (in reverse order) and the canvas are closed, the RenderApp is closed as
- *    in step 4, and the exception propagates. The same happens if the first
- *    `onResize()` of the drawers (see step 3) throws.
+ *    (inside `WindowManagerType::runInRenderContext()`) or, if the window
+ *    manager defers it (Qt with OpenGL 2), when the window is first shown.
+ *    If an `onInit()` throws, the drawers already initialized (in reverse
+ *    order) and the canvas are closed, the RenderApp is closed as in step 4,
+ *    and the exception propagates. The same happens if the first `onResize()`
+ *    of the drawers (see step 3) throws.
  * 3. Rendering: resize, paint and input events reach the canvas and the
  *    drawers only between initialization and close. The canvas receives the
  *    resizes also before the initialization; the drawers receive the last
@@ -67,8 +68,11 @@ namespace vcl {
  *    manager.
  *
  * From initialization to close, the window, the canvas and all the drawers
- * are alive. With OpenGL, the window manager makes the context of the window
- * current for initialization, resize, paint and close (not for input events).
+ * are alive. With OpenGL, the context of the window is current for
+ * initialization, resize, paint and close (not for input events): the window
+ * manager makes it current, or the RenderApp runs the call inside
+ * `WindowManagerType::runInRenderContext()` (the initialization at the end of
+ * the constructor, the close in the destructor).
  *
  * See PlainDrawer for the rules of a drawer. See WindowManagerConcept,
  * CanvasConcept and RenderApp::WM for the rules of a window manager and a
@@ -626,7 +630,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * (e.g. Qt, when it gives the widget a new context), and the following
      * calls do nothing. The canvas and the drawers set the state of the new
      * context at each paint. A window manager that does not defer
-     * initialization does not call it: the RenderApp constructor initializes.
+     * initialization does not call it: the RenderApp constructor initializes,
+     * inside `WindowManagerType::runInRenderContext(fn)`.
      *
      * If an `onInit()`, or the first `onResize()` of the drawers, throws, the
      * RenderApp closes what has been initialized and ignores the following

@@ -182,8 +182,6 @@ GLFWwindow* Application::openGLShareWindow() const
 #endif
 
 void Application::registerWindow(WindowManagerBase* win) {
-    if (!win)
-        throw std::invalid_argument("A GLFW window cannot be null");
     mWindows.insert(win);
     
     GLFWwindow* window = win->glfwWindow();
@@ -218,7 +216,8 @@ int Application::exec() {
             WindowManagerBase* win = *it;
             if (win->shouldClose()) {
                 closeWindow(it);
-                // A close callback may have destroyed the next window.
+                // Closing the window may have destroyed or created others
+                // (e.g. a drawer that owns another viewer).
                 it = mWindows.upper_bound(win);
             } else {
                 ++it;
