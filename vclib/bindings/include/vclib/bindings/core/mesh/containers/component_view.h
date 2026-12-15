@@ -17,6 +17,8 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <iterator>
+
 namespace vcl::bind {
 
 template<CompId COMP_ID, typename Container, typename ClassType>
@@ -122,7 +124,10 @@ void initComponentView(ClassType& scope, const std::string& className)
             if (i < 0 || i >= s) {
                 throw py::index_error();
             }
-            return *(self.begin() + i);
+            if (self.isCompact() || !self.jumpDeleted()) {
+                return self[static_cast<typename ViewType::IndexType>(i)];
+            }
+            return *std::ranges::next(self.begin(), i);
         },
         py::return_value_policy::reference_internal);
 

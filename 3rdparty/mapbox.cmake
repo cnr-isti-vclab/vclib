@@ -6,35 +6,33 @@
 # obtain one at https://mozilla.org/MPL/2.0/.
 
 set(VCLIB_MAPBOX_EARCUT_DIR ${CMAKE_CURRENT_LIST_DIR}/earcut.hpp-2.2.3)
+set(MAPBOX_EARCUT_INCLUDE_DIRS ${VCLIB_MAPBOX_EARCUT_DIR}/include)
 
 if(
     VCLIB_ALLOW_BUNDLED_MAPBOX_EARCUT
-    AND EXISTS ${VCLIB_MAPBOX_EARCUT_DIR}/include/mapbox/earcut.hpp
+    AND EXISTS "${MAPBOX_EARCUT_INCLUDE_DIRS}/mapbox/earcut.hpp"
 )
-    message(STATUS "- Mapbox-Eaurcut - using bundled source")
-else()
-    message(
-        FATAL_ERROR
-        "MapBox earcut is required - VCLIB_ALLOW_BUNDLED_MAPBOX_EARCUT"
-        "must be enabled and found."
+    message(STATUS "- Mapbox-Earcut - using bundled source")
+
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-mapbox-earcut
+        MODULE CORE
+        INCLUDE_DIRECTORIES
+            $<BUILD_INTERFACE:${MAPBOX_EARCUT_INCLUDE_DIRS}>
+            $<INSTALL_INTERFACE:${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}>
     )
-endif()
 
-set(MAPBOX_EARCUT_INCLUDE_DIRS ${VCLIB_MAPBOX_EARCUT_DIR}/include)
-
-add_library(vclib-3rd-mapbox-earcut INTERFACE)
-
-target_include_directories(
-    vclib-3rd-mapbox-earcut
-    INTERFACE ${MAPBOX_EARCUT_INCLUDE_DIRS}
-)
-
-list(APPEND VCLIB_CORE_3RDPARTY_LIBRARIES vclib-3rd-mapbox-earcut)
-
-# Install
-if(VCLIB_ALLOW_INSTALL_MAPBOX_EARCUT)
-    install(
-        DIRECTORY ${VCLIB_MAPBOX_EARCUT_DIR}/include/mapbox
-        DESTINATION ${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}
+    if(VCLIB_ALLOW_INSTALL_MAPBOX_EARCUT)
+        install(
+            DIRECTORY ${MAPBOX_EARCUT_INCLUDE_DIRS}/mapbox
+            DESTINATION ${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}
+        )
+    endif()
+else()
+    vclib_3rdparty_not_found(
+        "Mapbox-Earcut"
+        REQUIRED
+        MESSAGE
+            "MapBox earcut is required - VCLIB_ALLOW_BUNDLED_MAPBOX_EARCUT must be enabled and found."
     )
 endif()

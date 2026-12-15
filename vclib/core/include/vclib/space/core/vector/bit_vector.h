@@ -36,9 +36,20 @@ namespace vcl {
  * The template parameter `MSB` allows specifying the bit ordering within each
  * byte.
  *
+ * @note **BitVector vs. ContiguousBoolVector**: `BitVector` packs 8 booleans
+ * per byte (1 bit per element), minimizing memory usage (e.g., GPU bitfields
+ * and compact selection snapshots). As a trade-off, `operator[]` returns a
+ * `BitProxy` rather than `bool&`, `data()` exposes packed bytes (`uint8_t*`),
+ * and concurrent writes to distinct indices sharing the same byte are not
+ * thread-safe. If you need true `bool&` references, `bool*` contiguous
+ * iterators, or race-free parallel writes to distinct elements, use
+ * `vcl::ContiguousBoolVector` instead.
+ *
  * @tparam MSB: If false (default), bit index 0 is mapped to the least
  * significant bit of the first byte. If true, bit index 0 is mapped to
  * the most significant bit. This mirrors the behavior of `vcl::BitSet`.
+ *
+ * @see ContiguousBoolVector
  *
  * @ingroup space_core
  */

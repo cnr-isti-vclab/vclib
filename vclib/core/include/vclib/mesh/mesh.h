@@ -1151,13 +1151,13 @@ public:
      * }
      * @endcode
      *
-     * Using handles allows to access more efficiently to custom components
-     * rather accessing from an element object. However, note that references
-     * are bound to the container of the mesh.
+     * Using handles allows to access custom components directly in contiguous
+     * memory rather than performing a name lookup on every element access.
      *
-     * @note Since the handle contains references, any operation that changes
-     * the size of the container could be destructive and invalidate the
-     * references contained in the handle.
+     * @note Because the handle refers to the underlying column container rather
+     * than individual elements, it remains valid when elements are added,
+     * resized, or compacted. It is invalidated only if the custom component is
+     * deleted/replaced or the mesh is destroyed or overwritten.
      *
      * @tparam ELEM_ID: the ID of the element.
      * @tparam K: the type of the custom component.
@@ -1354,18 +1354,20 @@ private:
             if constexpr (comp::HasComponent<CompId::POSITION, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::POSITION>()) {
-                    auto posview = this->template elements<ELEM_ID>(startFrom) |
-                                   views::positions;
-                    multiplyPointsByMatrix(posview, matrix);
+                    auto posSpan =
+                        this->Cont::elements(false).positions().span().subspan(
+                            startFrom);
+                    multiplyPointsByMatrix(posSpan, matrix);
                 }
             }
 
             if constexpr (comp::HasComponent<CompId::NORMAL, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::NORMAL>()) {
-                    auto norview = this->template elements<ELEM_ID>(startFrom) |
-                                   views::normals;
-                    multiplyNormalsByMatrix(norview, matrix);
+                    auto norSpan =
+                        this->Cont::elements(false).normals().span().subspan(
+                            startFrom);
+                    multiplyNormalsByMatrix(norSpan, matrix);
                 }
             }
 
@@ -1384,18 +1386,24 @@ private:
             if constexpr (comp::HasComponent<CompId::TANGENT, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::TANGENT>()) {
-                    auto tanview = this->template elements<ELEM_ID>(startFrom) |
-                                   views::tangents;
-                    multiplyNormalsByMatrix(tanview, matrix);
+                    auto tanSpan =
+                        this->Cont::elements(false).tangents().span().subspan(
+                            startFrom);
+                    using TangentPoint =
+                        std::remove_cvref_t<decltype(tanSpan[0].first)>;
+                    using TangentScalar = typename TangentPoint::ScalarType;
 
-                    Matrix33<double> m33 =
-                        matrix.template cast<double>().block(0, 0, 3, 3);
-                    if (m33.determinant() < 0) {
-                        for (auto e :
-                             this->template elements<ELEM_ID>(startFrom)) {
-                            e.tangentRightHanded() = !e.tangentRightHanded();
+                    Matrix33<TangentScalar> m33 =
+                        matrix.template cast<TangentScalar>().block(0, 0, 3, 3);
+                    const bool flipHandedness = m33.determinant() < 0;
+                    removeScalingFromMatrixInPlace(m33);
+
+                    parallelFor(tanSpan, [&](auto& t) {
+                        t.first = m33 * t.first;
+                        if (flipHandedness) {
+                            t.second = !t.second;
                         }
-                    }
+                    });
                 }
             }
 

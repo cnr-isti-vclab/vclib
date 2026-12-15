@@ -10,19 +10,19 @@ set(EMBREE_MINOR 3)
 set(EMBREE_PATCH 3)
 set(EMBREE_VER "${EMBREE_MAJOR}.${EMBREE_MINOR}.${EMBREE_PATCH}")
 
-if(VCLIB_ALLOW_SYSTEM_EMBREE)
-    find_package(embree ${EMBREE_MAJOR} QUIET)
-endif()
+vclib_find_system_3rdparty(
+    NAME EMBREE
+    PACKAGE embree
+    VERSION ${EMBREE_MAJOR}
+)
 
-if(NOT embree_FOUND AND WIN32 AND VCLIB_ALLOW_DOWNLOAD_EMBREE)
-    include(FetchContent)
-
+set(VCLIB_DOWNLOADED_EMBREE OFF)
+if(NOT VCLIB_USED_SYSTEM_EMBREE AND WIN32 AND VCLIB_ALLOW_DOWNLOAD_EMBREE)
     FetchContent_Declare(
         vclib_embree_win
         URL
             "https://github.com/embree/embree/releases/download/v${EMBREE_VER}/embree-${EMBREE_VER}.x64.windows.zip"
     )
-
     FetchContent_MakeAvailable(vclib_embree_win)
 
     set(embree_DIR
@@ -54,17 +54,14 @@ if(NOT embree_FOUND AND WIN32 AND VCLIB_ALLOW_DOWNLOAD_EMBREE)
     endif()
 endif()
 
-if(embree_FOUND)
+if(VCLIB_USED_SYSTEM_EMBREE OR VCLIB_DOWNLOADED_EMBREE)
     if(VCLIB_DOWNLOADED_EMBREE)
         message(STATUS "- Embree - using downloaded library")
-        set(VCLIB_USED_SYSTEM_EMBREE OFF CACHE INTERNAL "")
     else()
         message(STATUS "- Embree - using system-provided library")
-        set(VCLIB_USED_SYSTEM_EMBREE ON CACHE INTERNAL "")
     endif()
 
-    add_library(vclib-3rd-embree INTERFACE)
-    target_link_libraries(vclib-3rd-embree INTERFACE embree)
+    set(_EMBREE_LINK_LIBS embree)
 
     # If we downloaded Embree, also expose its embedded TBB as an imported target
     # so that CMake's TARGET_RUNTIME_DLLS feature can detect and copy tbb12.dll automatically.
@@ -76,11 +73,16 @@ if(embree_FOUND)
                 IMPORTED_IMPLIB "${vclib_embree_win_SOURCE_DIR}/lib/tbb12.lib"
                 IMPORTED_LOCATION "${vclib_embree_win_SOURCE_DIR}/bin/tbb12.dll"
         )
-        target_link_libraries(vclib-3rd-embree INTERFACE vclib-3rd-embree-tbb)
+        list(APPEND _EMBREE_LINK_LIBS vclib-3rd-embree-tbb)
     endif()
 
-    list(APPEND VCLIB_EXTERNAL_OPTIONAL_SYSTEM_LIBRARIES vclib-3rd-embree)
-    target_compile_definitions(vclib-3rd-embree INTERFACE VCLIB_WITH_EMBREE)
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-embree
+        MODULE EXTERNAL
+        SYSTEM
+        LINK_LIBRARIES ${_EMBREE_LINK_LIBS}
+        COMPILE_DEFINITIONS VCLIB_WITH_EMBREE
+    )
 else()
-    message(STATUS "- Embree - not found, skipping")
+    vclib_3rdparty_not_found("Embree")
 endif()

@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ['ubuntu-24.04', 'ubuntu-24.04-arm', 'macos-26-intel', 'macos-latest', 'windows-latest']
+        os: ['ubuntu-24.04', 'ubuntu-24.04-arm', 'macos-latest', 'windows-latest']
         package_type: ['core', 'all']
     steps:
     - uses: actions/checkout@v7
@@ -48,10 +48,9 @@ jobs:
         sudo apt-get install -y freeglut3-dev libgl1-mesa-dev libxi-dev libxinerama-dev libxcursor-dev libxrandr-dev libgmp-dev libmpfr-dev libwayland-dev wayland-protocols libxkbcommon-dev mesa-vulkan-drivers
 
     - name: Install dependencies
-      if: runner.os == 'macOS'
+      if: matrix.os == 'macos-latest' && matrix.package_type == 'all'
       shell: bash
       run: |
-        brew install cmake ninja
         brew install embree gmp mpfr
 
     - name: Install dependencies
@@ -77,8 +76,8 @@ jobs:
       shell: bash
       run: |
         PRESET="vclib-${{ matrix.package_type }}-install"
-        cmake -S . -B build-vclib --preset=$PRESET \
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        CCACHE_ARGS="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        cmake -S . -B build-vclib --preset=$PRESET $CCACHE_ARGS
         cmake --build build-vclib
         cmake --install build-vclib --prefix "${{ github.workspace }}/install-vclib"
 

@@ -70,6 +70,12 @@ public:
 
     decltype(auto) v(this auto&& self) { return self.mCoord.y(); }
 
+    /**
+     * @brief Returns a pointer to the underlying contiguous scalar array
+     * storing `[u, v]`.
+     */
+    decltype(auto) data(this auto&& self) { return self.mCoord.data(); }
+
     void setU(Scalar s)
     {
         assert(s >= 0 && s <= 1);

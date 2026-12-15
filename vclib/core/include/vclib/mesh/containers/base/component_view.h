@@ -10,10 +10,12 @@
 
 #include <vclib/base.h>
 #include <vclib/mesh/components/base/base.h>
+#include <vclib/mesh/exceptions.h>
 #include <vclib/mesh/iterators/component_iterator.h>
 
 #include <cassert>
 #include <ranges>
+#include <span>
 #include <type_traits>
 
 namespace vcl::mesh {
@@ -119,6 +121,38 @@ public:
         return mContainer->template vector<COMP_ID>().data();
     }
 
+    /**
+     * @brief Returns a `std::span` over the contiguous component column.
+     *
+     * Provides a true `std::ranges::contiguous_range` /
+     * `std::contiguous_iterator` view over the underlying SoA buffer (e.g. for
+     * `std::execution::par`, `std::sort`, `Eigen::Map`, or C/GPU APIs).
+     *
+     * If this view skips deleted elements (`jumpDeleted() == true`) and the
+     * underlying container is not compact, throws
+     * `vcl::MissingCompactnessException` so deleted slots are never silently
+     * exposed.
+     *
+     * @throws vcl::MissingCompactnessException if `jumpDeleted()` is true and
+     * the container has deleted elements.
+     * @return A `std::span<DataType>` over the column, or an empty span if the
+     * component is unavailable or empty.
+     */
+    std::span<DataType> span() const
+    {
+        if (!mContainer || !isAvailable()) {
+            return {};
+        }
+        if (needJump()) {
+            throw MissingCompactnessException(
+                "Cannot create a contiguous span over a non-compact "
+                "ComponentView. Compact the mesh first or access with "
+                "jumpDeleted = false.");
+        }
+        auto& vec = mContainer->template vector<COMP_ID>();
+        return std::span<DataType>(vec.data(), vec.size());
+    }
+
     std::size_t size() const
     {
         if (!mContainer || !isAvailable()) {
@@ -131,6 +165,8 @@ public:
     bool empty() const { return size() == 0; }
 
     bool isCompact() const { return mContainer && mContainer->isCompact(); }
+
+    bool jumpDeleted() const noexcept { return mJumpDeleted; }
 
 private:
     // begin() and end() must agree on this flag

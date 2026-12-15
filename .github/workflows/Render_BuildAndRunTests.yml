@@ -41,12 +41,13 @@ jobs:
       if: runner.os == 'macOS'
       shell: bash
       run: |
-        brew install catch2 glfw gmp mpfr
+        brew install glfw gmp mpfr
     - name: Install dependencies
       if: runner.os == 'Windows'
       run: |
         choco install ninja ccache
     - name: Ccache
+      if: matrix.os != 'macos-26-intel'
       uses: hendrikmuhs/ccache-action@v1.2
       with:
         key: render-${{ matrix.os }}-${{matrix.render_backend}}
@@ -58,8 +59,11 @@ jobs:
       shell: bash
       run: |
         mkdir build
-        cmake -B build --preset=vclib-render-${{matrix.render_backend}}-ci \
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        CCACHE_ARGS=""
+        if [ "${{ matrix.os }}" != "macos-26-intel" ]; then
+          CCACHE_ARGS="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        fi
+        cmake -B build --preset=vclib-render-${{matrix.render_backend}}-ci $CCACHE_ARGS
         cmake --build build --parallel
     - name: Run Tests
       if: matrix.render_backend == 'bgfx'

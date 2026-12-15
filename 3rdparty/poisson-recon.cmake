@@ -17,16 +17,12 @@ if(VCLIB_ALLOW_DOWNLOAD_POISSON_RECON)
         EXCLUDE_FROM_ALL
         SYSTEM
     )
-
     FetchContent_MakeAvailable(poissonrecon)
 
     if(NOT EXISTS ${poissonrecon_SOURCE_DIR}/include/poisson_recon)
         file(MAKE_DIRECTORY ${poissonrecon_SOURCE_DIR}/include)
-
-        # Create the poisson_recon directory
         file(MAKE_DIRECTORY ${poissonrecon_SOURCE_DIR}/include/poisson_recon)
 
-        # Find all .h and .inl files in the original Src directory and copy them
         file(
             GLOB_RECURSE poisson_recon_headers
             "${poissonrecon_SOURCE_DIR}/Src/*.h"
@@ -34,14 +30,12 @@ if(VCLIB_ALLOW_DOWNLOAD_POISSON_RECON)
         )
 
         foreach(header_file ${poisson_recon_headers})
-            # Get the relative path from Src directory
             string(
                 REGEX REPLACE "${poissonrecon_SOURCE_DIR}/Src/"
                 ""
                 relative_path
                 ${header_file}
             )
-            # Create the target directory structure if needed
             get_filename_component(target_dir ${relative_path} DIRECTORY)
             if(NOT "${target_dir}" STREQUAL "")
                 file(
@@ -49,7 +43,6 @@ if(VCLIB_ALLOW_DOWNLOAD_POISSON_RECON)
                         ${poissonrecon_SOURCE_DIR}/include/poisson_recon/${target_dir}
                 )
             endif()
-            # Copy the file
             file(
                 COPY ${header_file}
                 DESTINATION
@@ -58,30 +51,22 @@ if(VCLIB_ALLOW_DOWNLOAD_POISSON_RECON)
         endforeach()
     endif()
 
-    add_library(vclib-3rd-poisson-recon INTERFACE)
-
-    target_include_directories(
-        vclib-3rd-poisson-recon
-        SYSTEM
-        INTERFACE
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-poisson-recon
+        MODULE EXTERNAL
+        SYSTEM_INCLUDES
+        INCLUDE_DIRECTORIES
             $<BUILD_INTERFACE:${poissonrecon_SOURCE_DIR}/include>
             $<INSTALL_INTERFACE:${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}>
+        COMPILE_DEFINITIONS VCLIB_WITH_POISSON_RECON
     )
 
-    target_compile_definitions(
-        vclib-3rd-poisson-recon
-        INTERFACE VCLIB_WITH_POISSON_RECON
-    )
-
-    # Install
     if(VCLIB_ALLOW_INSTALL_POISSON_RECON)
         install(
             DIRECTORY ${poissonrecon_SOURCE_DIR}/include/poisson_recon
             DESTINATION ${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}
         )
     endif()
-
-    list(APPEND VCLIB_EXTERNAL_3RDPARTY_LIBRARIES vclib-3rd-poisson-recon)
 else()
-    message(STATUS "- PoissonRecon - not found, skipping")
+    vclib_3rdparty_not_found("PoissonRecon")
 endif()

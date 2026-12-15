@@ -5,10 +5,10 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
+set(FASTGLTF_VERSION 1.0.2)
+
 if(VCLIB_ALLOW_DOWNLOAD_FASTGLTF)
     message(STATUS "- fastgltf - using downloaded source")
-
-    set(FASTGLTF_VERSION 1.0.1)
 
     set(FASTGLTF_DOWNLOAD_SIMDJSON ON CACHE BOOL "" FORCE)
     set(FASTGLTF_DOWNLOAD_SIMDUTF ON CACHE BOOL "" FORCE)
@@ -24,7 +24,6 @@ if(VCLIB_ALLOW_DOWNLOAD_FASTGLTF)
         GIT_REPOSITORY https://github.com/spnda/fastgltf.git
         GIT_TAG v${FASTGLTF_VERSION}
     )
-    vclib_begin_3rdparty_install_scope()
 
     # Force fastgltf to download and build static simdjson/simdutf instead of
     # picking up system/Homebrew shared libraries (which break portable wheels).
@@ -33,7 +32,7 @@ if(VCLIB_ALLOW_DOWNLOAD_FASTGLTF)
     set(CMAKE_DISABLE_FIND_PACKAGE_simdjson ON)
     set(CMAKE_DISABLE_FIND_PACKAGE_simdutf ON)
 
-    FetchContent_MakeAvailable(fastgltf)
+    vclib_make_available_3rdparty(fastgltf)
 
     if(
         DEFINED _vclib_prev_disable_simdjson
@@ -54,23 +53,23 @@ if(VCLIB_ALLOW_DOWNLOAD_FASTGLTF)
         unset(CMAKE_DISABLE_FIND_PACKAGE_simdutf)
     endif()
 
-    vclib_end_3rdparty_install_scope()
-
     vclib_disable_target_warnings(fastgltf)
     vclib_disable_target_warnings(fastgltf_simdjson)
     vclib_disable_target_warnings(fastgltf_simdutf)
 
-    add_library(vclib-3rd-fastgltf INTERFACE)
-    target_link_libraries(vclib-3rd-fastgltf INTERFACE fastgltf::fastgltf)
-
-    list(APPEND VCLIB_CORE_3RDPARTY_LIBRARIES vclib-3rd-fastgltf)
-
-    target_compile_definitions(vclib-3rd-fastgltf INTERFACE VCLIB_WITH_FASTGLTF)
-else()
-    if(VCLIB_BUILD_MODULE_RENDER)
-        message(
-            FATAL_ERROR
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-fastgltf
+        MODULE CORE
+        LINK_LIBRARIES fastgltf::fastgltf
+        COMPILE_DEFINITIONS VCLIB_WITH_FASTGLTF
+    )
+elseif(VCLIB_BUILD_MODULE_RENDER)
+    vclib_3rdparty_not_found(
+        "fastgltf"
+        REQUIRED
+        MESSAGE
             "fastgltf is required by the render module - VCLIB_ALLOW_DOWNLOAD_FASTGLTF must be enabled."
-        )
-    endif()
+    )
+else()
+    vclib_3rdparty_not_found("fastgltf")
 endif()
