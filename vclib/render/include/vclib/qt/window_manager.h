@@ -161,17 +161,15 @@ public:
 protected:
     bool event(QEvent* event) override
     {
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        return QOpenGLWindow::event(event);
-#else
-#ifdef VCLIB_RENDER_BACKEND_BGFX
         if (event->type() == QEvent::Hide) {
             DerivedRenderApp::WM::surfaceHidden(derived());
         }
         else if (event->type() == QEvent::Show) {
             DerivedRenderApp::WM::surfaceShown(derived());
         }
-#endif
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        return QOpenGLWindow::event(event);
+#else
         if (event->type() == QEvent::UpdateRequest) {
             DerivedRenderApp::WM::paint(derived());
             return true;

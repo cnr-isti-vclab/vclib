@@ -172,7 +172,7 @@ public:
                 height * WindowManagerType::dpiScale().y())...
     {
         if constexpr (!windowManagerDefersInit())
-            wmInit();
+            WindowManagerType::runInRenderContext([this] { wmInit(); });
     }
 
     /**

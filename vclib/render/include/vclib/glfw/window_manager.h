@@ -121,10 +121,6 @@ public:
         if (!mWindow)
             throw std::runtime_error("Failed to create the GLFW window");
 
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwMakeContextCurrent(mWindow);
-#endif
-
         // get content scale (e.g. for macOS retina displays)
         glfwGetWindowContentScale(mWindow, &mScaleX, &mScaleY);
 
@@ -228,13 +224,12 @@ public:
 
     // WindowManagerBase interface implementation
     void paint() override {
+        runInRenderContext([this] {
+            DerivedRenderApp::WM::paint(derived());
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwMakeContextCurrent(mWindow);
+            glfwSwapBuffers(mWindow);
 #endif
-        DerivedRenderApp::WM::paint(derived());
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwSwapBuffers(mWindow);
-#endif
+        });
     }
 
     bool shouldClose() const override {
@@ -269,10 +264,8 @@ public:
     // WindowManagerBase GLFW callback interface implementation
     void onGlfwFramebufferSize(int width, int height) override
     {
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwMakeContextCurrent(mWindow);
-#endif
-        DerivedRenderApp::WM::resize(derived(), width, height);
+        runInRenderContext(
+            [&] { DerivedRenderApp::WM::resize(derived(), width, height); });
     }
 
     void onGlfwContentScale(float xscale, float yscale) override
@@ -282,10 +275,8 @@ public:
 
         int width, height;
         glfwGetFramebufferSize(mWindow, &width, &height);
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        glfwMakeContextCurrent(mWindow);
-#endif
-        DerivedRenderApp::WM::resize(derived(), width, height);
+        runInRenderContext(
+            [&] { DerivedRenderApp::WM::resize(derived(), width, height); });
     }
 
     void onGlfwKey(int key, int, int action, int mods) override

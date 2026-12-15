@@ -87,13 +87,13 @@ namespace vcl {
  * class. It must be a static constant of type `uint`. The value of the constant
  * must be equal to one of the values of the @ref vcl::WindowManagerId struct.
  * - `DEFER_RENDER_INIT`: a `static constexpr bool`. When `false`, RenderApp
- * initializes the canvas and drawers at the end of its constructor, so the
- * rendering context must be ready (and current) by then. When `true`, the
- * window manager must call `RenderApp::WM::init()` after construction, when
- * the rendering context is ready and current, and before its first paint. It
- * may call it again when it gives the window a new context (e.g. Qt): only the
- * first call initializes, and the canvas and drawers set the state of the new
- * context at each paint.
+ * initializes the canvas and drawers at the end of its constructor, inside
+ * `runInRenderContext(fn)`, so the rendering context must be ready by then.
+ * When `true`, the window manager must call `RenderApp::WM::init()` after
+ * construction, when the rendering context is ready and current, and before
+ * its first paint. It may call it again when it gives the window a new context
+ * (e.g. Qt): only the first call initializes, and the canvas and drawers set
+ * the state of the new context at each paint.
  *
  * @par Member functions
  *

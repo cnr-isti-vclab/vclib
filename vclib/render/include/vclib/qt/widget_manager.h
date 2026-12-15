@@ -226,7 +226,6 @@ protected:
     }
 #endif
 
-#if defined(VCLIB_RENDER_BACKEND_BGFX)
     void showEvent(QShowEvent* event) override
     {
         Base::showEvent(event);
@@ -238,7 +237,8 @@ protected:
         DerivedRenderApp::WM::surfaceHidden(derived());
         Base::hideEvent(event);
     }
-#elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+
+#if defined(VCLIB_RENDER_BACKEND_OPENGL2)
     void initializeGL() override { DerivedRenderApp::WM::init(derived()); }
 #endif
 
