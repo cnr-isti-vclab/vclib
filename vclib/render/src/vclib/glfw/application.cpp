@@ -30,44 +30,47 @@ inline void glfwErrorCallback(int error, const char* description)
     std::cerr << "GLFW error: " << error << ": " << description << std::endl;
 }
 
+// the manager of a window with the Application callbacks: registerWindow()
+// sets the user pointer before the callbacks
+inline WindowManagerBase& windowManager(GLFWwindow* window)
+{
+    auto* wm =
+        static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
+    assert(wm != nullptr);
+    return *wm;
+}
+
 } // namespace detail
 
 Application* Application::s_instance = nullptr;
 
 // Centralized static GLFW callbacks
 void Application::framebufferSizeCallback(GLFWwindow* window, int width, int height) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) {
-        wm->onGlfwFramebufferSize(width, height);
-        // Event polling can block during an interactive resize.
-        if (width > 0 && height > 0)
-            wm->paint();
-    }
+    WindowManagerBase& wm = detail::windowManager(window);
+    wm.onGlfwFramebufferSize(width, height);
+    // Event polling can block during an interactive resize.
+    if (width > 0 && height > 0)
+        wm.paint();
 }
 
 void Application::contentScaleCallback(GLFWwindow* window, float xscale, float yscale) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwContentScale(xscale, yscale);
+    detail::windowManager(window).onGlfwContentScale(xscale, yscale);
 }
 
 void Application::keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwKey(key, scancode, action, mods);
+    detail::windowManager(window).onGlfwKey(key, scancode, action, mods);
 }
 
 void Application::mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwMouseButton(button, action, mods);
+    detail::windowManager(window).onGlfwMouseButton(button, action, mods);
 }
 
 void Application::cursorPosCallback(GLFWwindow* window, double xpos, double ypos) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwCursorPos(xpos, ypos);
+    detail::windowManager(window).onGlfwCursorPos(xpos, ypos);
 }
 
 void Application::scrollCallback(GLFWwindow* window, double xoffset, double yoffset) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwScroll(xoffset, yoffset);
+    detail::windowManager(window).onGlfwScroll(xoffset, yoffset);
 }
 
 Application* Application::instance() {
