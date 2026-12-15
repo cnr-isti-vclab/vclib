@@ -88,19 +88,19 @@ public:
         QWidget*           parent = nullptr) : WidgetManager(parent)
     {
         setGeometry(100, 100, width, height);
-        setWindowTitle(windowTitle.c_str());
+        setWindowTitle(windowTitle);
     }
 
     ~WidgetManager() = default;
 
-    const std::string& windowTitle() const
+    std::string windowTitle() const
     {
         return QWidget::windowTitle().toStdString();
     }
 
     void setWindowTitle(const std::string& title)
     {
-        QWidget::setWindowTitle(title.c_str());
+        QWidget::setWindowTitle(QString::fromStdString(title));
     }
 
     Point2f dpiScale() const { return Point2f(pixelRatio(), pixelRatio()); }
@@ -113,6 +113,17 @@ public:
     static vcl::NativeWindowHandleType handleType()
     {
         return detail::WindowManagerNative::handleType();
+    }
+
+    // Calls fn with the rendering context of the widget current when applicable
+    // (OpenGL), then restores the previous one.
+    void runInRenderContext(auto&& fn)
+    {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        detail::ContextRestorer restorer;
+        makeCurrent();
+#endif
+        fn();
     }
 
     QPaintEngine* paintEngine() const override { return nullptr; }
@@ -171,11 +182,9 @@ protected:
     // current pixel ratio
     // values > 0 are used to detect changes in pixel ratio
     double mCurrentPixelRatio = -1.0;
-#endif
 
     bool event(QEvent* event) override
     {
-#ifdef Q_OS_MACOS
         if (event->type() == QEvent::DevicePixelRatioChange) {
             // save current ratio
             mCurrentPixelRatio = pixelRatio();
@@ -197,16 +206,9 @@ protected:
                 app->sendEvent(this, &resizeEvent);
             }
         }
-#endif
-        // if widgets' window is blocked or deactivated, reset mofiifers
-        if (event->type() == QEvent::WindowBlocked ||
-            event->type() == QEvent::WindowDeactivate) {
-            DerivedRenderApp::WM::setModifiers(
-                derived(), {KeyModifier::NO_MODIFIER});
-        }
-
         return Base::event(event);
     }
+#endif
 
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
     void resizeEvent(QResizeEvent* event) override
@@ -224,7 +226,6 @@ protected:
     }
 #endif
 
-#if defined(VCLIB_RENDER_BACKEND_BGFX)
     void showEvent(QShowEvent* event) override
     {
         Base::showEvent(event);
@@ -236,7 +237,8 @@ protected:
         DerivedRenderApp::WM::surfaceHidden(derived());
         Base::hideEvent(event);
     }
-#elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+
+#if defined(VCLIB_RENDER_BACKEND_OPENGL2)
     void initializeGL() override { DerivedRenderApp::WM::init(derived()); }
 #endif
 
@@ -341,18 +343,6 @@ protected:
         auto* screen = this->screen();
         return double(screen ? screen->devicePixelRatio() : 1.0);
     }
-
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-    // Calls fn with the OpenGL context of the widget current, then restores
-    // the previous one. The RenderApp uses it to close the canvas and the
-    // drawers.
-    void runInRenderContext(auto&& fn)
-    {
-        detail::ContextRestorer restorer;
-        makeCurrent();
-        fn();
-    }
-#endif
 
 private:
     // Connection handle for the continuous-redraw idle hook.

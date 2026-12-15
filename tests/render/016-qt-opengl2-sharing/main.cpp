@@ -157,7 +157,7 @@ template<typename Fn>
 auto inSharedContext(Fn fn)
 {
     decltype(fn()) result {};
-    vcl::callWithSharedOpenGLContext([&] { result = fn(); });
+    vcl::runInSharedOpenGLContext([&] { result = fn(); });
     return result;
 }
 
@@ -203,7 +203,7 @@ int checkSuccessiveApplications(int& argc, char** argv)
 
     GLuint      drawnTexture = 0;
     TextureSize drawnSize, otherSize;
-    vcl::callWithSharedOpenGLContext([&] {
+    vcl::runInSharedOpenGLContext([&] {
         drawn->draw();
         drawnTexture = textureOf(*drawn);
         drawnSize    = textureSize(drawnTexture);
@@ -220,15 +220,14 @@ int checkSuccessiveApplications(int& argc, char** argv)
                      "another application\n";
         return 1;
     }
-    vcl::callWithSharedOpenGLContext(
-        [&] { glDeleteTextures(1, &lostTexture); });
+    vcl::runInSharedOpenGLContext([&] { glDeleteTextures(1, &lostTexture); });
     return 0;
 }
 
-// A function that throws in the shared context leaves the previous context
-// current, also when it runs in a temporary context. A previous context that
-// the function destroys, or whose surface it destroys, is not made current
-// again.
+// A function that throws in the shared context, after making another context
+// current, leaves the previous context current, whether it runs in the previous
+// context or in a temporary one. A previous context that the function
+// destroys, or whose surface it destroys, is not made current again.
 int checkThrowingFunction(int& argc, char** argv)
 {
     vcl::qt::Application app(argc, argv);
@@ -251,15 +250,28 @@ int checkThrowingFunction(int& argc, char** argv)
         return 1;
     }
 
-    QOpenGLContext* const previousContexts[] = {&unrelated, nullptr};
+    // a context that shares with the application: the function runs in it
+    QOpenGLContext sharing;
+    sharing.setFormat(global->format());
+    sharing.setShareContext(global);
+    if (!sharing.create() || !QOpenGLContext::areSharing(&sharing, global)) {
+        std::cerr << "Could not create a context that shares with the "
+                     "application\n";
+        return 1;
+    }
+
+    QOpenGLContext* const previousContexts[] = {&unrelated, &sharing, nullptr};
     for (QOpenGLContext* previous : previousContexts) {
         if (previous)
             previous->makeCurrent(&surface);
         else
             releaseCurrentContext();
+        QOpenGLContext* other = previous == &unrelated ? &sharing : &unrelated;
         try {
-            vcl::callWithSharedOpenGLContext(
-                [] { throw std::runtime_error("shared context"); });
+            vcl::runInSharedOpenGLContext([&] {
+                other->makeCurrent(&surface);
+                throw std::runtime_error("shared context");
+            });
         }
         catch (const std::runtime_error&) {
         }
@@ -281,7 +293,7 @@ int checkThrowingFunction(int& argc, char** argv)
             std::cerr << "Could not create a context\n";
             return 1;
         }
-        vcl::callWithSharedOpenGLContext([&] {
+        vcl::runInSharedOpenGLContext([&] {
             if (destroySurface)
                 previousSurface.reset();
             else

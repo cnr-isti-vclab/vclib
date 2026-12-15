@@ -32,12 +32,9 @@ namespace vcl {
  *
  * RenderApp constructs the canvas with `(void* winId, uint width, uint height,
  * void* displayId, NativeWindowHandleType windowType)`. Width and height are
- * in pixels. The window manager supplies the native window handle (null for a
- * headless canvas), the display handle and the native window handle type.
- *
- * A canvas that only needs the current graphics context may declare
- * `static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;`. RenderApp then
- * passes nullptr for winId without asking the window manager for a handle.
+ * in pixels. The window manager supplies the native window handle (or `nullptr`
+ * when `NEEDS_NATIVE_WINDOW_HANDLE` is `false` or for a headless canvas), the
+ * display handle and the native window handle type.
  *
  * @par Lifecycle
  *
@@ -66,6 +63,15 @@ namespace vcl {
  * function that will be called when the depth value is read from the depth
  * buffer of the Canvas. See the `onReadDepth` member function for more details.
  *
+ * @par Static constants
+ *
+ * The class must have the following static constants:
+ * - `NEEDS_NATIVE_WINDOW_HANDLE`: a `static constexpr bool`. When `true`,
+ * RenderApp queries `winId()` from the window manager and passes it to the
+ * canvas constructor. When `false` (for example, a canvas that only uses the
+ * current graphics context), RenderApp passes `nullptr` for `winId` without
+ * asking the window manager for a handle.
+ *
  * @par Member functions
  *
  * The class must have the following member functions:
@@ -86,6 +92,14 @@ namespace vcl {
  * destroyed, after the drawers, while the native window is still valid. The
  * function must release all the resources bound to the window, leaving the
  * canvas empty.
+ * - `onSurfaceHidden() -> void`: Called when the window's native surface is
+ * hidden (while initialized and before `onClose`). Can be a no-op if the
+ * backend does not manage a per-window swap chain tied to the native surface.
+ * - `onSurfaceShown(void* winId) -> void`: Called when the window's native
+ * surface is shown (while initialized and before `onClose`), receiving the
+ * canvas window handle (or `nullptr` when `NEEDS_NATIVE_WINDOW_HANDLE` is
+ * `false`). Can be a no-op if the backend does not need to recreate a swap
+ * chain.
  * - `onResize(uint width, uint height) -> void`: Called when the canvas is
  * resized, also before `onInit`. This function is called by the RenderApp
  * class when the WindowManager of the vcl::RenderApp is resized. The function
@@ -118,6 +132,8 @@ concept CanvasConcept = requires (
     vcl::Image&                               img) {
     typename RemoveRef<T>::CallbackReadBuffer;
 
+    { RemoveRef<T>::NEEDS_NATIVE_WINDOW_HANDLE } -> std::same_as<const bool&>;
+
     RemoveRef<T>(vPtr, u, u, vPtr, NativeWindowHandleType::DEFAULT);
 
     { obj.size() } -> Point2Concept;
@@ -130,6 +146,8 @@ concept CanvasConcept = requires (
         { obj.onInit() } -> std::same_as<void>; // qt+opengl requires init
         { obj.onResize(u, u) } -> std::same_as<void>;
         { obj.onClose() } -> std::same_as<void>;
+        { obj.onSurfaceHidden() } -> std::same_as<void>;
+        { obj.onSurfaceShown(vPtr) } -> std::same_as<void>;
         { obj.onPaint() } -> std::same_as<void>;
 
         { obj.onReadDepth(p, cbrb) } -> std::same_as<bool>;

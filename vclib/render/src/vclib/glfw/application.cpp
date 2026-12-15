@@ -8,11 +8,16 @@
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/detail/window_manager_native.h>
 
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+#include <vclib/bgfx/context.h>
+#endif
+
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
 #include <vclib/glfw/detail/context_restorer.h>
 #include <vclib/opengl2/shared_context.h>
 #endif
 
+#include <cassert>
 #include <iostream>
 #include <stdexcept>
 
@@ -25,44 +30,57 @@ inline void glfwErrorCallback(int error, const char* description)
     std::cerr << "GLFW error: " << error << ": " << description << std::endl;
 }
 
+// the manager of a window with the Application callbacks: registerWindow()
+// sets the user pointer before the callbacks
+inline WindowManagerBase& windowManager(GLFWwindow* window)
+{
+    auto* wm =
+        static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
+    assert(wm != nullptr);
+    return *wm;
+}
+
+// event polling blocks during an interactive resize on Windows and macOS, not
+// on X11 and Wayland
+inline bool pollingBlocksDuringResize()
+{
+    const int platform = glfwGetPlatform();
+    return platform == GLFW_PLATFORM_WIN32 || platform == GLFW_PLATFORM_COCOA;
+}
+
 } // namespace detail
 
 Application* Application::s_instance = nullptr;
 
 // Centralized static GLFW callbacks
 void Application::framebufferSizeCallback(GLFWwindow* window, int width, int height) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) {
-        wm->onGlfwFramebufferSize(width, height);
-        // Event polling can block during an interactive resize.
-        if (width > 0 && height > 0)
-            wm->paint();
-    }
+    WindowManagerBase& wm = detail::windowManager(window);
+    wm.onGlfwFramebufferSize(width, height);
+    // where event polling blocks during an interactive resize, exec() cannot
+    // paint: paint here. Elsewhere exec() paints once after the queued resize
+    // events, while painting here would wait for the vertical sync at each.
+    if (width > 0 && height > 0 && detail::pollingBlocksDuringResize())
+        wm.paint();
 }
 
 void Application::contentScaleCallback(GLFWwindow* window, float xscale, float yscale) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwContentScale(xscale, yscale);
+    detail::windowManager(window).onGlfwContentScale(xscale, yscale);
 }
 
 void Application::keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwKey(key, scancode, action, mods);
+    detail::windowManager(window).onGlfwKey(key, scancode, action, mods);
 }
 
 void Application::mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwMouseButton(button, action, mods);
+    detail::windowManager(window).onGlfwMouseButton(button, action, mods);
 }
 
 void Application::cursorPosCallback(GLFWwindow* window, double xpos, double ypos) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwCursorPos(xpos, ypos);
+    detail::windowManager(window).onGlfwCursorPos(xpos, ypos);
 }
 
 void Application::scrollCallback(GLFWwindow* window, double xoffset, double yoffset) {
-    auto* wm = static_cast<WindowManagerBase*>(glfwGetWindowUserPointer(window));
-    if (wm) wm->onGlfwScroll(xoffset, yoffset);
+    detail::windowManager(window).onGlfwScroll(xoffset, yoffset);
 }
 
 Application* Application::instance() {
@@ -80,9 +98,8 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
         throw std::runtime_error("Failed to initialize GLFW");
     }
 
-    // The hidden windows are created now, because creating a window resets
-    // the window hints: the hints that the caller sets before creating a
-    // viewer are kept.
+    // Create the hidden window now and reset the window hints afterwards, so
+    // any hints the caller sets before creating a viewer are preserved.
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     // default surface of bgfx, see initBgfxContext()
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
@@ -170,7 +187,7 @@ void Application::initBgfxContext()
  * valid in every window, also after the window where they were created is
  * destroyed, as with Qt::AA_ShareOpenGLContexts in the Qt windows. The objects
  * that own OpenGL resources release them with its context current when no
- * window is available (see vcl::callWithSharedOpenGLContext()).
+ * window is available (see vcl::runInSharedOpenGLContext()).
  */
 GLFWwindow* Application::openGLShareWindow() const
 {
@@ -178,10 +195,9 @@ GLFWwindow* Application::openGLShareWindow() const
 }
 #endif
 
-void Application::registerWindow(WindowManagerBase* win, CloseCallback close) {
-    if (!close)
-        throw std::invalid_argument("A GLFW window requires a close callback");
-    mWindows.emplace(win, close);
+void Application::registerWindow(WindowManagerBase* win) {
+    assert(win != nullptr);
+    mWindows.insert(win);
     
     GLFWwindow* window = win->glfwWindow();
     glfwSetWindowUserPointer(window, win);
@@ -200,10 +216,11 @@ void Application::unregisterWindow(WindowManagerBase* win) {
 }
 
 void Application::closeWindow(WindowRegistry::iterator it) {
-    const auto [win, close] = *it;
-    // Unregister first because the callback may throw or close another window.
+    WindowManagerBase* win = *it;
+    // Unregister first because destroyWindow() may throw or close another
+    // window.
     mWindows.erase(it);
-    close(win);
+    win->destroyWindow();
 }
 
 int Application::exec() {
@@ -211,17 +228,18 @@ int Application::exec() {
         glfwPollEvents();
         
         for (auto it = mWindows.begin(); it != mWindows.end(); ) {
-            WindowManagerBase* win = it->first;
+            WindowManagerBase* win = *it;
             if (win->shouldClose()) {
                 closeWindow(it);
-                // A close callback may have destroyed the next window.
+                // Closing the window may have destroyed or created others
+                // (e.g. a drawer that owns another viewer).
                 it = mWindows.upper_bound(win);
             } else {
                 ++it;
             }
         }
         
-        for (const auto& [win, close] : mWindows)
+        for (WindowManagerBase* win : mWindows)
             win->paint();
     }
     return 0;

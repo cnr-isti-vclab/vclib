@@ -71,6 +71,20 @@ public:
     }
 
     /**
+     * @brief Destroys the BGFX buffers created by init(). Does nothing if the
+     * box is not initialized, so it can be called more than once.
+     */
+    void destroy()
+    {
+        if (!mInitialized)
+            return;
+
+        mPosBuf.destroy();
+        mTriIndexBuf.destroy();
+        mInitialized = false;
+    }
+
+    /**
      * @brief Returns true if the box has been initialized.
      */
     bool isInitialized() const { return mInitialized; }

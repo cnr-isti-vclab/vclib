@@ -267,7 +267,7 @@ int checkThrowingFunction(int& argc, char** argv)
     for (GLFWwindow* previous : previousContexts) {
         glfwMakeContextCurrent(previous);
         try {
-            vcl::callWithSharedOpenGLContext(
+            vcl::runInSharedOpenGLContext(
                 [] { throw std::runtime_error("shared context"); });
         }
         catch (const std::runtime_error&) {
@@ -305,7 +305,7 @@ int checkDestroyedPreviousContext(int& argc, char** argv)
     auto viewer = std::make_unique<Window>();
     glfwMakeContextCurrent(viewer->glfwWindow());
     try {
-        vcl::callWithSharedOpenGLContext([&] {
+        vcl::runInSharedOpenGLContext([&] {
             viewer.reset();
             // GLFW may reuse the old window address for the replacement.
             viewer = std::make_unique<Window>();
@@ -325,7 +325,7 @@ int checkDestroyedPreviousContext(int& argc, char** argv)
     if (!external)
         return 1;
     glfwMakeContextCurrent(external);
-    vcl::callWithSharedOpenGLContext([&] { glfwDestroyWindow(external); });
+    vcl::runInSharedOpenGLContext([&] { glfwDestroyWindow(external); });
     if (glfwErrors || glfwGetCurrentContext()) {
         std::cerr << "Restored an untracked GLFW context\n";
         return 1;

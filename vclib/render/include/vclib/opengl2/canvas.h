@@ -124,6 +124,18 @@ public:
     void onClose() {}
 
     /**
+     * @brief Automatically called by the DerivedRenderApp when the window's
+     * native surface is hidden. No-op for OpenGL2.
+     */
+    void onSurfaceHidden() {}
+
+    /**
+     * @brief Automatically called by the DerivedRenderApp when the window's
+     * native surface is shown. No-op for OpenGL2.
+     */
+    void onSurfaceShown(void*) {}
+
+    /**
      * @brief Automatically called by the DerivedRenderApp when the window
      * is resized.
      * @param width

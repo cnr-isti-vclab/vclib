@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ['ubuntu-26.04', 'ubuntu-26.04-arm', 'macos-26-intel', 'macos-latest', 'windows-latest']
+        os: ['ubuntu-26.04', 'ubuntu-26.04-arm', 'macos-latest', 'windows-latest']
     steps:
     - uses: actions/checkout@v7
       with:
@@ -45,7 +45,6 @@ jobs:
       run: |
         choco install ninja ccache
     - name: Ccache
-      if: matrix.os != 'macos-26-intel'
       uses: hendrikmuhs/ccache-action@v1.2
       with:
         key: external-${{ matrix.os }}
@@ -54,10 +53,7 @@ jobs:
       shell: bash
       run: |
         mkdir build
-        CCACHE_ARGS=""
-        if [ "${{ matrix.os }}" != "macos-26-intel" ]; then
-          CCACHE_ARGS="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
-        fi
+        CCACHE_ARGS="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
         cmake -B build --preset=vclib-external-ci $CCACHE_ARGS
         cmake --build build --parallel
     - name: Run Tests

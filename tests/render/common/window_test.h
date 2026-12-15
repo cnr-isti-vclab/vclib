@@ -20,7 +20,8 @@
 //   tests are skipped before initializing GLFW or Qt (avoiding Qt's fatal abort
 //   when xcb cannot connect to an X server).
 
-#include <cctype>
+#include <vclib/base/string.h>
+
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -36,18 +37,12 @@ inline bool envIsSet(const char* name)
     return value != nullptr && value[0] != '\0';
 }
 
-inline bool isTruthyEnvValue(std::string_view value)
+inline bool isTruthyEnvValue(const std::string& value)
 {
     if (value.empty())
         return false;
 
-    std::string lower;
-    lower.reserve(value.size());
-    for (char c : value) {
-        lower.push_back(
-            static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-    }
-
+    const std::string lower = vcl::toLower(value);
     return lower != "0" && lower != "false" && lower != "off" && lower != "no";
 }
 

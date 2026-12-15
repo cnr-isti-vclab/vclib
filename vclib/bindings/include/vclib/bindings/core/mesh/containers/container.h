@@ -64,7 +64,8 @@ void initContainer(
     static const ElemId ELEM_ID = Element::ELEMENT_ID;
 
     std::string capitalName = name;
-    capitalName[0]          = std::toupper(capitalName[0]);
+    capitalName[0]          = static_cast<char>(
+        std::toupper(static_cast<unsigned char>(capitalName[0])));
 
     if (namePlural.empty())
         namePlural = name + "s";

@@ -38,7 +38,6 @@ class WindowManager :
         public QWindow
 #endif
 {
-    std::string mTitle;
 
 public:
     using ParentType = QWindow;
@@ -79,7 +78,7 @@ public:
         QWindow*           parent = nullptr) : WindowManager(parent)
     {
         setGeometry(100, 100, width, height);
-        setTitle(QString::fromStdString(windowTitle));
+        setWindowTitle(windowTitle);
     }
 
     ~WindowManager() override = default;
@@ -89,11 +88,10 @@ public:
         return QWindow::visibility() == QWindow::Minimized;
     }
 
-    const std::string& windowTitle() const { return mTitle; }
+    std::string windowTitle() const { return title().toStdString(); }
 
     void setWindowTitle(const std::string& title)
     {
-        mTitle = title;
         setTitle(QString::fromStdString(title));
     }
 
@@ -140,22 +138,38 @@ public:
 
     void* windowPtr() { return reinterpret_cast<void*>(winId()); }
 
-    void update() { QWindow::requestUpdate(); }
+    void update()
+    {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        QOpenGLWindow::update();
+#else
+        QWindow::requestUpdate();
+#endif
+    }
+
+    // Calls fn with the rendering context of the window current when applicable
+    // (OpenGL), then restores the previous one.
+    void runInRenderContext(auto&& fn)
+    {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        detail::ContextRestorer restorer;
+        makeCurrent();
+#endif
+        fn();
+    }
 
 protected:
     bool event(QEvent* event) override
     {
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        return QOpenGLWindow::event(event);
-#else
-#ifdef VCLIB_RENDER_BACKEND_BGFX
         if (event->type() == QEvent::Hide) {
             DerivedRenderApp::WM::surfaceHidden(derived());
         }
         else if (event->type() == QEvent::Show) {
             DerivedRenderApp::WM::surfaceShown(derived());
         }
-#endif
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        return QOpenGLWindow::event(event);
+#else
         if (event->type() == QEvent::UpdateRequest) {
             DerivedRenderApp::WM::paint(derived());
             return true;
@@ -215,6 +229,9 @@ protected:
 
     void mouseMoveEvent(QMouseEvent* event) override
     {
+        DerivedRenderApp::WM::setModifiers(
+            derived(), vcl::qt::fromQt(event->modifiers()));
+
         DerivedRenderApp::WM::mouseMove(
             derived(),
             event->pos().x() * dpiScale().x(),
@@ -225,6 +242,9 @@ protected:
 
     void mousePressEvent(QMouseEvent* event) override
     {
+        DerivedRenderApp::WM::setModifiers(
+            derived(), vcl::qt::fromQt(event->modifiers()));
+
         DerivedRenderApp::WM::mousePress(
             derived(),
             vcl::qt::fromQt(event->button()),
@@ -236,6 +256,9 @@ protected:
 
     void mouseReleaseEvent(QMouseEvent* event) override
     {
+        DerivedRenderApp::WM::setModifiers(
+            derived(), vcl::qt::fromQt(event->modifiers()));
+
         DerivedRenderApp::WM::mouseRelease(
             derived(),
             vcl::qt::fromQt(event->button()),
@@ -247,6 +270,9 @@ protected:
 
     void mouseDoubleClickEvent(QMouseEvent* event) override
     {
+        DerivedRenderApp::WM::setModifiers(
+            derived(), vcl::qt::fromQt(event->modifiers()));
+
         DerivedRenderApp::WM::mouseDoubleClick(
             derived(),
             vcl::qt::fromQt(event->button()),
@@ -258,6 +284,9 @@ protected:
 
     void wheelEvent(QWheelEvent* event) override
     {
+        DerivedRenderApp::WM::setModifiers(
+            derived(), vcl::qt::fromQt(event->modifiers()));
+
         if (!event->pixelDelta().isNull())
             DerivedRenderApp::WM::mouseScroll(
                 derived(), event->pixelDelta().x(), event->pixelDelta().y());
@@ -268,18 +297,6 @@ protected:
         QWindow::wheelEvent(event);
         update();
     }
-
-#ifdef VCLIB_RENDER_BACKEND_OPENGL2
-    // Calls fn with the OpenGL context of the window current, then restores
-    // the previous one. The RenderApp uses it to close the canvas and the
-    // drawers.
-    void runInRenderContext(auto&& fn)
-    {
-        detail::ContextRestorer restorer;
-        makeCurrent();
-        fn();
-    }
-#endif
 
 private:
     QMetaObject::Connection mContinuousRedrawConn;
