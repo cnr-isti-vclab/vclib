@@ -5,8 +5,8 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
-set(BGFX_VERSION 1.175.9677-624)
-set(BGFX_PRECOMPILED_TAG v1.1.3)
+set(BGFX_VERSION 1.176.9687-626)
+set(BGFX_PRECOMPILED_TAG v1.1.5)
 
 function(_vclib_download_precompiled_bgfx OUT_DIR OUT_PLATFORM)
     set(${OUT_DIR} "" PARENT_SCOPE)
