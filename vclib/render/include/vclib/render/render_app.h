@@ -954,8 +954,6 @@ public: // TODO - remove this when C++26 is supported
      * is called by the Drawer object to request the size of the canvas.
      *
      * @return The size of the canvas.
-     *
-     * // TODO is this actually necessary???
      */
     static Point2<uint> canvasSize(const RenderApp* r)
     {
