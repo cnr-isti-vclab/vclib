@@ -17,6 +17,9 @@
 
 #include <vclib/space/core/point.h>
 
+#include <exception>
+#include <optional>
+
 namespace vcl {
 
 /**
@@ -35,8 +38,52 @@ namespace vcl {
  *   drawers can draw.
  * - The Drawer classes draws the content on the canvas.
  *
+ * @par Lifecycle
+ *
+ * The RenderApp owns the lifecycle of its canvas and drawers:
+ * 1. Construction: the window manager, the canvas and the drawers are
+ *    constructed, in this order. The rendering context may not be ready yet.
+ * 2. Initialization: `onInit()` of the canvas, then of each drawer, called
+ *    once, when the rendering context is ready: at the end of the constructor
+ *    (inside `WindowManagerType::runInRenderContext()`) or, if the window
+ *    manager defers it (Qt with OpenGL 2), when the window is first shown.
+ *    If an `onInit()` throws, the drawers already initialized (in reverse
+ *    order) and the canvas are closed, the RenderApp is closed as in step 4,
+ *    and the exception propagates. The same happens if the first `onResize()`
+ *    of the drawers (see step 3) throws.
+ * 3. Rendering: resize, paint and input events reach the canvas and the
+ *    drawers only between initialization and close. The canvas receives the
+ *    resizes also before the initialization; the drawers receive the last
+ *    one right after it, before the first paint.
+ * 4. Close: `onClose()` of each drawer, in reverse order, then of the canvas,
+ *    called once, only if they have been initialized: when the window manager
+ *    destroys the window (glfw: when the user closes it, or when the
+ *    glfw::Application is destroyed), or else at the beginning of the
+ *    RenderApp destructor. If an `onClose()` throws, the others are called all
+ *    the same, then the first exception propagates (from the destructor, it
+ *    terminates the program). A window closed before the initialization is
+ *    never initialized. After the close, the RenderApp can only be
+ *    destroyed.
+ * 5. Destruction: the drawers, in reverse order, the canvas, then the window
+ *    manager.
+ *
+ * From initialization to close, the window, the canvas and all the drawers
+ * are alive. With OpenGL, the context of the window is current for
+ * initialization, resize, paint and close (not for input events): the window
+ * manager makes it current, or the RenderApp runs the call inside
+ * `WindowManagerType::runInRenderContext()` (the initialization at the end of
+ * the constructor, the close in the destructor).
+ *
+ * See PlainDrawer for the rules of a drawer. See WindowManagerConcept,
+ * CanvasConcept and RenderApp::WM for the rules of a window manager and a
+ * canvas.
+ *
  * @tparam WindowManagerT The type of the window manager class. It must satisfy
  * the WindowManagerConcept.
+ * @tparam CanvasT The type of the canvas class. It must satisfy the
+ * CanvasConcept.
+ * @tparam Drawers The types of the drawer classes. They must satisfy the
+ * DrawerConcept.
  */
 template<
     template<typename> typename WindowManagerT,
@@ -64,19 +111,34 @@ class RenderApp :
         (DrawerConcept<Drawers<RenderApp>> && ...),
         "All the Drawer types must satisfy the DrawerConcept.");
 
+    // Lifecycle of the canvas and the drawers, NONE -> INITIALIZED -> CLOSED,
+    // or NONE -> CLOSED when the window is closed before the initialization or
+    // the initialization fails. NONE: only the canvas receives resizes, the
+    // drawers receive the last one when initialized. INITIALIZED: everything
+    // is forwarded. CLOSED: nothing is forwarded.
+    enum class RenderState { NONE, INITIALIZED, CLOSED };
+
     KeyModifiers mKeyModifiers = {KeyModifier::NO_MODIFIER};
+    RenderState  mRenderState  = RenderState::NONE;
+
+    // the last size received before the initialization, for the drawers
+    std::optional<Point2<uint>> mPendingDrawersSize;
 
     // hide CanvasType member functions
     using CanvasType::onInit;
+    using CanvasType::onClose;
     using CanvasType::onPaint;
     using CanvasType::onReadDepth;
     using CanvasType::onResize;
     using CanvasType::onScreenshot;
+    using CanvasType::onSurfaceHidden;
+    using CanvasType::onSurfaceShown;
     using CanvasType::setDefaultClearColor;
     using CanvasType::size;
 
     // hide WindowManagerType member functions
     using WindowManagerType::displayId;
+    using WindowManagerType::runInRenderContext;
     using WindowManagerType::winId;
 
 protected:
@@ -104,7 +166,7 @@ public:
         ParentType*        parent = nullptr) :
             WindowManagerType(windowTitle, width, height, parent),
             CanvasType(
-                (void*) WindowManagerType::winId(),
+                canvasWindowId(*this),
                 width * WindowManagerType::dpiScale().x(),
                 height * WindowManagerType::dpiScale().y(),
                 WindowManagerType::displayId(),
@@ -113,9 +175,34 @@ public:
                 width * WindowManagerType::dpiScale().x(),
                 height * WindowManagerType::dpiScale().y())...
     {
+        if constexpr (!windowManagerDefersInit())
+            WindowManagerType::runInRenderContext([this] { wmInit(); });
+    }
+
+    /**
+     * @brief Closes the canvas and the drawers, if they have been initialized
+     * and the window manager has not closed them yet (e.g. a Qt window, or a
+     * glfw window that is still open).
+     *
+     * The destructor body runs before the destruction of any base class: the
+     * window, the canvas and the drawers are still alive. The close runs inside
+     * `WindowManagerType::runInRenderContext()`, so with OpenGL the rendering
+     * context of the window is current (see RenderApp::WM::close()).
+     */
+    ~RenderApp()
+    {
+        if (mRenderState == RenderState::INITIALIZED)
+            WindowManagerType::runInRenderContext([this] { wmClose(); });
     }
 
 private:
+    static void* canvasWindowId(WindowManagerType& windowManager)
+    {
+        if constexpr (CanvasType::NEEDS_NATIVE_WINDOW_HANDLE)
+            return reinterpret_cast<void*>(windowManager.winId());
+        return nullptr;
+    }
+
     /**
      * @brief Calls a lambda function - that represents an event - for every
      * Drawer object listed in the template parameter pack.
@@ -157,23 +244,154 @@ private:
     // Base case when there are no drawers
     void callEventFunForDrawers(auto lambda) {}
 
+    // Events reach the drawers only between their initialization and close.
+    void dispatchEvent(auto lambda)
+    {
+        if (mRenderState == RenderState::INITIALIZED)
+            callEventFunForDrawers<Drawers<RenderApp>...>(lambda);
+    }
+
+    static consteval bool windowManagerDefersInit()
+    {
+        return WindowManagerType::DEFER_RENDER_INIT;
+    }
+
+    template<
+        template<typename> typename D,
+        template<typename> typename... Others>
+    void initDrawers()
+    {
+        static_cast<D<RenderApp>*>(this)->onInit(CanvasType::viewId());
+        if constexpr (sizeof...(Others) > 0) {
+            try {
+                initDrawers<Others...>();
+            }
+            catch (...) {
+                static_cast<D<RenderApp>*>(this)->onClose();
+                throw;
+            }
+        }
+    }
+
+    template<
+        template<typename> typename D,
+        template<typename> typename... Others>
+    void closeDrawers(std::exception_ptr& error)
+    {
+        if constexpr (sizeof...(Others) > 0) {
+            closeDrawers<Others...>(error);
+        }
+        callClose(
+            [this] { static_cast<D<RenderApp>*>(this)->onClose(); }, error);
+    }
+
+    // calls an onClose, storing the exception it throws, unless another one
+    // has already been stored
+    static void callClose(auto&& onClose, std::exception_ptr& error)
+    {
+        try {
+            onClose();
+        }
+        catch (...) {
+            if (!error)
+                error = std::current_exception();
+        }
+    }
+
     /***** Member functions called by WindowManagerType *****/
     // Documentation is in the RenderApp::WM inner class
 
+    // If an onInit, or the delivery of the last resize received before the
+    // initialization, throws, what has been initialized is closed, in reverse
+    // order, before rethrowing, and the state becomes CLOSED: nothing is
+    // forwarded any more.
     void wmInit()
     {
-        CanvasType::onInit();
-        (static_cast<Drawers<RenderApp>*>(this)->onInit(CanvasType::viewId()),
-         ...);
+        if (mRenderState != RenderState::NONE)
+            return;
+
+        try {
+            CanvasType::onInit();
+        }
+        catch (...) {
+            mRenderState = RenderState::CLOSED;
+            throw;
+        }
+        if constexpr (sizeof...(Drawers) > 0) {
+            try {
+                initDrawers<Drawers...>();
+            }
+            catch (...) {
+                mRenderState = RenderState::CLOSED;
+                CanvasType::onClose();
+                throw;
+            }
+        }
+        mRenderState = RenderState::INITIALIZED;
+
+        if (mPendingDrawersSize) {
+            const Point2<uint> size = *mPendingDrawersSize;
+            mPendingDrawersSize.reset();
+            try {
+                cnvResizeDrawers(size.x(), size.y());
+            }
+            catch (...) {
+                wmClose();
+                throw;
+            }
+        }
     }
 
     void wmResize(uint width, uint height)
     {
+        if (mRenderState == RenderState::CLOSED)
+            return;
+
         CanvasType::onResize(width, height);
-        cnvResizeDrawers(width, height);
+        if (mRenderState == RenderState::INITIALIZED)
+            cnvResizeDrawers(width, height);
+        else
+            mPendingDrawersSize = Point2<uint>(width, height);
     }
 
-    void wmPaint() { CanvasType::onPaint(); }
+    void wmPaint()
+    {
+        if (mRenderState == RenderState::INITIALIZED)
+            CanvasType::onPaint();
+    }
+
+    void wmSurfaceHidden()
+    {
+        if (mRenderState == RenderState::INITIALIZED)
+            CanvasType::onSurfaceHidden();
+    }
+
+    void wmSurfaceShown()
+    {
+        if (mRenderState == RenderState::INITIALIZED)
+            CanvasType::onSurfaceShown(canvasWindowId(*this));
+    }
+
+    void wmClose()
+    {
+        // a window closed before the initialization is never initialized
+        const bool initialized = mRenderState == RenderState::INITIALIZED;
+        mRenderState           = RenderState::CLOSED;
+        if (!initialized)
+            return;
+
+        // release the resources of the drawers (in reverse order of
+        // initialization), then the ones of the canvas: if an onClose throws,
+        // the others are called all the same, then the first exception
+        // propagates
+        std::exception_ptr error;
+        if constexpr (sizeof...(Drawers) > 0) {
+            closeDrawers<Drawers...>(error);
+        }
+        callClose([this] { CanvasType::onClose(); }, error);
+        if (error)
+            std::rethrow_exception(error);
+    }
 
     void wmSetModifiers(const KeyModifiers& modifiers)
     {
@@ -191,7 +409,7 @@ private:
         };
 
         // call the lambda for all the drawers
-        callEventFunForDrawers<Drawers<RenderApp>...>(lambda);
+        dispatchEvent(lambda);
     }
 
     void wmKeyRelease(Key::Enum key)
@@ -205,7 +423,7 @@ private:
         };
 
         // call the lambda for all the drawers
-        callEventFunForDrawers<Drawers<RenderApp>...>(lambda);
+        dispatchEvent(lambda);
     }
 
     void wmMouseMove(double x, double y)
@@ -219,7 +437,7 @@ private:
         };
 
         // call the lambda for all the drawers
-        callEventFunForDrawers<Drawers<RenderApp>...>(lambda);
+        dispatchEvent(lambda);
     }
 
     void wmMousePress(MouseButton::Enum button, double x, double y)
@@ -234,7 +452,7 @@ private:
         };
 
         // call the lambda for all the drawers
-        callEventFunForDrawers<Drawers<RenderApp>...>(lambda);
+        dispatchEvent(lambda);
     }
 
     void wmMouseRelease(MouseButton::Enum button, double x, double y)
@@ -249,7 +467,7 @@ private:
         };
 
         // call the lambda for all the drawers
-        callEventFunForDrawers<Drawers<RenderApp>...>(lambda);
+        dispatchEvent(lambda);
     }
 
     void wmMouseDoubleClick(MouseButton::Enum button, double x, double y)
@@ -264,7 +482,7 @@ private:
         };
 
         // call the lambda for all the drawers
-        callEventFunForDrawers<Drawers<RenderApp>...>(lambda);
+        dispatchEvent(lambda);
     }
 
     void wmMouseScroll(double x, double y)
@@ -278,7 +496,7 @@ private:
         };
 
         // call the lambda for all the drawers
-        callEventFunForDrawers<Drawers<RenderApp>...>(lambda);
+        dispatchEvent(lambda);
     }
 
     /***** Member functions called by CanvasType *****/
@@ -379,12 +597,18 @@ private:
  * class.
  *
  * The member functions of the RenderApp::WM inner class can be called only by
- * the WindowManagerType class. For example, to call the init member function,
- * the WindowManagerType can call it in the following way:
+ * the WindowManagerType class. For example, a window manager that defers
+ * render initialization signals that its context is ready with:
  *
  * @code{.cpp}
  * RenderApp::WM::init(static_cast<RenderApp*>(this));
  * @endcode
+ *
+ * The RenderApp ignores the calls that do not fit the lifecycle (see
+ * RenderApp): before the initialization only `resize` reaches the canvas, and
+ * after the close every call is ignored. A window manager does not need to
+ * track the lifecycle, but it must make the rendering context of the window
+ * current (with OpenGL) before calling `init`, `resize`, `paint` and `close`.
  */
 template<
     template<typename> typename WindowManagerT,
@@ -397,18 +621,35 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     friend WindowManagerType;
 
     /**
-     * @brief The WindowManagerType calls this member function when the window
-     * render backend is initialized. The RenderApp propagates the init event to
-     * the CanvasType and to each Drawer object, by calling the `onInit(uint)`
-     * member function.
+     * @brief A window manager that defers initialization
+     * (`DEFER_RENDER_INIT == true`) calls this when its rendering context is
+     * ready and current, before the first paint. The RenderApp initializes the
+     * canvas, then the drawers.
+     *
+     * Only the first call initializes: the window manager may call it again
+     * (e.g. Qt, when it gives the widget a new context), and the following
+     * calls do nothing. The canvas and the drawers set the state of the new
+     * context at each paint. A window manager that does not defer
+     * initialization does not call it: the RenderApp constructor initializes,
+     * inside `WindowManagerType::runInRenderContext(fn)`.
+     *
+     * If an `onInit()`, or the first `onResize()` of the drawers, throws, the
+     * RenderApp closes what has been initialized and ignores the following
+     * calls, and the exception propagates.
      */
-    static void init(RenderApp* r) { r->wmInit(); }
+    static void init(RenderApp* r)
+    {
+        if constexpr (windowManagerDefersInit())
+            r->wmInit();
+    }
 
     /**
      * @brief The WindowManagerType calls this member function when the window
-     * is resized, telling the new width and height. The RenderApp propagates
-     * the resize event to the CanvasType and to each Drawer object, by calling
-     * the `onResize(uint, uint)` member function.
+     * is resized, telling the new width and height in pixels. The RenderApp
+     * propagates the resize event to the CanvasType (also before the
+     * initialization) and to each Drawer object (only after it: the drawers
+     * receive the last size received before the initialization right after
+     * it), by calling the `onResize(uint, uint)` member function.
      *
      * @param width
      * @param height
@@ -420,9 +661,40 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
 
     /**
      * @brief The WindowManagerType calls this member function when the window
-     * triggers a paint event.
+     * triggers a paint event, with the rendering context current. It is
+     * ignored before the initialization and after the close.
      */
     static void paint(RenderApp* r) { r->wmPaint(); }
+
+    // Suspend and recreate a canvas swap chain when its native surface changes
+    // (ignored before the initialization and after the close).
+    static void surfaceHidden(RenderApp* r) { r->wmSurfaceHidden(); }
+
+    static void surfaceShown(RenderApp* r) { r->wmSurfaceShown(); }
+
+    /**
+     * @brief A WindowManagerType that destroys its native window while the
+     * RenderApp is still alive (e.g. glfw, when the window is closed) calls
+     * this member function right before destroying it, while the native window
+     * is still valid and its rendering context current.
+     *
+     * The RenderApp propagates the close event to each Drawer object (in
+     * reverse order) and to the CanvasType, by calling their `onClose()` member
+     * function, that must release the resources bound to the window. It does
+     * so only once, and only if they have been initialized; later calls of any
+     * RenderApp::WM member function are ignored, also when the window is
+     * closed before the initialization. If an `onClose()` throws, the others
+     * are called all the same, then the first exception propagates: the window
+     * manager destroys the window anyway.
+     *
+     * Window managers whose native window lives as long as the RenderApp do not
+     * need to call it: the RenderApp destructor closes the canvas and the
+     * drawers, before any base class is destroyed, running the close inside
+     * `WindowManagerType::runInRenderContext(fn)` (which with OpenGL makes the
+     * context of the window current and restores the previous one afterwards,
+     * even if `fn` throws).
+     */
+    static void close(RenderApp* r) { r->wmClose(); }
 
     /**
      * @brief The WindowManagerType calls this member function when the current

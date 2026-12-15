@@ -7,32 +7,22 @@
 
 #include <vclib/bgfx/system/native_window_handle.h>
 
-#import <Cocoa/Cocoa.h>
+#import <Foundation/Foundation.h>
+#import <QuartzCore/CAMetalLayer.h>
 
 namespace vcl::detail {
 
-void* cretateCocoaWindow(
-    const char* title,
-    int         width,
-    int         height,
-    bool        hidden)
+void* createMetalLayer()
 {
-    NSRect rect = NSMakeRect(0, 0, width, height);
-    NSWindow* window = [
-        [NSWindow alloc]
-        initWithContentRect:rect
-                  styleMask:0
-                    backing:NSBackingStoreBuffered defer:NO
-    ];
-    NSString* appName = [NSString stringWithUTF8String: title];
-    [window setTitle:appName];
-    [window setBackgroundColor:[NSColor blackColor]];
-    return (void*) window;
+    @autoreleasepool {
+        return (void*) CFBridgingRetain([CAMetalLayer layer]);
+    }
 }
 
-void closeCocoaWindow(void* window)
+void releaseMetalLayer(void* layer)
 {
-    [(NSWindow*) window close];
+    if (layer != nullptr)
+        CFRelease((CFTypeRef) layer);
 }
 
 } // namespace vcl::detail

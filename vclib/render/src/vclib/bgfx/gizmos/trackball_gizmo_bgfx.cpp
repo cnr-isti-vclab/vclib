@@ -123,11 +123,6 @@ void TrackballGizmoBGFX::setTransform(const vcl::Matrix44f& mtx)
     mTransform = mtx;
 }
 
-void TrackballGizmoBGFX::init()
-{
-    // Empty
-}
-
 void TrackballGizmoBGFX::draw(uint viewId)
 {
     using enum VertFragProgram;
@@ -164,6 +159,9 @@ void TrackballGizmoBGFX::setVisibility(bool vis)
 
 void TrackballGizmoBGFX::createBuffers()
 {
+    // creates the context, if not done yet: bgfx::makeRef needs it
+    Context::instance();
+
     // vertex layout
     bgfx::VertexLayout layout;
     layout.begin()

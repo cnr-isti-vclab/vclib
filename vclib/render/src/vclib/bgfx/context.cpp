@@ -23,22 +23,27 @@ void Context::init(
     vcl::NativeWindowHandleType windowType)
 {
     std::lock_guard<std::mutex> lock(sMutex);
-    if (sInstancePtr == nullptr) {
-        sInstancePtr = new Context(windowHandle, displayHandle, windowType);
+    if (sInstancePtr.load() == nullptr) {
+        sInstancePtr.store(
+            new Context(windowHandle, displayHandle, windowType));
     }
 }
 
 bool Context::isInitialized()
 {
-    return sInstancePtr != nullptr;
+    return sInstancePtr.load() != nullptr;
 }
 
 void Context::shutdown()
 {
     std::lock_guard<std::mutex> lock(sMutex);
-    if (sInstancePtr != nullptr) {
-        delete sInstancePtr;
-        sInstancePtr = nullptr;
+
+    Context* ctx = sInstancePtr.load();
+    if (ctx != nullptr) {
+        // the pointer is reset after the destruction: the destructor still
+        // needs isInitialized() to be true (e.g. to destroy static uniforms)
+        delete ctx;
+        sInstancePtr.store(nullptr);
     }
 }
 
@@ -138,7 +143,7 @@ bgfx::ViewId Context::requestViewId(bool highPriority)
 void Context::releaseViewId(bgfx::ViewId viewId)
 {
     std::lock_guard<std::mutex> lock(sMutex);
-    instance().mViewSet.insert(viewId);
+    mViewSet.insert(viewId);
 }
 
 bool Context::isDefaultWindow(void* windowHandle) const
@@ -153,6 +158,10 @@ bool Context::isValidViewId(bgfx::ViewId viewId) const
 
 bgfx::TextureFormat::Enum Context::defaultDepthFormat()
 {
+    // creates the context, if not done yet: the supported formats are known
+    // only after bgfx::init
+    instance();
+
     const bgfx::TextureFormat::Enum depthFormats[] = {
         bgfx::TextureFormat::D24S8,
         bgfx::TextureFormat::D32FS8,
@@ -329,9 +338,11 @@ Context::Context(
         // Headless context: initialized when no window handle is provided
         mIsHeadless = true;
 #ifdef __APPLE__
-        // macOS requires a window to initialize bgfx, so we create a dummy 1x1
-        // hidden window
-        mWindowHandle = vcl::createWindow("", 1, 1, mDisplayHandle, true);
+        // bgfx (Metal) needs a surface also without a window: use a
+        // CAMetalLayer that is not attached to any window. Unlike a hidden
+        // window, it does not need the window server nor the main thread, and
+        // it is released in the destructor.
+        mWindowHandle = detail::createMetalLayer();
 #else
         mWindowHandle  = nullptr;
         mDisplayHandle = displayHandle;
@@ -406,6 +417,13 @@ Context::~Context()
     }
     mStaticUniforms.clear();
     bgfx::shutdown();
+#ifdef __APPLE__
+    if (mIsHeadless) {
+        // bgfx released its own reference to the layer in shutdown()
+        detail::releaseMetalLayer(mWindowHandle);
+        mWindowHandle = nullptr;
+    }
+#endif // __APPLE__
 }
 
 Context& Context::instance(
@@ -413,10 +431,12 @@ Context& Context::instance(
     void*                       displayHandle,
     vcl::NativeWindowHandleType windowType)
 {
-    if (!sInstancePtr) {
+    Context* ctx = sInstancePtr.load();
+    if (ctx == nullptr) {
         Context::init(windowHandle, displayHandle, windowType);
+        ctx = sInstancePtr.load();
     }
-    return *sInstancePtr;
+    return *ctx;
 }
 
 } // namespace vcl

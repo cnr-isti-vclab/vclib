@@ -19,6 +19,8 @@
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
 #include <QWidget>
 #elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+#include "detail/context_restorer.h"
+
 #include <QOpenGLWidget>
 #include <QSurfaceFormat>
 #endif
@@ -58,6 +60,12 @@ public:
      */
     static const uint WINDOW_MANAGER_ID = WindowManagerId::QT_WIDGET;
 
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    static constexpr bool DEFER_RENDER_INIT = true; // Qt calls initializeGL().
+#else
+    static constexpr bool DEFER_RENDER_INIT = false;
+#endif
+
     WidgetManager(QWidget* parent = nullptr) : Base(parent)
     {
         static_assert(
@@ -68,6 +76,7 @@ public:
             Qt::WA_PaintOnScreen); // do not remove - needed on macos and x
         setAttribute(Qt::WA_DontCreateNativeAncestors);
         setAttribute(Qt::WA_NativeWindow);
+        detail::WindowManagerNative::initBgfxContext();
 #endif
         setFocusPolicy(Qt::StrongFocus);
     }
@@ -79,19 +88,19 @@ public:
         QWidget*           parent = nullptr) : WidgetManager(parent)
     {
         setGeometry(100, 100, width, height);
-        setWindowTitle(windowTitle.c_str());
+        setWindowTitle(windowTitle);
     }
 
     ~WidgetManager() = default;
 
-    const std::string& windowTitle() const
+    std::string windowTitle() const
     {
         return QWidget::windowTitle().toStdString();
     }
 
     void setWindowTitle(const std::string& title)
     {
-        QWidget::setWindowTitle(title.c_str());
+        QWidget::setWindowTitle(QString::fromStdString(title));
     }
 
     Point2f dpiScale() const { return Point2f(pixelRatio(), pixelRatio()); }
@@ -104,6 +113,17 @@ public:
     static vcl::NativeWindowHandleType handleType()
     {
         return detail::WindowManagerNative::handleType();
+    }
+
+    // Calls fn with the rendering context of the widget current when applicable
+    // (OpenGL), then restores the previous one.
+    void runInRenderContext(auto&& fn)
+    {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        detail::ContextRestorer restorer;
+        makeCurrent();
+#endif
+        fn();
     }
 
     QPaintEngine* paintEngine() const override { return nullptr; }
@@ -162,11 +182,9 @@ protected:
     // current pixel ratio
     // values > 0 are used to detect changes in pixel ratio
     double mCurrentPixelRatio = -1.0;
-#endif
 
     bool event(QEvent* event) override
     {
-#ifdef Q_OS_MACOS
         if (event->type() == QEvent::DevicePixelRatioChange) {
             // save current ratio
             mCurrentPixelRatio = pixelRatio();
@@ -188,16 +206,9 @@ protected:
                 app->sendEvent(this, &resizeEvent);
             }
         }
-#endif
-        // if widgets' window is blocked or deactivated, reset mofiifers
-        if (event->type() == QEvent::WindowBlocked ||
-            event->type() == QEvent::WindowDeactivate) {
-            DerivedRenderApp::WM::setModifiers(
-                derived(), {KeyModifier::NO_MODIFIER});
-        }
-
         return Base::event(event);
     }
+#endif
 
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
     void resizeEvent(QResizeEvent* event) override
@@ -215,13 +226,19 @@ protected:
     }
 #endif
 
-#if defined(VCLIB_RENDER_BACKEND_BGFX)
     void showEvent(QShowEvent* event) override
     {
         Base::showEvent(event);
-        DerivedRenderApp::WM::init(derived());
+        DerivedRenderApp::WM::surfaceShown(derived());
     }
-#elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+
+    void hideEvent(QHideEvent* event) override
+    {
+        DerivedRenderApp::WM::surfaceHidden(derived());
+        Base::hideEvent(event);
+    }
+
+#if defined(VCLIB_RENDER_BACKEND_OPENGL2)
     void initializeGL() override { DerivedRenderApp::WM::init(derived()); }
 #endif
 

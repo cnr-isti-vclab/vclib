@@ -33,7 +33,6 @@ void initDrawableObject(pybind11::module& m)
         [](vcl::DrawableObject& obj, const std::string& info) {
             obj.info() = info;
         });
-    c.def("init", &vcl::DrawableObject::init);
 }
 
 } // namespace vcl::bind

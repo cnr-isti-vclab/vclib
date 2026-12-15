@@ -11,7 +11,6 @@
 #include <vclib/base.h>
 #include <vclib/bgfx/context.h>
 #include <vclib/bgfx/read_from_gpu_buffer.h>
-#include <vclib/bgfx/system/native_window_handle.h>
 #include <vclib/io/image.h>
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/input.h>
@@ -38,6 +37,8 @@ protected:
 public:
     using CallbackReadBuffer = ReadBufferTypes::CallbackReadBuffer;
 
+    static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = true;
+
 private:
     void* mWinId = nullptr;
 
@@ -48,7 +49,8 @@ private:
     bgfx::FrameBufferHandle mFbh             = BGFX_INVALID_HANDLE;
 
     // size of the canvas
-    Point2<uint> mSize = {0, 0};
+    Point2<uint> mSize             = {0, 0};
+    bool         mSurfaceSuspended = false;
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
 
@@ -79,19 +81,7 @@ public:
         onResize(width, height);
     }
 
-    ~CanvasBGFX()
-    {
-        // deallocate the framebuffers
-        if (bgfx::isValid(mFbh))
-            bgfx::destroy(mFbh);
-        if (Context::instance().isValidViewId(mOffscreenViewId))
-            Context::instance().releaseViewId(mOffscreenViewId);
-
-        // release the view id
-        auto& ctx = Context::instance();
-        if (ctx.isValidViewId(mViewId))
-            ctx.releaseViewId(mViewId);
-    }
+    ~CanvasBGFX() { onClose(); }
 
     Point2<uint> size() const { return mSize; }
 
@@ -148,6 +138,48 @@ public:
     void onInit() {}
 
     /**
+     * @brief Automatically called by the DerivedRenderApp when the window is
+     * closed, before the native window is destroyed. It releases all the bgfx
+     * resources bound to the window. The canvas is left empty.
+     */
+    void onClose()
+    {
+        if (!Context::isInitialized())
+            return;
+
+        if (bgfx::isValid(mFbh) || Context::instance().isValidViewId(mViewId)) {
+            releaseResources();
+            // Wait for the render thread to process deferred destruction and
+            // to complete a submitted read, which writes into mReadRequest
+            bgfx::frame();
+            bgfx::frame();
+        }
+        mReadRequest = std::nullopt;
+    }
+
+    void onSurfaceHidden()
+    {
+        if (mWinId && bgfx::isValid(mFbh)) {
+            // Qt may destroy the native surface when a window is hidden.
+            mSurfaceSuspended = true;
+            bgfx::setViewFrameBuffer(mViewId, BGFX_INVALID_HANDLE);
+            bgfx::destroy(mFbh);
+            mFbh = BGFX_INVALID_HANDLE;
+            bgfx::frame();
+            bgfx::frame();
+        }
+    }
+
+    void onSurfaceShown(void* winId)
+    {
+        if (mSurfaceSuspended) {
+            mWinId = winId;
+            mSurfaceSuspended = false;
+            onResize(mSize.x(), mSize.y());
+        }
+    }
+
+    /**
      * @brief Automatically called by the DerivedRenderApp when the window
      * is resized.
      * @param width
@@ -156,14 +188,29 @@ public:
     void onResize(uint width, uint height)
     {
         mSize = {width, height};
-
-        // create window backbuffer
-        if (bgfx::isValid(mFbh))
-            bgfx::destroy(mFbh);
+        if (mSurfaceSuspended)
+            return;
 
         auto& ctx = Context::instance();
-        mFbh      = ctx.createFramebufferAndInitView(
-            mWinId, mViewId, width, height, true, mDefaultClearColor.rgba());
+        if (mWinId && bgfx::isValid(mFbh)) {
+            // Recreating a swapchain in the same frame can cause bgfx to
+            // destroy the old native surface before its queued destruction.
+            bgfx::SwapChain swapChain;
+            swapChain.nwh                = mWinId;
+            swapChain.width              = width;
+            swapChain.height             = height;
+            swapChain.formatColor        = Context::DEFAULT_COLOR_FORMAT;
+            swapChain.formatDepthStencil = Context::defaultDepthFormat();
+            bgfx::updateSwapChain(mFbh, swapChain);
+            bgfx::setViewRect(mViewId, 0, 0, width, height);
+            bgfx::touch(mViewId);
+        }
+        else {
+            if (bgfx::isValid(mFbh))
+                bgfx::destroy(mFbh);
+            mFbh = ctx.createFramebufferAndInitView(
+                mWinId, mViewId, width, height, true, mDefaultClearColor.rgba());
+        }
         // the canvas framebuffer is non valid for the default window
         assert(ctx.isDefaultWindow(mWinId) == !bgfx::isValid(mFbh));
     }
@@ -174,6 +221,9 @@ public:
      */
     void onPaint()
     {
+        if (mSurfaceSuspended)
+            return;
+
         const bool newReadRequested =
             (mReadRequest != std::nullopt && mReadRequest->isPending());
 
@@ -430,6 +480,22 @@ private:
     const auto* derived() const
     {
         return static_cast<const DerivedRenderApp*>(this);
+    }
+
+    void releaseResources()
+    {
+        if (bgfx::isValid(mFbh))
+            bgfx::destroy(mFbh);
+        mFbh = BGFX_INVALID_HANDLE;
+
+        auto& ctx = Context::instance();
+        if (ctx.isValidViewId(mOffscreenViewId))
+            ctx.releaseViewId(mOffscreenViewId);
+        mOffscreenViewId = BGFX_INVALID_VIEW;
+
+        if (ctx.isValidViewId(mViewId))
+            ctx.releaseViewId(mViewId);
+        mViewId = BGFX_INVALID_VIEW;
     }
 };
 

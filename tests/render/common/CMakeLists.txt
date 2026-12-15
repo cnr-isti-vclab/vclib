@@ -7,7 +7,7 @@
 
 project(common)
 
-set(HEADERS run_render_test.h)
+set(HEADERS opengl2_textures.h run_render_test.h window_test.h)
 
 add_library(vclib-render-tests-common INTERFACE)
 
