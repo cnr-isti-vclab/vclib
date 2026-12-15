@@ -174,7 +174,7 @@ void Application::initBgfxContext()
  * valid in every window, also after the window where they were created is
  * destroyed, as with Qt::AA_ShareOpenGLContexts in the Qt windows. The objects
  * that own OpenGL resources release them with its context current when no
- * window is available (see vcl::callWithSharedOpenGLContext()).
+ * window is available (see vcl::runInSharedOpenGLContext()).
  */
 GLFWwindow* Application::openGLShareWindow() const
 {

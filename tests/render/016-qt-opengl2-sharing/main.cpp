@@ -157,7 +157,7 @@ template<typename Fn>
 auto inSharedContext(Fn fn)
 {
     decltype(fn()) result {};
-    vcl::callWithSharedOpenGLContext([&] { result = fn(); });
+    vcl::runInSharedOpenGLContext([&] { result = fn(); });
     return result;
 }
 
@@ -203,7 +203,7 @@ int checkSuccessiveApplications(int& argc, char** argv)
 
     GLuint      drawnTexture = 0;
     TextureSize drawnSize, otherSize;
-    vcl::callWithSharedOpenGLContext([&] {
+    vcl::runInSharedOpenGLContext([&] {
         drawn->draw();
         drawnTexture = textureOf(*drawn);
         drawnSize    = textureSize(drawnTexture);
@@ -220,8 +220,7 @@ int checkSuccessiveApplications(int& argc, char** argv)
                      "another application\n";
         return 1;
     }
-    vcl::callWithSharedOpenGLContext(
-        [&] { glDeleteTextures(1, &lostTexture); });
+    vcl::runInSharedOpenGLContext([&] { glDeleteTextures(1, &lostTexture); });
     return 0;
 }
 
@@ -258,7 +257,7 @@ int checkThrowingFunction(int& argc, char** argv)
         else
             releaseCurrentContext();
         try {
-            vcl::callWithSharedOpenGLContext(
+            vcl::runInSharedOpenGLContext(
                 [] { throw std::runtime_error("shared context"); });
         }
         catch (const std::runtime_error&) {
@@ -281,7 +280,7 @@ int checkThrowingFunction(int& argc, char** argv)
             std::cerr << "Could not create a context\n";
             return 1;
         }
-        vcl::callWithSharedOpenGLContext([&] {
+        vcl::runInSharedOpenGLContext([&] {
             if (destroySurface)
                 previousSurface.reset();
             else

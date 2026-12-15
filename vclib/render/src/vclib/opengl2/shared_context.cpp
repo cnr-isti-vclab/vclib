@@ -30,7 +30,7 @@ namespace {
 std::atomic<unsigned int> sGeneration {1};
 
 #ifdef VCLIB_WITH_GLFW
-bool callWithGlfwSharedContext(const std::function<void()>& fn)
+bool runInGlfwSharedContext(const std::function<void()>& fn)
 {
     glfw::Application* app = glfw::Application::instance();
     if (!app)
@@ -44,7 +44,7 @@ bool callWithGlfwSharedContext(const std::function<void()>& fn)
 #endif
 
 #ifdef VCLIB_WITH_QT
-bool callWithQtSharedContext(const std::function<void()>& fn)
+bool runInQtSharedContext(const std::function<void()>& fn)
 {
     auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
     if (!app || QThread::currentThread() != app->thread())
@@ -103,14 +103,14 @@ void watchQtApplication()
 
 } // namespace
 
-bool callWithSharedOpenGLContext(const std::function<void()>& fn)
+bool runInSharedOpenGLContext(const std::function<void()>& fn)
 {
 #ifdef VCLIB_WITH_GLFW
-    if (callWithGlfwSharedContext(fn))
+    if (runInGlfwSharedContext(fn))
         return true;
 #endif
 #ifdef VCLIB_WITH_QT
-    if (callWithQtSharedContext(fn))
+    if (runInQtSharedContext(fn))
         return true;
 #endif
     return false;

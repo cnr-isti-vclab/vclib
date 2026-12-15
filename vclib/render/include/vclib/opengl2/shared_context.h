@@ -39,7 +39,7 @@ namespace vcl {
  * not be released here: the share group of the current application may have
  * given their names to its own resources. See sharedOpenGLContextGeneration().
  */
-bool callWithSharedOpenGLContext(const std::function<void()>& fn);
+bool runInSharedOpenGLContext(const std::function<void()>& fn);
 
 /**
  * @brief Returns the generation of the share group of the OpenGL contexts of
