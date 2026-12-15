@@ -139,10 +139,12 @@ public:
     /**
      * @brief Called by the viewer when it is closed (see PlainDrawer::onClose).
      *
-     * Subclasses that acquire rendering resources (e.g. in `drawContent()`)
-     * must release them here, not in the destructor: the editor may outlive
-     * the viewer (e.g. when a GUI frame holds it), and be destroyed after the
-     * shutdown of the rendering context.
+     * Subclasses that own rendering resources create them when they draw (in
+     * `draw()` or `drawContent()`), not in the constructor, and release them
+     * here, not in the destructor: the editor may outlive the viewer (e.g.
+     * when a GUI frame holds it), and be destroyed after the shutdown of the
+     * rendering context. Drawable objects owned by an editor release their
+     * resources themselves.
      */
     virtual void onClose() {}
 
