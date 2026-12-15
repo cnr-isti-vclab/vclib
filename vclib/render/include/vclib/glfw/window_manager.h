@@ -244,7 +244,6 @@ private:
     void destroyWindow() override
     {
         if (mWindow) {
-            glfwSetFramebufferSizeCallback(mWindow, nullptr);
             // the render resources must be released while the window is valid
             // (and, with OpenGL, while its context is current); the window is
             // destroyed also when that throws
@@ -382,7 +381,8 @@ private:
     void cleanup()
     {
         if (mWindow) {
-            glfwSetFramebufferSizeCallback(mWindow, nullptr);
+            // the Application callbacks of this window do nothing from now on
+            glfwSetWindowUserPointer(mWindow, nullptr);
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
             detail::destroyContextWindow(mWindow);
 #else
