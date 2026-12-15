@@ -8,6 +8,7 @@
 #ifndef VCL_BASE_STRING_H
 #define VCL_BASE_STRING_H
 
+#include <vclib/base/base.h>
 #include <vclib/base/concepts/serialization.h>
 #include <vclib/base/min_max.h>
 
