@@ -381,8 +381,6 @@ private:
     void cleanup()
     {
         if (mWindow) {
-            // the Application callbacks of this window do nothing from now on
-            glfwSetWindowUserPointer(mWindow, nullptr);
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
             detail::destroyContextWindow(mWindow);
 #else
