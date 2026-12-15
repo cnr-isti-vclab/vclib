@@ -85,8 +85,9 @@ mat3 tangentFrameFromNormal(vec3 normal, vec3 position, vec2 UV, bool frontFacin
     // compute bitangent as cross product (orthongonal to both normal and tangent)
     vec3 b = cross(n, t);
 
-    // Match the bitangent orientation to increasing texture V.
-    b *= dot(b, b_) < 0.0 ? -1.0 : 1.0;
+    // With top-left UV origin (+V points down), OpenGL/glTF normal maps have +Y
+    // pointing up (decreasing V), so match the bitangent orientation to -b_ (-dP/dv).
+    b *= dot(b, b_) > 0.0 ? -1.0 : 1.0;
 
     if(!frontFacing)
     {

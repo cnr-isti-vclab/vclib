@@ -676,6 +676,11 @@ CornerTangentsResult runMikkTSpace(
         const auto& rec = (*d->mikkFaces)[iFace];
         const auto  uv  = (*d->uvGetter)(rec.faceIdx, rec.corners[iVert]);
         extractUVFloat(uv, fvTexcOut);
+        // VCLib stores UVs with top-left origin (+V pointing down), while
+        // OpenGL/glTF normal maps use +Y pointing up (decreasing V). Negate V
+        // (lossless IEEE-754 sign flip) so MikkTSpace aligns bitangent =
+        // fSign * cross(N, T) with -dP/dv, matching glTF TANGENT.w.
+        fvTexcOut[1] = -fvTexcOut[1];
     };
 
     iface.m_setTSpaceBasic = [](const mikktspace::SMikkTSpaceContext* ctx,
@@ -891,9 +896,11 @@ void clearVertexTangents(MeshType& mesh, LogType& log = nullLogger)
  *
  * This function computes per-face-corner tangents via MikkTSpace and stores
  * them in the Vertex Tangent component (`tangent()` and
- * `tangentRightHanded()`). The bitangent can be reconstructed as
- * `B = (tangentRightHanded ? 1 : -1) * cross(N, T)`, matching glTF and
- * MikkTSpace conventions.
+ * `tangentRightHanded()`). Texture coordinates are assumed to use VCLib's
+ * top-left origin (`+U` right, `+V` down), and the resulting tangent frame
+ * follows OpenGL/glTF normal map convention (`+T` along `+U`, `+B` along `-V`),
+ * where the bitangent is reconstructed as
+ * `B = (tangentRightHanded ? 1 : -1) * cross(N, T)`.
  *
  * Normals are automatically read from Face Wedge Normals if available,
  * otherwise from Vertex Normals.
