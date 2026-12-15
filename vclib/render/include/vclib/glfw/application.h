@@ -13,13 +13,14 @@
 
 namespace vcl::glfw {
 
+class Application;
+
 class WindowManagerBase {
 public:
     virtual ~WindowManagerBase() = default;
     virtual void paint() = 0;
     virtual bool shouldClose() const = 0;
     virtual GLFWwindow* glfwWindow() const = 0;
-    virtual void destroyWindow() = 0;
 
     // GLFW callback handling methods (to be called by Application)
     virtual void onGlfwFramebufferSize(int width, int height) = 0;
@@ -28,6 +29,12 @@ public:
     virtual void onGlfwMouseButton(int button, int action, int mods) = 0;
     virtual void onGlfwCursorPos(double xpos, double ypos) = 0;
     virtual void onGlfwScroll(double xoffset, double yoffset) = 0;
+
+private:
+    friend class Application;
+
+    // Only Application destroys a window, after unregistering it.
+    virtual void destroyWindow() = 0;
 };
 
 /**
