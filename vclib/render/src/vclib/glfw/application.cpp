@@ -182,6 +182,7 @@ GLFWwindow* Application::openGLShareWindow() const
 #endif
 
 void Application::registerWindow(WindowManagerBase* win) {
+    assert(win != nullptr);
     mWindows.insert(win);
     
     GLFWwindow* window = win->glfwWindow();
