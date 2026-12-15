@@ -173,7 +173,7 @@ public:
     void onSurfaceShown(void* winId)
     {
         if (mSurfaceSuspended) {
-            mWinId = winId;
+            mWinId            = winId;
             mSurfaceSuspended = false;
             onResize(mSize.x(), mSize.y());
         }
@@ -209,7 +209,12 @@ public:
             if (bgfx::isValid(mFbh))
                 bgfx::destroy(mFbh);
             mFbh = ctx.createFramebufferAndInitView(
-                mWinId, mViewId, width, height, true, mDefaultClearColor.rgba());
+                mWinId,
+                mViewId,
+                width,
+                height,
+                true,
+                mDefaultClearColor.rgba());
         }
         // the canvas framebuffer is non valid for the default window
         assert(ctx.isDefaultWindow(mWinId) == !bgfx::isValid(mFbh));

@@ -53,7 +53,11 @@ inline bool pollingBlocksDuringResize()
 Application* Application::s_instance = nullptr;
 
 // Centralized static GLFW callbacks
-void Application::framebufferSizeCallback(GLFWwindow* window, int width, int height) {
+void Application::framebufferSizeCallback(
+    GLFWwindow* window,
+    int         width,
+    int         height)
+{
     WindowManagerBase& wm = detail::windowManager(window);
     wm.onGlfwFramebufferSize(width, height);
     // where event polling blocks during an interactive resize, exec() cannot
@@ -63,33 +67,59 @@ void Application::framebufferSizeCallback(GLFWwindow* window, int width, int hei
         wm.paint();
 }
 
-void Application::contentScaleCallback(GLFWwindow* window, float xscale, float yscale) {
+void Application::contentScaleCallback(
+    GLFWwindow* window,
+    float       xscale,
+    float       yscale)
+{
     detail::windowManager(window).onGlfwContentScale(xscale, yscale);
 }
 
-void Application::keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods) {
+void Application::keyCallback(
+    GLFWwindow* window,
+    int         key,
+    int         scancode,
+    int         action,
+    int         mods)
+{
     detail::windowManager(window).onGlfwKey(key, scancode, action, mods);
 }
 
-void Application::mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
+void Application::mouseButtonCallback(
+    GLFWwindow* window,
+    int         button,
+    int         action,
+    int         mods)
+{
     detail::windowManager(window).onGlfwMouseButton(button, action, mods);
 }
 
-void Application::cursorPosCallback(GLFWwindow* window, double xpos, double ypos) {
+void Application::cursorPosCallback(
+    GLFWwindow* window,
+    double      xpos,
+    double      ypos)
+{
     detail::windowManager(window).onGlfwCursorPos(xpos, ypos);
 }
 
-void Application::scrollCallback(GLFWwindow* window, double xoffset, double yoffset) {
+void Application::scrollCallback(
+    GLFWwindow* window,
+    double      xoffset,
+    double      yoffset)
+{
     detail::windowManager(window).onGlfwScroll(xoffset, yoffset);
 }
 
-Application* Application::instance() {
+Application* Application::instance()
+{
     return s_instance;
 }
 
-Application::Application(int& /*argc*/, char** /*argv*/) {
+Application::Application(int& /*argc*/, char** /*argv*/)
+{
     if (s_instance) {
-        throw std::runtime_error("vcl::glfw::Application can only be instantiated once!");
+        throw std::runtime_error(
+            "vcl::glfw::Application can only be instantiated once!");
     }
     s_instance = this;
     glfwSetErrorCallback(detail::glfwErrorCallback);
@@ -123,7 +153,8 @@ Application::Application(int& /*argc*/, char** /*argv*/) {
 #endif
 }
 
-Application::~Application() {
+Application::~Application()
+{
     // windows that outlive the application are closed now, while glfw (and
     // the render context) are still alive
     while (!mWindows.empty())
@@ -195,27 +226,32 @@ GLFWwindow* Application::openGLShareWindow() const
 }
 #endif
 
-void Application::registerWindow(WindowManagerBase* win) {
+void Application::registerWindow(WindowManagerBase* win)
+{
     assert(win != nullptr);
     mWindows.insert(win);
-    
+
     GLFWwindow* window = win->glfwWindow();
     glfwSetWindowUserPointer(window, win);
-    
+
     // Set all GLFW callbacks for this window
-    glfwSetFramebufferSizeCallback(window, &Application::framebufferSizeCallback);
-    glfwSetWindowContentScaleCallback(window, &Application::contentScaleCallback);
+    glfwSetFramebufferSizeCallback(
+        window, &Application::framebufferSizeCallback);
+    glfwSetWindowContentScaleCallback(
+        window, &Application::contentScaleCallback);
     glfwSetKeyCallback(window, &Application::keyCallback);
     glfwSetCursorPosCallback(window, &Application::cursorPosCallback);
     glfwSetMouseButtonCallback(window, &Application::mouseButtonCallback);
     glfwSetScrollCallback(window, &Application::scrollCallback);
 }
 
-void Application::unregisterWindow(WindowManagerBase* win) {
+void Application::unregisterWindow(WindowManagerBase* win)
+{
     mWindows.erase(win);
 }
 
-void Application::closeWindow(WindowRegistry::iterator it) {
+void Application::closeWindow(WindowRegistry::iterator it)
+{
     WindowManagerBase* win = *it;
     // Unregister first because destroyWindow() may throw or close another
     // window.
@@ -223,22 +259,24 @@ void Application::closeWindow(WindowRegistry::iterator it) {
     win->destroyWindow();
 }
 
-int Application::exec() {
+int Application::exec()
+{
     while (!mWindows.empty()) {
         glfwPollEvents();
-        
-        for (auto it = mWindows.begin(); it != mWindows.end(); ) {
+
+        for (auto it = mWindows.begin(); it != mWindows.end();) {
             WindowManagerBase* win = *it;
             if (win->shouldClose()) {
                 closeWindow(it);
                 // Closing the window may have destroyed or created others
                 // (e.g. a drawer that owns another viewer).
                 it = mWindows.upper_bound(win);
-            } else {
+            }
+            else {
                 ++it;
             }
         }
-        
+
         for (WindowManagerBase* win : mWindows)
             win->paint();
     }

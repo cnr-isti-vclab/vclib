@@ -193,10 +193,8 @@ public:
 
 bool testTwoImGuiWindows()
 {
-    using Window = vcl::RenderApp<
-        vcl::qt::WidgetManager,
-        vcl::Canvas,
-        ContextCheckDrawer>;
+    using Window =
+        vcl::RenderApp<vcl::qt::WidgetManager, vcl::Canvas, ContextCheckDrawer>;
     auto first  = std::make_unique<Window>("First", 400, 300);
     auto second = std::make_unique<Window>("Second", 400, 300);
     first->show();

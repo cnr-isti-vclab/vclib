@@ -32,6 +32,7 @@ class HeadlessApplication
 {
 public:
     HeadlessApplication() = default;
+
     HeadlessApplication(int& /*argc*/, char** /*argv*/) {}
 
     ~HeadlessApplication()

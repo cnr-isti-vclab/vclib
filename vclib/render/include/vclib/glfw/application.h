@@ -18,20 +18,21 @@ class Application;
 template<typename DerivedRenderApp>
 class WindowManager;
 
-class WindowManagerBase {
+class WindowManagerBase
+{
 public:
-    virtual ~WindowManagerBase() = default;
-    virtual void paint() = 0;
-    virtual bool shouldClose() const = 0;
-    virtual GLFWwindow* glfwWindow() const = 0;
+    virtual ~WindowManagerBase()            = default;
+    virtual void        paint()             = 0;
+    virtual bool        shouldClose() const = 0;
+    virtual GLFWwindow* glfwWindow() const  = 0;
 
     // GLFW callback handling methods (to be called by Application)
-    virtual void onGlfwFramebufferSize(int width, int height) = 0;
-    virtual void onGlfwContentScale(float xscale, float yscale) = 0;
+    virtual void onGlfwFramebufferSize(int width, int height)           = 0;
+    virtual void onGlfwContentScale(float xscale, float yscale)         = 0;
     virtual void onGlfwKey(int key, int scancode, int action, int mods) = 0;
-    virtual void onGlfwMouseButton(int button, int action, int mods) = 0;
-    virtual void onGlfwCursorPos(double xpos, double ypos) = 0;
-    virtual void onGlfwScroll(double xoffset, double yoffset) = 0;
+    virtual void onGlfwMouseButton(int button, int action, int mods)    = 0;
+    virtual void onGlfwCursorPos(double xpos, double ypos)              = 0;
+    virtual void onGlfwScroll(double xoffset, double yoffset)           = 0;
 
 private:
     friend class Application;
@@ -75,7 +76,7 @@ class Application
 {
 public:
     Application(int& argc, char** argv);
-    Application(const Application&) = delete;
+    Application(const Application&)            = delete;
     Application& operator=(const Application&) = delete;
     ~Application();
 
@@ -102,7 +103,7 @@ private:
     using WindowRegistry = std::set<WindowManagerBase*>;
 
     static Application* s_instance;
-    WindowRegistry mWindows;
+    WindowRegistry      mWindows;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     GLFWwindow* mBgfxDefaultWindow = nullptr;
 #endif
@@ -124,12 +125,30 @@ private:
     void closeWindow(WindowRegistry::iterator it);
 
     // Centralized static GLFW callbacks
-    static void framebufferSizeCallback(GLFWwindow* window, int width, int height);
-    static void contentScaleCallback(GLFWwindow* window, float xscale, float yscale);
-    static void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
-    static void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods);
+    static void framebufferSizeCallback(
+        GLFWwindow* window,
+        int         width,
+        int         height);
+    static void contentScaleCallback(
+        GLFWwindow* window,
+        float       xscale,
+        float       yscale);
+    static void keyCallback(
+        GLFWwindow* window,
+        int         key,
+        int         scancode,
+        int         action,
+        int         mods);
+    static void mouseButtonCallback(
+        GLFWwindow* window,
+        int         button,
+        int         action,
+        int         mods);
     static void cursorPosCallback(GLFWwindow* window, double xpos, double ypos);
-    static void scrollCallback(GLFWwindow* window, double xoffset, double yoffset);
+    static void scrollCallback(
+        GLFWwindow* window,
+        double      xoffset,
+        double      yoffset);
 };
 
 } // namespace vcl::glfw
