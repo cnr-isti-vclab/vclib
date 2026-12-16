@@ -9,6 +9,8 @@
 #define VCL_IMGUI_GUI_TOOLBAR_FRAMES_BOUNDING_BOX_EDITOR_FRAME_H
 
 #include "../editor_frame.h"
+#include "../../icons_codicons.h"
+#include "../../imgui_helpers.h"
 
 #include <vclib/render/editors/bounding_box_editor.h>
 #include <vclib/space/core/color.h>
@@ -37,14 +39,14 @@ public:
             return;
 
         bool bbActive = mEditor->isActive();
-        if (ImGui::Button(bbActive ? "[BB]" : " BB ")) {
+        if (ImGui::ToggleButton(ICON_CI_PRIMITIVE_SQUARE "##BB", bbActive)) {
             mEditor->setActive(!bbActive);
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Show Bounding Box");
 
         ImGui::SameLine(0, 2);
-        if (ImGui::Button("v##BBSettings")) {
+        if (ImGui::Button(ICON_CI_CHEVRON_DOWN "##BBSettings")) {
             ImGui::OpenPopup("##BBSettingsPopup");
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))

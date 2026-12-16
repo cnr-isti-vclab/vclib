@@ -8,6 +8,7 @@
 #ifndef VCL_IMGUI_MESH_VIEWER_IMGUI_DRAWER_H
 #define VCL_IMGUI_MESH_VIEWER_IMGUI_DRAWER_H
 
+#include "icons_codicons.h"
 #include "imgui_helpers.h"
 
 #include <vclib/imgui/gui/editor_frame.h>
@@ -79,7 +80,9 @@ public:
                         ImGui::EndMenu();
                     }
                     if (ImGui::MenuItem(
-                            "Viewer Settings", nullptr, &mShowViewerSettings)) {
+                            ICON_CI_SETTINGS_GEAR " Viewer Settings",
+                            nullptr,
+                            &mShowViewerSettings)) {
                         if (mShowViewerSettings) {
                             std::string panName = viewerSettings.panoramaPath;
                             std::strncpy(
@@ -97,7 +100,10 @@ public:
 
             // Viewer Settings Window
             if (mShowViewerSettings) {
-                if (ImGui::Begin("Viewer Settings", &mShowViewerSettings)) {
+                if (ImGui::Begin(
+                        ICON_CI_SETTINGS_GEAR
+                        " Viewer Settings###ViewerSettings",
+                        &mShowViewerSettings)) {
                     // exposure slider
                     float exposure = viewerSettings.exposure;
                     if (ImGui::SliderFloat(
@@ -178,7 +184,7 @@ public:
         }
 
         // draw imgui
-        ImGui::Begin("Meshes");
+        ImGui::Begin(ICON_CI_LAYERS " Meshes###Meshes");
 
         // mesh table
         {
@@ -229,7 +235,7 @@ private:
         if (ImGui::Begin("Toolbar", nullptr, flags)) {
             // axis toggle
             bool axisActive = Base::isAxisVisible();
-            if (ImGui::Button(axisActive ? "[Axis]" : " Axis ")) {
+            if (ImGui::ToggleButton(ICON_CI_COMPASS "##Axis", axisActive)) {
                 Base::toggleAxisVisibility();
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
@@ -239,7 +245,7 @@ private:
 
             // trackball
             bool trackballActive = Base::isTrackBallVisible();
-            if (ImGui::Button(trackballActive ? "[TB]" : " TB ")) {
+            if (ImGui::ToggleButton(ICON_CI_GLOBE "##Trackball", trackballActive)) {
                 Base::toggleTrackBallVisibility();
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
@@ -249,7 +255,8 @@ private:
 
             // not editing toggle
             bool notEditing = !Base::isEditorsEventsEnabled();
-            if (ImGui::Button(notEditing ? "[ NE ]" : "  NE  ")) {
+            if (ImGui::ToggleButton(
+                    ICON_CI_CIRCLE_SLASH "##NotEditing", notEditing)) {
                 Base::toggleEditorsEventsEnabled();
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))

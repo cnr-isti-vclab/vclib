@@ -9,6 +9,8 @@
 #define VCL_IMGUI_GUI_TOOLBAR_FRAMES_INFO_EDITOR_FRAME_H
 
 #include "../editor_frame.h"
+#include "../../icons_codicons.h"
+#include "../../imgui_helpers.h"
 
 #include <vclib/render/editors/info_editor.h>
 
@@ -37,14 +39,14 @@ public:
             return;
 
         bool active = mEditor->isActive();
-        if (ImGui::Button(active ? "[ I ]" : "  I  ")) {
+        if (ImGui::ToggleButton(ICON_CI_INFO "##Info", active)) {
             mEditor->setActive(!active);
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Info Tool");
 
         ImGui::SameLine(0, 2);
-        if (ImGui::Button("v##InfoSettings")) {
+        if (ImGui::Button(ICON_CI_CHEVRON_DOWN "##InfoSettings")) {
             ImGui::OpenPopup("##InfoSettingsPopup");
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))

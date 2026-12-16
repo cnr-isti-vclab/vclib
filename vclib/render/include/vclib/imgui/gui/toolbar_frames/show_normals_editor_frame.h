@@ -9,6 +9,8 @@
 #define VCL_IMGUI_GUI_TOOLBAR_FRAMES_SHOW_NORMALS_EDITOR_FRAME_H
 
 #include "../editor_frame.h"
+#include "../../icons_codicons.h"
+#include "../../imgui_helpers.h"
 
 #include <vclib/render/editors/show_normals_editor.h>
 #include <vclib/space/core/color.h>
@@ -42,14 +44,14 @@ public:
             return;
 
         bool snActive = mEditor->isActive();
-        if (ImGui::Button(snActive ? "[SN]" : " SN ")) {
+        if (ImGui::ToggleButton(ICON_CI_ARROW_UP "##SN", snActive)) {
             mEditor->setActive(!snActive);
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Show Normals");
 
         ImGui::SameLine(0, 2);
-        if (ImGui::Button("v##SNSettings")) {
+        if (ImGui::Button(ICON_CI_CHEVRON_DOWN "##SNSettings")) {
             ImGui::OpenPopup("##SNSettingsPopup");
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
