@@ -42,6 +42,8 @@ def main():
 
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
+    app = vcl.HeadlessApplication(sys.argv)
+
     viewer = vcl.HeadlessMeshViewer("Batch Thumbnails", width=512, height=512)
     viewer.background_color = vcl.Color(240, 242, 245)
 
@@ -71,7 +73,7 @@ def main():
             print(f"  Saved {view}: {out_path}")
 
     print("\nExample completed successfully.")
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":
