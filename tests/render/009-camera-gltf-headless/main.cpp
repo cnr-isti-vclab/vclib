@@ -188,8 +188,8 @@ TEST_CASE(
     "Headless Camera glTF Screenshot Consistency",
     "[render][camera][gltf]")
 {
-    // shuts down the render context when the test ends, after the viewers
-    vcl::HeadlessApplication app;
+    // the render context is shut down when the test run ends
+    testApplication();
 
     TempDirGuard tmpDir("vclib_render_test_camera_gltf_consistency");
 

@@ -5,8 +5,8 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#include "get_drawable_mesh.h"
 #include "run_render_test.h"
+#include "shared_drawable_mesh.h"
 
 static const std::string TEST_NAME = "006-mesh-pbr-headless";
 
@@ -42,14 +42,11 @@ TEST_CASE("PBR Rendering")
                         TEST_NAME,
                         testName,
                         [&](vcl::HeadlessMeshViewer& mv) {
-                            auto mesh = getDrawableMesh<vcl::TriMesh>(
-                                "gltf/" + meshName);
-                            auto settings = mesh.renderSettings();
-                            settings.setSurface(
-                                vcl::MeshRenderInfo::Surface::VISIBLE, true);
-                            mesh.setRenderSettings(settings);
-
-                            mv.pushDrawableObject(std::move(mesh));
+                            // built once and shared by the renders of the
+                            // same mesh
+                            mv.pushDrawableObject(
+                                sharedDrawableMesh<vcl::TriMesh>(
+                                    "gltf/" + meshName));
 
                             auto viewerSettings       = mv.viewerSettings();
                             viewerSettings.renderMode = vcl::RenderMode::PBR;
