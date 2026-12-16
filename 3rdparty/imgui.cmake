@@ -4,6 +4,7 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License,
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
+
 set(IMGUI_VERSION v1.93.1-docking)
 
 # Dear ImGui 1.93.1 WIP (19302), docking branch, is imported by bgfx
