@@ -84,8 +84,7 @@ private:
         static const char* editModeNames[] = {
             "None", "Selected Object", "Visible Objects", "All Objects"};
         int currentMode = vcl::toUnderlying(sts.editMode);
-        ImGui::Text("Apply to:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Apply to:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::BeginCombo("##SelEditMode", editModeNames[currentMode])) {
             for (int n = 0; n < IM_ARRAYSIZE(editModeNames); n++) {

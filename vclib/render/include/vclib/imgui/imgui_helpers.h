@@ -71,6 +71,19 @@ inline bool ColorEdit4(
     return ret;
 }
 
+/**
+ * @brief Draws the label of a row, vertically aligned with the framed widgets
+ * that follow it on the same line.
+ *
+ * @param[in] label: the label of the row.
+ */
+inline void RowLabel(const char* label)
+{
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine();
+}
+
 inline bool ToggleButton(
     const char*   label,
     bool          active,
