@@ -95,11 +95,14 @@ public:
 
     /**
      * @brief Constructor that initializes the environment from a Panorama.
+     *
+     * The textures are generated on the GPU in the view reserved by the
+     * Context (Context::RESOURCE_VIEW_ID), so they are ready for every draw of
+     * the next frame.
+     *
      * @param[in] panorama: The panorama image data.
-     * @param[in] viewId: The view ID to use for compute shaders during
-     * initialization.
      */
-    DrawableEnvironment(const Panorama& panorama, uint viewId = UINT_NULL);
+    explicit DrawableEnvironment(const Panorama& panorama);
 
     DrawableEnvironment(const DrawableEnvironment& other) = delete;
 
@@ -147,13 +150,12 @@ public:
     bool canDraw() const { return mCubeMapTexture.isValid(); }
 
 private:
-    void setAndGenerateTextures(const Panorama& panorama, uint viewId);
+    void setAndGenerateTextures(const Panorama& panorama);
 
     void generateTextures(
         const bimg::ImageContainer& image,
         uint                        cubeSide,
-        uint8_t                     cubeMips,
-        uint                        viewId);
+        uint8_t                     cubeMips);
 
     static vcl::VertexBuffer fullScreenTriangle();
 };

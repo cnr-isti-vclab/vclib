@@ -394,10 +394,11 @@ Context::Context(
     init.callback = &mCallBack;
     bgfx::init(init);
 
-    // insert view ids in the stack
+    // insert view ids in the stack, except the reserved one
     uint mv = bgfx::getCaps()->limits.maxViews;
 
-    for (bgfx::ViewId viewId = 0; viewId < mv; viewId++) {
+    static_assert(RESOURCE_VIEW_ID == 0);
+    for (bgfx::ViewId viewId = RESOURCE_VIEW_ID + 1; viewId < mv; viewId++) {
         mViewSet.insert(viewId);
     }
 

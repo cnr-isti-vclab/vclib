@@ -63,7 +63,7 @@ public:
     void setPanorama(const std::string& panorama)
     {
         Panorama p(panorama);
-        mEnvironment = DrawableEnvironment(p, Base::canvasViewId());
+        mEnvironment = DrawableEnvironment(p);
     }
 
     void onResize(uint width, uint height) override

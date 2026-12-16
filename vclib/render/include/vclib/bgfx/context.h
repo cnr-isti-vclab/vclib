@@ -69,6 +69,16 @@ public:
     static bgfx::TextureFormat::Enum defaultDepthFormat();
 
     /**
+     * @brief The view reserved for the work that generates GPU resources once
+     * (e.g. the compute dispatches that build a DrawableEnvironment).
+     *
+     * It is the first view of every frame, so what it writes is ready for all
+     * the other views of the same frame: the resources can be built anywhere,
+     * also before or outside any canvas. requestViewId() never returns it.
+     */
+    static constexpr bgfx::ViewId RESOURCE_VIEW_ID = 0;
+
+    /**
      * @brief Return the context instance.
      *
      * If the context does not exist yet, it is created: on the given window,
