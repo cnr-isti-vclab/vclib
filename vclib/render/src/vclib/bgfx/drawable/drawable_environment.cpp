@@ -24,7 +24,8 @@ constexpr uint ceilDiv(uint x, uint d)
 
 static const float VERTICES[9] {-3, -1, 1, 1, -1, 1, 1, 3, 1};
 
-DrawableEnvironment::DrawableEnvironment(const Panorama& panorama)
+DrawableEnvironment::DrawableEnvironment(const Panorama& panorama) :
+        mPanoramaPath(panorama.imagePath())
 {
     if (panorama.isValid()) {
         setAndGenerateTextures(panorama);
