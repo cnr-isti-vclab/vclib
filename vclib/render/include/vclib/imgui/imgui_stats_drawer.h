@@ -97,8 +97,9 @@ public:
             stats->numDraw,
             stats->numCompute,
             stats->numBlit);
-            ImGui::Text("Framebuffer size: %u x %u", canvasSize.x(), canvasSize.y());
-            if (stats->gpuMemoryUsed > 0) {
+        ImGui::Text(
+            "Framebuffer size: %u x %u", canvasSize.x(), canvasSize.y());
+        if (stats->gpuMemoryUsed > 0) {
             ImGui::Text(
                 "GPU mem: %d / %d MB",
                 int(stats->gpuMemoryUsed / (1024 * 1024)),

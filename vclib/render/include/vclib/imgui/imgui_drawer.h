@@ -8,6 +8,7 @@
 #ifndef VCL_IMGUI_IMGUI_DRAWER_H
 #define VCL_IMGUI_IMGUI_DRAWER_H
 
+#include <vclib/imgui/style.h>
 #include <vclib/render/drawers/event_drawer.h>
 #include <vclib/render/window_managers.h>
 
@@ -90,8 +91,10 @@ public:
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         // Enable Gamepad Controls
         // io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
-        // setup ImGui style
-        ImGui::StyleColorsDark();
+        // setup modern ImGui style and fonts (must happen before backend init
+        // builds the font atlas texture)
+        setupModernStyle();
+        setupModernFonts(15.0f, DRA::DRW::dpiScale(derived()).x());
 
 #ifdef VCLIB_WITH_GLFW
         if constexpr (DRA::WINDOW_MANAGER_ID == WindowManagerId::GLFW_WINDOW) {
