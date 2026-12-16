@@ -67,8 +67,7 @@ private:
         static const char* editModeNames[] = {
             "None", "Selected Object", "Visible Objects", "All Objects"};
         int currentMode = vcl::toUnderlying(sts.editMode);
-        ImGui::Text("Apply to:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Apply to:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::BeginCombo("##BBEditMode", editModeNames[currentMode])) {
             for (int n = 0; n < IM_ARRAYSIZE(editModeNames); n++) {
@@ -86,8 +85,7 @@ private:
 
         // Lines width
         float thickness = sts.thickness;
-        ImGui::Text("Lines Width:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Lines Width:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::SliderFloat(
                 "##BBThickness", &thickness, 1.0f, 10.0f, "%.1f")) {
@@ -96,8 +94,7 @@ private:
         }
 
         // Lines color
-        ImGui::Text("Lines Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Lines Color:");
         ImGui::ColorEdit4(
             "##BBColor",
             [&] { return sts.color; },

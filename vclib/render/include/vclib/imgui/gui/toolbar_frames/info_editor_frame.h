@@ -65,8 +65,7 @@ private:
 
         // Highlight width
         float thickness = sts.thickness;
-        ImGui::Text("Highlight Width:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Highlight Width:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::SliderFloat(
                 "##InfoThickness", &thickness, 1.0f, 10.0f, "%.1f")) {
@@ -75,8 +74,7 @@ private:
         }
 
         // Highlight color
-        ImGui::Text("Highlight Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Highlight Color:");
         ImGui::ColorEdit4(
             "##InfoColor",
             [&] { return sts.color; },
@@ -87,8 +85,7 @@ private:
             ImGuiColorEditFlags_NoInputs);
         // Text Size
         int textSize = sts.textSize;
-        ImGui::Text("Text Size:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Text Size:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::SliderInt("##InfoTextSize", &textSize, 5, 100)) {
             sts.textSize = textSize;
@@ -96,8 +93,7 @@ private:
         }
 
         // Text Color
-        ImGui::Text("Text Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Text Color:");
         ImGui::ColorEdit4(
             "##InfoTextColor",
             [&] { return sts.textColor; },

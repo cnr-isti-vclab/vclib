@@ -120,6 +120,8 @@ def main():
 
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
+    app = vcl.HeadlessApplication(sys.argv)
+
     viewer = vcl.HeadlessMeshViewer("Render Modes", width=1024, height=768)
     viewer.background_color = vcl.Color(42, 46, 56)
 
@@ -127,7 +129,7 @@ def main():
     render_bimba_modes(viewer)
 
     print("\nExample completed successfully.")
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":

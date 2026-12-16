@@ -25,7 +25,7 @@ void setupModernStyle();
  * @param[in] fontSize: Base font size in logical pixels.
  * @param[in] dpiScale: Display DPI scale factor for crisp HiDPI rendering.
  */
-void setupModernFonts(float fontSize = 15.0f, float dpiScale = 1.0f);
+void setupModernFonts(float fontSize = 16.0f, float dpiScale = 1.0f);
 
 } // namespace vcl::imgui
 

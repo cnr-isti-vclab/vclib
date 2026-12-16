@@ -338,8 +338,7 @@ private:
             [&](bool vis) { settings.setPoints(VISIBLE, vis); });
 
         // shape
-        ImGui::Text("Shape:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Shape:");
         ImGui::RadioButton(
             "Circle",
             [&] { return settings.isPoints(SHAPE_CIRCLE); },
@@ -357,8 +356,7 @@ private:
             });
 
         // shading
-        ImGui::Text("Shading:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Shading:");
         ImGui::BeginDisabled(!settings.canPoints(SHADING_VERT));
         ImGui::RadioButton(
             "Vertex",
@@ -378,8 +376,7 @@ private:
             });
 
         // color
-        ImGui::Text("Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Color:");
         const char* pointColorNames[]           = {"Vertex", "Mesh", "User"};
         const std::array<bool, 3> colorSelected = {
             settings.isPoints(COLOR_VERTEX),
@@ -435,9 +432,7 @@ private:
         ImGui::EndDisabled();
 
         // point size
-        ImGui::Text("Size:");
-        // set the width of the window minus the width of the label
-        ImGui::SameLine();
+        ImGui::RowLabel("Size:");
         ImGui::SetNextItemWidth(-10);
         ImGui::SliderFloat(
             "##PointSize",
@@ -489,8 +484,7 @@ private:
              settings.isSurface(SHADING_NORMAL_MAP) +
              settings.isSurface(SHADING_FLAT) +
              settings.isSurface(SHADING_NONE)) == 1);
-        ImGui::Text("Shading:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Shading:");
         ImGui::RadioButton(
             "Smooth",
             [&] { return settings.isSurface(SHADING_SMOOTH); },
@@ -538,8 +532,7 @@ private:
             toUnderlying(COLOR_USER) - toUnderlying(COLOR_VERTEX) + 1;
         // exclude shading and selection options
 
-        ImGui::Text("Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Color:");
         const char* surfColorNames[CS_COUNT] = {
             "Vertex", "Face", "Mesh", "PerVertexTex", "PerWedgeTex", "User"};
 
@@ -637,8 +630,7 @@ private:
             ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoAlpha);
 
         // backface
-        ImGui::Text("Backface:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Backface:");
         ImGui::RadioButton(
             "Single",
             [&] { return settings.isSurface(BACKFACE_SINGLE); },
@@ -684,8 +676,7 @@ private:
         assert(
             settings.isWireframe(SHADING_VERT) !=
             settings.isWireframe(SHADING_NONE));
-        ImGui::Text("Shading:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Shading:");
         ImGui::RadioButton(
             "Vertex",
             [&] { return settings.isWireframe(SHADING_VERT); },
@@ -703,8 +694,7 @@ private:
             });
 
         // color
-        ImGui::Text("Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Color:");
         const char*               wireColorNames[] = {"Vertex", "Mesh", "User"};
         const std::array<bool, 3> colorSelected    = {
             settings.isWireframe(COLOR_VERTEX),
@@ -758,9 +748,7 @@ private:
         ImGui::EndDisabled();
 
         // wireframe size
-        ImGui::Text("Size:");
-        // set the width of the window minus the width of the label
-        ImGui::SameLine();
+        ImGui::RowLabel("Size:");
         ImGui::SetNextItemWidth(-10);
         ImGui::SliderFloat(
             "##WireframeSize",
@@ -790,8 +778,7 @@ private:
         assert(
             (settings.isEdges(SHADING_SMOOTH) + settings.isEdges(SHADING_FLAT) +
              settings.isEdges(SHADING_NONE)) == 1);
-        ImGui::Text("Shading:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Shading:");
         ImGui::BeginDisabled(!settings.canEdges(SHADING_SMOOTH));
         ImGui::RadioButton(
             "Smooth",
@@ -823,8 +810,7 @@ private:
         ImGui::EndDisabled();
 
         // color
-        ImGui::Text("Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Color:");
         const char* edgeColorNames[] = {"Vertex", "Edge", "Mesh", "User"};
         const std::array<bool, 4> colorSelected = {
             settings.isEdges(COLOR_VERTEX),
@@ -885,9 +871,7 @@ private:
         ImGui::EndDisabled();
 
         // edge size
-        ImGui::Text("Size:");
-        // set the width of the window minus the width of the label
-        ImGui::SameLine();
+        ImGui::RowLabel("Size:");
         ImGui::SetNextItemWidth(-10);
         ImGui::SliderFloat(
             "##EdgeSize",
