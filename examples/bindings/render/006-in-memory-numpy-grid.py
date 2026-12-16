@@ -36,6 +36,8 @@ def main():
 
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
+    app = vcl.HeadlessApplication(sys.argv)
+
     mesh = vcl.load_tri_mesh(f"{VCLIB_EXAMPLE_MESHES_PATH}/bunny.obj")
     vcl.update_vertex_and_face_normals(mesh)
 
@@ -87,7 +89,7 @@ def main():
         print("Pillow not installed; skipping grid PNG export (NumPy composition succeeded).")
 
     print("\nExample completed successfully.")
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":
