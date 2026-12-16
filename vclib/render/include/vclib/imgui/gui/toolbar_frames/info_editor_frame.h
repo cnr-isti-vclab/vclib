@@ -8,9 +8,9 @@
 #ifndef VCL_IMGUI_GUI_TOOLBAR_FRAMES_INFO_EDITOR_FRAME_H
 #define VCL_IMGUI_GUI_TOOLBAR_FRAMES_INFO_EDITOR_FRAME_H
 
-#include "../editor_frame.h"
 #include "../../icons_codicons.h"
 #include "../../imgui_helpers.h"
+#include "../editor_frame.h"
 
 #include <vclib/render/editors/info_editor.h>
 

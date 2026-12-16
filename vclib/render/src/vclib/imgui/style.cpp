@@ -26,20 +26,20 @@ void setupModernStyle()
     ImGui::StyleColorsDark(&style);
 
     // Geometry & spacing (clean flat VS Code Dark+ aesthetic)
-    style.WindowPadding     = ImVec2(10.0f, 10.0f);
-    style.FramePadding      = ImVec2(8.0f, 4.0f);
-    style.CellPadding       = ImVec2(6.0f, 4.0f);
-    style.ItemSpacing       = ImVec2(8.0f, 6.0f);
-    style.ItemInnerSpacing  = ImVec2(6.0f, 4.0f);
-    style.IndentSpacing     = 16.0f;
-    style.ScrollbarSize     = 12.0f;
-    style.GrabMinSize       = 10.0f;
+    style.WindowPadding    = ImVec2(10.0f, 10.0f);
+    style.FramePadding     = ImVec2(8.0f, 4.0f);
+    style.CellPadding      = ImVec2(6.0f, 4.0f);
+    style.ItemSpacing      = ImVec2(8.0f, 6.0f);
+    style.ItemInnerSpacing = ImVec2(6.0f, 4.0f);
+    style.IndentSpacing    = 16.0f;
+    style.ScrollbarSize    = 12.0f;
+    style.GrabMinSize      = 10.0f;
 
-    style.WindowBorderSize  = 1.0f;
-    style.ChildBorderSize   = 1.0f;
-    style.PopupBorderSize   = 1.0f;
-    style.FrameBorderSize   = 1.0f;
-    style.TabBorderSize     = 0.0f;
+    style.WindowBorderSize = 1.0f;
+    style.ChildBorderSize  = 1.0f;
+    style.PopupBorderSize  = 1.0f;
+    style.FrameBorderSize  = 1.0f;
+    style.TabBorderSize    = 0.0f;
 
     style.WindowRounding    = 6.0f;
     style.ChildRounding     = 4.0f;
@@ -49,7 +49,7 @@ void setupModernStyle()
     style.GrabRounding      = 4.0f;
     style.TabRounding       = 4.0f;
 
-    style.WindowTitleAlign        = ImVec2(0.0f, 0.5f);
+    style.WindowTitleAlign         = ImVec2(0.0f, 0.5f);
     style.WindowMenuButtonPosition = ImGuiDir_None;
 
     // Palette inspired by VS Code Dark+
@@ -67,63 +67,63 @@ void setupModernStyle()
     const ImVec4 accentHover = ImVec4(0.110f, 0.592f, 0.918f, 1.00f); // #1C97EA
     const ImVec4 accentMuted = ImVec4(0.035f, 0.278f, 0.443f, 1.00f); // #094771
 
-    c[ImGuiCol_Text]                 = textPrimary;
-    c[ImGuiCol_TextDisabled]         = textMuted;
-    c[ImGuiCol_WindowBg]             = bgPanel;
-    c[ImGuiCol_ChildBg]              = bgDark;
-    c[ImGuiCol_PopupBg]              = bgPanel;
-    c[ImGuiCol_Border]               = border;
-    c[ImGuiCol_BorderShadow]         = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_Text]         = textPrimary;
+    c[ImGuiCol_TextDisabled] = textMuted;
+    c[ImGuiCol_WindowBg]     = bgPanel;
+    c[ImGuiCol_ChildBg]      = bgDark;
+    c[ImGuiCol_PopupBg]      = bgPanel;
+    c[ImGuiCol_Border]       = border;
+    c[ImGuiCol_BorderShadow] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
 
-    c[ImGuiCol_FrameBg]              = bgInput;
-    c[ImGuiCol_FrameBgHovered]       = bgHover;
-    c[ImGuiCol_FrameBgActive]        = ImVec4(0.280f, 0.280f, 0.300f, 1.00f);
+    c[ImGuiCol_FrameBg]        = bgInput;
+    c[ImGuiCol_FrameBgHovered] = bgHover;
+    c[ImGuiCol_FrameBgActive]  = ImVec4(0.280f, 0.280f, 0.300f, 1.00f);
 
-    c[ImGuiCol_TitleBg]              = bgDark;
-    c[ImGuiCol_TitleBgActive]        = bgElevated;
-    c[ImGuiCol_TitleBgCollapsed]     = bgDark;
-    c[ImGuiCol_MenuBarBg]            = bgElevated;
+    c[ImGuiCol_TitleBg]          = bgDark;
+    c[ImGuiCol_TitleBgActive]    = bgElevated;
+    c[ImGuiCol_TitleBgCollapsed] = bgDark;
+    c[ImGuiCol_MenuBarBg]        = bgElevated;
 
     c[ImGuiCol_ScrollbarBg]          = ImVec4(0.118f, 0.118f, 0.118f, 0.60f);
     c[ImGuiCol_ScrollbarGrab]        = ImVec4(0.310f, 0.310f, 0.330f, 0.80f);
     c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.420f, 0.420f, 0.450f, 0.90f);
     c[ImGuiCol_ScrollbarGrabActive]  = ImVec4(0.520f, 0.520f, 0.550f, 1.00f);
 
-    c[ImGuiCol_CheckMark]            = accentHover;
-    c[ImGuiCol_SliderGrab]           = accent;
-    c[ImGuiCol_SliderGrabActive]     = accentHover;
+    c[ImGuiCol_CheckMark]        = accentHover;
+    c[ImGuiCol_SliderGrab]       = accent;
+    c[ImGuiCol_SliderGrabActive] = accentHover;
 
-    c[ImGuiCol_Button]               = bgInput;
-    c[ImGuiCol_ButtonHovered]        = bgHover;
-    c[ImGuiCol_ButtonActive]         = accent;
+    c[ImGuiCol_Button]        = bgInput;
+    c[ImGuiCol_ButtonHovered] = bgHover;
+    c[ImGuiCol_ButtonActive]  = accent;
 
-    c[ImGuiCol_Header]               = accentMuted;
-    c[ImGuiCol_HeaderHovered]        = accent;
-    c[ImGuiCol_HeaderActive]         = accentHover;
+    c[ImGuiCol_Header]        = accentMuted;
+    c[ImGuiCol_HeaderHovered] = accent;
+    c[ImGuiCol_HeaderActive]  = accentHover;
 
-    c[ImGuiCol_Separator]            = border;
-    c[ImGuiCol_SeparatorHovered]     = accent;
-    c[ImGuiCol_SeparatorActive]      = accentHover;
+    c[ImGuiCol_Separator]        = border;
+    c[ImGuiCol_SeparatorHovered] = accent;
+    c[ImGuiCol_SeparatorActive]  = accentHover;
 
-    c[ImGuiCol_ResizeGrip]           = ImVec4(0.30f, 0.30f, 0.33f, 0.40f);
-    c[ImGuiCol_ResizeGripHovered]    = accent;
-    c[ImGuiCol_ResizeGripActive]     = accentHover;
+    c[ImGuiCol_ResizeGrip]        = ImVec4(0.30f, 0.30f, 0.33f, 0.40f);
+    c[ImGuiCol_ResizeGripHovered] = accent;
+    c[ImGuiCol_ResizeGripActive]  = accentHover;
 
-    c[ImGuiCol_Tab]                  = bgElevated;
-    c[ImGuiCol_TabHovered]           = bgHover;
-    c[ImGuiCol_TabSelected]          = bgDark;
-    c[ImGuiCol_TabSelectedOverline]  = accent;
-    c[ImGuiCol_TabDimmed]            = bgPanel;
-    c[ImGuiCol_TabDimmedSelected]    = bgDark;
+    c[ImGuiCol_Tab]                 = bgElevated;
+    c[ImGuiCol_TabHovered]          = bgHover;
+    c[ImGuiCol_TabSelected]         = bgDark;
+    c[ImGuiCol_TabSelectedOverline] = accent;
+    c[ImGuiCol_TabDimmed]           = bgPanel;
+    c[ImGuiCol_TabDimmedSelected]   = bgDark;
 
-    c[ImGuiCol_TableHeaderBg]        = bgElevated;
-    c[ImGuiCol_TableBorderStrong]    = border;
-    c[ImGuiCol_TableBorderLight]     = ImVec4(0.20f, 0.20f, 0.22f, 0.80f);
-    c[ImGuiCol_TableRowBg]           = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-    c[ImGuiCol_TableRowBgAlt]        = ImVec4(1.0f, 1.0f, 1.0f, 0.025f);
+    c[ImGuiCol_TableHeaderBg]     = bgElevated;
+    c[ImGuiCol_TableBorderStrong] = border;
+    c[ImGuiCol_TableBorderLight]  = ImVec4(0.20f, 0.20f, 0.22f, 0.80f);
+    c[ImGuiCol_TableRowBg]        = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_TableRowBgAlt]     = ImVec4(1.0f, 1.0f, 1.0f, 0.025f);
 
-    c[ImGuiCol_TextSelectedBg]       = ImVec4(0.15f, 0.31f, 0.47f, 0.75f);
-    c[ImGuiCol_NavCursor]            = accent;
+    c[ImGuiCol_TextSelectedBg] = ImVec4(0.15f, 0.31f, 0.47f, 0.75f);
+    c[ImGuiCol_NavCursor]      = accent;
 }
 
 void setupModernFonts(float fontSize, float dpiScale)
@@ -131,8 +131,8 @@ void setupModernFonts(float fontSize, float dpiScale)
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     ImGuiIO& io = ImGui::GetIO();
 
-    const float scale        = (dpiScale > 0.0f) ? dpiScale : 1.0f;
-    const float scaledSize   = fontSize * scale;
+    const float scale      = (dpiScale > 0.0f) ? dpiScale : 1.0f;
+    const float scaledSize = fontSize * scale;
 
     ImFontConfig fontCfg;
     fontCfg.FontDataOwnedByAtlas = false;

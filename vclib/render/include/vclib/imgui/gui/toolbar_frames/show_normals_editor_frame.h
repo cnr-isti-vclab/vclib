@@ -8,9 +8,9 @@
 #ifndef VCL_IMGUI_GUI_TOOLBAR_FRAMES_SHOW_NORMALS_EDITOR_FRAME_H
 #define VCL_IMGUI_GUI_TOOLBAR_FRAMES_SHOW_NORMALS_EDITOR_FRAME_H
 
-#include "../editor_frame.h"
 #include "../../icons_codicons.h"
 #include "../../imgui_helpers.h"
+#include "../editor_frame.h"
 
 #include <vclib/render/editors/show_normals_editor.h>
 #include <vclib/space/core/color.h>

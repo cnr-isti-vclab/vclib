@@ -77,8 +77,9 @@ inline bool ToggleButton(
     const ImVec2& size = ImVec2(0, 0))
 {
     if (active) {
-        const ImVec4 activeCol = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
-        const ImVec4 hoverCol  = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
+        const ImVec4 activeCol =
+            ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+        const ImVec4 hoverCol = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
         ImGui::PushStyleColor(ImGuiCol_Button, activeCol);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hoverCol);
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, activeCol);

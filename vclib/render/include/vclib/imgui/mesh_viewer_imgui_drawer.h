@@ -245,7 +245,8 @@ private:
 
             // trackball
             bool trackballActive = Base::isTrackBallVisible();
-            if (ImGui::ToggleButton(ICON_CI_GLOBE "##Trackball", trackballActive)) {
+            if (ImGui::ToggleButton(
+                    ICON_CI_GLOBE "##Trackball", trackballActive)) {
                 Base::toggleTrackBallVisibility();
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
