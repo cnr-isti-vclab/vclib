@@ -9,7 +9,6 @@
 #define VCLIB_RENDER_TESTS_COMMON_TEST_APPLICATION_H
 
 #include <vclib/render/application.h>
-#include <vclib/render/drawable/drawable_object.h>
 
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
@@ -18,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <typeinfo>
 
 // The headless application shared by all the tests of an executable. It is
 // created at first use and destroyed when the test run ends, so the render
@@ -27,10 +27,9 @@ namespace detail {
 
 inline std::optional<vcl::HeadlessApplication> sTestApplication;
 
-// drawable objects shared by the tests (see shared_drawable_mesh.h): they keep
-// GPU resources, so they are released before the application
-inline std::map<std::string, std::shared_ptr<vcl::DrawableObject>>
-    sSharedDrawableObjects;
+// objects shared by the tests (see sharedObject()): they keep GPU resources,
+// so they are released before the application
+inline std::map<std::string, std::shared_ptr<void>> sSharedObjects;
 
 } // namespace detail
 
@@ -45,16 +44,45 @@ inline vcl::HeadlessApplication& testApplication()
     return *detail::sTestApplication;
 }
 
+/**
+ * @brief Returns the object of type T with the given key shared by all the
+ * tests of the executable, created by `create` at the first call only.
+ *
+ * Use it for objects that are expensive to build and keep GPU resources (e.g.
+ * drawable objects, environments): they survive between tests, and are
+ * released before the shared application.
+ *
+ * @param[in] key: The key of the object, among the objects of type T.
+ * @param[in] create: Returns a std::shared_ptr<T> to the new object.
+ * @return The shared object.
+ */
+template<typename T, typename CreateFunction>
+std::shared_ptr<T> sharedObject(const std::string& key, CreateFunction&& create)
+{
+    // the object keeps GPU resources, which need the shared application
+    testApplication();
+
+    const std::string typedKey = std::string(typeid(T).name()) + ':' + key;
+
+    auto& objects = detail::sSharedObjects;
+    auto  it      = objects.find(typedKey);
+    if (it == objects.end()) {
+        std::shared_ptr<T> object = create();
+        it = objects.emplace(typedKey, std::move(object)).first;
+    }
+    return std::static_pointer_cast<T>(it->second);
+}
+
 class TestApplicationListener : public Catch::EventListenerBase
 {
 public:
     using Catch::EventListenerBase::EventListenerBase;
 
-    // releases the shared drawable objects, then destroys the application,
-    // which shuts down the render context, while main() is still running
+    // releases the shared objects, then destroys the application, which
+    // shuts down the render context, while main() is still running
     void testRunEnded(const Catch::TestRunStats&) override
     {
-        detail::sSharedDrawableObjects.clear();
+        detail::sSharedObjects.clear();
         detail::sTestApplication.reset();
     }
 };

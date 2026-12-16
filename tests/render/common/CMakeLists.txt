@@ -10,7 +10,7 @@ project(common)
 set(HEADERS
     opengl2_textures.h
     run_render_test.h
-    shared_drawable_mesh.h
+    shared_objects.h
     test_application.h
     window_test.h
 )
