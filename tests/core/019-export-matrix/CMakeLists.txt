@@ -16,6 +16,7 @@ set(SOURCES
     export_geometry.cpp
     export_normals_selection.cpp
     export_sentinels_bimap.cpp
+    matrix_map.cpp
 )
 
 vclib_add_test(
