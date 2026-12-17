@@ -745,6 +745,11 @@ private:
             const uint size = img.width() * img.height();
             assert(size > 0);
 
+            // the sampler decodes sRGB textures to linear values before
+            // filtering them, and filters the other textures as they are: the
+            // mips are averaged in the same space
+            const bool isSRGB = img.colorSpace() == Image::ColorSpace::SRGB;
+
             uint sizeWithMips = bimg::imageGetSize(
                                     nullptr,
                                     img.width(),
@@ -802,7 +807,8 @@ private:
                             1,            // depth, always 1 for 2D textures
                             srcWidth * 4, // input pitch
                             dstWidth * 4, // output pitch
-                            source        // input location
+                            source,       // input location
+                            isSRGB        // decode sRGB before averaging
                         );
                     }
 
@@ -813,7 +819,7 @@ private:
 
             uint64_t flags = BGFX_TEXTURE_NONE | BGFX_SAMPLER_NONE;
 
-            if (img.colorSpace() == Image::ColorSpace::SRGB)
+            if (isSRGB)
                 flags |= BGFX_TEXTURE_SRGB;
 
             Texture tex;
