@@ -45,8 +45,10 @@ public:
     void create(uint size, ushort flags = BGFX_BUFFER_NONE)
     {
         destroy();
-        if (size != 0)
+        if (size != 0) {
+            Context::instance(); // creates the context, if not done yet
             mHandle = bgfx::createDynamicIndexBuffer(size, flags);
+        }
     }
 
     void update(uint startIndex, const bgfx::Memory* data)

@@ -8,6 +8,8 @@
 #ifndef VCL_IMGUI_GUI_TOOLBAR_FRAMES_INFO_EDITOR_FRAME_H
 #define VCL_IMGUI_GUI_TOOLBAR_FRAMES_INFO_EDITOR_FRAME_H
 
+#include "../../icons_codicons.h"
+#include "../../imgui_helpers.h"
 #include "../editor_frame.h"
 
 #include <vclib/render/editors/info_editor.h>
@@ -37,14 +39,14 @@ public:
             return;
 
         bool active = mEditor->isActive();
-        if (ImGui::Button(active ? "[ I ]" : "  I  ")) {
+        if (ImGui::ToggleButton(ICON_CI_INFO "##Info", active)) {
             mEditor->setActive(!active);
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Info Tool");
 
         ImGui::SameLine(0, 2);
-        if (ImGui::Button("v##InfoSettings")) {
+        if (ImGui::Button(ICON_CI_CHEVRON_DOWN "##InfoSettings")) {
             ImGui::OpenPopup("##InfoSettingsPopup");
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
@@ -63,8 +65,7 @@ private:
 
         // Highlight width
         float thickness = sts.thickness;
-        ImGui::Text("Highlight Width:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Highlight Width:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::SliderFloat(
                 "##InfoThickness", &thickness, 1.0f, 10.0f, "%.1f")) {
@@ -73,8 +74,7 @@ private:
         }
 
         // Highlight color
-        ImGui::Text("Highlight Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Highlight Color:");
         ImGui::ColorEdit4(
             "##InfoColor",
             [&] { return sts.color; },
@@ -85,8 +85,7 @@ private:
             ImGuiColorEditFlags_NoInputs);
         // Text Size
         int textSize = sts.textSize;
-        ImGui::Text("Text Size:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Text Size:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::SliderInt("##InfoTextSize", &textSize, 5, 100)) {
             sts.textSize = textSize;
@@ -94,8 +93,7 @@ private:
         }
 
         // Text Color
-        ImGui::Text("Text Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Text Color:");
         ImGui::ColorEdit4(
             "##InfoTextColor",
             [&] { return sts.textColor; },

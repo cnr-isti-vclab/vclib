@@ -28,32 +28,10 @@
 namespace vcl {
 
 /**
- * @brief The Canvas class describes a canvas on which opengl2 can draw.
+ * @brief Canvas that draws into the window manager's current OpenGL context.
  *
- * Its usage requires to have a window object that can be used to initialize
- * the canvas. The window object is not managed by the Canvas class, and can be
- * managed by any of the windowing systems or libraries that allow to retrieve
- * the native window handle (e.g. Qt, GLFW...).
- *
- * You can create your custom bgfx canvas class by inheriting from this class
- * and passing to the constructor the native window handle and the window size.
- * Alternatively to the constructor, you can also use the init() method to
- * initialize the canvas (if the required parameters are not available at
- * construction time).
- *
- * This class does not provide a render loop, that must be implemented in one of
- * the derived classes. The render loop must call the frame() member function at
- * the end of each frame, after all the bgfx rendering commands have been
- * issued.
- *
- * The opengl2 rendering code should be implemented in the virtual member
- * function draw(), that must be reimplemented in the derived classes. This
- * method is called by the frame() method (that must be called in the render
- * loop).
- *
- * The class provides two important member functions:
- * - frame(): this function must be called by the derived classes at the end of
- * each frame, after all the opengl2 rendering commands have been issued;
+ * Construction stores the initial viewport size. RenderApp calls onInit()
+ * when the context is ready and onPaint() to draw each frame.
  */
 template<typename DerivedRenderApp>
 class CanvasOpenGL2
@@ -66,9 +44,9 @@ protected:
 public:
     using CallbackReadBuffer = ReadBufferTypes::CallbackReadBuffer;
 
-private:
-    void* mWinId = nullptr;
+    static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;
 
+private:
     Point2<uint> mSize = {0, 0};
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
@@ -78,13 +56,12 @@ private:
 
 public:
     CanvasOpenGL2(
-        void*                       winId,
-        uint                        width,
-        uint                        height,
-        void*                       displayId = nullptr,
-        vcl::NativeWindowHandleType windowType =
-            vcl::NativeWindowHandleType::DEFAULT) :
-            mWinId(winId), mSize(width, height)
+        void*,
+        uint width,
+        uint height,
+        void*                       = nullptr,
+        vcl::NativeWindowHandleType = vcl::NativeWindowHandleType::DEFAULT) :
+            mSize(width, height)
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
@@ -100,11 +77,6 @@ public:
     void setDefaultClearColor(const Color& color)
     {
         mDefaultClearColor = color;
-        glClearColor(
-            mDefaultClearColor.redF(),
-            mDefaultClearColor.greenF(),
-            mDefaultClearColor.blueF(),
-            mDefaultClearColor.alphaF());
     }
 
     /**
@@ -137,16 +109,31 @@ public:
      * Initialization is requires in some backends+window manager combinations,
      * and therefore it must be implemented (also if empty) in every Canvas
      * class.
+     *
+     * The OpenGL state of the canvas (viewport and clear color) is set at each
+     * paint instead: the window manager may give the window a new context
+     * (e.g. Qt, when a widget changes top-level window).
      */
-    void onInit()
-    {
-        glViewport(0, 0, mSize.x(), mSize.y());
-        glClearColor(
-            mDefaultClearColor.redF(),
-            mDefaultClearColor.greenF(),
-            mDefaultClearColor.blueF(),
-            mDefaultClearColor.alphaF());
-    }
+    void onInit() {}
+
+    /**
+     * @brief Automatically called by the DerivedRenderApp when the window is
+     * closed, before the native window is destroyed. The canvas does not own
+     * any OpenGL resource, therefore there is nothing to release.
+     */
+    void onClose() {}
+
+    /**
+     * @brief Automatically called by the DerivedRenderApp when the window's
+     * native surface is hidden. No-op for OpenGL2.
+     */
+    void onSurfaceHidden() {}
+
+    /**
+     * @brief Automatically called by the DerivedRenderApp when the window's
+     * native surface is shown. No-op for OpenGL2.
+     */
+    void onSurfaceShown(void*) {}
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window
@@ -154,11 +141,7 @@ public:
      * @param width
      * @param height
      */
-    void onResize(uint width, uint height)
-    {
-        mSize = {width, height};
-        glViewport(0, 0, width, height);
-    }
+    void onResize(uint width, uint height) { mSize = {width, height}; }
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window asks
@@ -166,6 +149,12 @@ public:
      */
     void onPaint()
     {
+        glViewport(0, 0, mSize.x(), mSize.y());
+        glClearColor(
+            mDefaultClearColor.redF(),
+            mDefaultClearColor.greenF(),
+            mDefaultClearColor.blueF(),
+            mDefaultClearColor.alphaF());
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
         // if depth requested, read it

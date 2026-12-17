@@ -94,7 +94,6 @@ public:
             stats->numDraw,
             stats->numCompute,
             stats->numBlit);
-        ImGui::Text("Backbuffer size: %d x %d", stats->width, stats->height);
         if (stats->gpuMemoryUsed > 0) {
             ImGui::Text(
                 "GPU mem: %d / %d MB",
@@ -140,15 +139,18 @@ public:
             mFrameTimes.begin(), mFrameTimes.begin() + 1, mFrameTimes.end());
         mFrameTimes.back() = io.Framerate;
 
-        // Display ImGui information
+        // Display ImGui + Canvas information
+        // size of the canvas framebuffer (bgfx::Stats::width and height are the
+        // size of the bgfx main swap chain, not of the canvas one)
+        const auto canvasSize = DerivedDrawer::DRW::canvasSize(derived());
         ImGui::Text(
             "Display size: %g x %g", io.DisplaySize.x, io.DisplaySize.y);
         ImGui::Text(
             "Framebuffer scale: %g x %g",
             io.DisplayFramebufferScale.x,
             io.DisplayFramebufferScale.y);
+        ImGui::Text("Canvas size: %u x %u", canvasSize.x(), canvasSize.y());
         ImGui::Separator();
-
         // Display framerate plot
         ImGui::PlotLines(
             "FPS",
@@ -165,6 +167,12 @@ public:
             "%.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
 
         ImGui::End();
+    }
+
+private:
+    const auto* derived() const
+    {
+        return static_cast<const DerivedDrawer*>(this);
     }
 };
 

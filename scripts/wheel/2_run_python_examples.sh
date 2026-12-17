@@ -14,8 +14,12 @@ if [ -f "$VENV_ACTIVATE" ]; then
         source "$VENV_ACTIVATE"
 
         FAILED=()
-        for f in examples/bindings/core/*.py; do
+        for f in examples/bindings/core/*.py examples/bindings/render/*.py; do
             [ -e "$f" ] || continue
+            if [ "$f" = "examples/bindings/render/999-misc.py" ]; then
+                printf "=== Skipping GUI example %s ===\n\n" "$f"
+                continue
+            fi
             printf "=== Running %s ===\n" "$f"
             if ! python "$f"; then
                 FAILED+=("$f")

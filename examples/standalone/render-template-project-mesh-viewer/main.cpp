@@ -7,6 +7,7 @@
 
 #include <iostream>
 
+#include <vclib/glfw/application.h>
 #include <vclib/glfw/viewer_window.h>
 
 #include <vclib/algorithms.h>
@@ -17,6 +18,10 @@ int main(int argc, char** argv)
 {
     std::cout << "=== VCLib Standalone Render Example: Mesh Viewer ==="
               << std::endl;
+
+    // The application must be created before any window: it runs the event
+    // loop
+    vcl::glfw::Application app(argc, argv);
 
     // Create the GLFW viewer window
     vcl::glfw::ViewerWindow window("VCLib Standalone Mesh Viewer");
@@ -42,9 +47,9 @@ int main(int argc, char** argv)
     // Automatically fit the camera to show the whole scene
     window.fitScene();
 
-    // Show the window and start the render loop
+    // Show the window and run the render loop until it is closed
     std::cout << "Starting viewer..." << std::endl;
     window.show();
 
-    return 0;
+    return app.exec();
 }

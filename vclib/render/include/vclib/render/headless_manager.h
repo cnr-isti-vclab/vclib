@@ -35,7 +35,6 @@ class HeadlessManager
     uint        mWidth;
     uint        mHeight;
     bool        mUpdateRequested = false;
-    bool        mInitialized     = false;
 
 public:
     /**
@@ -51,6 +50,8 @@ public:
      * DerivedRenderApp class.
      */
     static const uint WINDOW_MANAGER_ID = WindowManagerId::HEADLESS;
+
+    static constexpr bool DEFER_RENDER_INIT = false;
 
     /**
      * @brief Constructs a HeadlessManager with default dimensions.
@@ -119,27 +120,13 @@ public:
     }
 
     /**
-     * @brief Initializes the render application.
-     */
-    void init()
-    {
-        if (!mInitialized) {
-            DerivedRenderApp::WM::init(derived());
-            mInitialized = true;
-        }
-    }
-
-    /**
      * @brief Runs the headless rendering loop.
      *
-     * It initializes the render application and continuously calls paint()
-     * as long as an update is requested. This allows rendering to continue
-     * until the application finishes its tasks (e.g., taking a screenshot).
+     * It calls paint() as long as an update is requested, allowing pending
+     * tasks such as screenshot readback to finish.
      */
     void show()
     {
-        init();
-
         mUpdateRequested = true;
 
         // Loop runs as long as an update is requested by the application.
@@ -231,6 +218,12 @@ public:
     {
         DerivedRenderApp::WM::setModifiers(derived(), modifiers);
     }
+
+    /**
+     * @brief Calls `fn()` directly (headless windows have no thread-local
+     * rendering context to make current).
+     */
+    void runInRenderContext(auto&& fn) { fn(); }
 
     /**
      * @brief Toggles continuous redraw mode.

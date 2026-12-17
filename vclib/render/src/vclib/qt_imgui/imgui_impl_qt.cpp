@@ -9,6 +9,7 @@
 #include <vclib/qt_imgui/imgui_impl_qt.h>
 
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QEvent>
 #include <QKeyEvent>
 
@@ -60,9 +61,66 @@ static int ImGui_ImplQt_MouseButtonToImGuiButton(int button)
     return ImGuiMouseButton_COUNT;
 }
 
-static ImGuiKey ImGui_ImplQt_KeyToImGuiKey(int keycode)
+// ImGui wants the physical modifier keys (with io.ConfigMacOSXBehaviors it
+// swaps Cmd and Ctrl itself), while on macOS Qt reports the Command key as
+// Control and the Control key as Meta, unless Qt::AA_MacDontSwapCtrlAndMeta is
+// set.
+static bool ImGui_ImplQt_CtrlIsCommand()
 {
-    switch (keycode) {
+#ifdef Q_OS_MACOS
+    return !QCoreApplication::testAttribute(Qt::AA_MacDontSwapCtrlAndMeta);
+#else
+    return false;
+#endif
+}
+
+// Qt reports the same key for the left and the right modifier keys: the side
+// is read from the native key code that the Qt platform plugin stores in the
+// event
+static bool ImGui_ImplQt_IsRightKey(const QKeyEvent* event)
+{
+#if defined(Q_OS_MACOS)
+    // virtual key code (kVK_Right* in HIToolbox/Events.h)
+    switch (event->nativeVirtualKey()) {
+    case 0x3C: // kVK_RightShift
+    case 0x3E: // kVK_RightControl
+    case 0x3D: // kVK_RightOption
+    case 0x36: // kVK_RightCommand
+        return true;
+    default: return false;
+    }
+#elif defined(Q_OS_WIN)
+    // Qt sets bit 0x100 in the scan code for extended keys
+    switch (event->nativeScanCode()) {
+    case 0x0036: // right Shift
+    case 0x011D: // right Ctrl
+    case 0x0138: // right Alt
+    case 0x015C: // right Windows
+        return true;
+    default: return false;
+    }
+#else
+    // X11 and Wayland: XKB key symbol
+    switch (event->nativeVirtualKey()) {
+    case 0xffe2: // XKB_KEY_Shift_R
+    case 0xffe4: // XKB_KEY_Control_R
+    case 0xffe8: // XKB_KEY_Meta_R
+    case 0xffea: // XKB_KEY_Alt_R
+    case 0xffec: // XKB_KEY_Super_R
+        return true;
+    default: return false;
+    }
+#endif
+}
+
+static ImGuiKey ImGui_ImplQt_KeyToImGuiKey(const QKeyEvent* event)
+{
+    const bool     right = ImGui_ImplQt_IsRightKey(event);
+    const bool     cmd   = ImGui_ImplQt_CtrlIsCommand();
+    const ImGuiKey ctrl  = right ? ImGuiKey_RightCtrl : ImGuiKey_LeftCtrl;
+    const ImGuiKey super = right ? ImGuiKey_RightSuper : ImGuiKey_LeftSuper;
+
+    switch (event->key()) {
     case Qt::Key_Tab: return ImGuiKey_Tab;
     case Qt::Key_Left: return ImGuiKey_LeftArrow;
     case Qt::Key_Right: return ImGuiKey_RightArrow;
@@ -78,11 +136,14 @@ static ImGuiKey ImGui_ImplQt_KeyToImGuiKey(int keycode)
     case Qt::Key_Space: return ImGuiKey_Space;
     case Qt::Key_Enter: return ImGuiKey_Enter;
     case Qt::Key_Escape: return ImGuiKey_Escape;
-    case Qt::Key_Control: return ImGuiKey_LeftCtrl;
-    case Qt::Key_Shift: return ImGuiKey_LeftShift;
-    case Qt::Key_Alt: return ImGuiKey_LeftAlt;
-    case Qt::Key_Meta: return ImGuiKey_LeftSuper;
-    // TODO: for right side keys we should use native scan codes
+    case Qt::Key_Control: return cmd ? super : ctrl;
+    case Qt::Key_Meta: return cmd ? ctrl : super;
+    case Qt::Key_Shift: return right ? ImGuiKey_RightShift : ImGuiKey_LeftShift;
+    case Qt::Key_Alt: return right ? ImGuiKey_RightAlt : ImGuiKey_LeftAlt;
+    // X11 and Wayland: AltGr is the right Alt key, Super a separate key
+    case Qt::Key_AltGr: return ImGuiKey_RightAlt;
+    case Qt::Key_Super_L: return ImGuiKey_LeftSuper;
+    case Qt::Key_Super_R: return ImGuiKey_RightSuper;
     case Qt::Key_Menu: return ImGuiKey_Menu;
     case Qt::Key_0: return ImGuiKey_0;
     case Qt::Key_1: return ImGuiKey_1;
@@ -169,13 +230,58 @@ static ImGuiKey ImGui_ImplQt_KeyToImGuiKey(int keycode)
     return ImGuiKey_None;
 }
 
+// ImGui derives io.KeyCtrl, io.KeyShift, ... and the shortcuts from the
+// ImGuiMod_* keys, not from the left/right modifier keys
+#ifdef Q_OS_MACOS
+// the key of the same modifier on the other side, or ImGuiKey_None
+static ImGuiKey ImGui_ImplQt_OtherSideKey(ImGuiKey key)
+{
+    switch (key) {
+    case ImGuiKey_LeftShift: return ImGuiKey_RightShift;
+    case ImGuiKey_RightShift: return ImGuiKey_LeftShift;
+    case ImGuiKey_LeftCtrl: return ImGuiKey_RightCtrl;
+    case ImGuiKey_RightCtrl: return ImGuiKey_LeftCtrl;
+    case ImGuiKey_LeftAlt: return ImGuiKey_RightAlt;
+    case ImGuiKey_RightAlt: return ImGuiKey_LeftAlt;
+    case ImGuiKey_LeftSuper: return ImGuiKey_RightSuper;
+    case ImGuiKey_RightSuper: return ImGuiKey_LeftSuper;
+    default: return ImGuiKey_None;
+    }
+}
+#endif
+
+static void ImGui_ImplQt_AddKeyEvent(const QKeyEvent* event, bool press)
+{
+    ImGuiIO&       io  = ImGui::GetIO();
+    const ImGuiKey key = ImGui_ImplQt_KeyToImGuiKey(event);
+    io.AddKeyEvent(key, press);
+#ifdef Q_OS_MACOS
+    // Qt sends the events of a modifier key only when the modifier changes:
+    // with both Shift keys down, the press of the second key and the release
+    // of the first one are not sent, and the release of the second key ends
+    // the press of the first one. The release of a modifier releases both its
+    // keys.
+    if (!press) {
+        const ImGuiKey other = ImGui_ImplQt_OtherSideKey(key);
+        if (other != ImGuiKey_None)
+            io.AddKeyEvent(other, false);
+    }
+#endif
+}
+
 static void ImGui_ImplQt_UpdateKeyboardModifiers(Qt::KeyboardModifiers mods)
 {
+    const bool cmd = ImGui_ImplQt_CtrlIsCommand();
+    const bool ctrl =
+        mods.testFlag(cmd ? Qt::MetaModifier : Qt::ControlModifier);
+    const bool super =
+        mods.testFlag(cmd ? Qt::ControlModifier : Qt::MetaModifier);
+
     ImGuiIO& io = ImGui::GetIO();
-    io.AddKeyEvent(ImGuiKey_ModCtrl, mods.testFlag(Qt::ControlModifier));
-    io.AddKeyEvent(ImGuiKey_ModShift, mods.testFlag(Qt::ShiftModifier));
-    io.AddKeyEvent(ImGuiKey_ModAlt, mods.testFlag(Qt::AltModifier));
-    io.AddKeyEvent(ImGuiKey_ModSuper, mods.testFlag(Qt::MetaModifier));
+    io.AddKeyEvent(ImGuiMod_Ctrl, ctrl);
+    io.AddKeyEvent(ImGuiMod_Shift, mods.testFlag(Qt::ShiftModifier));
+    io.AddKeyEvent(ImGuiMod_Alt, mods.testFlag(Qt::AltModifier));
+    io.AddKeyEvent(ImGuiMod_Super, super);
 }
 
 static void ImGui_ImplQt_UpdateFocusEvent(bool focused)
@@ -234,10 +340,25 @@ static void ImGui_ImplQt_UpdateMouseCursor()
 
 class ImGuiQtEventFilter : public QObject
 {
-    using QObject::QObject;
+    // the ImGui context of the widget: each ImGuiDrawer has its own context,
+    // and when an event arrives the current one may belong to another widget
+    ImGuiContext* mContext = nullptr;
+
+public:
+    ImGuiQtEventFilter(ImGuiContext* context) : mContext(context) {}
 
 protected:
     bool eventFilter(QObject* obj, QEvent* event) override
+    {
+        ImGuiContext* previous = ImGui::GetCurrentContext();
+        ImGui::SetCurrentContext(mContext);
+        const bool block = filterEvent(obj, event);
+        ImGui::SetCurrentContext(previous);
+        return block;
+    }
+
+private:
+    bool filterEvent(QObject* obj, QEvent* event)
     {
         static const bool BLOCK_EVENTS = false;
 
@@ -252,8 +373,7 @@ protected:
                 QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
                 const bool press    = (event->type() == QEvent::KeyPress);
                 ImGui_ImplQt_UpdateKeyboardModifiers(keyEvent->modifiers());
-                io.AddKeyEvent(
-                    ImGui_ImplQt_KeyToImGuiKey(keyEvent->key()), press);
+                ImGui_ImplQt_AddKeyEvent(keyEvent, press);
                 if (press && !keyEvent->text().isEmpty()) {
                     io.AddInputCharactersUTF8(
                         keyEvent->text().toUtf8().constData());
@@ -265,6 +385,7 @@ protected:
                 QMouseEvent* mouseEvent = static_cast<QMouseEvent*>(event);
                 const auto   button     = mouseEvent->button();
                 const bool press = (event->type() == QEvent::MouseButtonPress);
+                ImGui_ImplQt_UpdateKeyboardModifiers(mouseEvent->modifiers());
                 io.AddMouseButtonEvent(
                     ImGui_ImplQt_MouseButtonToImGuiButton(button), press);
                 return BLOCK_EVENTS;
@@ -272,6 +393,7 @@ protected:
             case QEvent::MouseButtonDblClick: {
                 QMouseEvent* mouseEvent = static_cast<QMouseEvent*>(event);
                 const auto   button     = mouseEvent->button();
+                ImGui_ImplQt_UpdateKeyboardModifiers(mouseEvent->modifiers());
                 io.AddMouseButtonEvent(
                     ImGui_ImplQt_MouseButtonToImGuiButton(button), true);
                 return BLOCK_EVENTS;
@@ -284,7 +406,8 @@ protected:
             }
             case QEvent::Wheel: {
                 QWheelEvent* wheelEvent = static_cast<QWheelEvent*>(event);
-                QPointF      wheel(
+                ImGui_ImplQt_UpdateKeyboardModifiers(wheelEvent->modifiers());
+                QPointF wheel(
                     wheelEvent->angleDelta().x() / 120.0f,
                     wheelEvent->angleDelta().y() / 120.0f);
                 io.AddMouseWheelEvent(wheel.x(), wheel.y());
@@ -357,9 +480,10 @@ bool ImGui_ImplQt_Init(QWidget* widget)
         bd                         = IM_NEW(ImGui_ImplQt_Data)();
         io.BackendPlatformUserData = (void*) bd;
     }
-    // store widget and install event filter
-    bd->Widget      = widget; // TODO: handle multiple widgets
-    bd->EventFilter = new ImGuiQtEventFilter();
+    // store widget and install event filter: each widget has its own ImGui
+    // context, and so its own backend data
+    bd->Widget      = widget;
+    bd->EventFilter = new ImGuiQtEventFilter(ImGui::GetCurrentContext());
     widget->setMouseTracking(true);
     widget->installEventFilter(bd->EventFilter);
 
@@ -380,6 +504,7 @@ void ImGui_ImplQt_Shutdown()
         bd->Widget->removeEventFilter(bd->EventFilter);
         delete bd->EventFilter;
     }
+    ImGui::GetMainViewport()->PlatformHandle = nullptr;
     IM_DELETE(bd);
     ImGui::GetIO().BackendPlatformUserData = nullptr;
 }

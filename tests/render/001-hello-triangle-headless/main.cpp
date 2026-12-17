@@ -6,6 +6,7 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "../../../examples/render/00-hello-triangle-bgfx-common/hello_triangle_drawer.h"
+#include "test_application.h"
 
 #include <vclib/render/canvas.h>
 #include <vclib/render/headless_manager.h>
@@ -24,6 +25,9 @@ using WindowHeadless =
 
 TEST_CASE("Headless Triangle Rendering")
 {
+    // the render context is shut down when the test run ends
+    testApplication();
+
     WindowHeadless app("Hello Triangle Headless Test");
 
     // Capture the screenshot

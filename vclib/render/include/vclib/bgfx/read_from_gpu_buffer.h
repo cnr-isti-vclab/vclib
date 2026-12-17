@@ -49,6 +49,11 @@ namespace vcl::detail {
  * In both cases, performRead() delivers results via the stored callback once
  * the GPU data is available, and resets the object so it can be submitted
  * again.
+ *
+ * bgfx writes the read data into the memory of this object when it executes
+ * the submitted frame, possibly on its render thread: a submitted object must
+ * be neither destroyed nor reassigned before the data is available (see
+ * isAvailable()).
  */
 class ReadFromGPUBuffer
 {

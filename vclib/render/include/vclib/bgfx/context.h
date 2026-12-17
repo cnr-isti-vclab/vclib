@@ -16,6 +16,7 @@
 
 #include <bgfx/bgfx.h>
 
+#include <atomic>
 #include <functional>
 #include <mutex>
 #include <set>
@@ -50,9 +51,11 @@ class Context
 
     inline static uint sResetFlags = BGFX_RESET_VSYNC;
 
-    // singleton
-    inline static Context*   sInstancePtr = nullptr;
-    inline static std::mutex sMutex;
+    // singleton: the pointer is atomic because it is read without locking the
+    // mutex (instance() and isInitialized() are called everywhere, also while
+    // shutdown() holds the mutex, from the destructors of the static uniforms)
+    inline static std::atomic<Context*> sInstancePtr = nullptr;
+    inline static std::mutex            sMutex;
 
     std::vector<std::reference_wrapper<vcl::Uniform>> mStaticUniforms;
 
@@ -66,7 +69,23 @@ public:
     static bgfx::TextureFormat::Enum defaultDepthFormat();
 
     /**
+     * @brief The view reserved for the work that generates GPU resources once
+     * (e.g. the compute dispatches that build a DrawableEnvironment).
+     *
+     * It is the first view of every frame, so what it writes is ready for all
+     * the other views of the same frame: the resources can be built anywhere,
+     * also before or outside any canvas. requestViewId() never returns it.
+     */
+    static constexpr bgfx::ViewId RESOURCE_VIEW_ID = 0;
+
+    /**
      * @brief Return the context instance.
+     *
+     * If the context does not exist yet, it is created: on the given window,
+     * or headless if no window handle is given. Every vclib bgfx object calls
+     * it before creating GPU resources, so that they can be created before any
+     * window. Destroying them never creates the context: they release their
+     * resources only if the context is initialized (see isInitialized()).
      *
      * @param[in] windowHandle: The window handle.
      * @param[in] displayHandle: The display handle.
@@ -87,6 +106,20 @@ public:
 
     static bool isInitialized();
 
+    /**
+     * @brief Destroys the context and shuts down bgfx, releasing all the GPU
+     * resources. The Application classes call it in their destructor.
+     *
+     * vclib objects that still own bgfx resources may be destroyed afterwards,
+     * as long as no new context has been created in the meantime: they only
+     * invalidate their handles. Destroy them before creating a new context:
+     * bgfx reuses handle (and view id) values, so destroying them later would
+     * release resources of the new context.
+     */
+    // TODO: if needed, objects that outlive a context could be detected with a
+    // context generation number: incremented at each context creation, stored
+    // by each object when it creates its handles, and compared when it
+    // destroys them (if it differs, the handles are only invalidated).
     static void shutdown();
 
     static bgfx::RendererType::Enum renderType();

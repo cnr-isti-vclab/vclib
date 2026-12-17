@@ -39,6 +39,7 @@ public:
     {
         destroy();
 
+        Context::instance(); // creates the context, if not done yet
         mHandle = bgfx::createIndirectBuffer(num);
     }
 

@@ -8,6 +8,8 @@
 #ifndef VCL_IMGUI_GUI_TOOLBAR_FRAMES_BOUNDING_BOX_EDITOR_FRAME_H
 #define VCL_IMGUI_GUI_TOOLBAR_FRAMES_BOUNDING_BOX_EDITOR_FRAME_H
 
+#include "../../icons_codicons.h"
+#include "../../imgui_helpers.h"
 #include "../editor_frame.h"
 
 #include <vclib/render/editors/bounding_box_editor.h>
@@ -37,14 +39,14 @@ public:
             return;
 
         bool bbActive = mEditor->isActive();
-        if (ImGui::Button(bbActive ? "[BB]" : " BB ")) {
+        if (ImGui::ToggleButton(ICON_CI_PRIMITIVE_SQUARE "##BB", bbActive)) {
             mEditor->setActive(!bbActive);
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Show Bounding Box");
 
         ImGui::SameLine(0, 2);
-        if (ImGui::Button("v##BBSettings")) {
+        if (ImGui::Button(ICON_CI_CHEVRON_DOWN "##BBSettings")) {
             ImGui::OpenPopup("##BBSettingsPopup");
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
@@ -65,8 +67,7 @@ private:
         static const char* editModeNames[] = {
             "None", "Selected Object", "Visible Objects", "All Objects"};
         int currentMode = vcl::toUnderlying(sts.editMode);
-        ImGui::Text("Apply to:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Apply to:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::BeginCombo("##BBEditMode", editModeNames[currentMode])) {
             for (int n = 0; n < IM_ARRAYSIZE(editModeNames); n++) {
@@ -84,8 +85,7 @@ private:
 
         // Lines width
         float thickness = sts.thickness;
-        ImGui::Text("Lines Width:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Lines Width:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::SliderFloat(
                 "##BBThickness", &thickness, 1.0f, 10.0f, "%.1f")) {
@@ -94,8 +94,7 @@ private:
         }
 
         // Lines color
-        ImGui::Text("Lines Color:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Lines Color:");
         ImGui::ColorEdit4(
             "##BBColor",
             [&] { return sts.color; },

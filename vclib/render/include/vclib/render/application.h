@@ -31,6 +31,8 @@ namespace detail {
 class HeadlessApplication
 {
 public:
+    HeadlessApplication() = default;
+
     HeadlessApplication(int& /*argc*/, char** /*argv*/) {}
 
     ~HeadlessApplication()
@@ -89,8 +91,7 @@ using ApplicationT =
  * main event loop across different backends. For instance, when using Qt, this
  * instantiates a QApplication (with appropriate platform flags on Linux) and
  * exec() will block until the application closes.
- * For GLFW, viewer.show() handles the event loop directly, and exec() simply
- * returns 0.
+ * For GLFW, exec() runs the event loop until all the windows are closed.
  *
  * Example usage:
  * @code{.cpp}
@@ -109,6 +110,30 @@ using ApplicationT =
  * corresponding application class (e.g., qt::Application or glfw::Application).
  */
 using Application = ApplicationT<ApplicationType::DEFAULT>;
+
+/**
+ * @brief The HeadlessApplication class is the Application to use when
+ * rendering without any window (e.g. with HeadlessViewer or
+ * HeadlessMeshViewer).
+ *
+ * It does not run any event loop: its only purpose is to shut down the render
+ * context when it goes out of scope. Viewers and drawable objects may be
+ * destroyed before or after it, as long as no other application (i.e. a new
+ * context) is created in the meantime: after the shutdown, bgfx has already
+ * released their GPU resources, and destroying them does not touch the
+ * context.
+ *
+ * @code{.cpp}
+ * int main(int argc, char** argv) {
+ *     vcl::HeadlessApplication app(argc, argv);
+ *     vcl::HeadlessViewer viewer;
+ *     // ...
+ *     viewer.show();
+ *     return app.exec();
+ * }
+ * @endcode
+ */
+using HeadlessApplication = ApplicationT<ApplicationType::HEADLESS>;
 
 /**
  * @brief Utility function to retrieve the display ID of the current

@@ -13,6 +13,7 @@
 #include <vclib/render/drawable/abstract_drawable_mesh.h>
 
 #include <vclib/opengl2/drawable/draw_objects3.h>
+#include <vclib/opengl2/shared_context.h>
 
 #include <vclib/algorithms/mesh.h>
 #include <vclib/meshes.h>
@@ -78,6 +79,10 @@ class DrawableMeshOpenGL2 : public AbstractDrawableMesh, public MeshType
         static_cast<const MeshType&>(*this)};
 
     std::vector<uint> mTextID;
+    bool              mTexturesDirty = true;
+    // generation of the share group of the textures, see
+    // sharedOpenGLContextGeneration()
+    uint mTexturesGeneration = 0;
 
 public:
     DrawableMeshOpenGL2() = default;
@@ -105,7 +110,6 @@ public:
             AbstractDrawableMesh::name() = drawableMesh.name();
         }
         updateBuffers();
-        mMRS.setDefaultSettingsFromCapability();
     }
 
     DrawableMeshOpenGL2(DrawableMeshOpenGL2&& drawableMesh)
@@ -113,7 +117,15 @@ public:
         swap(drawableMesh);
     }
 
-    ~DrawableMeshOpenGL2() = default;
+    ~DrawableMeshOpenGL2()
+    {
+        // the textures belong to the share group of the contexts of the
+        // application, while the current context may be the one of another
+        // window, or none
+        forgetLostTextures();
+        if (!mTextID.empty())
+            runInSharedOpenGLContext([this] { unbindTextures(); });
+    }
 
     DrawableMeshOpenGL2& operator=(DrawableMeshOpenGL2 drawableMesh)
     {
@@ -128,6 +140,8 @@ public:
         MeshType::swap(other);
         swap(mMRD, other.mMRD);
         swap(mTextID, other.mTextID);
+        swap(mTexturesDirty, other.mTexturesDirty);
+        swap(mTexturesGeneration, other.mTexturesGeneration);
     }
 
     friend void swap(DrawableMeshOpenGL2& a, DrawableMeshOpenGL2& b)
@@ -136,6 +150,19 @@ public:
     }
 
     using AbstractDrawableMesh::boundingBox;
+
+    /**
+     * @brief Returns the OpenGL names of the textures of the mesh, uploaded
+     * when it is first drawn with a textured surface. The vector is empty
+     * before, and after the application whose share group holds them has been
+     * destroyed (see sharedOpenGLContextGeneration()).
+     */
+    std::vector<uint> textureNames() const
+    {
+        if (mTexturesGeneration != sharedOpenGLContextGeneration())
+            return {};
+        return mTextID;
+    }
 
     // AbstractDrawableMesh implementation
 
@@ -151,10 +178,10 @@ public:
             AbstractDrawableMesh::name() = MeshType::name();
         }
 
-        unbindTextures();
         mMRD.update(*this, buffersToUpdate);
         mMRS.setRenderCapabilityFrom(*this);
-        bindTextures();
+        if (buffersToUpdate[toUnderlying(MRI::Buffers::TEXTURES)])
+            mTexturesDirty = true;
     }
 
     const AbstractMeshProvider& meshProvider() const override
@@ -163,8 +190,6 @@ public:
     }
 
     // DrawableObject implementation
-
-    void init() override { bindTextures(); }
 
     void draw(const DrawObjectSettings& settings = {}) override
     {
@@ -414,6 +439,8 @@ private:
                 }
             }
             else if (mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX)) {
+                bindTextures();
+                glEnable(GL_TEXTURE_2D);
                 glShadeModel(GL_SMOOTH);
                 int n_tris = nt;
                 for (int tid = 0; tid < n_tris; ++tid) {
@@ -450,8 +477,11 @@ private:
                     glEnd();
                     glBindTexture(GL_TEXTURE_2D, 0);
                 }
+                glDisable(GL_TEXTURE_2D);
             }
             else if (mMRS.isSurface(MRI::Surface::COLOR_WEDGE_TEX)) {
+                bindTextures();
+                glEnable(GL_TEXTURE_2D);
                 int n_tris = nt;
                 for (int tid = 0; tid < n_tris; ++tid) {
                     int  tid_ptr  = 3 * tid;
@@ -487,6 +517,7 @@ private:
                     glEnd();
                     glBindTexture(GL_TEXTURE_2D, 0);
                 }
+                glDisable(GL_TEXTURE_2D);
             }
         }
 
@@ -509,11 +540,24 @@ private:
         }
     }
 
+    // Mesh construction and buffer updates can happen before a window is shown.
+    // Upload pending texture data during a textured render pass.
     void bindTextures()
     {
+        // the textures are uploaded again in the share group of another
+        // application
+        forgetLostTextures();
+        if (!mTexturesDirty)
+            return;
+
+        unbindTextures();
+        mTexturesDirty = false;
+        if (mMRD.textureCount() == 0)
+            return;
+
         mTextID.resize(mMRD.textureCount());
-        glEnable(GL_TEXTURE_2D);
         glGenTextures(mMRD.textureCount(), mTextID.data());
+        mTexturesGeneration = sharedOpenGLContextGeneration();
 
         for (uint i = 0; i < mMRD.textureCount(); i++) {
             glBindTexture(GL_TEXTURE_2D, mTextID[i]);
@@ -531,6 +575,18 @@ private:
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        }
+    }
+
+    // The textures of an application that has been destroyed are gone with
+    // its share group, and their names may belong to textures of the current
+    // application: forget them, without deleting them.
+    void forgetLostTextures()
+    {
+        if (!mTextID.empty() &&
+            mTexturesGeneration != sharedOpenGLContextGeneration()) {
+            mTextID.clear();
+            mTexturesDirty = true;
         }
     }
 
