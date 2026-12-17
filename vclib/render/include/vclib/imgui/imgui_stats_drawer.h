@@ -94,7 +94,7 @@ public:
             stats->numDraw,
             stats->numCompute,
             stats->numBlit);
-            if (stats->gpuMemoryUsed > 0) {
+        if (stats->gpuMemoryUsed > 0) {
             ImGui::Text(
                 "GPU mem: %d / %d MB",
                 int(stats->gpuMemoryUsed / (1024 * 1024)),
@@ -149,8 +149,7 @@ public:
             "Framebuffer scale: %g x %g",
             io.DisplayFramebufferScale.x,
             io.DisplayFramebufferScale.y);
-        ImGui::Text(
-            "Canvas size: %u x %u", canvasSize.x(), canvasSize.y());
+        ImGui::Text("Canvas size: %u x %u", canvasSize.x(), canvasSize.y());
         ImGui::Separator();
         // Display framerate plot
         ImGui::PlotLines(
