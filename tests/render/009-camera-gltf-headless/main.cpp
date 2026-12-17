@@ -5,8 +5,8 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#include "get_drawable_mesh.h"
 #include "run_render_test.h"
+#include "shared_objects.h"
 
 #include <vclib/io.h>
 
@@ -78,12 +78,11 @@ void checkCameraEqual(
 
 void setupDamagedHelmet(vcl::HeadlessMeshViewer& mv)
 {
-    auto mesh =
-        getDrawableMesh<vcl::TriMesh>("gltf/DamagedHelmet/DamagedHelmet.gltf");
-    auto settings = mesh.renderSettings();
-    settings.setSurface(vcl::MeshRenderInfo::Surface::COLOR_VERTEX_TEX);
-    mesh.setRenderSettings(settings);
-    mv.pushDrawableObject(std::move(mesh));
+    // the drawable mesh is built once and shared by all the renders
+    mv.pushDrawableObject(
+        sharedDrawableMesh<vcl::TriMesh>(
+            "gltf/DamagedHelmet/DamagedHelmet.gltf",
+            vcl::MeshRenderInfo::Surface::COLOR_VERTEX_TEX));
 }
 
 } // namespace

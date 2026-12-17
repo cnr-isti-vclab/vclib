@@ -15,6 +15,7 @@
 #include <vclib/bgfx/drawable/drawable_environment.h>
 #endif
 
+#include <optional>
 #include <string>
 
 // Render objects shared by all the tests of an executable (see sharedObject()):
@@ -26,19 +27,35 @@
  * loaded, and the drawable built with its GPU buffers and textures, at the
  * first call only.
  *
+ * If a surface option is given (e.g. a surface color mode), it is set in the
+ * render settings of the drawable: drawables of the same file with different
+ * surface options are different shared objects.
+ *
  * Push it into the viewer as it is. Tests that change the drawable must use
  * getDrawableMesh().
  *
  * @param[in] filename: The mesh file, relative to the example meshes path.
+ * @param[in] surface: The surface option to set, if any.
  * @return The shared drawable mesh.
  */
 template<vcl::MeshConcept MeshType>
 std::shared_ptr<vcl::DrawableObject> sharedDrawableMesh(
-    const std::string& filename)
+    const std::string&                          filename,
+    std::optional<vcl::MeshRenderInfo::Surface> surface = std::nullopt)
 {
-    return sharedObject<vcl::DrawableMesh<MeshType>>(filename, [&] {
-        return std::make_shared<vcl::DrawableMesh<MeshType>>(
+    std::string key = filename;
+    if (surface)
+        key += ":surface" + std::to_string(vcl::toUnderlying(*surface));
+
+    return sharedObject<vcl::DrawableMesh<MeshType>>(key, [&] {
+        auto mesh = std::make_shared<vcl::DrawableMesh<MeshType>>(
             getDrawableMesh<MeshType>(filename));
+        if (surface) {
+            auto settings = mesh->renderSettings();
+            settings.setSurface(*surface);
+            mesh->setRenderSettings(settings);
+        }
+        return mesh;
     });
 }
 
