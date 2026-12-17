@@ -17,6 +17,7 @@
 #include <vclib/render/render_app.h>
 #include <vclib/render/settings/viewer_settings.h>
 
+#include <memory>
 #include <ranges>
 
 namespace vcl {
@@ -355,6 +356,30 @@ public:
         sts.panoramaPath   = panorama;
         setViewerSettings(sts);
     }
+
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    /**
+     * @brief Returns the environment of the viewer, null if there is none.
+     */
+    const std::shared_ptr<const DrawableEnvironment>& environment() const
+    {
+        return mApp.environment();
+    }
+
+    /**
+     * @brief Sets the environment of the viewer, used from the next frame.
+     *
+     * The environment can be shared with other viewers, and swapped at any
+     * time without loading it again. The panorama path of the viewer settings
+     * becomes the one of the environment (empty if `env` is null).
+     *
+     * @param[in] env: The environment; null for no environment.
+     */
+    void setEnvironment(std::shared_ptr<const DrawableEnvironment> env)
+    {
+        mApp.setEnvironment(std::move(env));
+    }
+#endif // VCLIB_RENDER_BACKEND_BGFX
 
     /**
      * @brief Retrieves the current directional light.

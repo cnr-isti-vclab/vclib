@@ -136,9 +136,6 @@ void setupModernFonts(float fontSize, float dpiScale)
 
     ImFontConfig fontCfg;
     fontCfg.FontDataOwnedByAtlas = false;
-    fontCfg.OversampleH          = 2;
-    fontCfg.OversampleV          = 2;
-    fontCfg.PixelSnapH           = true;
 
     io.Fonts->AddFontFromMemoryTTF(
         const_cast<void*>(static_cast<const void*>(roboto_regular)),

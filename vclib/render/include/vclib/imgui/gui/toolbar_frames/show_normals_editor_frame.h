@@ -72,8 +72,7 @@ private:
         static const char* editModeNames[] = {
             "None", "Selected Object", "Visible Objects", "All Objects"};
         int currentMode = vcl::toUnderlying(sts.editMode);
-        ImGui::Text("Apply to:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Apply to:");
         ImGui::SetNextItemWidth(150);
         if (ImGui::BeginCombo("##SNEditMode", editModeNames[currentMode])) {
             for (int n = 0; n < IM_ARRAYSIZE(editModeNames); n++) {
@@ -123,8 +122,7 @@ private:
 
         // Length Ratio
         float lengthRatio = sts.normalLengthRatio;
-        ImGui::Text("Length Ratio:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Length Ratio:");
         ImGui::SetNextItemWidth(150);
         if (ImGui::SliderFloat(
                 "##SNLengthRatio", &lengthRatio, 0.0f, 1.0f, "%.2f")) {
@@ -134,8 +132,7 @@ private:
 
         // Lines width
         float thickness = sts.thickness;
-        ImGui::Text("Lines Width:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Lines Width:");
         ImGui::SetNextItemWidth(150);
         if (ImGui::SliderFloat(
                 "##SNThickness", &thickness, 1.0f, 10.0f, "%.1f")) {

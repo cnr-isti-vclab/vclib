@@ -6,8 +6,8 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "../../../examples/render/00-hello-triangle-bgfx-common/hello_triangle_drawer.h"
+#include "test_application.h"
 
-#include <vclib/render/application.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/headless_manager.h>
 #include <vclib/render/render_app.h>
@@ -25,8 +25,8 @@ using WindowHeadless =
 
 TEST_CASE("Headless Triangle Rendering")
 {
-    // shuts down the render context when the test ends, after the window
-    vcl::HeadlessApplication headlessApp;
+    // the render context is shut down when the test run ends
+    testApplication();
 
     WindowHeadless app("Hello Triangle Headless Test");
 
