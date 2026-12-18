@@ -904,10 +904,15 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::CNV
  *
  * The member functions of the RenderApp::DRW inner class can be called only by
  * the Drawer classes. For example, to call the canvasFrameBuffer member
- * function, the Drawer can call it in the following way:
+ * function, the Drawer can call it in the following way (see
+ * PlainDrawer::derived()):
  *
  * @code{.cpp}
  * RenderApp::DRW::canvasFrameBuffer(static_cast<RenderApp*>(this));
+ * @endcode
+ * or
+ * @code{.cpp}
+ * RenderApp::DRW::canvasFrameBuffer(derived());
  * @endcode
  */
 template<

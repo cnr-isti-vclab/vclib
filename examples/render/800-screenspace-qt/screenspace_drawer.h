@@ -32,6 +32,9 @@ class ScreenSpaceDrawer : public vcl::PlainDrawer<DerivedRenderApp>
     vcl::ScreenSpaceLines mLinesISVC;
     vcl::ScreenSpaceLines mLinesISLC;
 
+protected:
+    using vcl::PlainDrawer<DerivedRenderApp>::derived;
+
 public:
     ScreenSpaceDrawer(vcl::uint width = 1024, vcl::uint height = 768)
     {
@@ -230,7 +233,7 @@ public:
         vcl::Color backgroundColor = vcl::Color::Gray;
 
         DerivedRenderApp::DRW::setCanvasDefaultClearColor(
-            static_cast<DerivedRenderApp*>(this), backgroundColor);
+            derived(), backgroundColor);
 
         mBox.init();
     }

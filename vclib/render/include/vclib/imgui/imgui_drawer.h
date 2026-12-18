@@ -43,6 +43,8 @@ namespace vcl::imgui {
 template<typename DerivedRenderApp>
 class ImGuiDrawer : public BlockerEventDrawer<DerivedRenderApp>
 {
+    using Base = BlockerEventDrawer<DerivedRenderApp>;
+
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     bgfx::ViewId mImguiViewId = BGFX_INVALID_VIEW;
 #endif
@@ -52,6 +54,7 @@ class ImGuiDrawer : public BlockerEventDrawer<DerivedRenderApp>
 
 protected:
     using DRA = DerivedRenderApp;
+    using Base::derived;
 
 public:
     ImGuiDrawer()
@@ -170,8 +173,7 @@ public:
         ImGui_ImplOpenGL2_NewFrame();
 #elif defined(VCLIB_RENDER_BACKEND_BGFX)
         (void) viewId;
-        bgfx::setViewFrameBuffer(
-            mImguiViewId, static_cast<DerivedRenderApp*>(this)->frameBuffer());
+        bgfx::setViewFrameBuffer(mImguiViewId, derived()->frameBuffer());
         ImGui_ImplBgfx_NewFrame(mImguiViewId);
 #endif // VCLIB_RENDER_BACKEND_*
 #ifdef VCLIB_WITH_GLFW
@@ -266,10 +268,6 @@ protected:
     bool isWindowMinimized() const { return derived()->isMinimized(); }
 
 private:
-    auto* derived() { return static_cast<DRA*>(this); }
-
-    const auto* derived() const { return static_cast<const DRA*>(this); }
-
     bool wantCapture(bool mouse = true)
     {
         ImGui::SetCurrentContext(mContext);

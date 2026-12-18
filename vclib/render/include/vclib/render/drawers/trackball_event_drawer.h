@@ -409,6 +409,8 @@ public:
     }
 
 protected:
+    using Base::derived;
+
     bool isDragging() const { return mTrackball.isDragging(); }
 
     TrackballMotionType currentMotion() const
@@ -416,7 +418,7 @@ protected:
         return mTrackball.currentMotion();
     }
 
-    void requestUpdate() { static_cast<DerivedRenderApp*>(this)->update(); }
+    void requestUpdate() { derived()->update(); }
 
 private:
     void resizeViewer(uint w, uint h)

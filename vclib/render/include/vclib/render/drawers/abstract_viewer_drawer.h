@@ -60,6 +60,8 @@ private:
     };
 
 protected:
+    using Base::derived;
+
     /// @brief Manages the history of undoable actions performed in the viewer.
     UndoRedoStack mUndoRedoStack;
 
@@ -914,10 +916,6 @@ private:
                     this->mCustomShortcutToggleTrackballCallback();
             });
     }
-
-    auto* derived() { return static_cast<DRA*>(this); }
-
-    const auto* derived() const { return static_cast<const DRA*>(this); }
 };
 
 } // namespace vcl

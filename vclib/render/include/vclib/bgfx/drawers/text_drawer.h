@@ -16,7 +16,12 @@ namespace vcl {
 template<typename DerivedRenderApp>
 class TextDrawer : public PlainDrawer<DerivedRenderApp>
 {
+    using Base = PlainDrawer<DerivedRenderApp>;
+
     TextView mTextView;
+
+protected:
+    using Base::derived;
 
 public:
     using PlainDrawer<DerivedRenderApp>::PlainDrawer;
@@ -75,14 +80,6 @@ public:
         const Color&       color = Color::Black)
     {
         mTextView.appendTransientText(pos, text, color);
-    }
-
-private:
-    auto* derived() { return static_cast<DerivedRenderApp*>(this); }
-
-    const auto* derived() const
-    {
-        return static_cast<const DerivedRenderApp*>(this);
     }
 };
 

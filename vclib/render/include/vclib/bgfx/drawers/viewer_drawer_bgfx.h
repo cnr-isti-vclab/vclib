@@ -39,6 +39,9 @@ class ViewerDrawerBGFX : public AbstractViewerDrawer<DerivedRenderApp>
     // viewers; null when there is no panorama
     std::shared_ptr<const DrawableEnvironment> mEnvironment;
 
+protected:
+    using Base::derived;
+
 public:
     ViewerDrawerBGFX(uint width = 1024, uint height = 768) : Base(width, height)
     {
@@ -197,10 +200,6 @@ private:
 
         bgfx::setViewTransform(viewId, vm.data(), pm.data());
     }
-
-    auto* derived() { return static_cast<DRA*>(this); }
-
-    const auto* derived() const { return static_cast<const DRA*>(this); }
 };
 
 } // namespace vcl

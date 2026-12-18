@@ -10,6 +10,8 @@
 
 #include <vclib/base.h>
 
+#include <type_traits>
+
 namespace vcl {
 
 /**
@@ -106,9 +108,28 @@ public:
     virtual void onClose() {}
 
 protected:
-    auto* derived() { return static_cast<DRA*>(this); }
-
-    const auto* derived() const { return static_cast<const DRA*>(this); }
+    /**
+     * @brief Returns a pointer to the RenderApp, const if the drawer that
+     * calls it is const.
+     *
+     * The cast starts from the drawer that calls the function (deduced as
+     * `Self`), which the RenderApp inherits once. It cannot start from
+     * PlainDrawer: every drawer of the RenderApp has its own PlainDrawer base,
+     * and the cast would be ambiguous.
+     *
+     * A drawer that calls it declares `using Base::derived;` (where `Base` is
+     * its base class) in a protected section, then calls `derived()`: since
+     * the base class depends on the template parameter, an unqualified call
+     * does not find it without the using-declaration. The section is
+     * protected so that the drawers derived from it can declare it too.
+     */
+    template<typename Self>
+    auto* derived(this Self& self)
+    {
+        using RenderApp =
+            std::conditional_t<std::is_const_v<Self>, const DRA, DRA>;
+        return static_cast<RenderApp*>(&self);
+    }
 };
 
 } // namespace vcl

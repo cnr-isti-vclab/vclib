@@ -52,6 +52,10 @@ public:
     using vcl::PlainDrawer<DerivedDrawer>::PlainDrawer;
     using Base = vcl::PlainDrawer<DerivedDrawer>;
 
+protected:
+    using Base::derived;
+
+public:
     void onDraw(uint viewId)
     {
         Base::onDraw(viewId);
@@ -173,12 +177,6 @@ public:
             "%.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
 
         ImGui::End();
-    }
-
-private:
-    const auto* derived() const
-    {
-        return static_cast<const DerivedDrawer*>(this);
     }
 };
 
