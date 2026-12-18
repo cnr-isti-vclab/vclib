@@ -590,31 +590,31 @@ std::set<FaceType> floodFacePatch(FaceType seed, auto&& faceSelector)
 }
 
 /**
- * @brief Splits vertices of a mesh at face corners with incompatible
- * per-corner attributes, assigning the attribute to each (original or newly
+ * @brief Splits vertices of a mesh at face wedges with incompatible
+ * per-wedge attributes, assigning the attribute to each (original or newly
  * created) vertex.
  *
- * For each face corner `(f, c)`, this function queries the corner attribute via
- * @p cornerAttrGetter `(f.index(), c)`. When multiple incident corners of the
+ * For each face wedge `(f, c)`, this function queries the wedge attribute via
+ * @p wedgeAttrGetter `(f.index(), c)`. When multiple incident wedges of the
  * same vertex produce incompatible attributes (according to @p isCompatible),
  * the vertex is duplicated (preserving all non-reference components via
- * `importFrom(origVert, false)`), the face corner reference is updated to the
+ * `importFrom(origVert, false)`), the face wedge reference is updated to the
  * new vertex, and @p assignToVertex is invoked on it.
  *
  * Note that unreferenced vertices are left untouched, and vertex/face
  * adjacencies (if present) are not updated when vertices are split.
  *
  * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
- * @tparam CornerAttrGetter: Callable `attr(IndexType<MeshType> faceIdx, uint
- * cornerIdx)` returning the per-corner attribute value.
+ * @tparam WedgeAttrGetter: Callable `attr(IndexType<MeshType> faceIdx, uint
+ * wedgeIdx)` returning the per-wedge attribute value.
  * @tparam CompatibilityPred: Callable `bool(const Attr&, const Attr&)`
- * returning `true` if two corner attributes can share the same vertex.
+ * returning `true` if two wedge attributes can share the same vertex.
  * @tparam VertexAssigner: Callable `void(VertexProxy, const Attr&)` assigning
  * the attribute to a vertex.
  *
  * @param[in,out] mesh: The mesh whose vertices may be split.
- * @param[in] cornerAttrGetter: Returns the attribute for `(faceIdx,
- * cornerIdx)`.
+ * @param[in] wedgeAttrGetter: Returns the attribute for `(faceIdx,
+ * wedgeIdx)`.
  * @param[in] isCompatible: Predicate testing compatibility of two attributes.
  * @param[in] assignToVertex: Writes the attribute to a vertex.
  * @return The number of newly created (split) vertices.
@@ -623,18 +623,18 @@ std::set<FaceType> floodFacePatch(FaceType seed, auto&& faceSelector)
  */
 template<
     FaceMeshConcept MeshType,
-    typename CornerAttrGetter,
+    typename WedgeAttrGetter,
     typename CompatibilityPred,
     typename VertexAssigner>
-IndexType<MeshType> splitVerticesByCornerAttribute(
+IndexType<MeshType> splitVerticesByWedgeAttribute(
     MeshType&           mesh,
-    CornerAttrGetter&&  cornerAttrGetter,
+    WedgeAttrGetter&&   wedgeAttrGetter,
     CompatibilityPred&& isCompatible,
     VertexAssigner&&    assignToVertex)
 {
     using IdxType = IndexType<MeshType>;
     using AttrType = std::remove_cvref_t<
-        std::invoke_result_t<CornerAttrGetter, IdxType, uint>>;
+        std::invoke_result_t<WedgeAttrGetter, IdxType, uint>>;
 
     struct VertexVariant
     {
@@ -643,9 +643,9 @@ IndexType<MeshType> splitVerticesByCornerAttribute(
     };
 
     // For each original vertex, track all (vertexIdx, attr) variants created so
-    // far so compatible corners can reuse the same vertex. Because addVertex()
+    // far so compatible wedges can reuse the same vertex. Because addVertex()
     // appends past origVertSize, newly created vertices are never revisited as
-    // vid on subsequent corners.
+    // vid on subsequent wedges.
     const IdxType origVertSize = mesh.vertexContainerSize();
     std::vector<std::vector<VertexVariant>> vertVariants(origVertSize);
     IdxType                                 splitCount = 0;
@@ -656,11 +656,11 @@ IndexType<MeshType> splitVerticesByCornerAttribute(
 
         for (uint c = 0; c < nv; ++c) {
             const IdxType  vid  = f.vertexIndex(c);
-            const AttrType attr = cornerAttrGetter(fi, c);
+            const AttrType attr = wedgeAttrGetter(fi, c);
 
             auto& variants = vertVariants[vid];
             if (variants.empty()) {
-                // First corner visiting this vertex: assign directly in place.
+                // First wedge visiting this vertex: assign directly in place.
                 assignToVertex(mesh.vertex(vid), attr);
                 variants.push_back({vid, attr});
             }

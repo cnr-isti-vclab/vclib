@@ -140,7 +140,7 @@ TEMPLATE_TEST_CASE(
         REQUIRE(splitCount == 2);
         REQUIRE(m.vertexCount() == 6);
 
-        // Face 0 corners: T = (+1, 0, 0), right-handed
+        // Face 0 wedges: T = (+1, 0, 0), right-handed
         for (vcl::uint c = 0; c < 3; ++c) {
             const auto v = m.face(0).vertex(c);
             REQUIRE(v.tangent().x() == Catch::Approx(1.0).margin(1e-5));
@@ -149,7 +149,7 @@ TEMPLATE_TEST_CASE(
             REQUIRE(v.tangentRightHanded() == true);
         }
 
-        // Face 1 corners: T = (-1, 0, 0), left-handed (bitangent still +Y)
+        // Face 1 wedges: T = (-1, 0, 0), left-handed (bitangent still +Y)
         for (vcl::uint c = 0; c < 3; ++c) {
             const auto v = m.face(1).vertex(c);
             REQUIRE(v.tangent().x() == Catch::Approx(-1.0).margin(1e-5));
@@ -187,9 +187,10 @@ TEMPLATE_TEST_CASE(
         }
         m.addFace(v0, v1, v2);
 
-        auto uvGetter = [&m](vcl::IndexType<MeshType> faceIdx,
-                             vcl::uint                cornerIdx) {
-            const auto& p = m.face(faceIdx).vertex(cornerIdx).position();
+        auto uvGetter = [&m](
+                            vcl::IndexType<MeshType> faceIdx,
+                            vcl::uint                wedgeIdx) {
+            const auto& p = m.face(faceIdx).vertex(wedgeIdx).position();
             return vcl::Point2f(
                 static_cast<float>(p.x()), static_cast<float>(p.y()));
         };
@@ -384,7 +385,7 @@ TEMPLATE_TEST_CASE(
         REQUIRE(v.tangentRightHanded() == true);
     }
 
-    SECTION("Quad with NaN UV on 4th corner produces zero tangents without NaN")
+    SECTION("Quad with NaN UV on 4th wedge produces zero tangents without NaN")
     {
         using ScalarT     = typename TexCoordT::ScalarType;
         using TangentType = vcl::VertexType<MeshType>::TangentType;
