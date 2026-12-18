@@ -79,6 +79,7 @@ protected:
 public:
     using EditorType = Editor<AbstractViewerDrawer>;
     using ViewerType = AbstractViewerDrawer;
+    using Base::requestUpdate;
 
     TrackballSettings& trackballSettings() override { return mViewerSettings; }
 
@@ -867,8 +868,6 @@ public:
         if (mReadRequested)
             derived()->update();
     }
-
-    void requestUpdate() { derived()->update(); }
 
     void setContinuousRedraw(bool enabled)
     {
