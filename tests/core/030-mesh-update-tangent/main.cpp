@@ -38,11 +38,10 @@ MeshType makePlanarQuadTriMesh()
         v.normal() = NormalType(0, 0, 1);
     }
 
-    // Top-left UV convention: (0,0) top-left (v3), (1,1) bottom-right (v1)
-    m.vertex(v0).texCoord() = TexCoordT(0, 1);
-    m.vertex(v1).texCoord() = TexCoordT(1, 1);
-    m.vertex(v2).texCoord() = TexCoordT(1, 0);
-    m.vertex(v3).texCoord() = TexCoordT(0, 0);
+    m.vertex(v0).texCoord() = TexCoordT(0, 0);
+    m.vertex(v1).texCoord() = TexCoordT(1, 0);
+    m.vertex(v2).texCoord() = TexCoordT(1, 1);
+    m.vertex(v3).texCoord() = TexCoordT(0, 1);
 
     m.addFace(v0, v1, v2);
     m.addFace(v0, v2, v3);
@@ -80,15 +79,15 @@ MeshType makeMirroredSeamTriMesh()
     auto f0 = m.addFace(v0, v1, v2);
     auto f1 = m.addFace(v0, v2, v3);
 
-    // Face 0: standard top-left right-handed UVs (u along +X, v along -Y)
-    m.face(f0).wedge(0).texCoord() = TexCoordT(0, 1);
-    m.face(f0).wedge(1).texCoord() = TexCoordT(1, 1);
-    m.face(f0).wedge(2).texCoord() = TexCoordT(1, 0);
+    // Face 0: standard right-handed UVs (u along +X, v along +Y)
+    m.face(f0).wedge(0).texCoord() = TexCoordT(0, 0);
+    m.face(f0).wedge(1).texCoord() = TexCoordT(1, 0);
+    m.face(f0).wedge(2).texCoord() = TexCoordT(1, 1);
 
-    // Face 1: mirrored top-left UVs (u along -X, v along -Y -> opposite handedness)
-    m.face(f1).wedge(0).texCoord() = TexCoordT(1, 1);
-    m.face(f1).wedge(1).texCoord() = TexCoordT(0, 0);
-    m.face(f1).wedge(2).texCoord() = TexCoordT(1, 0);
+    // Face 1: mirrored UVs (u along -X, v along +Y -> opposite handedness)
+    m.face(f1).wedge(0).texCoord() = TexCoordT(1, 0);
+    m.face(f1).wedge(1).texCoord() = TexCoordT(0, 1);
+    m.face(f1).wedge(2).texCoord() = TexCoordT(1, 1);
 
     return m;
 }
@@ -192,7 +191,7 @@ TEMPLATE_TEST_CASE(
                              vcl::uint                cornerIdx) {
             const auto& p = m.face(faceIdx).vertex(cornerIdx).position();
             return vcl::Point2f(
-                static_cast<float>(p.x()), static_cast<float>(1.0 - p.y()));
+                static_cast<float>(p.x()), static_cast<float>(p.y()));
         };
 
         auto splitCount = vcl::updateVertexTangents(m, uvGetter);
@@ -249,11 +248,11 @@ TEMPLATE_TEST_CASE(
             v.normal() = NormalType(0, 0, 1);
         }
 
-        m.vertex(v0).texCoord() = TexCoordT(0, 1);
-        m.vertex(v1).texCoord() = TexCoordT(1, 1);
-        m.vertex(v2).texCoord() = TexCoordT(1, 0);
+        m.vertex(v0).texCoord() = TexCoordT(0, 0);
+        m.vertex(v1).texCoord() = TexCoordT(1, 0);
+        m.vertex(v2).texCoord() = TexCoordT(1, 1);
         // Collapsed UV on v3 (equal to v2) -> face (v2, v1, v3) has 0 UV area
-        m.vertex(v3).texCoord() = TexCoordT(1, 0);
+        m.vertex(v3).texCoord() = TexCoordT(1, 1);
 
         m.addFace(v0, v1, v2);
         m.addFace(v2, v1, v3);
@@ -371,8 +370,8 @@ TEMPLATE_TEST_CASE(
 
     for (auto v : m.vertices()) {
         v.normal() = NormalType(0, 0, 1);
-        // Top-left UV convention: u grows along +X, v grows along -Y
-        v.texCoord() = TexCoordT(v.position().x(), -v.position().y());
+        v.texCoord() =
+            TexCoordT(v.position().x(), v.position().y());
     }
 
     vcl::uint splitCount = vcl::updateVertexTangents(m);

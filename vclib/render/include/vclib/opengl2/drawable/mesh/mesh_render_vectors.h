@@ -368,7 +368,8 @@ private:
                 if (txt.isNull()) {
                     txt = vcl::createCheckBoardImage(512);
                 }
-                mTextures.push_back(std::move(txt));
+                txt.mirror();
+                mTextures.push_back(txt);
             }
         }
     }

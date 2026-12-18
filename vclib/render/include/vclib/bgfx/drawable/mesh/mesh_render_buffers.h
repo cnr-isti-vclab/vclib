@@ -843,27 +843,26 @@ private:
                 uint materialId  = pathPair.second / N_TEXTURE_TYPES;
                 auto textureType = static_cast<Material::TextureType>(
                     pathPair.second % N_TEXTURE_TYPES);
-                // Avoid copying the image if it is already loaded in the mesh.
-                const vcl::Image* txtImgPtr = &mesh.textureImage(path);
-                vcl::Image        loadedImg;
-                if (txtImgPtr->isNull()) { // try to load it just for rendering
+                // copy the image because it could be not loaded,
+                // and at the end it needs to be mirrored.
+                vcl::Image txtImg = mesh.textureImage(path);
+                if (txtImg.isNull()) { // try to load it just for rendering
                     try {
-                        loadedImg = vcl::loadImage(mesh.meshBasePath() + path);
-                        loadedImg.colorSpace() =
+                        txtImg = vcl::loadImage(mesh.meshBasePath() + path);
+                        txtImg.colorSpace() =
                             Material::textureTypeToColorSpace(textureType);
                     }
                     catch (...) {
                         // do nothing
                     }
-                    if (loadedImg.isNull()) {
+                    if (txtImg.isNull()) {
                         // still null, use a dummy texture
-                        loadedImg = createCheckBoardImage(512);
+                        txtImg = createCheckBoardImage(512);
                     }
-                    txtImgPtr = &loadedImg;
                 }
 
                 // if loading succeeded (or dummy texture has been created)
-                if (!txtImgPtr->isNull()) {
+                if (!txtImg.isNull()) {
                     const TextureDescriptor& tex =
                         mesh.material(materialId)
                             .textureDescriptor(textureType);
@@ -876,8 +875,9 @@ private:
                         minFilter >= NEAREST_MIPMAP_NEAREST ||
                         minFilter == NONE; // default LINEAR_MIPMAP_LINEAR
 
+                    txtImg.mirror();
                     setTexture(
-                        *txtImgPtr,
+                        txtImg,
                         path,
                         hasMips,
                         Material::textureTypeIsNormalMap(textureType));
