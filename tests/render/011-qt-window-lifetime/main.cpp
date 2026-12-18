@@ -19,6 +19,7 @@
 #endif
 
 #include <QCoreApplication>
+#include <QPlatformSurfaceEvent>
 #include <QThread>
 
 #include <iostream>
@@ -34,6 +35,25 @@ public:
     unsigned paints = 0;
 
     void onDraw(vcl::uint) override { ++paints; }
+};
+
+// Sends a resize to a window while its native window is created, as macOS
+// does when the new window lands on another screen: the window manager must
+// not forward it before the RenderApp is constructed.
+class ResizeOnSurfaceCreated : public QObject
+{
+public:
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        auto* window = qobject_cast<QWindow*>(object);
+        if (window && event->type() == QEvent::PlatformSurface &&
+            static_cast<QPlatformSurfaceEvent*>(event)->surfaceEventType() ==
+                QPlatformSurfaceEvent::SurfaceCreated) {
+            QResizeEvent resize(window->size(), window->size());
+            QCoreApplication::sendEvent(window, &resize);
+        }
+        return false;
+    }
 };
 
 void repaint(QWidget& widget)
@@ -254,6 +274,8 @@ int main(int argc, char** argv)
     const bool imgui = true;
 #endif
     vcl::Context::shutdown();
+    ResizeOnSurfaceCreated resizeOnSurfaceCreated;
+    QCoreApplication::instance()->installEventFilter(&resizeOnSurfaceCreated);
     const bool windows = testWindowOrder<vcl::qt::WindowManager>(true, true) &&
                          testWindowOrder<vcl::qt::WindowManager>(true, false) &&
                          testWindowOrder<vcl::qt::WindowManager>(false, true) &&
