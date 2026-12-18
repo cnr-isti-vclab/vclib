@@ -91,6 +91,7 @@ void Context::setRenderType(bgfx::RendererType::Enum renderType)
  *
  * If this function is not called before the context is initialized, the reset
  * flags are set by default to `BGFX_RESET_VSYNC`.
+ * `BGFX_RESET_FLIP_AFTER_RENDER` is always added to them (see resetFlags()).
  *
  * @see https://bkaradzic.github.io/bgfx/bgfx.html#_CPPv4N4bgfx10ResolutionE
  *
@@ -99,6 +100,25 @@ void Context::setRenderType(bgfx::RendererType::Enum renderType)
 void Context::setResetFlags(uint flags)
 {
     sResetFlags = flags;
+}
+
+/**
+ * @brief Returns the reset flags given to bgfx: the ones set with
+ * setResetFlags(), plus `BGFX_RESET_FLIP_AFTER_RENDER`.
+ *
+ * By default bgfx presents a frame when it starts rendering the next one. On
+ * macOS there is no render thread (bgfx::renderFrame() is called before
+ * bgfx::init()): bgfx renders inside bgfx::frame(), so a frame would be
+ * presented only at the next bgfx::frame() call, and a window painted on
+ * demand would show its previous paint. With a render thread the flag changes
+ * nothing: the thread presents right after rendering anyway, before waiting for
+ * the next frame.
+ *
+ * @return The reset flags given to bgfx.
+ */
+uint Context::resetFlags()
+{
+    return sResetFlags | BGFX_RESET_FLIP_AFTER_RENDER;
 }
 
 void Context::setDebugVerbosity(bool verbose)
@@ -225,7 +245,7 @@ void Context::resetDefaultFramebuffer(
     swapChain.width       = width;
     swapChain.height      = height;
     swapChain.formatColor = colorFormat;
-    bgfx::reset(sResetFlags, &swapChain);
+    bgfx::reset(resetFlags(), &swapChain);
 }
 
 bgfx::FrameBufferHandle Context::createFramebufferAndInitView(
@@ -390,7 +410,7 @@ Context::Context(
         init.swapChain.width  = 1;
         init.swapChain.height = 1;
     }
-    init.reset    = sResetFlags;
+    init.reset    = resetFlags();
     init.callback = &mCallBack;
     bgfx::init(init);
 

@@ -237,6 +237,8 @@ private:
 
     ~Context();
 
+    static uint resetFlags();
+
 public:
     Context(const Context&)            = delete;
     Context& operator=(const Context&) = delete;

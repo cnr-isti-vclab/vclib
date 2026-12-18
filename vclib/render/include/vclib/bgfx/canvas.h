@@ -264,11 +264,6 @@ public:
             // solicit new frame
             derived()->update();
         }
-
-        // this is required only when using Qt in macOS
-#if defined(__APPLE__)
-        bgfx::frame();
-#endif // __APPLE__
     }
 
     /**
