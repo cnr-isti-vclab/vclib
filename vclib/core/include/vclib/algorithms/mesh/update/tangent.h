@@ -122,6 +122,36 @@ bool resolveTangentNormalSource(const MeshType& mesh)
         "Mesh does not have Vertex Normal or Face Wedge Normals available.");
 }
 
+// Resolves whether to use face wedge texcoords or vertex texcoords
+// for the mesh. If both are available, face wedge texcoords are preferred.
+template <FaceMeshConcept MeshType>
+bool resolveTexCoordsSource(const MeshType& mesh)
+{
+    bool useWedgeTexCoords = false;
+    if constexpr (HasFaceWedgeTexCoords<MeshType>) {
+        useWedgeTexCoords = mesh.template isElementComponentAvailable<
+            ElemId::FACE,
+            CompId::WEDGE_TEX_COORDS>();
+    }
+
+    bool useVertexTexCoords = false;
+    if (!useWedgeTexCoords) {
+        if constexpr (HasVertexTexCoord<MeshType>) {
+            useVertexTexCoords = mesh.template isElementComponentAvailable<
+                ElemId::VERTEX,
+                CompId::TEX_COORD>();
+        }
+    }
+
+    if (!useWedgeTexCoords && !useVertexTexCoords) {
+        throw MissingComponentException(
+            "Mesh does not have Vertex TexCoord or Face Wedge TexCoords "
+            "available.");
+    }
+
+    return useWedgeTexCoords;
+}
+
 // Builds a compact list of 3/4-vertex faces for MikkTSpace (triangulating
 // polygons with >4 vertices via earCut) and flat per-wedge offsets.
 template<FaceMeshConcept MeshType>
@@ -1073,27 +1103,7 @@ IndexType<MeshType> updateVertexTangentsMikkTSpace(
 {
     using IdxType = IndexType<MeshType>;
 
-    bool useWedgeTexCoords = false;
-    if constexpr (HasFaceWedgeTexCoords<MeshType>) {
-        useWedgeTexCoords = mesh.template isElementComponentAvailable<
-            ElemId::FACE,
-            CompId::WEDGE_TEX_COORDS>();
-    }
-
-    bool useVertexTexCoords = false;
-    if (!useWedgeTexCoords) {
-        if constexpr (HasVertexTexCoord<MeshType>) {
-            useVertexTexCoords = mesh.template isElementComponentAvailable<
-                ElemId::VERTEX,
-                CompId::TEX_COORD>();
-        }
-    }
-
-    if (!useWedgeTexCoords && !useVertexTexCoords) {
-        throw MissingComponentException(
-            "Mesh does not have Vertex TexCoord or Face Wedge TexCoords "
-            "available.");
-    }
+    bool useWedgeTexCoords = detail::resolveTexCoordsSource(mesh);
 
     if constexpr (HasFaceWedgeTexCoords<MeshType>) {
         if (useWedgeTexCoords) {
