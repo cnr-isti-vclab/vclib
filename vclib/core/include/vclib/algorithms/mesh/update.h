@@ -15,6 +15,7 @@
 #include "update/normal.h"
 #include "update/quality.h"
 #include "update/selection.h"
+#include "update/tangent.h"
 #include "update/topology.h"
 #include "update/transform.h"
 

@@ -13,7 +13,12 @@
 #include <vclib/space/complex.h>
 #include <vclib/space/core.h>
 
+#include <algorithm>
+#include <list>
 #include <set>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 namespace vcl {
 
@@ -585,6 +590,255 @@ std::set<FaceType> floodFacePatch(FaceType seed, auto&& faceSelector)
         }
     }
     return faces;
+}
+
+/**
+ * @brief Computes which vertices of a mesh must be duplicated so that the face
+ * wedges sharing a vertex have compatible attributes.
+ *
+ * For each face wedge `(f, w)`, the function queries the attribute of the
+ * wedge with @p wedgeAttrGetter `(f.index(), w)`. The wedges of each vertex are
+ * grouped: a wedge joins the first group whose first attribute is compatible
+ * with its own (according to @p isCompatible), otherwise it starts a new
+ * group. The largest group keeps the vertex, so that the fewest wedges are
+ * reassigned, and each other group needs a duplicate of the vertex.
+ *
+ * The mesh is not modified: the result can be applied to the mesh with
+ * duplicateVertices(), or used to export the mesh with duplicated vertices
+ * (e.g. with appendDuplicateVertexPositionsToBuffer()).
+ *
+ * Null vertex references are ignored.
+ *
+ * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
+ * @tparam WedgeAttrGetter: Callable `attr(IndexType<MeshType> faceIdx, uint
+ * wedgeIdx)` returning the attribute of a face wedge.
+ * @tparam CompatibilityPred: Callable `bool(const Attr&, const Attr&)`
+ * returning `true` if two wedge attributes can share the same vertex (e.g.
+ * `std::equal_to<>()`). It does not need to be transitive: a wedge is compared
+ * only with the first attribute of each group.
+ *
+ * @param[in] mesh: The input mesh.
+ * @param[in] wedgeAttrGetter: Returns the attribute of a face wedge.
+ * @param[in] isCompatible: Tells whether two attributes can share a vertex.
+ * @param[out] vertWedgeMap: For each vertex, the pair face/wedge index of the
+ * first wedge of the group that keeps the vertex (it allows to read the
+ * attribute of the vertex); `{NULL_INDEX, UINT_NULL}` for unreferenced
+ * vertices.
+ * @param[out] vertsToDuplicate: For each vertex to add, the index of the vertex
+ * that it duplicates.
+ * @param[out] facesToReassign: For each vertex to add, the list of pairs
+ * face/wedge index that must reference it.
+ * @return The number of vertices to add.
+ *
+ * @ingroup algorithms_mesh
+ */
+template<
+    FaceMeshConcept MeshType,
+    typename WedgeAttrGetter,
+    typename CompatibilityPred,
+    typename VertWedgeMap,
+    typename VertsToDuplicate,
+    typename FacesToReassign>
+IndexType<MeshType> verticesToDuplicateByWedgeAttribute(
+    const MeshType&     mesh,
+    WedgeAttrGetter&&   wedgeAttrGetter,
+    CompatibilityPred&& isCompatible,
+    VertWedgeMap&       vertWedgeMap,
+    VertsToDuplicate&   vertsToDuplicate,
+    FacesToReassign&    facesToReassign)
+{
+    using IdxType  = IndexType<MeshType>;
+    using AttrType = std::remove_cvref_t<
+        std::invoke_result_t<WedgeAttrGetter&, IdxType, uint>>;
+
+    // wedges of a vertex that can share it: the attribute of the first wedge,
+    // which the next wedges are compared with, and the pairs face/wedge index
+    struct WedgeGroup
+    {
+        AttrType                            attr;
+        std::list<std::pair<IdxType, uint>> wedges;
+    };
+
+    std::vector<std::vector<WedgeGroup>> groups(mesh.vertexContainerSize());
+
+    for (const auto& f : mesh.faces()) {
+        for (uint w = 0; w < f.vertexCount(); ++w) {
+            const IdxType vi = f.vertexIndex(w);
+            if (vi == MeshType::NULL_INDEX)
+                continue;
+
+            AttrType attr    = wedgeAttrGetter(f.index(), w);
+            auto&    vGroups = groups[vi];
+            auto     it      = std::find_if(
+                vGroups.begin(), vGroups.end(), [&](const WedgeGroup& g) {
+                    return isCompatible(g.attr, attr);
+                });
+            if (it == vGroups.end()) {
+                vGroups.push_back({std::move(attr), {}});
+                it = vGroups.end() - 1;
+            }
+            it->wedges.emplace_back(f.index(), w);
+        }
+    }
+
+    vertWedgeMap.resize(mesh.vertexContainerSize());
+    vertsToDuplicate.clear();
+    facesToReassign.clear();
+
+    IdxType count = 0;
+    for (IdxType vi = 0; auto& vGroups : groups) {
+        if (vGroups.empty()) { // unreferenced vertex
+            vertWedgeMap[vi] = {MeshType::NULL_INDEX, UINT_NULL};
+        }
+        else {
+            // the largest group keeps the vertex
+            auto keep = std::max_element(
+                vGroups.begin(),
+                vGroups.end(),
+                [](const WedgeGroup& a, const WedgeGroup& b) {
+                    return a.wedges.size() < b.wedges.size();
+                });
+            vertWedgeMap[vi] = keep->wedges.front();
+            for (auto it = vGroups.begin(); it != vGroups.end(); ++it) {
+                if (it != keep) {
+                    vertsToDuplicate.push_back(vi);
+                    facesToReassign.push_back(std::move(it->wedges));
+                    ++count;
+                }
+            }
+        }
+        ++vi;
+    }
+    return count;
+}
+
+/**
+ * @brief Adds to the mesh the vertices to duplicate computed by
+ * verticesToDuplicateByWedgeAttribute(), and makes the given face wedges
+ * reference them.
+ *
+ * The k-th added vertex is a copy of the vertex `vertsToDuplicate[k]` (all its
+ * components except the references, see `importFrom()`), and each pair
+ * face/wedge index of `facesToReassign[k]` is set to reference it. The vertices
+ * are added at the end of the vertex container, in the order of
+ * @p vertsToDuplicate.
+ *
+ * Vertex and face adjacencies (if present) are not updated.
+ *
+ * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
+ *
+ * @param[in,out] mesh: The mesh to which the vertices are added.
+ * @param[in] vertsToDuplicate: For each vertex to add, the index of the vertex
+ * that it duplicates.
+ * @param[in] facesToReassign: For each vertex to add, the list of pairs
+ * face/wedge index that must reference it.
+ *
+ * @ingroup algorithms_mesh
+ */
+template<
+    FaceMeshConcept MeshType,
+    typename VertsToDuplicate,
+    typename FacesToReassign>
+void duplicateVertices(
+    MeshType&               mesh,
+    const VertsToDuplicate& vertsToDuplicate,
+    const FacesToReassign&  facesToReassign)
+{
+    using IdxType = IndexType<MeshType>;
+
+    assert(vertsToDuplicate.size() == facesToReassign.size());
+    if (vertsToDuplicate.empty())
+        return;
+
+    IdxType vi    = mesh.addVertices(vertsToDuplicate.size());
+    auto    faces = facesToReassign.begin();
+    for (IdxType orig : vertsToDuplicate) {
+        mesh.vertex(vi).importFrom(mesh.vertex(orig), false);
+        for (const auto& [fi, wi] : *faces)
+            mesh.face(fi).setVertex(wi, vi);
+        ++faces;
+        ++vi;
+    }
+}
+
+/**
+ * @brief Splits the vertices of a mesh whose face wedges have incompatible
+ * attributes, and assigns the attribute to each (original or added) vertex.
+ *
+ * The vertices to duplicate are computed by
+ * verticesToDuplicateByWedgeAttribute(), which tells how the wedges of a
+ * vertex are grouped and which group keeps the vertex, and they are added by
+ * duplicateVertices(). Each referenced vertex and each added vertex gets, with
+ * @p assignToVertex, the attribute of the first wedge of its group.
+ *
+ * Unreferenced vertices are left untouched, and vertex and face adjacencies
+ * (if present) are not updated.
+ *
+ * @tparam MeshType: The type of the mesh. Must satisfy FaceMeshConcept.
+ * @tparam WedgeAttrGetter: Callable `attr(IndexType<MeshType> faceIdx, uint
+ * wedgeIdx)` returning the attribute of a face wedge.
+ * @tparam CompatibilityPred: Callable `bool(const Attr&, const Attr&)`
+ * returning `true` if two wedge attributes can share the same vertex.
+ * @tparam VertexAssigner: Callable `void(VertexProxy, const Attr&)` assigning
+ * the attribute to a vertex.
+ *
+ * @param[in,out] mesh: The mesh whose vertices may be split.
+ * @param[in] wedgeAttrGetter: Returns the attribute of a face wedge.
+ * @param[in] isCompatible: Tells whether two attributes can share a vertex.
+ * @param[in] assignToVertex: Writes the attribute to a vertex.
+ * @return The number of added vertices.
+ *
+ * @ingroup algorithms_mesh
+ */
+template<
+    FaceMeshConcept MeshType,
+    typename WedgeAttrGetter,
+    typename CompatibilityPred,
+    typename VertexAssigner>
+IndexType<MeshType> splitVerticesByWedgeAttribute(
+    MeshType&           mesh,
+    WedgeAttrGetter&&   wedgeAttrGetter,
+    CompatibilityPred&& isCompatible,
+    VertexAssigner&&    assignToVertex)
+{
+    using IdxType  = IndexType<MeshType>;
+    using AttrType = std::remove_cvref_t<
+        std::invoke_result_t<WedgeAttrGetter&, IdxType, uint>>;
+
+    std::vector<std::pair<IdxType, uint>>          vertWedgeMap;
+    std::list<IdxType>                             vertsToDuplicate;
+    std::list<std::list<std::pair<IdxType, uint>>> facesToReassign;
+
+    const IdxType count = verticesToDuplicateByWedgeAttribute(
+        mesh,
+        wedgeAttrGetter,
+        isCompatible,
+        vertWedgeMap,
+        vertsToDuplicate,
+        facesToReassign);
+
+    // read the attributes of the vertices to add before modifying the mesh
+    std::vector<AttrType> addedAttrs;
+    addedAttrs.reserve(count);
+    for (const auto& wedges : facesToReassign) {
+        const auto& [fi, wi] = wedges.front();
+        addedAttrs.push_back(wedgeAttrGetter(fi, wi));
+    }
+
+    for (IdxType vi = 0; const auto& [fi, wi] : vertWedgeMap) {
+        if (fi != MeshType::NULL_INDEX)
+            assignToVertex(mesh.vertex(vi), wedgeAttrGetter(fi, wi));
+        ++vi;
+    }
+
+    const IdxType firstAdded = mesh.vertexContainerSize();
+    duplicateVertices(mesh, vertsToDuplicate, facesToReassign);
+    for (IdxType vi = firstAdded; const AttrType& attr : addedAttrs) {
+        assignToVertex(mesh.vertex(vi), attr);
+        ++vi;
+    }
+
+    return count;
 }
 
 } // namespace vcl
