@@ -41,8 +41,11 @@ namespace vcl {
  * The RenderApp owns the lifecycle of the canvas and the drawers (see
  * vcl::RenderApp); the window manager only reports what happens to the window,
  * through the vcl::RenderApp::WM member functions:
- * - Its constructor creates the window, but must not call the RenderApp: the
- *   canvas and the drawers are constructed after it.
+ * - Its constructor creates the window, but must not call the RenderApp, nor
+ *   must `winId()`, which the RenderApp constructor calls before constructing
+ *   the canvas: the canvas and the drawers are constructed after the window
+ *   manager. This includes the events sent while the native window is created
+ *   (e.g. a Qt resize).
  * - It calls `init` when the rendering context is ready, if it defers the
  *   initialization (see `DEFER_RENDER_INIT`). Otherwise the RenderApp
  *   constructor initializes, inside `runInRenderContext(fn)`.

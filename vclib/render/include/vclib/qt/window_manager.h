@@ -50,6 +50,15 @@ public:
 #endif
 
     explicit WindowManager(QWindow* parent = nullptr) :
+            WindowManager("", 1024, 768, parent)
+    {
+    }
+
+    explicit WindowManager(
+        const std::string& windowTitle,
+        uint               width  = 1024,
+        uint               height = 768,
+        QWindow*           parent = nullptr) :
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
             QOpenGLWindow(QOpenGLWindow::NoPartialUpdate, parent)
 #else
@@ -68,16 +77,15 @@ public:
             setFormat(fmt);
         }
 #endif
-    }
-
-    explicit WindowManager(
-        const std::string& windowTitle,
-        uint               width  = 1024,
-        uint               height = 768,
-        QWindow*           parent = nullptr) : WindowManager(parent)
-    {
         setGeometry(100, 100, width, height);
         setWindowTitle(windowTitle);
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+        // The canvas is constructed with the native window: create it here,
+        // with its final geometry, so that winId() does not create it while
+        // the RenderApp is constructing the canvas.
+        QWindow::create();
+        mConstructed = true;
+#endif
     }
 
     ~WindowManager() override = default;
@@ -189,8 +197,10 @@ protected:
 #else
     void resizeEvent(QResizeEvent* event) override
     {
-        DerivedRenderApp::WM::resize(
-            derived(), width() * dpiScale().x(), height() * dpiScale().y());
+        if (mConstructed) {
+            DerivedRenderApp::WM::resize(
+                derived(), width() * dpiScale().x(), height() * dpiScale().y());
+        }
         QWindow::resizeEvent(event);
         update();
     }
@@ -299,6 +309,14 @@ protected:
 
 private:
     QMetaObject::Connection mContinuousRedrawConn;
+
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    // False while the constructor creates the native window. The creation may
+    // send a resize (e.g. on macOS, when the window lands on another screen),
+    // which must not reach the RenderApp: its canvas is constructed after the
+    // window manager, and receives the size of the window at its construction.
+    bool mConstructed = false;
+#endif
 
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
     void paintGL() override { DerivedRenderApp::WM::paint(derived()); }
