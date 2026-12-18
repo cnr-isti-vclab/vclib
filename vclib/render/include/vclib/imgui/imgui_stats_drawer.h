@@ -12,6 +12,7 @@
 #include <vclib/render/drawers/plain_drawer.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <vector>
 
 #ifdef VCLIB_RENDER_BACKEND_BGFX
@@ -100,11 +101,16 @@ public:
                 int(stats->gpuMemoryUsed / (1024 * 1024)),
                 int(stats->gpuMemoryMax / (1024 * 1024)));
         }
-        ImGui::Text(
-            "Texture memory: %d MB",
-            int(stats->textureMemoryUsed / (1024 * 1024)));
-        ImGui::Text(
-            "RT memory: %d MB", int(stats->rtMemoryUsed / (1024 * 1024)));
+        const int64_t texMem =
+            stats->gpuMemoryUsedByType[bgfx::MemoryType::Texture];
+        if (texMem != -INT64_MAX) {
+            ImGui::Text("Texture memory: %d MB", int(texMem / (1024 * 1024)));
+        }
+        const int64_t rtMem =
+            stats->gpuMemoryUsedByType[bgfx::MemoryType::RenderTarget];
+        if (rtMem != -INT64_MAX) {
+            ImGui::Text("RT memory: %d MB", int(rtMem / (1024 * 1024)));
+        }
 
         // frame times
         const double toMsCpu = 1000.0 / stats->cpuTimerFreq;
