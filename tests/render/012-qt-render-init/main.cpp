@@ -70,6 +70,9 @@ void releaseCurrentContext()
 template<typename App>
 class InitProbe : public vcl::PlainDrawer<App>
 {
+protected:
+    using vcl::PlainDrawer<App>::derived;
+
 public:
     using vcl::PlainDrawer<App>::PlainDrawer;
 
@@ -99,7 +102,7 @@ public:
         ++inits;
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
         auto* current = QOpenGLContext::currentContext();
-        valid &= current && current == static_cast<App*>(this)->context();
+        valid &= current && current == derived()->context();
         if (!current)
             return;
         QOpenGLFunctions*                f = current->functions();
@@ -128,7 +131,7 @@ public:
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
         // the texture is valid in the context of every frame
         auto* current = QOpenGLContext::currentContext();
-        valid &= current && current == static_cast<App*>(this)->context();
+        valid &= current && current == derived()->context();
         if (current && texture != 0)
             textureValid &= hasTexture(current);
 #endif
@@ -138,8 +141,8 @@ public:
     {
         ++closeRecord.closes;
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
-        closeRecord.contextCurrent &= QOpenGLContext::currentContext() ==
-                                      static_cast<App*>(this)->context();
+        closeRecord.contextCurrent &=
+            QOpenGLContext::currentContext() == derived()->context();
 #endif
     }
 };

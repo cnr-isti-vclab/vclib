@@ -73,6 +73,9 @@ Lifecycle lifecycle;
 template<typename App>
 class LifecycleProbe : public vcl::PlainDrawer<App>
 {
+protected:
+    using vcl::PlainDrawer<App>::derived;
+
 public:
     using vcl::PlainDrawer<App>::PlainDrawer;
 
@@ -82,7 +85,7 @@ public:
     {
         ++lifecycle.closes;
         // the RenderApp is alive when its drawers are closed
-        lifecycle.sizeAtClose = App::DRW::canvasSize(static_cast<App*>(this));
+        lifecycle.sizeAtClose = App::DRW::canvasSize(derived());
     }
 };
 
@@ -200,13 +203,16 @@ TEST_CASE("A throwing onInit closes what was initialized")
 template<typename App>
 class ResizingDrawer : public vcl::PlainDrawer<App>
 {
+protected:
+    using vcl::PlainDrawer<App>::derived;
+
 public:
     using vcl::PlainDrawer<App>::PlainDrawer;
 
     void onInit(vcl::uint) override
     {
         events.push_back("init resizing drawer");
-        static_cast<App*>(this)->resize(640, 480);
+        derived()->resize(640, 480);
     }
 
     void onClose() override { events.push_back("close resizing drawer"); }
@@ -282,6 +288,9 @@ private:
 template<typename App>
 class ResizeProbe : public vcl::PlainDrawer<App>
 {
+protected:
+    using vcl::PlainDrawer<App>::derived;
+
 public:
     vcl::Point2<vcl::uint> drawerSize;
     unsigned               resizes = 0;
@@ -307,7 +316,7 @@ public:
     {
         if (canvasSizeAtDraw == vcl::Point2<vcl::uint>()) {
             drawerSizeAtDraw = drawerSize;
-            canvasSizeAtDraw = App::DRW::canvasSize(static_cast<App*>(this));
+            canvasSizeAtDraw = App::DRW::canvasSize(derived());
         }
     }
 };

@@ -27,6 +27,9 @@ bool     closedAlive = true; // the window was alive when they were closed
 template<typename App>
 class PaintCounter : public vcl::PlainDrawer<App>
 {
+protected:
+    using vcl::PlainDrawer<App>::derived;
+
 public:
     using vcl::PlainDrawer<App>::PlainDrawer;
     unsigned paints          = 0;
@@ -51,7 +54,7 @@ public:
     void onClose() override
     {
         ++closes;
-        closedAlive &= static_cast<App*>(this)->glfwWindow() != nullptr;
+        closedAlive &= derived()->glfwWindow() != nullptr;
     }
 };
 

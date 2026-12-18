@@ -38,6 +38,9 @@ class FontProbe : public vcl::imgui::ImGuiDrawer<App>
 {
     using Base = vcl::imgui::ImGuiDrawer<App>;
 
+protected:
+    using Base::derived;
+
 public:
     using Base::Base;
 
@@ -53,8 +56,7 @@ public:
     void onClose() override
     {
         ++closes;
-        contextCurrent &=
-            glfwGetCurrentContext() == static_cast<App*>(this)->glfwWindow();
+        contextCurrent &= glfwGetCurrentContext() == derived()->glfwWindow();
         Base::onClose();
     }
 };
