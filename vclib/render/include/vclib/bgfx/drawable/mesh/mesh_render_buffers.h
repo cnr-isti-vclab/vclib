@@ -669,38 +669,33 @@ private:
 
     void setTextures(const MeshType& mesh) // override
     {
-        auto downsampleNormalMap2x2 = [](const uint8_t* src,
-                                         uint8_t*       dst,
-                                         uint           srcWidth,
-                                         uint           srcHeight,
-                                         uint           dstWidth,
-                                         uint           dstHeight) {
+        auto downsampleNormalMap = [](const uint8_t* src,
+                                      uint8_t*       dst,
+                                      uint           srcWidth,
+                                      uint           srcHeight,
+                                      uint           dstWidth,
+                                      uint           dstHeight) {
             for (uint y = 0; y < dstHeight; ++y) {
+                // Mip dimensions round down. Include any extra row or column
+                // in the last footprint along that axis.
+                const uint yBegin = y * 2;
+                const uint yEnd   = y + 1 == dstHeight ? srcHeight : yBegin + 2;
                 for (uint x = 0; x < dstWidth; ++x) {
-                    uint sx = x * 2;
-                    uint sy = y * 2;
-
-                    uint sx1 = std::min(sx + 1, srcWidth - 1);
-                    uint sy1 = std::min(sy + 1, srcHeight - 1);
-
-                    // Fetch the 4 neighboring pixels from the higher resolution
-                    // mip level
-                    const uint8_t* p00 = src + (sy * srcWidth + sx) * 4;
-                    const uint8_t* p10 = src + (sy * srcWidth + sx1) * 4;
-                    const uint8_t* p01 = src + (sy1 * srcWidth + sx) * 4;
-                    const uint8_t* p11 = src + (sy1 * srcWidth + sx1) * 4;
+                    const uint xBegin = x * 2;
+                    const uint xEnd = x + 1 == dstWidth ? srcWidth : xBegin + 2;
+                    const uint count = (xEnd - xBegin) * (yEnd - yBegin);
 
                     float nx = 0.0f, ny = 0.0f, nz = 0.0f, alpha = 0.0f;
-                    const uint8_t* pixels[4] = {p00, p10, p01, p11};
-
-                    for (int i = 0; i < 4; ++i) {
-                        // Remap from [0, 255] to [-1.0, 1.0] to get the true
-                        // normal vector direction
-                        nx += (pixels[i][0] / 255.0f) * 2.0f - 1.0f;
-                        ny += (pixels[i][1] / 255.0f) * 2.0f - 1.0f;
-                        nz += (pixels[i][2] / 255.0f) * 2.0f - 1.0f;
-                        // Accumulate alpha for standard bilinear interpolation
-                        alpha += pixels[i][3];
+                    for (uint sy = yBegin; sy < yEnd; ++sy) {
+                        for (uint sx = xBegin; sx < xEnd; ++sx) {
+                            const uint8_t* pixel =
+                                src + (sy * srcWidth + sx) * 4;
+                            // Decode the normal from [0, 255] to [-1, 1].
+                            nx += (pixel[0] / 255.0f) * 2.0f - 1.0f;
+                            ny += (pixel[1] / 255.0f) * 2.0f - 1.0f;
+                            nz += (pixel[2] / 255.0f) * 2.0f - 1.0f;
+                            alpha += pixel[3];
+                        }
                     }
 
                     // Normalize the averaged normal vector to preserve unit
@@ -732,7 +727,7 @@ private:
                         0.0f,
                         std::min(255.0f, (nz * 0.5f + 0.5f) * 255.0f + 0.5f)));
                     out[3]       = static_cast<uint8_t>(
-                        std::max(0.0f, std::min(255.0f, alpha / 4.0f + 0.5f)));
+                        std::max(0.0f, std::min(255.0f, alpha / count + 0.5f)));
                 }
             }
         };
@@ -791,7 +786,7 @@ private:
                         const uint8_t* src8 =
                             reinterpret_cast<const uint8_t*>(source);
                         uint8_t* dst8 = reinterpret_cast<uint8_t*>(dest);
-                        downsampleNormalMap2x2(
+                        downsampleNormalMap(
                             src8,
                             dst8,
                             srcWidth,
