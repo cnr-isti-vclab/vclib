@@ -118,7 +118,7 @@ void viewerStaticAsserts()
     static_assert(MeshViewerConcept<ImGuiQtViewer&&>);
     static_assert(
         detail::toApplicationType(MeshViewerType::IMGUI_QT) ==
-        ApplicationType::QT);
+        vcl::ApplicationType::QT);
 #endif
 #endif
 
