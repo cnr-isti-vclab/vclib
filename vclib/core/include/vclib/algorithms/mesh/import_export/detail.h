@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <concepts>
+#include <cstring>
 #include <limits>
 #include <type_traits>
 #include <utility>
@@ -112,6 +113,87 @@ void checkBufferIndexCapacity(SizeType elementCount)
                         "Buffer element type is too small to represent the "
                         "indices of the mesh.");
                 }
+            }
+        }
+    }
+}
+
+/**
+ * @brief Copies `count` scalar elements from `src` to `dst`.
+ *
+ * When `Dst` and `Src` are the same type, performs a single `std::memcpy`.
+ * Otherwise performs a flat, branch-free element-wise `static_cast` loop.
+ */
+template<typename Dst, typename Src>
+void copyScalarBuffer(Dst* dst, const Src* src, std::size_t count)
+{
+    if (count == 0)
+        return;
+
+    if constexpr (std::same_as<Dst, Src>) {
+        std::memcpy(dst, src, count * sizeof(Dst));
+    }
+    else {
+        for (std::size_t i = 0; i < count; ++i) {
+            dst[i] = static_cast<Dst>(src[i]);
+        }
+    }
+}
+
+/**
+ * @brief Copies `count` tightly packed `COLS`-element rows from `src` (AoS) to
+ * `dst`, supporting both row-major and column-major layouts.
+ *
+ * When `storage` is `ROW_MAJOR`, delegates to `copyScalarBuffer` (`std::memcpy`
+ * when `Dst` and `Src` match, or a flat cast loop otherwise). When `storage` is
+ * `COLUMN_MAJOR`, writes each column with stride `numRows`.
+ */
+template<uint COLS, typename Dst, typename Src>
+void copyAoSToBuffer(
+    Dst*              dst,
+    const Src*        src,
+    std::size_t       count,
+    MatrixStorageType storage,
+    std::size_t       numRows)
+{
+    if (count == 0)
+        return;
+
+    if (storage == MatrixStorageType::ROW_MAJOR) {
+        copyScalarBuffer(dst, src, count * COLS);
+    }
+    else {
+        for (std::size_t i = 0; i < count; ++i) {
+            for (uint j = 0; j < COLS; ++j) {
+                dst[j * numRows + i] = static_cast<Dst>(src[i * COLS + j]);
+            }
+        }
+    }
+}
+
+/**
+ * @brief Copies `count` rows of `COLS` elements from `src` (in either row-major
+ * or column-major layout with column stride `numRows`) into tightly packed
+ * row-major storage `dst` (AoS).
+ */
+template<uint COLS, typename Dst, typename Src>
+void copyBufferToAoS(
+    Dst*              dst,
+    const Src*        src,
+    std::size_t       count,
+    MatrixStorageType storage,
+    std::size_t       numRows)
+{
+    if (count == 0)
+        return;
+
+    if (storage == MatrixStorageType::ROW_MAJOR) {
+        copyScalarBuffer(dst, src, count * COLS);
+    }
+    else {
+        for (std::size_t i = 0; i < count; ++i) {
+            for (uint j = 0; j < COLS; ++j) {
+                dst[i * COLS + j] = static_cast<Dst>(src[j * numRows + i]);
             }
         }
     }

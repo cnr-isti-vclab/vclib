@@ -10,6 +10,7 @@
 
 #include <vclib/base.h>
 
+#include <numeric>
 #include <vector>
 
 namespace vcl {
@@ -36,6 +37,7 @@ class TriPolyIndexBiMap
     std::vector<std::size_t> mTriToPoly;
     std::vector<std::size_t> mPolyToTri;
     std::vector<std::size_t> mPolyToTriCount;
+    bool                     mKnownTrivial = true;
 
 public:
     /**
@@ -114,6 +116,23 @@ public:
         mTriToPoly.clear();
         mPolyToTri.clear();
         mPolyToTriCount.clear();
+        mKnownTrivial = true;
+    }
+
+    /**
+     * @brief Sets the BiMap to represent the trivial identity mapping of size
+     * `n`, where every triangle `i` maps to polygon `i` and vice versa
+     * (`0 <= i < n`).
+     *
+     * @param[in] n: number of triangles (and polygons) in the trivial mapping.
+     */
+    void setTrivial(std::size_t n)
+    {
+        mTriToPoly.resize(n);
+        std::iota(mTriToPoly.begin(), mTriToPoly.end(), std::size_t(0));
+        mPolyToTri = mTriToPoly;
+        mPolyToTriCount.assign(n, 1);
+        mKnownTrivial = true;
     }
 
     /**
@@ -146,6 +165,10 @@ public:
      */
     void insert(std::size_t triangleIndex, std::size_t polygonIndex)
     {
+        mKnownTrivial = mKnownTrivial && triangleIndex == polygonIndex &&
+                        triangleIndex == mTriToPoly.size() &&
+                        polygonIndex == mPolyToTri.size();
+
         // resize the vectors if needed
         if (triangleIndex >= mTriToPoly.size()) {
             mTriToPoly.resize(triangleIndex + 1, NULL_INDEX<std::size_t>);
@@ -186,6 +209,9 @@ public:
      */
     bool isMappingTrivial() const
     {
+        if (mKnownTrivial)
+            return true;
+
         // We cannot simply compare the total number of triangles to the total
         // number of polygons because deleted polygons have a triangle count of
         // 0. A mesh with deleted faces and quadrangles could coincidentally
