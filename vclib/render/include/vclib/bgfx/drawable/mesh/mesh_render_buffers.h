@@ -29,6 +29,8 @@
 #include <bgfx/bgfx.h>
 #include <bimg/bimg.h>
 
+#include <algorithm>
+
 namespace vcl {
 
 template<MeshConcept Mesh>
@@ -626,11 +628,14 @@ private:
         // lines
         updateLinesVertexBuffers(*this, mEdgeLines);
 
-        const uint        ne = Base::numEdges();
-        std::vector<uint> indices(ne * 2);
-        Base::fillEdgeIndices(mesh, indices.data());
+        const uint ne = Base::numEdges();
+        auto [buffer, releaseFn] =
+            Context::getAllocatedBufferAndReleaseFn<uint>(ne * 2);
+        Base::fillEdgeIndices(mesh, buffer);
 
-        mEdgeLines.setIndices(indices);
+        IndexBuffer indexBuff;
+        indexBuff.create(buffer, ne * 2, releaseFn);
+        mEdgeLines.setIndices(ne * 2, std::move(indexBuff));
 
         // to avoid z-fighting with filled triangles
         mEdgeLines.setDepthOffset(0.0001f);
@@ -638,12 +643,39 @@ private:
 
     void setEdgeNormalsBuffer(const MeshType& mesh) // override
     {
-        mEdgeLines.setLineNormals(mesh.edges() | vcl::views::normals);
+        const uint ne      = mesh.edgeCount();
+        const uint padding = (4 - (ne % 4)) % 4;
+        const uint nn      = ne + padding;
+
+        auto [buffer, releaseFn] =
+            Context::getAllocatedBufferAndReleaseFn<float>(nn * 3);
+        Base::fillEdgeNormals(mesh, buffer);
+        if (padding > 0) {
+            std::fill_n(
+                buffer + static_cast<std::size_t>(ne) * 3, padding * 3, 0.0f);
+        }
+
+        VertexBuffer lNormsBuff;
+        lNormsBuff.create(
+            buffer,
+            nn,
+            bgfx::Attrib::Normal,
+            3,
+            PrimitiveType::FLOAT,
+            releaseFn);
+        mEdgeLines.setLineNormals(ne, std::move(lNormsBuff));
     }
 
     void setEdgeColorsBuffer(const MeshType& mesh) // override
     {
-        mEdgeLines.setLineColors(mesh.edges() | vcl::views::colors);
+        const uint ne = mesh.edgeCount();
+        auto [buffer, releaseFn] =
+            Context::getAllocatedBufferAndReleaseFn<uint>(ne);
+        Base::fillEdgeColors(mesh, buffer, Color::Format::ABGR);
+
+        IndexBuffer lColsBuff;
+        lColsBuff.create(buffer, ne, releaseFn);
+        mEdgeLines.setLineColors(ne, std::move(lColsBuff));
     }
 
     void setEdgeSelectionBuffer(const MeshType& mesh) // override
@@ -657,11 +689,14 @@ private:
         // lines
         updateLinesVertexBuffers(*this, mWireframeLines);
 
-        const uint        nw = Base::numWireframeLines();
-        std::vector<uint> indices(nw * 2);
-        Base::fillWireframeIndices(mesh, indices.data());
+        const uint nw = Base::numWireframeLines();
+        auto [buffer, releaseFn] =
+            Context::getAllocatedBufferAndReleaseFn<uint>(nw * 2);
+        Base::fillWireframeIndices(mesh, buffer);
 
-        mWireframeLines.setIndices(indices);
+        IndexBuffer indexBuff;
+        indexBuff.create(buffer, nw * 2, releaseFn);
+        mWireframeLines.setIndices(nw * 2, std::move(indexBuff));
 
         // to avoid z-fighting with filled triangles
         mWireframeLines.setDepthOffset(0.0001f);

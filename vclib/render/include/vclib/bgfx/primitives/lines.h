@@ -490,6 +490,14 @@ public:
     void setIndices(uint indexCount, const IndexBuffer& indices);
 
     /**
+     * @brief Sets line indices by taking ownership of an existing IndexBuffer.
+     *
+     * @param[in] indexCount: Number of indices in the IndexBuffer.
+     * @param[in] indices: IndexBuffer to move into this object.
+     */
+    void setIndices(uint indexCount, IndexBuffer&& indices);
+
+    /**
      * @brief Sets per-vertex colors by referencing an existing VertexBuffer.
      *
      * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
@@ -512,6 +520,15 @@ public:
      * @note The buffer must remain valid for the lifetime of this object.
      */
     void setLineColors(uint lColorCount, const IndexBuffer& lineColors);
+
+    /**
+     * @brief Sets per-line colors by taking ownership of an existing
+     * IndexBuffer.
+     *
+     * @param[in] lColorCount: Number of line colors in the IndexBuffer.
+     * @param[in] lineColors: IndexBuffer to move into this object.
+     */
+    void setLineColors(uint lColorCount, IndexBuffer&& lineColors);
 
     /**
      * @brief Sets vertex normals by referencing an existing VertexBuffer.
@@ -538,6 +555,15 @@ public:
      * @note The buffer must remain valid for the lifetime of this object.
      */
     void setLineNormals(uint lNorCount, const VertexBuffer& lineNormals);
+
+    /**
+     * @brief Sets per-line normals by taking ownership of an existing
+     * VertexBuffer.
+     *
+     * @param[in] lNorCount: Number of line normals in the VertexBuffer.
+     * @param[in] lineNormals: VertexBuffer to move into this object.
+     */
+    void setLineNormals(uint lNorCount, VertexBuffer&& lineNormals);
 
     /**
      * @brief Sets per-line selection state by referencing an existing

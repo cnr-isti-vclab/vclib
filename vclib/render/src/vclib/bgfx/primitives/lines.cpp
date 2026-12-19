@@ -36,6 +36,13 @@ void Lines::setIndices(uint indexCount, const IndexBuffer& indices)
     mIndices.setReferenced(&indices);
 }
 
+void Lines::setIndices(uint indexCount, IndexBuffer&& indices)
+{
+    mIndexCount = indexCount;
+    mIndices.setOwned(std::move(indices));
+    mIsUpdateProgramNeeded = true;
+}
+
 void Lines::setVertexColors(uint vColsCount, const VertexBuffer& vertexColors)
 {
     if (vColsCount != mVerColCount)
@@ -52,6 +59,13 @@ void Lines::setLineColors(uint lColorCount, const IndexBuffer& lineColors)
     mLineColors.setReferenced(&lineColors);
 }
 
+void Lines::setLineColors(uint lColorCount, IndexBuffer&& lineColors)
+{
+    mLineColorCount = lColorCount;
+    mLineColors.setOwned(std::move(lineColors));
+    mIsUpdateProgramNeeded = true;
+}
+
 void Lines::setVertexNormals(uint vNorCount, const VertexBuffer& vertexNormals)
 {
     if (vNorCount != mVerNorCount)
@@ -66,6 +80,13 @@ void Lines::setLineNormals(uint lNorCount, const VertexBuffer& lineNormals)
         mIsUpdateProgramNeeded = true;
     mLineNorCount = lNorCount;
     mLineNormals.setReferenced(&lineNormals);
+}
+
+void Lines::setLineNormals(uint lNorCount, VertexBuffer&& lineNormals)
+{
+    mLineNorCount = lNorCount;
+    mLineNormals.setOwned(std::move(lineNormals));
+    mIsUpdateProgramNeeded = true;
 }
 
 void Lines::setLineSelections(uint lSelCount, const BooleanBuffer& lineSels)

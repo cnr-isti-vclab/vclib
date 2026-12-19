@@ -10,7 +10,6 @@
 
 #include "mesh_render_buffers_macros.h"
 
-#include <cstddef>
 #include <vclib/bgfx/buffers.h>
 #include <vclib/bgfx/context.h>
 
@@ -18,6 +17,11 @@
 #include <vclib/space/core.h>
 
 #include <bgfx/bgfx.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
+#include <numeric>
 
 namespace vcl {
 
@@ -72,6 +76,42 @@ public:
 
         if (numTris == 0)
             return;
+
+        if (mIsMappingTrivial && indexMap.triangleCount() == numTris) {
+            auto [bufTriToPoly, relTriToPoly] =
+                Context::getAllocatedBufferAndReleaseFn<uint>(numTris);
+            auto [bufBegin, relBegin] =
+                Context::getAllocatedBufferAndReleaseFn<uint>(numTris);
+            auto [bufCount, relCount] =
+                Context::getAllocatedBufferAndReleaseFn<uint>(numTris);
+
+            std::iota(bufTriToPoly, bufTriToPoly + numTris, 0u);
+            std::memcpy(
+                bufBegin,
+                bufTriToPoly,
+                static_cast<std::size_t>(numTris) * sizeof(uint));
+            std::fill_n(bufCount, numTris, 1u);
+
+            mTriToPolyBuffer.create(
+                bufTriToPoly,
+                numTris,
+                PrimitiveType::UINT,
+                bgfx::Access::Read,
+                relTriToPoly);
+            mPolyToTriBeginBuffer.create(
+                bufBegin,
+                numTris,
+                PrimitiveType::UINT,
+                bgfx::Access::Read,
+                relBegin);
+            mPolyToTriCountBuffer.create(
+                bufCount,
+                numTris,
+                PrimitiveType::UINT,
+                bgfx::Access::Read,
+                relCount);
+            return;
+        }
 
         const std::size_t numPolys = indexMap.polygonCount();
 
