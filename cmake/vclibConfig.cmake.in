@@ -161,10 +161,14 @@ if(@VCLIB_INSTALL_MODULE_RENDER@)
         find_package(Wayland QUIET)
     endif()
     if("vclib-3rd-bgfx" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES)
-        find_package(
+        # Precompiled archives keep their own prefix. Source builds install
+        # directly into the shared third-party directories.
+        find_dependency(
             bgfx
-            QUIET
-            PATHS "${CMAKE_CURRENT_LIST_DIR}/../../vclib/3rdparty/cmake/bgfx"
+            CONFIG
+            HINTS
+            "${VCLIB_3RDPARTY_LIB_DIR}/bgfx/lib/cmake/bgfx"
+            "${VCLIB_3RDPARTY_LIB_DIR}/cmake/bgfx"
         )
     endif()
     if(
@@ -386,6 +390,10 @@ if(@VCLIB_INSTALL_MODULE_RENDER@)
                 bgfx::bimg
                 bgfx::bx
         )
+        set_property(
+            TARGET vclib::vclib-3rd-bgfx
+            PROPERTY BGFX_SHADER_INCLUDE_PATH "${BGFX_SHADER_INCLUDE_PATH}"
+        )
     endif()
 
     if(
@@ -427,41 +435,34 @@ if(UNIX AND NOT MSVC)
     endif()
 endif()
 
-# 2. Qt6
-set(VCLIB_CONFIG_QT_COMPONENTS Core Gui)
-if(@VCLIB_INSTALL_MODULE_RENDER@)
-    # The render module requires Xml and Widgets for UI elements
-    list(APPEND VCLIB_CONFIG_QT_COMPONENTS Xml Widgets)
-    # Additionally, OpenGL components are required if the opengl2 backend is used
-    if("@VCLIB_RENDER_BACKEND@" STREQUAL "opengl2")
-        list(APPEND VCLIB_CONFIG_QT_COMPONENTS OpenGL OpenGLWidgets)
-    endif()
-endif()
-
-find_package(Qt6 6.7 COMPONENTS ${VCLIB_CONFIG_QT_COMPONENTS} QUIET)
-if(TARGET Qt6::Core AND TARGET Qt6::Gui)
-    set(_VCLIB_QT_LIBS Qt6::Core Qt6::Gui)
-    if(
-        @VCLIB_INSTALL_MODULE_RENDER@
-        AND TARGET Qt6::Widgets
-        AND TARGET Qt6::Xml
-    )
-        list(APPEND _VCLIB_QT_LIBS Qt6::Widgets Qt6::Xml)
-        if(
-            "@VCLIB_RENDER_BACKEND@" STREQUAL "opengl2"
-            AND TARGET Qt6::OpenGL
-            AND TARGET Qt6::OpenGLWidgets
-        )
-            list(APPEND _VCLIB_QT_LIBS Qt6::OpenGL Qt6::OpenGLWidgets)
+# 2. Qt6 is optional, but the installed library must have been built with it.
+if("vclib-3rd-qt" IN_LIST VCLIB_CONFIG_CORE_3RDPARTY_LIBRARIES)
+    set(VCLIB_CONFIG_QT_COMPONENTS Core Gui)
+    if(TARGET vclib::render)
+        list(APPEND VCLIB_CONFIG_QT_COMPONENTS Xml Widgets)
+        if("@VCLIB_RENDER_BACKEND@" STREQUAL "opengl2")
+            list(APPEND VCLIB_CONFIG_QT_COMPONENTS OpenGL OpenGLWidgets)
         endif()
     endif()
 
-    _vclib_config_register_3rdparty(
-        NAME vclib-3rd-qt
-        MODULE core
-        LINK_LIBRARIES ${_VCLIB_QT_LIBS}
-        COMPILE_DEFINITIONS VCLIB_WITH_QT
+    find_package(Qt6 6.7 COMPONENTS ${VCLIB_CONFIG_QT_COMPONENTS} QUIET)
+    list(
+        TRANSFORM VCLIB_CONFIG_QT_COMPONENTS
+        PREPEND "Qt6::"
+        OUTPUT_VARIABLE _VCLIB_QT_LIBS
     )
+    if(Qt6_FOUND)
+        _vclib_config_register_3rdparty(
+            NAME vclib-3rd-qt
+            MODULE core
+            LINK_LIBRARIES ${_VCLIB_QT_LIBS}
+            COMPILE_DEFINITIONS VCLIB_WITH_QT
+        )
+    elseif(TARGET vclib::render)
+        # Core can be used without Qt. The compiled Render library still
+        # needs it, so report missing Qt targets when a consumer links Render.
+        target_link_libraries(vclib::render INTERFACE ${_VCLIB_QT_LIBS})
+    endif()
 endif()
 
 check_required_components(vclib)

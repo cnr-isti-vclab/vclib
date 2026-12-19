@@ -120,24 +120,29 @@ function(_vclib_download_precompiled_bgfx OUT_DIR OUT_PLATFORM)
     unset(_TEST_SHADERC CACHE)
 
     if(_SANITY_OK)
-        set(${OUT_DIR} "${_SOURCE_DIR}/lib/cmake/bgfx" PARENT_SCOPE)
+        set(${OUT_DIR} "${_SOURCE_DIR}" PARENT_SCOPE)
         set(${OUT_PLATFORM} "${_PLATFORM}" PARENT_SCOPE)
     endif()
 endfunction()
 
+# A previous configure may have cached the downloaded package as bgfx_DIR.
+# Keep it out of the system lookup so it is still bundled on reconfigure.
+set(_BGFX_ARCHIVE_DIR "${FETCHCONTENT_SOURCE_DIR_VCLIB_BGFX_PRECOMPILED}")
+if(NOT _BGFX_ARCHIVE_DIR)
+    set(_BGFX_ARCHIVE_DIR "${FETCHCONTENT_BASE_DIR}/vclib_bgfx_precompiled-src")
+endif()
+if(bgfx_DIR STREQUAL "${_BGFX_ARCHIVE_DIR}/lib/cmake/bgfx")
+    set(bgfx_DIR "bgfx_DIR-NOTFOUND")
+endif()
 vclib_find_system_3rdparty(NAME BGFX PACKAGE bgfx TARGET bgfx::bgfx)
 
 # If not found on system and precompiled is allowed, attempt to download and use precompiled binaries
 set(VCLIB_DOWNLOADED_PRECOMPILED_BGFX OFF)
 if(NOT VCLIB_USED_SYSTEM_BGFX AND VCLIB_ALLOW_PRECOMPILED_BGFX)
-    _vclib_download_precompiled_bgfx(_BGFX_PRECOMPILED_DIR _BGFX_PLATFORM)
-    if(_BGFX_PRECOMPILED_DIR)
-        find_package(
-            bgfx
-            CONFIG
-            PATHS "${_BGFX_PRECOMPILED_DIR}"
-            NO_DEFAULT_PATH
-        )
+    _vclib_download_precompiled_bgfx(_BGFX_PRECOMPILED_ROOT _BGFX_PLATFORM)
+    if(_BGFX_PRECOMPILED_ROOT)
+        set(bgfx_DIR "${_BGFX_PRECOMPILED_ROOT}/lib/cmake/bgfx")
+        find_package(bgfx CONFIG NO_DEFAULT_PATH)
         if(bgfx_FOUND)
             set(VCLIB_DOWNLOADED_PRECOMPILED_BGFX ON)
             set(VCLIB_USED_SYSTEM_BGFX ON CACHE INTERNAL "")
@@ -162,6 +167,15 @@ if(VCLIB_USED_SYSTEM_BGFX)
             STATUS
             "- bgfx - using downloaded precompiled library (${_BGFX_PLATFORM})"
         )
+        if(VCLIB_INSTALL_MODULE_RENDER AND VCLIB_ALLOW_INSTALL_BGFX)
+            # bgfxTargets.cmake locates its tools, libraries and headers
+            # relative to the archive root. Preserve that layout on install.
+            install(
+                DIRECTORY "${_BGFX_PRECOMPILED_ROOT}/"
+                DESTINATION "${VCLIB_3RDPARTY_INSTALL_LIBDIR}/bgfx"
+                USE_SOURCE_PERMISSIONS
+            )
+        endif()
     else()
         message(STATUS "- bgfx - using system-provided library")
     endif()

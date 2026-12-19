@@ -149,6 +149,8 @@ VCLib bundles some core dependencies (like Eigen, MapBox Earcut, STB). For other
   *VCLib uses C++17 Parallel STL for performance. Since `libstdc++` requires TBB for parallel STL, installing it is highly recommended on Linux. On macOS and Windows, parallel STL is supported without TBB. If TBB is not found, VCLib will fallback to a thread-pool implementation ([poolSTL](https://github.com/alugowski/poolSTL)).*
 
 #### Render Module
+- **Qt** is optional when building VCLib. If the installed Render library was built with Qt, applications linking `vclib::render` also need Qt 6.7 or later. Set `VCLIB_ALLOW_SYSTEM_QT=OFF` when building VCLib to create a package without Qt support.
+- **bgfx** is included in the installation by default when VCLib downloads the precompiled package. If VCLib uses a system installation of bgfx or you set `VCLIB_ALLOW_INSTALL_BGFX=OFF`, make bgfx available to the consuming project through `CMAKE_PREFIX_PATH` or set `bgfx_DIR` to the directory containing `bgfxConfig.cmake`.
 - **Linux Only (Mandatory)**: `freeglut3-dev libgl1-mesa-dev libxi-dev libxinerama-dev libxcursor-dev libxrandr-dev` (Ubuntu/Debian)
   *Required for windowing and BGFX rendering. On macOS and Windows, the necessary windowing frameworks are already provided natively by the OS.*
 

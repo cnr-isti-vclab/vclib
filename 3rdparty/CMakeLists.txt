@@ -252,7 +252,7 @@ if(VCLIB_BUILD_MODULE_RENDER)
         )
         cmake_dependent_option(
             VCLIB_ALLOW_INSTALL_BGFX
-            "Allow install bgfx source"
+            "Install bgfx built from source or downloaded precompiled"
             ON
             "VCLIB_ALLOW_INSTALL_3RDPARTY_LIBRARIES"
             OFF
