@@ -18,6 +18,7 @@
 #include <vclib/imgui/imgui_drawer.h>
 #endif
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QPlatformSurfaceEvent>
 #include <QThread>
@@ -37,9 +38,10 @@ public:
     void onDraw(vcl::uint) override { ++paints; }
 };
 
-// Sends a resize to a window while its native window is created, as macOS
-// does when the new window lands on another screen: the window manager must
-// not forward it before the RenderApp is constructed.
+// Sends a resize to a window, or to the widget it belongs to, while its native
+// window is created, as macOS does when the new window lands on another
+// screen: the window manager must not forward it before the RenderApp is
+// constructed.
 class ResizeOnSurfaceCreated : public QObject
 {
 public:
@@ -50,9 +52,19 @@ public:
             static_cast<QPlatformSurfaceEvent*>(event)->surfaceEventType() ==
                 QPlatformSurfaceEvent::SurfaceCreated) {
             QResizeEvent resize(window->size(), window->size());
-            QCoreApplication::sendEvent(window, &resize);
+            QCoreApplication::sendEvent(widgetOf(window), &resize);
         }
         return false;
+    }
+
+private:
+    static QObject* widgetOf(QWindow* window)
+    {
+        for (QWidget* widget : QApplication::allWidgets()) {
+            if (widget->windowHandle() == window)
+                return widget;
+        }
+        return window;
     }
 };
 
@@ -259,9 +271,11 @@ int main(int argc, char** argv)
     if (shouldSkipQtWindowTest())
         return WINDOW_TEST_SKIP_CODE;
 
-    vcl::qt::Application app(argc, argv);
-    const bool           foreign = testForeignDefaultWindow();
-    const bool           widgets =
+    vcl::qt::Application   app(argc, argv);
+    ResizeOnSurfaceCreated resizeOnSurfaceCreated;
+    QCoreApplication::instance()->installEventFilter(&resizeOnSurfaceCreated);
+    const bool foreign = testForeignDefaultWindow();
+    const bool widgets =
         testWindowOrder<vcl::qt::WidgetManager>(true, true) &&
         testWindowOrder<vcl::qt::WidgetManager>(true, false) &&
         testWindowOrder<vcl::qt::WidgetManager>(false, true) &&
@@ -274,8 +288,6 @@ int main(int argc, char** argv)
     const bool imgui = true;
 #endif
     vcl::Context::shutdown();
-    ResizeOnSurfaceCreated resizeOnSurfaceCreated;
-    QCoreApplication::instance()->installEventFilter(&resizeOnSurfaceCreated);
     const bool windows = testWindowOrder<vcl::qt::WindowManager>(true, true) &&
                          testWindowOrder<vcl::qt::WindowManager>(true, false) &&
                          testWindowOrder<vcl::qt::WindowManager>(false, true) &&
