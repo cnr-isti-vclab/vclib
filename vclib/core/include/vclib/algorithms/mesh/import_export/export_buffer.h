@@ -66,11 +66,8 @@ void vertexPositionsToBuffer(
         numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
 
     if (mesh.vertices().isCompact()) {
-        auto span = mesh.vertices().positions().span();
-        if (!span.empty()) {
-            copyAoSToBuffer<3>(
-                buffer, span[0].data(), span.size(), storage, NUM_ROWS);
-        }
+        copySpanToBuffer<3>(
+            buffer, mesh.vertices().positions().span(), storage, NUM_ROWS);
         return;
     }
 
@@ -244,12 +241,12 @@ void faceVertexIndicesToBuffer(
     if constexpr (comp::HasStaticVertexReferences<FaceType<MeshType>>) {
         if (mesh.faces().isCompact() &&
             (!getIndicesAsIfContainerCompact || mesh.vertices().isCompact())) {
-            constexpr uint VC   = FaceType<MeshType>::VERTEX_COUNT;
-            auto           span = mesh.faces().vertexIndices().span();
-            if (!span.empty()) {
-                detail::copyScalarBuffer(
-                    buffer, span[0].data(), span.size() * VC);
-            }
+            constexpr uint VC = FaceType<MeshType>::VERTEX_COUNT;
+            detail::copySpanToBuffer<VC>(
+                buffer,
+                mesh.faces().vertexIndices().span(),
+                MatrixStorageType::ROW_MAJOR,
+                0);
             return;
         }
     }
@@ -341,11 +338,11 @@ void faceVertexIndicesToBuffer(
         constexpr uint VC = FaceType<MeshType>::VERTEX_COUNT;
         if (largestFaceSize == VC && mesh.faces().isCompact() &&
             (!getIndicesAsIfContainerCompact || mesh.vertices().isCompact())) {
-            auto span = mesh.faces().vertexIndices().span();
-            if (!span.empty()) {
-                copyAoSToBuffer<VC>(
-                    buffer, span[0].data(), span.size(), storage, NUM_ROWS);
-            }
+            copySpanToBuffer<VC>(
+                buffer,
+                mesh.faces().vertexIndices().span(),
+                storage,
+                NUM_ROWS);
             return;
         }
     }
@@ -552,11 +549,11 @@ void edgeVertexIndicesToBuffer(
     if constexpr (comp::HasStaticVertexReferences<EdgeType<MeshType>>) {
         if (mesh.edges().isCompact() &&
             (!getIndicesAsIfContainerCompact || mesh.vertices().isCompact())) {
-            auto span = mesh.edges().vertexIndices().span();
-            if (!span.empty()) {
-                copyAoSToBuffer<2>(
-                    buffer, span[0].data(), span.size(), storage, NUM_ROWS);
-            }
+            copySpanToBuffer<2>(
+                buffer,
+                mesh.edges().vertexIndices().span(),
+                storage,
+                NUM_ROWS);
             return;
         }
     }
@@ -823,8 +820,7 @@ void elementNormalsToBuffer(
         auto span = mesh.template elements<ELEM_ID>().normals().span();
         if (!span.empty()) {
             if (!normalize) {
-                copyAoSToBuffer<3>(
-                    buffer, span[0].data(), span.size(), storage, NUM_ROWS);
+                copySpanToBuffer<3>(buffer, span, storage, NUM_ROWS);
             }
             else if (storage == MatrixStorageType::ROW_MAJOR) {
                 for (std::size_t i = 0; i < span.size(); ++i) {
@@ -1073,23 +1069,25 @@ void elementColorsToBuffer(
     if (mesh.template elements<ELEM_ID>().isCompact()) {
         auto span = mesh.template elements<ELEM_ID>().colors().span();
         if (!span.empty()) {
-            const uint8_t* src = span[0].data();
             if (R_INT) {
-                copyAoSToBuffer<4>(buffer, src, span.size(), storage, NUM_ROWS);
+                copySpanToBuffer<4>(buffer, span, storage, NUM_ROWS);
             }
             else if (storage == MatrixStorageType::ROW_MAJOR) {
-                const std::size_t n = span.size() * 4;
-                for (std::size_t i = 0; i < n; ++i) {
-                    buffer[i] = static_cast<BufferValueType>(
-                        static_cast<float>(src[i]) / 255.0f);
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    const uint8_t* c = span[i].data();
+                    for (uint j = 0; j < 4; ++j) {
+                        buffer[i * 4 + j] = static_cast<BufferValueType>(
+                            static_cast<float>(c[j]) / 255.0f);
+                    }
                 }
             }
             else {
                 const std::size_t stride = NUM_ROWS;
                 for (std::size_t i = 0; i < span.size(); ++i) {
+                    const uint8_t* c = span[i].data();
                     for (uint j = 0; j < 4; ++j) {
                         buffer[j * stride + i] = static_cast<BufferValueType>(
-                            static_cast<float>(src[i * 4 + j]) / 255.0f);
+                            static_cast<float>(c[j]) / 255.0f);
                     }
                 }
             }
@@ -1148,7 +1146,9 @@ void elementColorsToBuffer(
             case ABGR:
                 if constexpr (std::same_as<BufferValueType, uint32_t>) {
                     std::memcpy(
-                        buffer, span[0].data(), span.size() * sizeof(uint32_t));
+                        buffer,
+                        static_cast<const void*>(span.data()),
+                        span.size_bytes());
                 }
                 else {
                     for (std::size_t i = 0; i < span.size(); ++i) {
@@ -1729,11 +1729,8 @@ void vertexTexCoordsToBuffer(
         numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
 
     if (mesh.vertices().isCompact()) {
-        auto span = mesh.vertices().texCoords().span();
-        if (!span.empty()) {
-            copyAoSToBuffer<2>(
-                buffer, span[0].data(), span.size(), storage, NUM_ROWS);
-        }
+        copySpanToBuffer<2>(
+            buffer, mesh.vertices().texCoords().span(), storage, NUM_ROWS);
         return;
     }
 
