@@ -17,9 +17,9 @@ void initUpdateTangentAlgorithms(pybind11::module& m)
     namespace py = pybind11;
     using namespace py::literals;
 
-    auto fTangentMeshes = []<MeshConcept MeshType>(
-                              pybind11::module& m, MeshType = MeshType())
-        requires HasVertexTangent<MeshType>
+    auto fTangentMeshes =
+        []<MeshConcept MeshType>(pybind11::module& m, MeshType = MeshType())
+            requires HasVertexTangent<MeshType>
     {
         m.def(
             "clear_vertex_tangents",
@@ -32,15 +32,15 @@ void initUpdateTangentAlgorithms(pybind11::module& m)
 
     defForAllMeshTypes(m, fTangentMeshes);
 
-    auto fFaceTangentMeshes = []<FaceMeshConcept MeshType>(
-                                  pybind11::module& m, MeshType = MeshType())
-        requires HasVertexTangent<MeshType>
+    auto fFaceTangentMeshes =
+        []<FaceMeshConcept MeshType>(pybind11::module& m, MeshType = MeshType())
+            requires HasVertexTangent<MeshType>
     {
         m.def(
             "update_vertex_tangents_mikktspace",
-            [](MeshType&       m,
-               bool            splitVertices = true,
-               AbstractLogger& log           = vcl::nullLogger) {
+            [](MeshType& m,
+               bool      splitVertices = true,
+               AbstractLogger& log     = vcl::nullLogger) {
                 return vcl::updateVertexTangentsMikkTSpace(
                     m, splitVertices, log);
             },
@@ -50,9 +50,9 @@ void initUpdateTangentAlgorithms(pybind11::module& m)
 
         m.def(
             "update_vertex_tangents",
-            [](MeshType&       m,
-               bool            splitVertices = true,
-               AbstractLogger& log           = vcl::nullLogger) {
+            [](MeshType& m,
+               bool      splitVertices = true,
+               AbstractLogger& log     = vcl::nullLogger) {
                 return vcl::updateVertexTangents(m, splitVertices, log);
             },
             "mesh"_a,

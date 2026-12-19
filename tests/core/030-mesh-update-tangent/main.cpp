@@ -21,9 +21,9 @@ namespace {
 template<typename MeshType>
 MeshType makePlanarQuadTriMesh()
 {
-    using PointType   = vcl::VertexType<MeshType>::PositionType;
-    using NormalType  = vcl::VertexType<MeshType>::NormalType;
-    using TexCoordT   = vcl::VertexType<MeshType>::TexCoordType;
+    using PointType  = vcl::VertexType<MeshType>::PositionType;
+    using NormalType = vcl::VertexType<MeshType>::NormalType;
+    using TexCoordT  = vcl::VertexType<MeshType>::TexCoordType;
 
     MeshType m;
     m.enableVertexTexCoord();
@@ -187,13 +187,12 @@ TEMPLATE_TEST_CASE(
         }
         m.addFace(v0, v1, v2);
 
-        auto uvGetter = [&m](
-                            vcl::IndexType<MeshType> faceIdx,
-                            vcl::uint                wedgeIdx) {
-            const auto& p = m.face(faceIdx).vertex(wedgeIdx).position();
-            return vcl::Point2f(
-                static_cast<float>(p.x()), static_cast<float>(p.y()));
-        };
+        auto uvGetter =
+            [&m](vcl::IndexType<MeshType> faceIdx, vcl::uint wedgeIdx) {
+                const auto& p = m.face(faceIdx).vertex(wedgeIdx).position();
+                return vcl::Point2f(
+                    static_cast<float>(p.x()), static_cast<float>(p.y()));
+            };
 
         auto splitCount = vcl::updateVertexTangents(m, uvGetter);
 
@@ -228,7 +227,8 @@ TEMPLATE_TEST_CASE(
         }
     }
 
-    SECTION("Partially-connected degenerate UV face does not leak dummy tangent")
+    SECTION(
+        "Partially-connected degenerate UV face does not leak dummy tangent")
     {
         using PointType  = vcl::VertexType<MeshType>::PositionType;
         using NormalType = vcl::VertexType<MeshType>::NormalType;
@@ -262,9 +262,12 @@ TEMPLATE_TEST_CASE(
 
         REQUIRE(splitCount == 0);
         for (auto vid : {v0, v1, v2}) {
-            REQUIRE(m.vertex(vid).tangent().x() == Catch::Approx(1.0).margin(1e-5));
-            REQUIRE(m.vertex(vid).tangent().y() == Catch::Approx(0.0).margin(1e-5));
-            REQUIRE(m.vertex(vid).tangent().z() == Catch::Approx(0.0).margin(1e-5));
+            REQUIRE(
+                m.vertex(vid).tangent().x() == Catch::Approx(1.0).margin(1e-5));
+            REQUIRE(
+                m.vertex(vid).tangent().y() == Catch::Approx(0.0).margin(1e-5));
+            REQUIRE(
+                m.vertex(vid).tangent().z() == Catch::Approx(0.0).margin(1e-5));
             REQUIRE(m.vertex(vid).tangentRightHanded() == true);
         }
         // Unshared vertex v3 must be zero (not dummy (1,0,0) / false)
@@ -303,7 +306,9 @@ TEMPLATE_TEST_CASE(
         }
     }
 
-    SECTION("Unnormalized normals are normalized and zero normals give zero tangent")
+    SECTION(
+        "Unnormalized normals are normalized and zero normals give zero "
+        "tangent")
     {
         using NormalType = vcl::VertexType<MeshType>::NormalType;
 
@@ -318,9 +323,12 @@ TEMPLATE_TEST_CASE(
 
         REQUIRE(splitCount == 0);
         for (vcl::uint vid = 0; vid < 3; ++vid) {
-            REQUIRE(m.vertex(vid).tangent().x() == Catch::Approx(1.0).margin(1e-5));
-            REQUIRE(m.vertex(vid).tangent().y() == Catch::Approx(0.0).margin(1e-5));
-            REQUIRE(m.vertex(vid).tangent().z() == Catch::Approx(0.0).margin(1e-5));
+            REQUIRE(
+                m.vertex(vid).tangent().x() == Catch::Approx(1.0).margin(1e-5));
+            REQUIRE(
+                m.vertex(vid).tangent().y() == Catch::Approx(0.0).margin(1e-5));
+            REQUIRE(
+                m.vertex(vid).tangent().z() == Catch::Approx(0.0).margin(1e-5));
             REQUIRE(m.vertex(vid).tangentRightHanded() == true);
         }
         REQUIRE(m.vertex(3).tangent() == TangentType(0, 0, 0));
@@ -370,9 +378,8 @@ TEMPLATE_TEST_CASE(
     m.addFace(p0, p1, p2, p3, p4);
 
     for (auto v : m.vertices()) {
-        v.normal() = NormalType(0, 0, 1);
-        v.texCoord() =
-            TexCoordT(v.position().x(), v.position().y());
+        v.normal()   = NormalType(0, 0, 1);
+        v.texCoord() = TexCoordT(v.position().x(), v.position().y());
     }
 
     vcl::uint splitCount = vcl::updateVertexTangents(m);

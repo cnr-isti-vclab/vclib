@@ -27,8 +27,8 @@ TEMPLATE_TEST_CASE(
     using ScalarType = vcl::ScalarType<MeshType>;
     using IndexType  = vcl::IndexType<MeshType>;
 
-    MeshType m = vcl::loadMesh<MeshType>(
-        VCLIB_EXAMPLE_MESHES_PATH "/cube_tri.ply");
+    MeshType m =
+        vcl::loadMesh<MeshType>(VCLIB_EXAMPLE_MESHES_PATH "/cube_tri.ply");
 
     REQUIRE(m.vertexCount() > 0);
     REQUIRE(m.faceCount() > 0);
@@ -167,8 +167,8 @@ TEMPLATE_TEST_CASE(
         m.enableFaceMaterialIndex();
         m.vertex(0).materialIndex() = 3;
         m.face(0).materialIndex()   = 5;
-        auto VM = vcl::vertexMaterialIndicesVectorMap(m);
-        auto FM = vcl::faceMaterialIndicesVectorMap(m);
+        auto VM                     = vcl::vertexMaterialIndicesVectorMap(m);
+        auto FM                     = vcl::faceMaterialIndicesVectorMap(m);
         REQUIRE(VM.data() == m.vertices().materialIndices().data());
         REQUIRE(FM.data() == m.faces().materialIndices().data());
         REQUIRE(VM[0] == 3);
@@ -195,8 +195,7 @@ TEMPLATE_TEST_CASE(
         m.vertex(0).template customComponent<vcl::TexCoordd>("uv_cc") =
             vcl::TexCoordd(0.1, 0.9);
 
-        auto sMap =
-            vcl::vertexCustomComponentVectorMap<double>(m, "scalar_cc");
+        auto sMap = vcl::vertexCustomComponentVectorMap<double>(m, "scalar_cc");
         auto bMap = vcl::vertexCustomComponentVectorMap<bool>(m, "flag_cc");
         auto pMap =
             vcl::faceCustomComponentMatrixMap<vcl::Point3f>(m, "vec_cc");

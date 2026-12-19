@@ -56,90 +56,77 @@ inline void importExportStaticAsserts()
         Eigen::Matrix<uint8_t, Eigen::Dynamic, 4, Eigen::RowMajor>;
 
     // Positions
-    static_assert(
-        std::same_as<
-            decltype(vertexPositionsMatrixMap(std::declval<TriMesh&>())),
-            Eigen::Map<RowMatX3d>>);
+    static_assert(std::same_as<
+                  decltype(vertexPositionsMatrixMap(std::declval<TriMesh&>())),
+                  Eigen::Map<RowMatX3d>>);
     static_assert(
         std::same_as<
             decltype(vertexPositionsMatrixMap(std::declval<const TriMesh&>())),
             Eigen::Map<const RowMatX3d>>);
-    static_assert(
-        std::same_as<
-            decltype(vertexPositionsMatrixMap(std::declval<TriMeshf&>())),
-            Eigen::Map<RowMatX3f>>);
-    static_assert(
-        std::same_as<
-            decltype(vertexPositionsMatrixMap(std::declval<PolyMesh&>())),
-            Eigen::Map<RowMatX3d>>);
+    static_assert(std::same_as<
+                  decltype(vertexPositionsMatrixMap(std::declval<TriMeshf&>())),
+                  Eigen::Map<RowMatX3f>>);
+    static_assert(std::same_as<
+                  decltype(vertexPositionsMatrixMap(std::declval<PolyMesh&>())),
+                  Eigen::Map<RowMatX3d>>);
 
     // Face & Edge vertex indices
     static_assert(
         std::same_as<
             decltype(faceVertexIndicesMatrixMap(std::declval<TriMesh&>())),
             Eigen::Map<RowMatX3u>>);
-    static_assert(
-        std::same_as<
-            decltype(faceVertexIndicesMatrixMap(
-                std::declval<const TriMesh64&>())),
-            Eigen::Map<const RowMatX3u64>>);
+    static_assert(std::same_as<
+                  decltype(faceVertexIndicesMatrixMap(
+                      std::declval<const TriMesh64&>())),
+                  Eigen::Map<const RowMatX3u64>>);
     static_assert(
         std::same_as<
             decltype(edgeVertexIndicesMatrixMap(std::declval<EdgeMesh&>())),
             Eigen::Map<RowMatX2u>>);
-    static_assert(
-        std::same_as<
-            decltype(edgeVertexIndicesMatrixMap(
-                std::declval<const EdgeMesh&>())),
-            Eigen::Map<const RowMatX2u>>);
+    static_assert(std::same_as<
+                  decltype(edgeVertexIndicesMatrixMap(
+                      std::declval<const EdgeMesh&>())),
+                  Eigen::Map<const RowMatX2u>>);
 
     // Normals
-    static_assert(
-        std::same_as<
-            decltype(vertexNormalsMatrixMap(std::declval<TriMesh&>())),
-            Eigen::Map<RowMatX3d>>);
+    static_assert(std::same_as<
+                  decltype(vertexNormalsMatrixMap(std::declval<TriMesh&>())),
+                  Eigen::Map<RowMatX3d>>);
     static_assert(
         std::same_as<
             decltype(faceNormalsMatrixMap(std::declval<const TriMesh&>())),
             Eigen::Map<const RowMatX3d>>);
-    static_assert(
-        std::same_as<
-            decltype(edgeNormalsMatrixMap(std::declval<EdgeMeshf&>())),
-            Eigen::Map<RowMatX3f>>);
+    static_assert(std::same_as<
+                  decltype(edgeNormalsMatrixMap(std::declval<EdgeMeshf&>())),
+                  Eigen::Map<RowMatX3f>>);
 
     // Colors
-    static_assert(
-        std::same_as<
-            decltype(vertexColorsMatrixMap(std::declval<TriMesh&>())),
-            Eigen::Map<RowMatX4u8>>);
-    static_assert(
-        std::same_as<
-            decltype(faceColorsMatrixMap(std::declval<const TriMesh&>())),
-            Eigen::Map<const RowMatX4u8>>);
-    static_assert(
-        std::same_as<
-            decltype(edgeColorsMatrixMap(std::declval<EdgeMesh&>())),
-            Eigen::Map<RowMatX4u8>>);
+    static_assert(std::same_as<
+                  decltype(vertexColorsMatrixMap(std::declval<TriMesh&>())),
+                  Eigen::Map<RowMatX4u8>>);
+    static_assert(std::same_as<
+                  decltype(faceColorsMatrixMap(std::declval<const TriMesh&>())),
+                  Eigen::Map<const RowMatX4u8>>);
+    static_assert(std::same_as<
+                  decltype(edgeColorsMatrixMap(std::declval<EdgeMesh&>())),
+                  Eigen::Map<RowMatX4u8>>);
 
     // Quality
-    static_assert(
-        std::same_as<
-            decltype(vertexQualityVectorMap(std::declval<TriMesh&>())),
-            Eigen::Map<Eigen::Matrix<double, Eigen::Dynamic, 1>>>);
+    static_assert(std::same_as<
+                  decltype(vertexQualityVectorMap(std::declval<TriMesh&>())),
+                  Eigen::Map<Eigen::Matrix<double, Eigen::Dynamic, 1>>>);
     static_assert(
         std::same_as<
             decltype(faceQualityVectorMap(std::declval<const TriMeshf&>())),
             Eigen::Map<const Eigen::Matrix<float, Eigen::Dynamic, 1>>>);
-    static_assert(
-        std::same_as<
-            decltype(edgeQualityVectorMap(std::declval<EdgeMesh&>())),
-            Eigen::Map<Eigen::Matrix<double, Eigen::Dynamic, 1>>>);
+    static_assert(std::same_as<
+                  decltype(edgeQualityVectorMap(std::declval<EdgeMesh&>())),
+                  Eigen::Map<Eigen::Matrix<double, Eigen::Dynamic, 1>>>);
 
     // TexCoords & Material indices
-    static_assert(
-        std::same_as<
-            decltype(vertexTexCoordsMatrixMap(std::declval<TriMesh&>())),
-            Eigen::Map<RowMatX2d>>);
+    static_assert(std::same_as<
+                  decltype(vertexTexCoordsMatrixMap(std::declval<TriMesh&>())),
+                  Eigen::Map<RowMatX2d>>);
     static_assert(
         std::same_as<
             decltype(vertexTexCoordsMatrixMap(std::declval<const TriMesh&>())),
@@ -148,11 +135,10 @@ inline void importExportStaticAsserts()
         std::same_as<
             decltype(vertexMaterialIndicesVectorMap(std::declval<TriMesh&>())),
             Eigen::Map<Eigen::Matrix<ushort, Eigen::Dynamic, 1>>>);
-    static_assert(
-        std::same_as<
-            decltype(faceMaterialIndicesVectorMap(
-                std::declval<const TriMesh&>())),
-            Eigen::Map<const Eigen::Matrix<ushort, Eigen::Dynamic, 1>>>);
+    static_assert(std::same_as<
+                  decltype(faceMaterialIndicesVectorMap(
+                      std::declval<const TriMesh&>())),
+                  Eigen::Map<const Eigen::Matrix<ushort, Eigen::Dynamic, 1>>>);
 
     // Custom components
     static_assert(
@@ -165,23 +151,21 @@ inline void importExportStaticAsserts()
             decltype(vertexCustomComponentVectorMap<const double>(
                 std::declval<TriMesh&>(), std::declval<const std::string&>())),
             Eigen::Map<const Eigen::Matrix<double, Eigen::Dynamic, 1>>>);
-    static_assert(
-        std::same_as<
-            decltype(vertexCustomComponentVectorMap<bool>(
-                std::declval<const TriMesh&>(),
-                std::declval<const std::string&>())),
-            Eigen::Map<const Eigen::Matrix<bool, Eigen::Dynamic, 1>>>);
+    static_assert(std::same_as<
+                  decltype(vertexCustomComponentVectorMap<bool>(
+                      std::declval<const TriMesh&>(),
+                      std::declval<const std::string&>())),
+                  Eigen::Map<const Eigen::Matrix<bool, Eigen::Dynamic, 1>>>);
     static_assert(
         std::same_as<
             decltype(faceCustomComponentMatrixMap<Point3f>(
                 std::declval<TriMesh&>(), std::declval<const std::string&>())),
             Eigen::Map<RowMatX3f>>);
-    static_assert(
-        std::same_as<
-            decltype(vertexCustomComponentMatrixMap<Color>(
-                std::declval<const TriMesh&>(),
-                std::declval<const std::string&>())),
-            Eigen::Map<const RowMatX4u8>>);
+    static_assert(std::same_as<
+                  decltype(vertexCustomComponentMatrixMap<Color>(
+                      std::declval<const TriMesh&>(),
+                      std::declval<const std::string&>())),
+                  Eigen::Map<const RowMatX4u8>>);
     static_assert(
         std::same_as<
             decltype(edgeCustomComponentMatrixMap<TexCoordd>(

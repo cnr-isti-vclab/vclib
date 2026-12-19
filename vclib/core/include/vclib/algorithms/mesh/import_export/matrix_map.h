@@ -539,7 +539,7 @@ requires std::is_arithmetic_v<std::remove_cvref_t<T>> &&
          HasElementComponent<MeshType, ELEM_ID, CompId::CUSTOM_COMPONENTS>
 auto elementCustomComponentVectorMap(MeshType& mesh, const std::string& name)
 {
-    using ValueType = std::remove_cvref_t<T>;
+    using ValueType         = std::remove_cvref_t<T>;
     constexpr bool IS_CONST = std::is_const_v<MeshType> ||
                               std::is_const_v<std::remove_reference_t<T>>;
 
@@ -622,8 +622,8 @@ requires (PointConcept<T> || TexCoordConcept<T>) &&
          HasElementComponent<MeshType, ELEM_ID, CompId::CUSTOM_COMPONENTS>
 auto elementCustomComponentMatrixMap(MeshType& mesh, const std::string& name)
 {
-    using ValueType = std::remove_cvref_t<T>;
-    using Scalar    = typename ValueType::ScalarType;
+    using ValueType         = std::remove_cvref_t<T>;
+    using Scalar            = typename ValueType::ScalarType;
     constexpr bool IS_CONST = std::is_const_v<MeshType> ||
                               std::is_const_v<std::remove_reference_t<T>>;
 

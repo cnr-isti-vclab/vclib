@@ -71,8 +71,8 @@ void importVertexPositions(
 
     withContiguousMatrix(
         vertices,
-        [&](const auto*       data,
-            std::size_t       rows,
+        [&](const auto* data,
+            std::size_t rows,
             std::size_t,
             MatrixStorageType stg) {
             vcl::vertexPositionsFromBuffer(
@@ -118,8 +118,8 @@ void importEdgeIndices(
 
     withContiguousMatrix(
         edges,
-        [&](const auto*       data,
-            std::size_t       rows,
+        [&](const auto* data,
+            std::size_t rows,
             std::size_t,
             MatrixStorageType stg) {
             vcl::edgeIndicesFromBuffer(
@@ -178,7 +178,7 @@ void importElementColors(
 
     withContiguousMatrix(
         colors,
-        [&](const auto*       data,
+        [&](const auto* data,
             std::size_t,
             std::size_t       cols,
             MatrixStorageType stg) {
@@ -225,15 +225,12 @@ void importFaceWedgeTexCoords(
 
     withContiguousMatrix(
         faceWedgeTexCoords,
-        [&](const auto*       data,
+        [&](const auto* data,
             std::size_t,
             std::size_t       cols,
             MatrixStorageType stg) {
             vcl::faceWedgeTexCoordsFromBuffer(
-                mesh,
-                data,
-                static_cast<IndexType<MeshType>>(cols / 2),
-                stg);
+                mesh, data, static_cast<IndexType<MeshType>>(cols / 2), stg);
         });
 }
 
@@ -412,7 +409,7 @@ void initImportExportAlgorithms(pybind11::module& m)
 
         m.def(
             "vertex_selection_from_array",
-            [](MeshType&                                  mesh,
+            [](MeshType&                                   mesh,
                const py::EigenDRef<const Eigen::VectorXi>& vertexSelection) {
                 return vcl::vertexSelectionFromRange(mesh, vertexSelection);
             },
@@ -515,7 +512,7 @@ void initImportExportAlgorithms(pybind11::module& m)
 
         m.def(
             "vertex_material_indices_from_array",
-            [](MeshType&                                   mesh,
+            [](MeshType& mesh,
                const py::EigenDRef<const Eigen::VectorXi>&
                    vertexMaterialIndices) {
                 return vcl::vertexMaterialIndicesFromRange(
@@ -785,7 +782,7 @@ void initImportExportAlgorithms(pybind11::module& m)
 
         m.def(
             "face_material_indices_from_array",
-            [](MeshType&                                   mesh,
+            [](MeshType& mesh,
                const py::EigenDRef<const Eigen::VectorXi>&
                    faceMaterialIndices) {
                 return vcl::faceMaterialIndicesFromRange(

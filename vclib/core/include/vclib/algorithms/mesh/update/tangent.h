@@ -51,10 +51,10 @@ void extractUVFloat(const UVType& uv, float out[2])
 template<typename IdxType>
 struct MikkFaceRecord
 {
-    IdxType faceIdx         = 0;
-    uint    numVerts        = 0;
-    uint    wedges[4]       = {0, 0, 0, 0};
-    uint8_t wedgeValidMask  = 0;
+    IdxType faceIdx        = 0;
+    uint    numVerts       = 0;
+    uint    wedges[4]      = {0, 0, 0, 0};
+    uint8_t wedgeValidMask = 0;
 };
 
 struct WeldedWedgeKey
@@ -124,7 +124,7 @@ bool resolveTangentNormalSource(const MeshType& mesh)
 
 // Resolves whether to use face wedge texcoords or vertex texcoords
 // for the mesh. If both are available, face wedge texcoords are preferred.
-template <FaceMeshConcept MeshType>
+template<FaceMeshConcept MeshType>
 bool resolveTexCoordsSource(const MeshType& mesh)
 {
     bool useWedgeTexCoords = false;
@@ -169,9 +169,9 @@ std::vector<MikkFaceRecord<IndexType<MeshType>>> buildMikkFaces(
 
     totalWedges = 0;
     for (const auto f : mesh.faces()) {
-        const IdxType fi   = f.index();
-        const uint    nv   = f.vertexCount();
-        faceWedgeOffs[fi]  = totalWedges;
+        const IdxType fi  = f.index();
+        const uint    nv  = f.vertexCount();
+        faceWedgeOffs[fi] = totalWedges;
         totalWedges += nv;
 
         if (nv == 3 || nv == 4) {
@@ -187,11 +187,11 @@ std::vector<MikkFaceRecord<IndexType<MeshType>>> buildMikkFaces(
             std::vector<uint> tris = earCut(f);
             for (size_t t = 0; t + 2 < tris.size(); t += 3) {
                 MikkFaceRecord<IdxType> rec;
-                rec.faceIdx    = fi;
-                rec.numVerts   = 3;
-                rec.wedges[0]  = tris[t];
-                rec.wedges[1]  = tris[t + 1];
-                rec.wedges[2]  = tris[t + 2];
+                rec.faceIdx   = fi;
+                rec.numVerts  = 3;
+                rec.wedges[0] = tris[t];
+                rec.wedges[1] = tris[t + 1];
+                rec.wedges[2] = tris[t + 2];
                 mikkFaces.push_back(rec);
             }
         }
@@ -247,9 +247,9 @@ bool readNormalizedWedgeNormal(
 template<typename IdxType>
 struct WeldedEdgeEntry
 {
-    IdxType         toVert;
-    WeldedWedgeKey  fromKey;
-    WeldedWedgeKey  toKey;
+    IdxType        toVert;
+    WeldedWedgeKey fromKey;
+    WeldedWedgeKey toKey;
 };
 
 // Returns true iff triangle (c0, c1, c2) has two coinciding float positions
@@ -356,12 +356,12 @@ bool hasValidTriPosAndUV(
         return false;
     }
 
-    const Point3f d1    = p1 - p0;
-    const Point3f d2    = p2 - p0;
-    const Point3f vOs   = d1 * dv2 - d2 * dv1;
-    const Point3f vOt   = d2 * du1 - d1 * du2;
-    const float   magS  = vOs.norm() / absArea;
-    const float   magT  = vOt.norm() / absArea;
+    const Point3f d1   = p1 - p0;
+    const Point3f d2   = p2 - p0;
+    const Point3f vOs  = d1 * dv2 - d2 * dv1;
+    const Point3f vOt  = d2 * du1 - d1 * du2;
+    const float   magS = vOs.norm() / absArea;
+    const float   magT = vOt.norm() / absArea;
     return (magS > FLT_MIN) && (magT > FLT_MIN);
 }
 
@@ -488,8 +488,8 @@ std::vector<MikkFaceRecord<IndexType<MeshType>>> filterDegenerateFaces(
         filteredFaces.reserve(mikkFaces.size());
         for (size_t i = 0; i < mikkFaces.size(); ++i) {
             if (!hasAnyNonFinite || faceFinite[i]) {
-                auto rec            = mikkFaces[i];
-                rec.wedgeValidMask  = faceValidMask[i];
+                auto rec           = mikkFaces[i];
+                rec.wedgeValidMask = faceValidMask[i];
                 filteredFaces.push_back(rec);
             }
         }
@@ -520,10 +520,10 @@ std::vector<MikkFaceRecord<IndexType<MeshType>>> filterDegenerateFaces(
         const uint8_t mask = faceValidMask[i];
         if (mask == 0)
             continue;
-        const auto& rec = mikkFaces[i];
-        const auto  f   = mesh.face(rec.faceIdx);
-        WeldedWedgeKey  keys[4];
-        IdxType         vids[4];
+        const auto&    rec = mikkFaces[i];
+        const auto     f   = mesh.face(rec.faceIdx);
+        WeldedWedgeKey keys[4];
+        IdxType        vids[4];
         for (uint c = 0; c < rec.numVerts; ++c) {
             vids[c] = f.vertexIndex(rec.wedges[c]);
             if ((mask & (1u << c)) != 0) {
@@ -560,7 +560,7 @@ std::vector<MikkFaceRecord<IndexType<MeshType>>> filterDegenerateFaces(
         const uint8_t fullMask =
             static_cast<uint8_t>((1u << rec.numVerts) - 1u);
         if (mask != fullMask) {
-            const auto f = mesh.face(rec.faceIdx);
+            const auto f             = mesh.face(rec.faceIdx);
             const bool collapsedGeom = (rec.numVerts == 3) ?
                                            isCollapsedTriPos(
                                                mesh,
@@ -587,8 +587,8 @@ std::vector<MikkFaceRecord<IndexType<MeshType>>> filterDegenerateFaces(
                                                 rec.wedges[2],
                                                 rec.wedges[3]));
 
-            WeldedWedgeKey  keys[4];
-            IdxType         vids[4];
+            WeldedWedgeKey keys[4];
+            IdxType        vids[4];
             for (uint c = 0; c < rec.numVerts; ++c) {
                 vids[c] = f.vertexIndex(rec.wedges[c]);
                 keys[c] = makeWedgeKey(rec.faceIdx, rec.wedges[c]);
