@@ -134,7 +134,8 @@ static ImGuiKey ImGui_ImplQt_KeyToImGuiKey(const QKeyEvent* event)
     case Qt::Key_Delete: return ImGuiKey_Delete;
     case Qt::Key_Backspace: return ImGuiKey_Backspace;
     case Qt::Key_Space: return ImGuiKey_Space;
-    case Qt::Key_Enter: return ImGuiKey_Enter;
+    case Qt::Key_Return: return ImGuiKey_Enter;
+    case Qt::Key_Enter: return ImGuiKey_KeypadEnter;
     case Qt::Key_Escape: return ImGuiKey_Escape;
     case Qt::Key_Control: return cmd ? super : ctrl;
     case Qt::Key_Meta: return cmd ? ctrl : super;
@@ -221,7 +222,7 @@ static ImGuiKey ImGui_ImplQt_KeyToImGuiKey(const QKeyEvent* event)
     case Qt::Key_NumLock: return ImGuiKey_NumLock;
     case Qt::Key_Print: return ImGuiKey_PrintScreen;
     case Qt::Key_Pause: return ImGuiKey_Pause;
-    // Keypad keys not supported yet
+    // Other keypad keys not supported yet
     case Qt::Key_Back: return ImGuiKey_AppBack;
     case Qt::Key_Forward: return ImGuiKey_AppForward;
     // Gamepad keys not supported yet

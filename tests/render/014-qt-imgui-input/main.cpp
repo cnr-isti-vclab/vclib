@@ -112,9 +112,9 @@ constexpr NativeKey RIGHT_SHIFT   = {62, 0xffe2};
 constexpr NativeKey RIGHT_CONTROL = {105, 0xffe4};
 #endif
 
-// presses and releases a modifier key on the viewer while the ImGui context of
+// presses and releases a key on the viewer while the ImGui context of
 // another viewer is current, and checks which ImGui key was down
-bool checkModifierKey(
+bool checkKey(
     Viewer&               viewer,
     Viewer&               other,
     Qt::Key               key,
@@ -246,9 +246,29 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    if (!checkKey(
+            first,
+            second,
+            Qt::Key_Return,
+            Qt::NoModifier,
+            {},
+            ImGuiKey_Enter,
+            ImGuiKey_KeypadEnter) ||
+        !checkKey(
+            first,
+            second,
+            Qt::Key_Enter,
+            Qt::KeypadModifier,
+            {},
+            ImGuiKey_KeypadEnter,
+            ImGuiKey_Enter)) {
+        std::cerr << "ImGui did not distinguish Return from keypad Enter\n";
+        return 1;
+    }
+
     // on macOS the right Command key is ImGui's right Ctrl (ImGui swaps Cmd
     // and Ctrl)
-    if (!checkModifierKey(
+    if (!checkKey(
             first,
             second,
             Qt::Key_Shift,
@@ -256,7 +276,7 @@ int main(int argc, char** argv)
             LEFT_SHIFT,
             ImGuiKey_LeftShift,
             ImGuiKey_RightShift) ||
-        !checkModifierKey(
+        !checkKey(
             first,
             second,
             Qt::Key_Shift,
@@ -264,7 +284,7 @@ int main(int argc, char** argv)
             RIGHT_SHIFT,
             ImGuiKey_RightShift,
             ImGuiKey_LeftShift) ||
-        !checkModifierKey(
+        !checkKey(
             first,
             second,
             Qt::Key_Control,
