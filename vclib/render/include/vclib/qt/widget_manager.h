@@ -66,29 +66,17 @@ public:
     static constexpr bool DEFER_RENDER_INIT = false;
 #endif
 
-    WidgetManager(QWidget* parent = nullptr) : Base(parent)
-    {
-        static_assert(
-            RenderAppConcept<DerivedRenderApp>,
-            "The DerivedRenderApp must satisfy the RenderAppConcept.");
-#if defined(VCLIB_RENDER_BACKEND_BGFX)
-        setAttribute(
-            Qt::WA_PaintOnScreen); // do not remove - needed on macos and x
-        setAttribute(Qt::WA_DontCreateNativeAncestors);
-        setAttribute(Qt::WA_NativeWindow);
-        detail::WindowManagerNative::initBgfxContext();
-#endif
-        setFocusPolicy(Qt::StrongFocus);
-    }
+    WidgetManager(QWidget* parent = nullptr) : Base(parent) { construct(); }
 
     explicit WidgetManager(
         const std::string& windowTitle,
         uint               width  = 1024,
         uint               height = 768,
-        QWidget*           parent = nullptr) : WidgetManager(parent)
+        QWidget*           parent = nullptr) : Base(parent)
     {
         setGeometry(100, 100, width, height);
         setWindowTitle(windowTitle);
+        construct();
     }
 
     ~WidgetManager() = default;
@@ -214,8 +202,10 @@ protected:
     void resizeEvent(QResizeEvent* event) override
     {
         Base::resizeEvent(event);
-        DerivedRenderApp::WM::resize(
-            derived(), width() * pixelRatio(), height() * pixelRatio());
+        if (mConstructed) {
+            DerivedRenderApp::WM::resize(
+                derived(), width() * pixelRatio(), height() * pixelRatio());
+        }
     }
 #elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
     void resizeGL(int w, int h) override
@@ -348,6 +338,36 @@ private:
     // Connection handle for the continuous-redraw idle hook.
     // A default-constructed QMetaObject::Connection is falsy (not connected).
     QMetaObject::Connection mContinuousRedrawConn;
+
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    // False while the constructor creates the native window. The creation may
+    // send a resize (e.g. on macOS, when the window lands on another screen),
+    // which must not reach the RenderApp: its canvas is constructed after the
+    // window manager, and receives the size of the window at its construction.
+    bool mConstructed = false;
+#endif
+
+    // The part of the construction shared by the constructors, after the
+    // geometry and the title of the widget are set.
+    void construct()
+    {
+        static_assert(
+            RenderAppConcept<DerivedRenderApp>,
+            "The DerivedRenderApp must satisfy the RenderAppConcept.");
+        setFocusPolicy(Qt::StrongFocus);
+#if defined(VCLIB_RENDER_BACKEND_BGFX)
+        setAttribute(
+            Qt::WA_PaintOnScreen); // do not remove - needed on macos and x
+        setAttribute(Qt::WA_DontCreateNativeAncestors);
+        setAttribute(Qt::WA_NativeWindow);
+        detail::WindowManagerNative::initBgfxContext();
+        // The canvas is constructed with the native window: create it here,
+        // with its final geometry, so that winId() does not create it while
+        // the RenderApp is constructing the canvas.
+        winId();
+        mConstructed = true;
+#endif
+    }
 
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
     void paintEvent(QPaintEvent* event) override
