@@ -12,6 +12,7 @@
 #include <vclib/render/concepts/viewer.h>
 #include <vclib/render/headless_mesh_viewer.h>
 #include <vclib/render/headless_viewer.h>
+#include <vclib/render/mesh_viewer.h>
 
 #ifdef VCLIB_WITH_QT
 #include <vclib/qt/mesh_viewer.h>
@@ -21,9 +22,6 @@
 
 #ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/viewer_window.h>
-#ifdef VCLIB_WITH_IMGUI
-#include <vclib/imgui/mesh_viewer.h>
-#endif
 #endif
 
 void viewerStaticAsserts()
@@ -110,6 +108,18 @@ void viewerStaticAsserts()
     static_assert(
         MeshViewerConcept<qt::MeshViewer&&>,
         "qt::MeshViewer&& does not satisfy the MeshViewerConcept");
+
+#ifdef VCLIB_WITH_IMGUI
+    using ImGuiQtViewer = MeshViewerT<MeshViewerType::IMGUI_QT>;
+    static_assert(MeshViewerConcept<ImGuiQtViewer>);
+    static_assert(MeshViewerConcept<const ImGuiQtViewer>);
+    static_assert(MeshViewerConcept<ImGuiQtViewer&>);
+    static_assert(MeshViewerConcept<const ImGuiQtViewer&>);
+    static_assert(MeshViewerConcept<ImGuiQtViewer&&>);
+    static_assert(
+        detail::toApplicationType(MeshViewerType::IMGUI_QT) ==
+        ApplicationType::QT);
+#endif
 #endif
 
 #ifdef VCLIB_WITH_GLFW

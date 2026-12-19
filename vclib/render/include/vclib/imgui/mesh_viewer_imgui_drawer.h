@@ -183,7 +183,12 @@ public:
             }
         }
 
-        // draw imgui
+        // On the first frame the viewport work area still includes the menu.
+        const auto* viewport = ImGui::GetMainViewport();
+        const float top = viewport->Pos.y + ImGui::GetFrameHeight() + 10.0f;
+        ImGui::SetNextWindowPos(
+            ImVec2(viewport->Pos.x + 10.0f, top), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_FirstUseEver);
         ImGui::Begin(ICON_CI_LAYERS " Meshes###Meshes");
 
         // mesh table
@@ -213,17 +218,14 @@ public:
         ImGui::End();
 
         // floating editors toolbar
-        drawToolbar();
+        drawToolbar(ImVec2(viewport->Pos.x + viewport->Size.x - 10.0f, top));
     }
 
 private:
-    void drawToolbar()
+    void drawToolbar(const ImVec2& toolbarPos)
     {
-        const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        ImVec2               toolbarPos =
-            ImVec2(viewport->WorkPos.x + 10.0f, viewport->WorkPos.y + 10.0f);
-
-        ImGui::SetNextWindowPos(toolbarPos, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(
+            toolbarPos, ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
         ImGui::SetNextWindowBgAlpha(0.85f);
 
         ImGuiWindowFlags flags =

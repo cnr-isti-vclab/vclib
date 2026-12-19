@@ -13,10 +13,8 @@
 
 #include <imgui/imgui.h>
 
-#ifdef VCLIB_RENDER_BACKEND_BGFX
 #include <vclib/assets/fonts/codicon.ttf.bin.h>
 #include <vclib/assets/fonts/roboto_regular.ttf.bin.h>
-#endif
 
 namespace vcl::imgui {
 
@@ -128,7 +126,6 @@ void setupModernStyle()
 
 void setupModernFonts(float fontSize, float dpiScale)
 {
-#ifdef VCLIB_RENDER_BACKEND_BGFX
     ImGuiIO& io = ImGui::GetIO();
 
     const float scale      = (dpiScale > 0.0f) ? dpiScale : 1.0f;
@@ -160,10 +157,6 @@ void setupModernFonts(float fontSize, float dpiScale)
         iconRanges);
 
     io.FontGlobalScale = 1.0f / scale;
-#else
-    (void) fontSize;
-    (void) dpiScale;
-#endif
 }
 
 } // namespace vcl::imgui
