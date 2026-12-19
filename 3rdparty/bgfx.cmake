@@ -171,11 +171,11 @@ if(VCLIB_USED_SYSTEM_BGFX)
         MODULE RENDER
         SYSTEM
         LINK_LIBRARIES
-            bgfx::bx
             bgfx::bgfx
-            bgfx::bimg
             bgfx::bimg_decode
             bgfx::bimg_encode
+            bgfx::bimg
+            bgfx::bx
             vclib-3rd-stb
         INCLUDE_DIRECTORIES
             $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/iconfontheaders/include>
@@ -249,7 +249,7 @@ elseif(VCLIB_ALLOW_DOWNLOAD_BGFX)
     vclib_register_3rdparty_target(
         NAME vclib-3rd-bgfx
         MODULE RENDER
-        LINK_LIBRARIES bx bgfx bimg bimg_decode bimg_encode vclib-3rd-stb
+        LINK_LIBRARIES bgfx bimg_decode bimg_encode bimg bx vclib-3rd-stb
         INCLUDE_DIRECTORIES $<BUILD_INTERFACE:${BGFX_SOURCE_DIR}/3rdparty>
     )
 

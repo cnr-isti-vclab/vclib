@@ -17,6 +17,7 @@
 #include <list>
 #include <set>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -542,53 +543,59 @@ void detachFace(FaceType f) requires comp::HasAdjacentFaces<FaceType>
 }
 
 /**
- * @brief Given the face @p f, the function returns the set of faces that are
- * reachable from @p f through a path of adjacent faces, using a depth-first
- * search approach.
+ * @brief Given the face @p seed, the function returns the vector of faces that
+ * are reachable from @p seed through a path of adjacent faces, using a
+ * depth-first search approach.
+ *
+ * Each visited face is tested by @p faceSelector at most once. The returned
+ * vector preserves the mutability/constness of @p FaceType (e.g., passing a
+ * mutable face returns mutable face proxies, while passing a const face returns
+ * const face proxies).
  *
  * @tparam FaceType: the type of the face that satisfies the FaceConcept.
  * @param[in] seed: the face from which to start the search.
  * @param[in] faceSelector: a function that takes a face and returns true if the
  * face is part of the patch, false otherwise.
  *
- * @return The set of faces that are reachable from @p f through a path of
+ * @return The vector of faces that are reachable from @p seed through a path of
  * adjacent faces.
  */
 template<FaceConcept FaceType>
-std::set<FaceType> floodFacePatch(FaceType seed, auto&& faceSelector)
+std::vector<FaceType> floodFacePatch(FaceType seed, auto&& faceSelector)
+    requires comp::HasAdjacentFaces<FaceType>
 {
     if (!seed.isAdjacentFacesAvailable()) {
         throw MissingComponentException(
             "Face has no Adjacent Faces component.");
     }
 
-    std::set<FaceType> faces;
-    // only faces that satisfy the faceSelector will stay on the stack
-    std::vector<FaceType> stackFaces;
+    using IndexType = typename FaceType::IndexType;
 
-    if (!faceSelector(seed))
+    std::vector<FaceType>         faces;
+    std::unordered_set<IndexType> visited;
+    std::vector<FaceType>         stackFaces;
+
+    if (!seed || !faceSelector(seed))
         return faces;
 
-    faces.insert(seed);
+    visited.insert(seed.index());
+    faces.push_back(seed);
+    stackFaces.push_back(seed);
 
-    for (FaceType adjacent : seed.adjFaces()) {
-        // adding neighbor faces (if faceSelector returns true) to the stack
-        if (adjacent && faceSelector(adjacent))
-            stackFaces.push_back(adjacent);
-    }
+    while (!stackFaces.empty()) {
+        FaceType fi = stackFaces.back();
+        stackFaces.pop_back();
 
-    // while there aren't other faces on the stack
-    while (stackFaces.size() > 0) {
-        FaceType fi = stackFaces[stackFaces.size() - 1];
-        stackFaces.pop_back(); // pop
-        faces.insert(fi);
         for (FaceType adjacent : fi.adjFaces()) {
-            if (adjacent && faceSelector(adjacent)) {
-                if (faces.find(adjacent) == faces.end())
+            if (adjacent && visited.insert(adjacent.index()).second) {
+                if (faceSelector(adjacent)) {
+                    faces.push_back(adjacent);
                     stackFaces.push_back(adjacent);
+                }
             }
         }
     }
+
     return faces;
 }
 

@@ -12,6 +12,7 @@ set(HEADERS helpers.h)
 
 set(SOURCES
     export_adjacencies.cpp
+    export_buffer_fast_paths.cpp
     export_colors_quality.cpp
     export_geometry.cpp
     export_normals_selection.cpp

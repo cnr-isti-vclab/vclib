@@ -13,6 +13,8 @@
 #include <vclib/mesh.h>
 #include <vclib/space/core.h>
 
+#include <cstring>
+
 /**
  * @defgroup import_buffer Import Mesh from Buffer Algorithms
  *
@@ -103,6 +105,12 @@ void vertexPositionsFromBuffer(
                 "\nNumber of input vertex number: " +
                 std::to_string(vertexCount));
         }
+    }
+
+    if (mesh.vertices().isCompact()) {
+        copyBufferToSpan<3>(
+            mesh.vertices().positions().span(), buffer, storage, NUM_ROWS);
+        return;
     }
 
     for (IndexType i = 0; auto& p : mesh.vertices() | views::positions) {
@@ -231,8 +239,19 @@ void faceIndicesFromBuffer(
     else { // the vertex number of mesh faces is fixed
         using FaceType = FaceType<MeshType>;
 
-        constexpr int VC = FaceType::VERTEX_COUNT;
+        constexpr uint VC = FaceType::VERTEX_COUNT;
         if (faceSize == VC) { // faces of matrix and mesh have same size
+            if constexpr (comp::HasStaticVertexReferences<FaceType>) {
+                if (mesh.faces().isCompact()) {
+                    copyBufferToSpan<VC>(
+                        mesh.faces().vertexIndices().span(),
+                        buffer,
+                        storage,
+                        NUM_ROWS);
+                    return;
+                }
+            }
+
             IndexType i = 0;
             for (auto f : mesh.faces()) {
                 for (IndexType j = 0; j < VC; ++j)
@@ -326,6 +345,14 @@ void edgeIndicesFromBuffer(
                 "Number of edges in the mesh: " +
                 std::to_string(mesh.edgeCount()) +
                 "\nNumber of input edge count: " + std::to_string(edgeCount));
+        }
+    }
+
+    if constexpr (comp::HasStaticVertexReferences<EdgeType<MeshType>>) {
+        if (mesh.edges().isCompact()) {
+            copyBufferToSpan<2>(
+                mesh.edges().vertexIndices().span(), buffer, storage, NUM_ROWS);
+            return;
         }
     }
 
@@ -469,6 +496,15 @@ void elementNormalsFromBuffer(
 
     enableIfElementComponentOptional<ELEM_ID, CompId::NORMAL>(mesh);
     requireElementComponent<ELEM_ID, CompId::NORMAL>(mesh);
+
+    if (mesh.template elements<ELEM_ID>().isCompact()) {
+        copyBufferToSpan<3>(
+            mesh.template elements<ELEM_ID>().normals().span(),
+            buffer,
+            storage,
+            NUM_ROWS);
+        return;
+    }
 
     for (IndexType i = 0;
          auto&     n : mesh.template elements<ELEM_ID>() | views::normals) {
@@ -659,6 +695,80 @@ void elementColorsFromBuffer(
     enableIfElementComponentOptional<ELEM_ID, CompId::COLOR>(mesh);
     requireElementComponent<ELEM_ID, CompId::COLOR>(mesh);
 
+    if (mesh.template elements<ELEM_ID>().isCompact()) {
+        auto span = mesh.template elements<ELEM_ID>().colors().span();
+        if (!span.empty()) {
+            const std::size_t stride = NUM_ROWS;
+            if (representation == Color::Representation::INT_0_255) {
+                if (channelCount == 4) {
+                    copyBufferToSpan<4>(span, buffer, storage, stride);
+                }
+                else if (storage == MatrixStorageType::ROW_MAJOR) {
+                    for (std::size_t i = 0; i < span.size(); ++i) {
+                        uint8_t* c = span[i].data();
+                        c[0]       = static_cast<uint8_t>(buffer[i * 3 + 0]);
+                        c[1]       = static_cast<uint8_t>(buffer[i * 3 + 1]);
+                        c[2]       = static_cast<uint8_t>(buffer[i * 3 + 2]);
+                        c[3]       = 255;
+                    }
+                }
+                else {
+                    for (std::size_t i = 0; i < span.size(); ++i) {
+                        uint8_t* c = span[i].data();
+                        c[0] = static_cast<uint8_t>(buffer[0 * stride + i]);
+                        c[1] = static_cast<uint8_t>(buffer[1 * stride + i]);
+                        c[2] = static_cast<uint8_t>(buffer[2 * stride + i]);
+                        c[3] = 255;
+                    }
+                }
+            }
+            else {
+                if (channelCount == 4) {
+                    if (storage == MatrixStorageType::ROW_MAJOR) {
+                        for (std::size_t i = 0; i < span.size(); ++i) {
+                            uint8_t* c = span[i].data();
+                            for (uint j = 0; j < 4; ++j) {
+                                c[j] = static_cast<uint8_t>(
+                                    buffer[i * 4 + j] * 255);
+                            }
+                        }
+                    }
+                    else {
+                        for (std::size_t i = 0; i < span.size(); ++i) {
+                            uint8_t* c = span[i].data();
+                            for (uint j = 0; j < 4; ++j) {
+                                c[j] = static_cast<uint8_t>(
+                                    buffer[j * stride + i] * 255);
+                            }
+                        }
+                    }
+                }
+                else if (storage == MatrixStorageType::ROW_MAJOR) {
+                    for (std::size_t i = 0; i < span.size(); ++i) {
+                        uint8_t* c = span[i].data();
+                        c[0] = static_cast<uint8_t>(buffer[i * 3 + 0] * 255);
+                        c[1] = static_cast<uint8_t>(buffer[i * 3 + 1] * 255);
+                        c[2] = static_cast<uint8_t>(buffer[i * 3 + 2] * 255);
+                        c[3] = 255;
+                    }
+                }
+                else {
+                    for (std::size_t i = 0; i < span.size(); ++i) {
+                        uint8_t* c = span[i].data();
+                        c[0] =
+                            static_cast<uint8_t>(buffer[0 * stride + i] * 255);
+                        c[1] =
+                            static_cast<uint8_t>(buffer[1 * stride + i] * 255);
+                        c[2] =
+                            static_cast<uint8_t>(buffer[2 * stride + i] * 255);
+                        c[3] = 255;
+                    }
+                }
+            }
+        }
+        return;
+    }
+
     for (IndexType i = 0;
          auto&     c : mesh.template elements<ELEM_ID>() | views::colors) {
         if (representation == Color::Representation::INT_0_255) {
@@ -714,9 +824,48 @@ void elementColorsFromBuffer(
     Color::Format colorFormat)
 {
     using IndexType = typename MeshType::IndexType;
+    using SrcScalar = std::remove_cvref_t<decltype(*buffer)>;
 
     enableIfElementComponentOptional<ELEM_ID, CompId::COLOR>(mesh);
     requireElementComponent<ELEM_ID, CompId::COLOR>(mesh);
+
+    if (mesh.template elements<ELEM_ID>().isCompact()) {
+        auto span = mesh.template elements<ELEM_ID>().colors().span();
+        if (!span.empty()) {
+            switch (colorFormat) {
+                using enum Color::Format;
+            case ABGR:
+                if constexpr (std::same_as<SrcScalar, uint32_t>) {
+                    std::memcpy(
+                        static_cast<void*>(span.data()),
+                        buffer,
+                        span.size_bytes());
+                }
+                else {
+                    for (std::size_t i = 0; i < span.size(); ++i) {
+                        span[i].setAbgr(static_cast<uint32_t>(buffer[i]));
+                    }
+                }
+                break;
+            case ARGB:
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    span[i].setArgb(static_cast<uint32_t>(buffer[i]));
+                }
+                break;
+            case RGBA:
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    span[i].setRgba(static_cast<uint32_t>(buffer[i]));
+                }
+                break;
+            case BGRA:
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    span[i].setBgra(static_cast<uint32_t>(buffer[i]));
+                }
+                break;
+            }
+        }
+        return;
+    }
 
     for (IndexType i = 0;
          auto&     c : mesh.template elements<ELEM_ID>() | views::colors) {
@@ -989,6 +1138,12 @@ void elementQualityFromBuffer(MeshType& mesh, const auto* buffer)
     enableIfElementComponentOptional<ELEM_ID, CompId::QUALITY>(mesh);
     requireElementComponent<ELEM_ID, CompId::QUALITY>(mesh);
 
+    if (mesh.template elements<ELEM_ID>().isCompact()) {
+        auto span = mesh.template elements<ELEM_ID>().qualities().span();
+        detail::copyScalarBuffer(span.data(), buffer, span.size());
+        return;
+    }
+
     for (IndexType i = 0; auto e : mesh.template elements<ELEM_ID>()) {
         e.quality() = buffer[i];
         ++i;
@@ -1113,6 +1268,12 @@ void vertexTexCoordsFromBuffer(
     enableIfVertexTexCoordOptional(mesh);
     requireVertexTexCoord(mesh);
 
+    if (mesh.vertices().isCompact()) {
+        copyBufferToSpan<2>(
+            mesh.vertices().texCoords().span(), buffer, storage, NUM_ROWS);
+        return;
+    }
+
     for (IndexType i = 0; auto& t : mesh.vertices() | views::texCoords) {
         t.u() = at(buffer, i, 0, NUM_ROWS, 2, storage);
         t.v() = at(buffer, i, 1, NUM_ROWS, 2, storage);
@@ -1151,9 +1312,23 @@ template<MeshConcept MeshType>
 void vertexMaterialIndicesFromBuffer(MeshType& mesh, const auto* buffer)
 {
     using IndexType = typename MeshType::IndexType;
+    using SrcScalar = std::remove_cvref_t<decltype(*buffer)>;
 
     enableIfVertexMaterialIndexOptional(mesh);
     requireVertexMaterialIndex(mesh);
+
+    if (mesh.vertices().isCompact()) {
+        auto span = mesh.vertices().materialIndices().span();
+        if constexpr (std::same_as<SrcScalar, ushort>) {
+            detail::copyScalarBuffer(span.data(), buffer, span.size());
+        }
+        else {
+            for (std::size_t i = 0; i < span.size(); ++i) {
+                span[i] = detail::toMaterialIndex(buffer[i]);
+            }
+        }
+        return;
+    }
 
     for (IndexType i = 0; auto v : mesh.vertices()) {
         v.materialIndex() = detail::toMaterialIndex(buffer[i]);
@@ -1258,9 +1433,23 @@ template<FaceMeshConcept MeshType>
 void faceMaterialIndicesFromBuffer(MeshType& mesh, const auto* buffer)
 {
     using IndexType = typename MeshType::IndexType;
+    using SrcScalar = std::remove_cvref_t<decltype(*buffer)>;
 
     enableIfFaceMaterialIndexOptional(mesh);
     requireFaceMaterialIndex(mesh);
+
+    if (mesh.faces().isCompact()) {
+        auto span = mesh.faces().materialIndices().span();
+        if constexpr (std::same_as<SrcScalar, ushort>) {
+            detail::copyScalarBuffer(span.data(), buffer, span.size());
+        }
+        else {
+            for (std::size_t i = 0; i < span.size(); ++i) {
+                span[i] = detail::toMaterialIndex(buffer[i]);
+            }
+        }
+        return;
+    }
 
     for (IndexType i = 0; auto f : mesh.faces()) {
         f.materialIndex() = detail::toMaterialIndex(buffer[i]);

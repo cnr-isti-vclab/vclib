@@ -60,7 +60,7 @@ jobs:
       run: |
         mkdir build
         PARALLEL_ARGS="--parallel"
-        if [ "${{ matrix.os }}" = "ubuntu-26.04-arm" ]; then
+        if [ "${{ runner.os }}" = "Linux" ]; then # github runners fail with too many parallel jobs
           PARALLEL_ARGS="--parallel 2"
         fi
         CCACHE_ARGS=""

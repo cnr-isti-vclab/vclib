@@ -14,7 +14,9 @@
 
 #include <cmath>
 #include <concepts>
+#include <cstring>
 #include <limits>
+#include <span>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -112,6 +114,120 @@ void checkBufferIndexCapacity(SizeType elementCount)
                         "Buffer element type is too small to represent the "
                         "indices of the mesh.");
                 }
+            }
+        }
+    }
+}
+
+/**
+ * @brief Copies `count` scalar elements from `src` to `dst`.
+ *
+ * When `Dst` and `Src` are the same type, performs a single `std::memcpy`.
+ * Otherwise performs a flat, branch-free element-wise `static_cast` loop.
+ */
+template<typename Dst, typename Src>
+void copyScalarBuffer(Dst* dst, const Src* src, std::size_t count)
+{
+    if (count == 0)
+        return;
+
+    if constexpr (std::same_as<Dst, Src>) {
+        std::memcpy(dst, src, count * sizeof(Dst));
+    }
+    else {
+        for (std::size_t i = 0; i < count; ++i) {
+            dst[i] = static_cast<Dst>(src[i]);
+        }
+    }
+}
+
+/**
+ * @brief Copies `src` (a contiguous span of tightly packed `COLS`-scalar
+ * elements, e.g. `Point3`, `Color`, `TexCoord`, or static `ReferenceVector`)
+ * into `dst`, supporting both row-major and column-major layouts.
+ *
+ * When `storage` is `ROW_MAJOR` and `Dst` matches the element scalar type,
+ * performs a single `std::memcpy`. Otherwise iterates per element using
+ * `src[i].data()[j]` so pointer provenance stays strictly within each element
+ * subobject.
+ */
+template<uint COLS, typename Dst, typename SrcElem>
+void copySpanToBuffer(
+    Dst*               dst,
+    std::span<SrcElem> src,
+    MatrixStorageType  storage,
+    std::size_t        numRows)
+{
+    if (src.empty())
+        return;
+
+    using SrcScalar = std::remove_cvref_t<decltype(*src[0].data())>;
+
+    if (storage == MatrixStorageType::ROW_MAJOR) {
+        if constexpr (std::same_as<Dst, SrcScalar>) {
+            std::memcpy(
+                dst, static_cast<const void*>(src.data()), src.size_bytes());
+        }
+        else {
+            for (std::size_t i = 0; i < src.size(); ++i) {
+                const SrcScalar* row = src[i].data();
+                for (uint j = 0; j < COLS; ++j) {
+                    dst[i * COLS + j] = static_cast<Dst>(row[j]);
+                }
+            }
+        }
+    }
+    else {
+        for (std::size_t i = 0; i < src.size(); ++i) {
+            const SrcScalar* row = src[i].data();
+            for (uint j = 0; j < COLS; ++j) {
+                dst[j * numRows + i] = static_cast<Dst>(row[j]);
+            }
+        }
+    }
+}
+
+/**
+ * @brief Copies `dst.size()` rows of `COLS` scalars from `src` (in either
+ * row-major or column-major layout with column stride `numRows`) into a
+ * contiguous span `dst` of tightly packed `COLS`-scalar elements.
+ *
+ * When `storage` is `ROW_MAJOR` and `Src` matches the element scalar type,
+ * performs a single `std::memcpy`. Otherwise iterates per element using
+ * `dst[i].data()[j]` so pointer provenance stays strictly within each element
+ * subobject.
+ */
+template<uint COLS, typename DstElem, typename Src>
+void copyBufferToSpan(
+    std::span<DstElem> dst,
+    const Src*         src,
+    MatrixStorageType  storage,
+    std::size_t        numRows)
+{
+    if (dst.empty())
+        return;
+
+    using DstScalar = std::remove_cvref_t<decltype(*dst[0].data())>;
+
+    if (storage == MatrixStorageType::ROW_MAJOR) {
+        if constexpr (std::same_as<DstScalar, Src>) {
+            std::memcpy(
+                static_cast<void*>(dst.data()), src, dst.size_bytes());
+        }
+        else {
+            for (std::size_t i = 0; i < dst.size(); ++i) {
+                DstScalar* row = dst[i].data();
+                for (uint j = 0; j < COLS; ++j) {
+                    row[j] = static_cast<DstScalar>(src[i * COLS + j]);
+                }
+            }
+        }
+    }
+    else {
+        for (std::size_t i = 0; i < dst.size(); ++i) {
+            DstScalar* row = dst[i].data();
+            for (uint j = 0; j < COLS; ++j) {
+                row[j] = static_cast<DstScalar>(src[j * numRows + i]);
             }
         }
     }

@@ -380,11 +380,11 @@ if(@VCLIB_INSTALL_MODULE_RENDER@)
             NAME vclib-3rd-bgfx
             MODULE render
             LINK_LIBRARIES
-                bgfx::bx
                 bgfx::bgfx
-                bgfx::bimg
                 bgfx::bimg_decode
                 bgfx::bimg_encode
+                bgfx::bimg
+                bgfx::bx
         )
     endif()
 

@@ -841,125 +841,84 @@ void addMeshToFastgltfAsset(
 
                 using FaceType = ConstFaceType<MeshType>;
 
-                // comparator of faces
-                // ordering by material index (if available)
-                auto faceComp = [&](FaceType f1, FaceType f2) {
-                    if (usePerFaceMaterial) {
-                        if constexpr (HasFaceMaterialIndex<MeshType>) {
-                            if (m.isFaceMaterialIndexAvailable()) {
-                                uint id1 = f1.materialIndex();
-                                uint id2 = f2.materialIndex();
-                                if (id1 != id2) { // do not return true if equal
-                                    return id1 < id2;
-                                }
-                            }
-                        }
-                    }
-                    else if (usePerVertexMaterial) {
-                        if constexpr (HasVertexMaterialIndex<MeshType>) {
-                            if (m.isVertexMaterialIndexAvailable()) {
-                                uint id1 = f1.vertex(0).materialIndex();
-                                uint id2 = f2.vertex(0).materialIndex();
-                                if (id1 != id2) { // do not return true if equal
-                                    return id1 < id2;
-                                }
-                            }
-                        }
-                    }
+                bool hasFaceMat = false;
+                if constexpr (HasFaceMaterialIndex<MeshType>) {
+                    hasFaceMat =
+                        usePerFaceMaterial && m.isFaceMaterialIndexAvailable();
+                }
+                bool hasVertMat = false;
+                if constexpr (HasVertexMaterialIndex<MeshType>) {
+                    hasVertMat = usePerVertexMaterial &&
+                                 m.isVertexMaterialIndexAvailable();
+                }
 
-                    // if per-vertex material indices are equal,
-                    // sort by face index to have a stable sorting
-                    return f1.index() < f2.index();
+                auto faceMatId = [&]([[maybe_unused]] FaceType f) -> ushort {
+                    if constexpr (HasFaceMaterialIndex<MeshType>) {
+                        if (hasFaceMat) {
+                            return f.materialIndex();
+                        }
+                    }
+                    if constexpr (HasVertexMaterialIndex<MeshType>) {
+                        if (hasVertMat) {
+                            return f.vertex(0).materialIndex();
+                        }
+                    }
+                    return USHORT_NULL;
                 };
 
-                // get the list of face indices sorted by material ID
-                // using the face comparator defined above
-                const std::vector<IndexType> faceIndicesSortedByMaterialID =
-                    sortFaceIndicesByFunction(m, faceComp, true);
-                auto indAlloc = allocateInGltfBuffer(
-                    asset,
-                    3 * triangulatedFaceCount(m) * sizeof(uint),
-                    bufferName);
+                bool   isSorted = true;
+                bool   allSame  = true;
+                bool   hasFirst = false;
+                ushort prevMat  = USHORT_NULL;
+
+                for (const auto& f : m.faces()) {
+                    ushort curMat = faceMatId(f);
+                    if (!hasFirst) {
+                        prevMat  = curMat;
+                        hasFirst = true;
+                    }
+                    else if (curMat != prevMat) {
+                        allSame = false;
+                        if (curMat < prevMat) {
+                            isSorted = false;
+                            break;
+                        }
+                        prevMat = curMat;
+                    }
+                }
+
+                const std::size_t nTrisEst = triangulatedFaceCount(m);
+                auto              indAlloc = allocateInGltfBuffer(
+                    asset, 3 * nTrisEst * sizeof(uint), bufferName);
                 uint* ud = gltfBufferData<uint>(
                     asset, indAlloc.first, indAlloc.second);
+
+                std::size_t       actualTris = nTrisEst;
                 TriPolyIndexBiMap indexMap;
 
-                triangulatedFaceVertexIndicesToBuffer(
-                    m, ud, indexMap, MatrixStorageType::ROW_MAJOR);
+                if (allSame && !exportWedgeTexCoord &&
+                    TriangleMeshConcept<MeshType>) {
+                    triangulatedFaceVertexIndicesToBuffer(
+                        m, ud, detail::indexMap, MatrixStorageType::ROW_MAJOR);
+                }
+                else {
+                    triangulatedFaceVertexIndicesToBuffer(
+                        m, ud, indexMap, MatrixStorageType::ROW_MAJOR);
+                    actualTris = indexMap.triangleCount();
 
-                if (exportWedgeTexCoord) {
-                    replaceTriangulatedFaceVertexIndicesByVertexDuplicationToBuffer(
-                        m, vertsToDuplicate, facesToReassign, indexMap, ud);
+                    if (exportWedgeTexCoord) {
+                        replaceTriangulatedFaceVertexIndicesByVertexDuplicationToBuffer(
+                            m, vertsToDuplicate, facesToReassign, indexMap, ud);
+                    }
                 }
 
-                // permute the triangulated face vertex indices according to
-                // the face sorting by material ID
-                permuteFaceVertexIndicesByFunctionToBuffer(
-                    m, ud, faceComp, indexMap);
-
-                // compactIndices tells for each valid face, which is its new
-                // compact position. We need the inverse mapping: for each new
-                // position (compact index), which is the actual face index.
-                std::vector<IndexType> oldFaceIndices;
-                oldFaceIndices.reserve(m.faceCount());
-                for (const auto& f : m.faces()) {
-                    oldFaceIndices.push_back(f.index());
-                }
-
-                ushort lastMaterialIndex = USHORT_NULL;
                 std::unordered_map<ushort, ushort> modelMaterialIndices;
-                std::size_t chunkByteOffset    = indAlloc.second;
-                std::size_t chunkLength        = 0;
-                ushort      modelMaterialIndex = USHORT_NULL;
                 std::unordered_map<std::size_t, std::size_t> addedTextures;
                 std::unordered_map<std::string, std::size_t> addedImages;
                 std::unordered_map<std::size_t, std::size_t> addedSamplers;
 
-                auto flushChunk = [&]() {
-                    // buffer view, accessor and primitive
-                    if (chunkLength > 0) {
-                        addGltfIndexedPrimitive(
-                            asset,
-                            mesh,
-                            indAlloc.first,
-                            chunkByteOffset,
-                            chunkLength,
-                            accessors,
-                            fastgltf::PrimitiveType::Triangles,
-                            modelMaterialIndex);
-                    }
-                };
-
-                for (auto faceCompactIndex : faceIndicesSortedByMaterialID) {
-                    auto face = m.face(oldFaceIndices[faceCompactIndex]);
-
-                    ushort materialIndex = USHORT_NULL;
-                    if (usePerFaceMaterial) {
-                        if constexpr (HasFaceMaterialIndex<MeshType>) {
-                            materialIndex = face.materialIndex();
-                        }
-                    }
-                    else if (usePerVertexMaterial) {
-                        if constexpr (HasVertexMaterialIndex<MeshType>) {
-                            materialIndex = face.vertex(0).materialIndex();
-                        }
-                    }
-                    std::size_t faceChunkLength =
-                        indexMap.triangleCount(
-                            oldFaceIndices[faceCompactIndex]) *
-                        3 * sizeof(uint);
-
-                    // Check if the material changed to start a new primitive
-                    // chunk
-                    if (materialIndex == lastMaterialIndex) {
-                        chunkLength += faceChunkLength;
-
-                        continue;
-                    }
-
-                    // Material changed: end previous chunk
-                    flushChunk();
-
+                auto getOrAddModelMaterial =
+                    [&](ushort materialIndex) -> ushort {
                     if constexpr (HasMaterials<MeshType>) {
                         if (materialIndex != USHORT_NULL &&
                             materialIndex < m.materialCount()) {
@@ -982,25 +941,98 @@ void addMeshToFastgltfAsset(
                                     static_cast<ushort>(material.first);
                             }
 
-                            modelMaterialIndex =
-                                modelMaterialIndices.at(materialIndex);
+                            return modelMaterialIndices.at(materialIndex);
+                        }
+                    }
+                    return USHORT_NULL;
+                };
+
+                if (allSame) {
+                    if (actualTris > 0) {
+                        ushort modelMaterialIndex =
+                            getOrAddModelMaterial(prevMat);
+                        addGltfIndexedPrimitive(
+                            asset,
+                            mesh,
+                            indAlloc.first,
+                            indAlloc.second,
+                            actualTris * 3 * sizeof(uint),
+                            accessors,
+                            fastgltf::PrimitiveType::Triangles,
+                            modelMaterialIndex);
+                    }
+                }
+                else {
+                    if (!isSorted) {
+                        // comparator of faces ordering by material index
+                        auto faceComp = [&](FaceType f1, FaceType f2) {
+                            ushort id1 = faceMatId(f1);
+                            ushort id2 = faceMatId(f2);
+                            if (id1 != id2) { // do not return true if equal
+                                return id1 < id2;
+                            }
+                            // sort by face index to have a stable sorting
+                            return f1.index() < f2.index();
+                        };
+
+                        // permute the triangulated face vertex indices
+                        // according to the face sorting by material ID
+                        permuteFaceVertexIndicesByFunctionToBuffer(
+                            m, ud, faceComp, indexMap);
+                    }
+
+                    ushort      lastMaterialIndex  = USHORT_NULL;
+                    std::size_t chunkByteOffset    = indAlloc.second;
+                    std::size_t chunkLength        = 0;
+                    ushort      modelMaterialIndex = USHORT_NULL;
+
+                    auto flushChunk = [&]() {
+                        // buffer view, accessor and primitive
+                        if (chunkLength > 0) {
+                            addGltfIndexedPrimitive(
+                                asset,
+                                mesh,
+                                indAlloc.first,
+                                chunkByteOffset,
+                                chunkLength,
+                                accessors,
+                                fastgltf::PrimitiveType::Triangles,
+                                modelMaterialIndex);
+                        }
+                    };
+
+                    for (std::size_t t = 0; t < indexMap.triangleCount();) {
+                        std::size_t polyIdx = indexMap.polygon(t);
+                        std::size_t nTris   = indexMap.triangleCount(polyIdx);
+                        ushort      materialIndex = faceMatId(m.face(polyIdx));
+
+                        std::size_t faceChunkLength =
+                            nTris * 3 * sizeof(uint);
+
+                        // Check if the material changed to start a new
+                        // primitive chunk
+                        if (materialIndex == lastMaterialIndex) {
+                            chunkLength += faceChunkLength;
                         }
                         else {
-                            modelMaterialIndex = USHORT_NULL;
+                            // Material changed: end previous chunk
+                            flushChunk();
+
+                            modelMaterialIndex =
+                                getOrAddModelMaterial(materialIndex);
+
+                            // start new chunk
+                            chunkByteOffset += chunkLength;
+                            chunkLength       = faceChunkLength;
+                            lastMaterialIndex = materialIndex;
                         }
-                    }
-                    else {
-                        modelMaterialIndex = USHORT_NULL;
+
+                        t += nTris;
                     }
 
-                    // start new chunk
-                    chunkByteOffset += chunkLength;
-                    chunkLength       = faceChunkLength;
-                    lastMaterialIndex = materialIndex;
+                    // add last chunk
+                    flushChunk();
                 }
-
-                // add last chunk
-                flushChunk();
             }
             else {
                 saveWithoutMaterial = true;
@@ -1008,20 +1040,22 @@ void addMeshToFastgltfAsset(
 
             if (saveWithoutMaterial) {
                 // indices buffer, buffer view and accessor
-                auto indAlloc = allocateInGltfBuffer(
-                    asset,
-                    3 * triangulatedFaceCount(m) * sizeof(uint),
-                    bufferName);
+                const std::size_t nTris    = triangulatedFaceCount(m);
+                auto              indAlloc = allocateInGltfBuffer(
+                    asset, 3 * nTris * sizeof(uint), bufferName);
                 uint* ud = gltfBufferData<uint>(
                     asset, indAlloc.first, indAlloc.second);
 
-                TriPolyIndexBiMap indexMap;
-                triangulatedFaceVertexIndicesToBuffer(
-                    m, ud, indexMap, MatrixStorageType::ROW_MAJOR);
-
                 if (exportWedgeTexCoord) {
+                    TriPolyIndexBiMap indexMap;
+                    triangulatedFaceVertexIndicesToBuffer(
+                        m, ud, indexMap, MatrixStorageType::ROW_MAJOR);
                     replaceTriangulatedFaceVertexIndicesByVertexDuplicationToBuffer(
                         m, vertsToDuplicate, facesToReassign, indexMap, ud);
+                }
+                else {
+                    triangulatedFaceVertexIndicesToBuffer(
+                        m, ud, detail::indexMap, MatrixStorageType::ROW_MAJOR);
                 }
 
                 addGltfIndexedPrimitive(
@@ -1029,7 +1063,7 @@ void addMeshToFastgltfAsset(
                     mesh,
                     indAlloc.first,
                     indAlloc.second,
-                    3 * triangulatedFaceCount(m) * sizeof(uint),
+                    3 * nTris * sizeof(uint),
                     accessors,
                     fastgltf::PrimitiveType::Triangles);
             }
