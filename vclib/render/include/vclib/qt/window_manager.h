@@ -102,13 +102,38 @@ public:
         setTitle(QString::fromStdString(title));
     }
 
+    /**
+     * @brief Enables or disables continuous (as-fast-as-possible) redrawing.
+     *
+     * When enabled, the window hooks into the Qt event loop's idle notification
+     * (`QAbstractEventDispatcher::aboutToBlock`) to schedule a repaint every
+     * time the event loop would otherwise block waiting for events. This
+     * produces a render loop equivalent to GLFW's unconditional draw-every-
+     * iteration loop, making the window suitable for benchmarking.
+     *
+     * When disabled (the default), painting only happens in response to
+     * explicit `update()` calls triggered by input events or application
+     * logic.
+     *
+     * @note With OpenGL2, enabling it also disables the vertical sync
+     * (`swapInterval = 0`), so that the driver does not cap the frame rate
+     * to the screen refresh rate, but only if it is called before the window
+     * is shown: the format of a created window does not change. With bgfx,
+     * the vertical sync follows the reset flags of vcl::Context
+     * (`BGFX_RESET_VSYNC` by default, see Context::setResetFlags()).
+     *
+     * @param[in] enabled: if true, enable continuous redraw; if false,
+     *            disconnect the idle hook and restore event-driven behaviour.
+     */
     void setContinuousRedraw(bool enabled)
     {
         if (enabled) {
+#if defined(VCLIB_RENDER_BACKEND_OPENGL2)
             // Disable vsync so the driver does not cap frame rate
             QSurfaceFormat fmt = format();
             fmt.setSwapInterval(0);
             setFormat(fmt);
+#endif
             if (!mContinuousRedrawConn) {
                 mContinuousRedrawConn = connect(
                     QAbstractEventDispatcher::instance(),

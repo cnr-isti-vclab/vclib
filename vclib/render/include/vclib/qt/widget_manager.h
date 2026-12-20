@@ -22,7 +22,6 @@
 #include "detail/context_restorer.h"
 
 #include <QOpenGLWidget>
-#include <QSurfaceFormat>
 #endif
 
 #include <QAbstractEventDispatcher>
@@ -129,9 +128,10 @@ public:
      * explicit `update()` calls triggered by input events or application
      * logic.
      *
-     * @note For the OpenGL2 backend, this function also disables vsync
-     * (`swapInterval = 0`) when enabling continuous redraw, so that the
-     * driver does not cap the frame rate to the screen refresh rate.
+     * @note The frame rate stays capped by the vertical sync. With bgfx, it
+     * follows the reset flags of vcl::Context (`BGFX_RESET_VSYNC` by
+     * default, see Context::setResetFlags()). With OpenGL2, Qt composes the
+     * widget into its top-level window, which keeps its own vertical sync.
      *
      * @param[in] enabled: if true, enable continuous redraw; if false,
      *            disconnect the idle hook and restore event-driven behaviour.
@@ -139,12 +139,6 @@ public:
     void setContinuousRedraw(bool enabled)
     {
         if (enabled) {
-#if defined(VCLIB_RENDER_BACKEND_OPENGL2)
-            // Disable vsync so the driver does not cap frame rate
-            QSurfaceFormat fmt = format();
-            fmt.setSwapInterval(0);
-            setFormat(fmt);
-#endif
             if (!mContinuousRedrawConn) {
                 mContinuousRedrawConn = connect(
                     QAbstractEventDispatcher::instance(),
