@@ -8,6 +8,10 @@
 #ifndef VCL_GLFW_DETAIL_CONTEXT_RESTORER_H
 #define VCL_GLFW_DETAIL_CONTEXT_RESTORER_H
 
+// Only the OpenGL2 backend creates GLFW windows with an OpenGL context: these
+// declarations, like their definitions, exist only there.
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+
 #include <GLFW/glfw3.h>
 
 #include <cstdint>
@@ -41,5 +45,7 @@ public:
 };
 
 } // namespace vcl::glfw::detail
+
+#endif // VCLIB_RENDER_BACKEND_OPENGL2
 
 #endif // VCL_GLFW_DETAIL_CONTEXT_RESTORER_H
