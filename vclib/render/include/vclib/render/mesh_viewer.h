@@ -31,7 +31,7 @@
 
 namespace vcl {
 
-enum class MeshViewerType { QT, IMGUI_GLFW, HEADLESS, DEFAULT, IMGUI_QT };
+enum class MeshViewerType { QT, IMGUI_GLFW, IMGUI_QT, HEADLESS, DEFAULT };
 
 namespace detail {
 
