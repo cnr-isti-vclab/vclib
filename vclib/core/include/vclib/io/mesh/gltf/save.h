@@ -1002,8 +1002,7 @@ void addMeshToFastgltfAsset(
                         std::size_t nTris   = indexMap.triangleCount(polyIdx);
                         ushort      materialIndex = faceMatId(m.face(polyIdx));
 
-                        std::size_t faceChunkLength =
-                            nTris * 3 * sizeof(uint);
+                        std::size_t faceChunkLength = nTris * 3 * sizeof(uint);
 
                         // Check if the material changed to start a new
                         // primitive chunk

@@ -211,8 +211,7 @@ void copyBufferToSpan(
 
     if (storage == MatrixStorageType::ROW_MAJOR) {
         if constexpr (std::same_as<DstScalar, Src>) {
-            std::memcpy(
-                static_cast<void*>(dst.data()), src, dst.size_bytes());
+            std::memcpy(static_cast<void*>(dst.data()), src, dst.size_bytes());
         }
         else {
             for (std::size_t i = 0; i < dst.size(); ++i) {

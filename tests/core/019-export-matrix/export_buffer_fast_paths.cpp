@@ -27,7 +27,7 @@ TriMeshType makeTestTriMesh()
     TriMeshType m;
     m.addVertices(6);
     for (vcl::uint i = 0; i < 6; ++i) {
-        ScalarType s = static_cast<ScalarType>(i);
+        ScalarType s           = static_cast<ScalarType>(i);
         m.vertex(i).position() = PointType(s + 0.25, s * 2.0 + 0.5, s * 3.0);
         m.vertex(i).normal()   = PointType(s + 1.0, 2.0, -3.0);
     }
@@ -61,7 +61,7 @@ TriMeshType makeTestTriMesh()
         m.vertex(i).quality() = static_cast<ScalarType>(i * 1.5 - 2.0);
         m.vertex(i).texCoord() =
             vcl::TexCoord<ScalarType>(i * 0.1, 1.0 - i * 0.15);
-        m.vertex(i).tangent() = PointType(i + 1.0, -i * 0.5, 0.25);
+        m.vertex(i).tangent()            = PointType(i + 1.0, -i * 0.5, 0.25);
         m.vertex(i).tangentRightHanded() = (i % 2 == 0);
         m.vertex(i).materialIndex() =
             (i == 2) ? vcl::USHORT_NULL : static_cast<vcl::ushort>(i + 3);
@@ -155,7 +155,7 @@ TEMPLATE_TEST_CASE(
         }
 
         // Compact COLUMN_MAJOR with padded numRows
-        const IndexType paddedRows = tm.vertexCount() + 2;
+        const IndexType         paddedRows = tm.vertexCount() + 2;
         std::vector<ScalarType> colBuf(paddedRows * 3, ScalarType(-99));
         vcl::vertexPositionsToBuffer(
             tm,
@@ -189,7 +189,7 @@ TEMPLATE_TEST_CASE(
         REQUIRE(ncBuf == cBuf);
 
         // Empty mesh with nullptr buffer does not crash or trigger UB
-        TriMesh emptyMesh;
+        TriMesh     emptyMesh;
         ScalarType* nullBuf = nullptr;
         vcl::vertexPositionsToBuffer(emptyMesh, nullBuf);
     }
@@ -213,7 +213,7 @@ TEMPLATE_TEST_CASE(
 
         // Static TriMesh (both compact and non-compact)
         std::vector<int> sizes(nonCompact.faceCount(), -1);
-        auto sum = vcl::faceSizesToBuffer(nonCompact, sizes.data());
+        auto             sum = vcl::faceSizesToBuffer(nonCompact, sizes.data());
         REQUIRE(sum == nonCompact.faceCount() * 3);
         for (int s : sizes)
             REQUIRE(s == 3);
@@ -255,7 +255,7 @@ TEMPLATE_TEST_CASE(
         vcl::faceVertexIndicesToBuffer(tm, rowSame.data(), 3u);
         REQUIRE(rowSame == flatSame);
 
-        const IndexType paddedRows = tm.faceCount() + 2;
+        const IndexType  paddedRows = tm.faceCount() + 2;
         std::vector<int> colInt(paddedRows * 3, -42);
         vcl::faceVertexIndicesToBuffer(
             tm,
@@ -301,7 +301,10 @@ TEMPLATE_TEST_CASE(
 
         std::vector<IndexType> rawFixed(delVert.faceCount() * 3);
         vcl::faceVertexIndicesToBuffer(
-            delVert, rawFixed.data(), 3u, vcl::MatrixStorageType::ROW_MAJOR,
+            delVert,
+            rawFixed.data(),
+            3u,
+            vcl::MatrixStorageType::ROW_MAJOR,
             false);
         REQUIRE(rawFixed == flatSame);
 
@@ -333,7 +336,7 @@ TEMPLATE_TEST_CASE(
         REQUIRE(buf == std::vector<IndexType> {0, 2, 3, 2, 4, 5, 0, 3, 4});
 
         // Padded COLUMN_MAJOR with explicit numTriangles
-        const IndexType paddedTris = tm.faceCount() + 2;
+        const IndexType  paddedTris = tm.faceCount() + 2;
         std::vector<int> colBuf(paddedTris * 3, -7);
         vcl::triangulatedFaceVertexIndicesToBuffer(
             tm,
@@ -375,7 +378,7 @@ TEMPLATE_TEST_CASE(
         vcl::edgeVertexIndicesToBuffer(em, rowSame.data());
         REQUIRE(rowSame == std::vector<IndexType> {0, 2, 2, 3, 3, 4});
 
-        const IndexType paddedRows = em.edgeCount() + 1;
+        const IndexType  paddedRows = em.edgeCount() + 1;
         std::vector<int> colInt(paddedRows * 2, -5);
         vcl::edgeVertexIndicesToBuffer(
             em,
@@ -457,7 +460,7 @@ TEMPLATE_TEST_CASE(
         std::vector<ScalarType> fnNormRow(tm.faceCount() * 3);
         vcl::faceNormalsToBuffer(tm, fnNormRow.data(), true);
 
-        const IndexType paddedRows = tm.faceCount() + 1;
+        const IndexType         paddedRows = tm.faceCount() + 1;
         std::vector<ScalarType> fnNormCol(paddedRows * 3, ScalarType(-9));
         vcl::faceNormalsToBuffer(
             tm,
@@ -537,7 +540,7 @@ TEMPLATE_TEST_CASE(
             vcl::MatrixStorageType::ROW_MAJOR,
             vcl::Color::Representation::FLOAT_0_1);
 
-        const IndexType paddedRows = tm.vertexCount() + 1;
+        const IndexType     paddedRows = tm.vertexCount() + 1;
         std::vector<double> vcDoubleCol(paddedRows * 4, -1.0);
         vcl::vertexColorsToBuffer(
             tm,
@@ -604,7 +607,7 @@ TEMPLATE_TEST_CASE(
         // triangulatedFaceColorsToBuffer (both overloads): trivial vs permuted
         vcl::TriPolyIndexBiMap trivMap;
         trivMap.setTrivial(tm.faceCount());
-        std::vector<uint8_t> tfcRgba(tm.faceCount() * 4);
+        std::vector<uint8_t>  tfcRgba(tm.faceCount() * 4);
         std::vector<uint32_t> tfcAbgr(tm.faceCount());
         vcl::triangulatedFaceColorsToBuffer(tm, tfcRgba.data(), trivMap);
         vcl::triangulatedFaceColorsToBuffer(
@@ -628,8 +631,9 @@ TEMPLATE_TEST_CASE(
         }
     }
 
-    SECTION("elementQualityToBuffer, vertexTangentsToBuffer, "
-            "vertexTexCoordsToBuffer")
+    SECTION(
+        "elementQualityToBuffer, vertexTangentsToBuffer, "
+        "vertexTexCoordsToBuffer")
     {
         // Quality: same scalar (memcpy), cross scalar, edge, non-compact, empty
         std::vector<ScalarType> vqSame(tm.vertexCount());
@@ -674,7 +678,7 @@ TEMPLATE_TEST_CASE(
         vcl::vertexTexCoordsToBuffer(tm, uvSame.data());
         vcl::vertexTexCoordsToBuffer(tm, uvAlt.data());
 
-        const IndexType paddedRows = tm.vertexCount() + 1;
+        const IndexType         paddedRows = tm.vertexCount() + 1;
         std::vector<ScalarType> uvCol(paddedRows * 2, ScalarType(-3));
         vcl::vertexTexCoordsToBuffer(
             tm, uvCol.data(), vcl::MatrixStorageType::COLUMN_MAJOR, paddedRows);
@@ -743,8 +747,7 @@ TEMPLATE_TEST_CASE(
         std::vector<vcl::ushort> tfMatPerm(tm.faceCount());
         vcl::triangulatedFaceMaterialIndicesToBuffer(
             tm, tfMatPerm.data(), permMap);
-        REQUIRE(
-            tfMatPerm == std::vector<vcl::ushort> {vcl::USHORT_NULL, 7, 1});
+        REQUIRE(tfMatPerm == std::vector<vcl::ushort> {vcl::USHORT_NULL, 7, 1});
 
         std::vector<int> vAsTfPerm(tm.faceCount());
         vcl::vertexMaterialIndicesAsTriangulatedFaceMaterialIndicesToBuffer(

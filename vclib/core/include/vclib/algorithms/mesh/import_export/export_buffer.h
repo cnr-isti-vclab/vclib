@@ -339,10 +339,7 @@ void faceVertexIndicesToBuffer(
         if (largestFaceSize == VC && mesh.faces().isCompact() &&
             (!getIndicesAsIfContainerCompact || mesh.vertices().isCompact())) {
             copySpanToBuffer<VC>(
-                buffer,
-                mesh.faces().vertexIndices().span(),
-                storage,
-                NUM_ROWS);
+                buffer, mesh.faces().vertexIndices().span(), storage, NUM_ROWS);
             return;
         }
     }
@@ -550,10 +547,7 @@ void edgeVertexIndicesToBuffer(
         if (mesh.edges().isCompact() &&
             (!getIndicesAsIfContainerCompact || mesh.vertices().isCompact())) {
             copySpanToBuffer<2>(
-                buffer,
-                mesh.edges().vertexIndices().span(),
-                storage,
-                NUM_ROWS);
+                buffer, mesh.edges().vertexIndices().span(), storage, NUM_ROWS);
             return;
         }
     }
