@@ -23,6 +23,7 @@
 #include <vclib/space/core.h>
 
 #include <cstddef>
+#include <filesystem>
 #include <memory>
 #include <set>
 #include <string>
@@ -152,7 +153,8 @@ inline Image loadImage(const void* buffer, std::size_t size)
  *
  * The images are loaded from the given base path (or the mesh base path if
  * `basePath` is left empty), using the paths stored in the texture descriptors
- * of the materials.
+ * of the materials. Absolute paths are used as they are. Images already in the
+ * mesh are not loaded again.
  *
  * @tparam MeshType: The type of the mesh.
  * @tparam LogType: The type of the logger.
@@ -184,7 +186,10 @@ void loadTextureImages(
                 if (!tex.isNull()) {
                     // if not already loaded
                     if (mesh.textureImage(tex.path()).isNull()) {
-                        Image img = loadImage(basePath + tex.path());
+                        const bool absolute =
+                            std::filesystem::path(tex.path()).is_absolute();
+                        Image img = loadImage(
+                            absolute ? tex.path() : basePath + tex.path());
                         if (img.isNull()) {
                             log.log(
                                 LogType::WARNING_LOG,

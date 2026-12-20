@@ -33,6 +33,9 @@ struct LoadSettings
      * stored in the TextureImages component. Otherwise, only the paths of the
      * textures will be loaded.
      *
+     * Images embedded in the file (e.g. glTF data URIs and binary buffers) are
+     * always loaded, since they have no path to load them from later.
+     *
      * It applies to all the loading functions that load from a file format that
      * supports textures.
      */

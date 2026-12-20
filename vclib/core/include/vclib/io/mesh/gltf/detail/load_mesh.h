@@ -81,12 +81,22 @@ inline std::pair<const void*, std::size_t> getGltfDataSourceBytes(
         data);
 }
 
+/**
+ * @brief Returns the path of the image of a glTF texture, and decodes the image
+ * if it is embedded in the file (data URI or buffer view).
+ *
+ * An external image is not loaded here: the mesh loader loads it from its path
+ * with loadTextureImages(), when the LoadSettings ask for it.
+ *
+ * @param[out] uri: the path of the image, or `texture_<textureId>` for an
+ * embedded image.
+ * @return the decoded embedded image, or a null image.
+ */
 inline Image loadGltfTextureImage(
-    const fastgltf::Asset&       asset,
-    const fastgltf::Image&       img,
-    std::size_t                  textureId,
-    const std::filesystem::path& basePath,
-    std::string&                 uri)
+    const fastgltf::Asset& asset,
+    const fastgltf::Image& img,
+    std::size_t            textureId,
+    std::string&           uri)
 {
     Image timg;
     uri.clear();
@@ -95,15 +105,9 @@ inline Image loadGltfTextureImage(
         [&](const auto& arg) {
             using T = std::decay_t<decltype(arg)>;
             if constexpr (std::is_same_v<T, fastgltf::sources::URI>) {
-                std::filesystem::path relPath = arg.uri->fspath();
-                uri                           = relPath.generic_string();
-                if (arg.uri->isLocalPath() && arg.fileByteOffset == 0) {
-                    std::filesystem::path fullPath = relPath;
-                    if (fullPath.is_relative() && !basePath.empty()) {
-                        fullPath = basePath / fullPath;
-                    }
-                    timg = loadImage(fullPath.string());
-                }
+                // external image: only its path; loadTextureImages() loads it
+                // when the LoadSettings ask for it
+                uri = arg.uri->fspath().generic_string();
             }
             else if constexpr (std::is_same_v<
                                    T,
@@ -142,10 +146,9 @@ inline Image loadGltfTextureImage(
 
 template<MeshConcept MeshType>
 int loadGltfPrimitiveMaterial(
-    MeshType&                    m,
-    const fastgltf::Asset&       asset,
-    const fastgltf::Primitive&   p,
-    const std::filesystem::path& basePath)
+    MeshType&                  m,
+    const fastgltf::Asset&     asset,
+    const fastgltf::Primitive& p)
 {
     int idx = -1;
 
@@ -301,8 +304,7 @@ int loadGltfPrimitiveMaterial(
             const fastgltf::Image& img = asset.images[*tex.imageIndex];
 
             std::string uri;
-            Image       timg =
-                loadGltfTextureImage(asset, img, textureId, basePath, uri);
+            Image       timg = loadGltfTextureImage(asset, img, textureId, uri);
 
             vcl::TextureDescriptor& texture = vclMat.textureDescriptor(type);
             texture.path()                  = uri;
@@ -698,7 +700,6 @@ bool loadGltfAttribute(
  * @param info
  * @param asset
  * @param p
- * @param basePath
  */
 template<MeshConcept MeshType, LoggerConcept LogType>
 void loadGltfMeshPrimitive(
@@ -706,12 +707,11 @@ void loadGltfMeshPrimitive(
     MeshInfo&                                  info,
     const fastgltf::Asset&                     asset,
     const fastgltf::Primitive&                 p,
-    const std::filesystem::path&               basePath,
     const LoadSettings&                        settings,
     [[maybe_unused]] LogType&                  log,
     std::map<GltfPrimitiveAttributeKey, uint>& loadedAttributeFirstVertices)
 {
-    int materialId = loadGltfPrimitiveMaterial(m, asset, p, basePath);
+    int materialId = loadGltfPrimitiveMaterial(m, asset, p);
 
     uint                            firstVertex      = 0;
     bool                            sharedAttributes = false;
@@ -843,44 +843,14 @@ void loadGltfMeshPrimitive(
 }
 
 /**
- * @brief loads the given primitive into the mesh
- * @param m
- * @param info
- * @param asset
- * @param p
- * @param basePath
- */
-template<MeshConcept MeshType, LoggerConcept LogType>
-void loadGltfMeshPrimitive(
-    MeshType&                    m,
-    MeshInfo&                    info,
-    const fastgltf::Asset&       asset,
-    const fastgltf::Primitive&   p,
-    const std::filesystem::path& basePath,
-    const LoadSettings&          settings,
-    LogType&                     log)
-{
-    std::map<GltfPrimitiveAttributeKey, uint> loadedAttributeFirstVertices;
-    loadGltfMeshPrimitive(
-        m,
-        info,
-        asset,
-        p,
-        basePath,
-        settings,
-        log,
-        loadedAttributeFirstVertices);
-}
-
-/**
  * @brief loads a mesh from gltf file.
  * It merges all the primitives in the loaded mesh.
  *
  * @param m: the mesh that will contain the loaded mesh
  * @param fm: fastgltf structure of the mesh to load
  * @param asset: fastgltf asset
- * @param basePath: directory containing the glTF file, used to resolve external
- * texture URIs
+ * @param basePath: directory containing the glTF file: the mesh base path, from
+ * which the external texture images are loaded
  */
 template<
     MeshConcept     MeshType,
@@ -901,6 +871,9 @@ void gltfLoadMesh(
             m.name() = fm.name;
         }
     }
+    if constexpr (HasMaterials<MeshType>) {
+        m.meshBasePath() = (basePath / "").generic_string();
+    }
 
     log.startProgress("Reading primitives", fm.primitives.size());
 
@@ -909,18 +882,19 @@ void gltfLoadMesh(
     // for each primitive, load it into the mesh
     for (uint i = 0; const fastgltf::Primitive& p : fm.primitives) {
         loadGltfMeshPrimitive(
-            m,
-            info,
-            asset,
-            p,
-            basePath,
-            settings,
-            log,
-            loadedAttributeFirstVertices);
+            m, info, asset, p, settings, log, loadedAttributeFirstVertices);
         log.progress(++i);
     }
 
     log.endProgress();
+
+    if constexpr (HasMaterials<MeshType>) {
+        if (settings.loadTextureImages) {
+            // the embedded images are already loaded: this loads the
+            // external ones, from the paths of the texture descriptors
+            loadTextureImages(m, m.meshBasePath(), BitSet8::ALL(), log);
+        }
+    }
 
     if constexpr (HasTransformMatrix<MeshType>) {
         m.transformMatrix() = transf;
