@@ -18,10 +18,10 @@ VCLib uses modern C++23 features. The minimum supported compilers are:
 
 ### 1. Pre-built Packages & Installers (Recommended)
 
-The easiest way to install VCLib globally is by using our pre-built packages. All these packages provide the complete library (Core, External, and Render modules) and automatically handle system dependencies (except on Windows where they are bundled).
+The easiest way to install VCLib globally is by using our pre-built packages. All these packages provide the complete library (Core, External, and Render modules) and automatically handle system dependencies (except on Windows, where third-party libraries other than Qt 6.7+ for the Render module are bundled).
 
 #### Windows (.exe / .msi)
-Download the `.exe` or `.msi` installer from the [GitHub Releases](https://github.com/cnr-isti-vclab/vclib/releases) page. The installer will automatically add VCLib to your system `PATH` and no further dependencies are required.
+Download the `.exe` or `.msi` installer from the [GitHub Releases](https://github.com/cnr-isti-vclab/vclib/releases) page. The installer will automatically add VCLib to your system `PATH`. All third-party dependencies are bundled, except **Qt 6.7 or later**, which is required on your system if your application links `vclib::render` (`vclib::core` and `vclib::external` work without Qt).
 
 #### macOS (Homebrew)
 You can easily install VCLib via our Homebrew tap. Homebrew will automatically manage and install all the necessary system dependencies.
@@ -54,10 +54,10 @@ By default, building from source enables only the **Core** module. You can enabl
 
 #### Using Pre-compiled Archives
 You can download a pre-compiled archive (`.zip` or `.tar.gz`) from the [GitHub Releases](https://github.com/cnr-isti-vclab/vclib/releases) page. We provide packages for two configurations:
-- **`core`**: Contains only the Core module.
-- **`all`**: Contains the Core, Render, and External modules. The Render module in this package is compiled using `bgfx` as the backend.
+- **`core`**: Contains only the Core module (`vclib::core`), with bundled Eigen, MapBox Earcut, STB, poolSTL, `nlohmann_json`, and `fastgltf`. Qt is optional (if Qt 6.7+ is not installed on your system, `vclib::core` works without Qt support).
+- **`all`**: Contains the Core (`vclib::core`), External (`vclib::external`), and Render (`vclib::render`) modules. The Render module in this package is compiled using `bgfx` as the backend (with bundled `bgfx`, `glfw`, and `imgui`) and **Qt 6.7** support.
 
-*Note: If you use the `all` archive on Linux/macOS, make sure you have installed the required system dependencies manually (see the "System Dependencies" section below).*
+*Note: Only link the module targets your project needs (`vclib::core`, `vclib::external`, `vclib::render`, or `vclib::vclib` for all modules in the archive). On Linux/macOS, you only need to install the system dependencies of the modules you use (for instance, using `vclib::core` or `vclib::external` from the `all` archive does not require Qt or X11/OpenGL/Wayland). If your project links `vclib::render` from the `all` archive, **Qt 6.7 or later** is required on all platforms (Windows, macOS, and Linux); see the "System Dependencies" section below.*
 
 Once downloaded and extracted, use `find_package`:
 
@@ -72,7 +72,7 @@ add_executable(my_project main.cpp)
 target_link_libraries(my_project PRIVATE vclib::vclib)
 ```
 
-*Note: Unless you extract the package in a standard system path, you need to tell CMake where to find it by passing `-Dvclib_DIR=/path/to/extracted/vclib/lib/cmake/vclib` during configuration.*
+*Note: Unless you extract the package in a standard system path, you need to tell CMake where to find it by passing `-DCMAKE_PREFIX_PATH=/path/to/extracted/vclib` (or `-Dvclib_DIR=/path/to/extracted/vclib/lib/cmake/vclib`) during configuration.*
 
 #### Using FetchContent (Build from Source)
 If you prefer to download and build the library at configuration time, you can use `FetchContent`:
@@ -123,12 +123,14 @@ target_link_libraries(my_target PRIVATE vclib::vclib)
 
 If you only need the **Core** module, you can also use VCLib as a header-only library without involving CMake targets.
 
-You just need to add the VCLib `include` directory and the bundled Eigen directory to your project's include path. MapBox Earcut, STB, and poolSTL are included automatically.
+You just need to add the VCLib `include` directory and the bundled Eigen, MapBox Earcut, and poolSTL directories (or `include/vclib/3rdparty/` when using an installed `core` archive) to your project's include path:
 
 ```cmake
 target_include_directories(my_target PRIVATE 
-    path/to/vclib/external/eigen-3.4.0/ # or your favorite Eigen version
-    path/to/vclib/include/
+    path/to/vclib/3rdparty/eigen-5.0.1/ # or your favorite Eigen version
+    path/to/vclib/3rdparty/earcut.hpp-2.2.3/include/
+    path/to/vclib/3rdparty/poolSTL-0.3.5/include/
+    path/to/vclib/vclib/core/include/
 )
 ```
 
@@ -140,7 +142,7 @@ target_include_directories(my_target PRIVATE
 
 VCLib bundles some core dependencies (like Eigen, MapBox Earcut, STB). For other dependencies, the requirements vary depending on your Operating System and the modules you want to use. You can also disable the automatic download of dependencies by setting `VCLIB_ALLOW_<dependency>` to `OFF`.
 
-**Windows Users**: You do not need to install any system dependencies manually. CMake will automatically download and build everything that is needed (including heavy libraries like CGAL and Embree).
+**Windows Users**: When building from source, CMake automatically downloads and builds all required third-party dependencies (including CGAL, Embree, bgfx, and GLFW). Pre-built `all` archives also bundle them; **only Qt 6.7 or later** needs to be installed separately if you link `vclib::render` from a pre-built archive/installer (or if you want Qt support when building from source).
 
 **Linux and macOS Users**: VCLib relies on the system package manager (e.g., `apt` on Ubuntu/Debian, `brew` on macOS) to provide some libraries. Below is the exhaustive list of system dependencies:
 
@@ -149,10 +151,10 @@ VCLib bundles some core dependencies (like Eigen, MapBox Earcut, STB). For other
   *VCLib uses C++17 Parallel STL for performance. Since `libstdc++` requires TBB for parallel STL, installing it is highly recommended on Linux. On macOS and Windows, parallel STL is supported without TBB. If TBB is not found, VCLib will fallback to a thread-pool implementation ([poolSTL](https://github.com/alugowski/poolSTL)).*
 
 #### Render Module
-- **Qt** is optional when building VCLib. If the installed Render library was built with Qt, applications linking `vclib::render` also need Qt 6.7 or later. Set `VCLIB_ALLOW_SYSTEM_QT=OFF` when building VCLib to create a package without Qt support.
-- **bgfx** is included in the installation by default when VCLib downloads the precompiled package. If VCLib uses a system installation of bgfx or you set `VCLIB_ALLOW_INSTALL_BGFX=OFF`, make bgfx available to the consuming project through `CMAKE_PREFIX_PATH` or set `bgfx_DIR` to the directory containing `bgfxConfig.cmake`.
-- **Linux Only (Mandatory)**: `freeglut3-dev libgl1-mesa-dev libxi-dev libxinerama-dev libxcursor-dev libxrandr-dev` (Ubuntu/Debian)
-  *Required for windowing and BGFX rendering. On macOS and Windows, the necessary windowing frameworks are already provided natively by the OS.*
+- **Qt** is optional when building VCLib from source (set `VCLIB_ALLOW_SYSTEM_QT=OFF` to build without Qt support). The pre-built `all` release archives and installers are compiled with **Qt 6.7**, so applications linking `vclib::render` from those packages require **Qt 6.7 or later** on Windows, macOS, and Linux (`vclib::core` and `vclib::external` still work without Qt).
+- **bgfx** is included in the installation by default when VCLib downloads the precompiled package or builds it from source (as in the release `all` archives). If VCLib uses a system installation of bgfx or you set `VCLIB_ALLOW_INSTALL_BGFX=OFF`, make bgfx available to the consuming project through `CMAKE_PREFIX_PATH` or set `bgfx_DIR` to the directory containing `bgfxConfig.cmake`.
+- **Linux Only (Mandatory)**: `freeglut3-dev libgl1-mesa-dev libxi-dev libxinerama-dev libxcursor-dev libxrandr-dev libwayland-dev wayland-protocols libxkbcommon-dev` (Ubuntu/Debian; `mesa-vulkan-drivers` is also recommended for Vulkan support)
+  *Required for windowing and BGFX rendering on Linux (both when building from source and when linking `vclib::render` from the pre-compiled Linux `all` archive, whose bundled `bgfx` and `glfw` are compiled with X11 and Wayland support). On macOS and Windows, the necessary windowing frameworks are already provided natively by the OS.*
 
 #### External Module
 If you enable the External module, you must install the following dependencies on both Linux and macOS:
