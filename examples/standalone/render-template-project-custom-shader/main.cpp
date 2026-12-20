@@ -70,6 +70,11 @@ public:
             .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
             .end();
 
+        // Load the shaders compiled by vclib_target_add_shaders() before
+        // allocating buffers. A failed onInit skips onClose.
+        m_program = vcl::loadProgram(
+            "shaders/vs_vertex_shader.sc", "shaders/fs_fragment_shader.sc");
+
         // Create Vertex Buffer
         m_vbh = bgfx::createVertexBuffer(
             bgfx::makeRef(vertices, sizeof(vertices)), layout);
@@ -77,10 +82,6 @@ public:
         // Create Index Buffer
         m_ibh =
             bgfx::createIndexBuffer(bgfx::makeRef(indices, sizeof(indices)));
-
-        // Load shaders compiled by CMake via vclib_target_add_shaders()
-        m_program = vcl::loadProgram(
-            "shaders/vs_vertex_shader.sc", "shaders/fs_fragment_shader.sc");
 
         bgfx::touch(viewId);
     }

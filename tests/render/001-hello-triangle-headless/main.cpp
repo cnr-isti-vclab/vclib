@@ -8,6 +8,8 @@
 #include "../../../examples/render/00-hello-triangle-bgfx-common/hello_triangle_drawer.h"
 #include "test_application.h"
 
+#include <vclib/bgfx/context.h>
+#include <vclib/bgfx/programs/load_program.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/headless_manager.h>
 #include <vclib/render/render_app.h>
@@ -15,6 +17,7 @@
 #include <vclib/io.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <filesystem>
 
@@ -22,6 +25,25 @@
 // app configuration if necessary, though it works perfectly with the default
 using WindowHeadless =
     vcl::RenderApp<vcl::HeadlessManager, vcl::Canvas, HelloTriangleDrawer>;
+
+TEST_CASE("A missing fragment shader releases the vertex shader")
+{
+    testApplication();
+    vcl::Context::instance();
+
+    auto shaderCount = [] {
+        // Let bgfx process deferred destruction before reading the counters.
+        bgfx::frame();
+        bgfx::frame();
+        return bgfx::getStats()->numShaders;
+    };
+
+    const auto before = shaderCount();
+    REQUIRE_THROWS_WITH(
+        vcl::loadProgram("shaders/vs_vertex_shader.sc", "shaders/missing.sc"),
+        Catch::Matchers::EndsWith("missing.sc.bin"));
+    REQUIRE(shaderCount() == before);
+}
 
 TEST_CASE("Headless Triangle Rendering")
 {
