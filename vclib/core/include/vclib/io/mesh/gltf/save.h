@@ -1035,32 +1035,40 @@ void addMeshToFastgltfAsset(
 
             if (saveWithoutMaterial) {
                 // indices buffer, buffer view and accessor
-                const std::size_t nTris    = triangulatedFaceCount(m);
+                const std::size_t nTrisEst = triangulatedFaceCount(m);
                 auto              indAlloc = allocateInGltfBuffer(
-                    asset, 3 * nTris * sizeof(uint), bufferName);
+                    asset, 3 * nTrisEst * sizeof(uint), bufferName);
                 uint* ud = gltfBufferData<uint>(
                     asset, indAlloc.first, indAlloc.second);
 
-                if (exportWedgeTexCoord) {
-                    TriPolyIndexBiMap indexMap;
-                    triangulatedFaceVertexIndicesToBuffer(
-                        m, ud, indexMap, MatrixStorageType::ROW_MAJOR);
-                    replaceTriangulatedFaceVertexIndicesByVertexDuplicationToBuffer(
-                        m, vertsToDuplicate, facesToReassign, indexMap, ud);
-                }
-                else {
+                std::size_t actualTris = nTrisEst;
+
+                if (!exportWedgeTexCoord && TriangleMeshConcept<MeshType>) {
                     triangulatedFaceVertexIndicesToBuffer(
                         m, ud, detail::indexMap, MatrixStorageType::ROW_MAJOR);
                 }
+                else {
+                    TriPolyIndexBiMap indexMap;
+                    triangulatedFaceVertexIndicesToBuffer(
+                        m, ud, indexMap, MatrixStorageType::ROW_MAJOR);
+                    actualTris = indexMap.triangleCount();
 
-                addGltfIndexedPrimitive(
-                    asset,
-                    mesh,
-                    indAlloc.first,
-                    indAlloc.second,
-                    3 * nTris * sizeof(uint),
-                    accessors,
-                    fastgltf::PrimitiveType::Triangles);
+                    if (exportWedgeTexCoord) {
+                        replaceTriangulatedFaceVertexIndicesByVertexDuplicationToBuffer(
+                            m, vertsToDuplicate, facesToReassign, indexMap, ud);
+                    }
+                }
+
+                if (actualTris > 0) {
+                    addGltfIndexedPrimitive(
+                        asset,
+                        mesh,
+                        indAlloc.first,
+                        indAlloc.second,
+                        actualTris * 3 * sizeof(uint),
+                        accessors,
+                        fastgltf::PrimitiveType::Triangles);
+                }
             }
         }
     }
