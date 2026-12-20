@@ -70,39 +70,18 @@ inline void saveCamerasGltf(
         fastgltf::Node node;
         node.cameraIndex = i;
 
-        // Calculate transformation matrix
-        // The camera view is defined by eye, forward, up.
-        // For glTF, camera points to -Z, Y is up, X is right in local space.
-        // So the node matrix is a transformation from the camera's local space
-        // to the world space. Local X maps to Right vector Local Y maps to Up
-        // vector Local Z maps to Backward (-Forward) vector Translation is the
-        // Eye position.
-
-        auto forward = (cam.center() - cam.eye()).normalized();
-        auto up      = cam.up().normalized();
-        auto right   = forward.cross(up).normalized();
-
-        fastgltf::math::nmat4x4 mat(1.0f);
-        mat.col(0) = {
-            static_cast<fastgltf::num>(right.x()),
-            static_cast<fastgltf::num>(right.y()),
-            static_cast<fastgltf::num>(right.z()),
-            static_cast<fastgltf::num>(0)};
-        mat.col(1) = {
-            static_cast<fastgltf::num>(up.x()),
-            static_cast<fastgltf::num>(up.y()),
-            static_cast<fastgltf::num>(up.z()),
-            static_cast<fastgltf::num>(0)};
-        mat.col(2) = {
-            static_cast<fastgltf::num>(-forward.x()),
-            static_cast<fastgltf::num>(-forward.y()),
-            static_cast<fastgltf::num>(-forward.z()),
-            static_cast<fastgltf::num>(0)};
-        mat.col(3) = {
-            static_cast<fastgltf::num>(cam.eye().x()),
-            static_cast<fastgltf::num>(cam.eye().y()),
-            static_cast<fastgltf::num>(cam.eye().z()),
-            static_cast<fastgltf::num>(1)};
+        // The node transform maps the camera local space (looking down -Z,
+        // with Y up and X right) to world space: the inverse of the view
+        // matrix, whose frame is orthonormal also when the up vector is not
+        // perpendicular to the view direction.
+        const Matrix44d camToWorld =
+            cam.viewMatrix().template cast<double>().inverse();
+        fastgltf::math::nmat4x4 mat;
+        for (uint c = 0; c < 4; ++c) {
+            for (uint r = 0; r < 4; ++r) {
+                mat.col(c)[r] = static_cast<fastgltf::num>(camToWorld(r, c));
+            }
+        }
         node.transform = mat;
 
         asset.nodes.push_back(std::move(node));
