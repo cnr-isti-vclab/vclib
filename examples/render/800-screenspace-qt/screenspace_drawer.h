@@ -13,8 +13,12 @@
 #include <vclib/bgfx/screenspace/primitives/screenspace_points.h>
 #include <vclib/render/drawers/plain_drawer.h>
 
-template<typename DerivedRenderApp>
-class ScreenSpaceDrawer : public vcl::PlainDrawer<DerivedRenderApp>
+#include <optional>
+
+// The screen-space objects drawn by the example. Their setters create bgfx
+// buffers, so the drawer constructs them in onInit and destroys them in
+// onClose.
+class ScreenSpaceObjects
 {
     vcl::ScreenSpacePoints mPointsGCS;
     vcl::ScreenSpacePoints mPointsGCC;
@@ -32,11 +36,8 @@ class ScreenSpaceDrawer : public vcl::PlainDrawer<DerivedRenderApp>
     vcl::ScreenSpaceLines mLinesISVC;
     vcl::ScreenSpaceLines mLinesISLC;
 
-protected:
-    using vcl::PlainDrawer<DerivedRenderApp>::derived;
-
 public:
-    ScreenSpaceDrawer(vcl::uint width = 1024, vcl::uint height = 768)
+    ScreenSpaceObjects()
     {
         // points - general color - square
 
@@ -226,19 +227,11 @@ public:
         mLinesISLC.setTopology(vcl::ScreenSpaceLines::Topology::LINE_STRIP);
         mLinesISLC.setColorSetting(
             vcl::ScreenSpaceLines::ColorSetting::PER_LINE);
-    }
-
-    void onInit(vcl::uint viewId) override
-    {
-        vcl::Color backgroundColor = vcl::Color::Gray;
-
-        DerivedRenderApp::DRW::setCanvasDefaultClearColor(
-            derived(), backgroundColor);
 
         mBox.init();
     }
 
-    void onDrawContent(vcl::uint viewId) override
+    void draw(vcl::uint viewId)
     {
         mPointsGCS.draw(viewId);
         mPointsGCC.draw(viewId);
@@ -257,6 +250,30 @@ public:
         mLinesISVC.draw(viewId);
         mLinesISLC.draw(viewId);
     }
+};
+
+template<typename DerivedRenderApp>
+class ScreenSpaceDrawer : public vcl::PlainDrawer<DerivedRenderApp>
+{
+    std::optional<ScreenSpaceObjects> mObjects;
+
+protected:
+    using vcl::PlainDrawer<DerivedRenderApp>::derived;
+
+public:
+    using vcl::PlainDrawer<DerivedRenderApp>::PlainDrawer;
+
+    void onInit(vcl::uint viewId) override
+    {
+        DerivedRenderApp::DRW::setCanvasDefaultClearColor(
+            derived(), vcl::Color::Gray);
+
+        mObjects.emplace();
+    }
+
+    void onClose() override { mObjects.reset(); }
+
+    void onDrawContent(vcl::uint viewId) override { mObjects->draw(viewId); }
 };
 
 #endif // SCREENSPACE_DRAWER_H
