@@ -12,7 +12,9 @@
 #include "gltf/save.h"
 #endif
 
+#include <vclib/io/exceptions.h>
 #include <vclib/io/file_format.h>
+#include <vclib/io/file_info.h>
 
 #ifdef VCLIB_WITH_FASTGLTF
 #include <vclib/io/mesh/gltf/capability.h>

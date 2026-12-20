@@ -81,10 +81,11 @@ std::vector<MeshInfo> loadMeshesWithInfo(
     if (ff == gltfFileFormat()) {
         loadGltf(meshes, filename, loadedInfo, settings, log);
     }
-    else {
+    else
+#endif
+    {
         throw UnknownFileFormatException(ff.extensions().front());
     }
-#endif
 
     return loadedInfo;
 }

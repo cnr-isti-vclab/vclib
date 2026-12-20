@@ -12,7 +12,9 @@
 #include "gltf/load.h"
 #endif
 
+#include <vclib/io/exceptions.h>
 #include <vclib/io/file_format.h>
+#include <vclib/io/file_info.h>
 
 #ifdef VCLIB_WITH_FASTGLTF
 #include <vclib/io/mesh/gltf/capability.h>
@@ -21,6 +23,7 @@
 #include <vclib/space/core.h>
 
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
