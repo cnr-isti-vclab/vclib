@@ -231,11 +231,6 @@ if(VCLIB_BUILD_MODULE_RENDER)
             "Allow use of system-provided Wayland"
             ON
         )
-        option(
-            VCLIB_ALLOW_SYSTEM_WAYLAND
-            "Allow use of system-provided Wayland"
-            ON
-        )
         include(wayland.cmake)
 
         # bgfx
