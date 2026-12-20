@@ -82,6 +82,12 @@ jobs:
       with:
         python-version: '3.14'
         os: ${{ runner.os }}
+    
+    - name: Build Wheel 3.15
+      uses: ./.github/actions/build-python-wheel
+      with:
+        python-version: '3.15'
+        os: ${{ runner.os }}
 
     - name: Verify Universal macOS Wheels
       if: runner.os == 'macOS'
@@ -166,6 +172,11 @@ jobs:
       uses: ./.github/actions/run-python-examples
       with:
         python-version: '3.14'
+
+    - name: Run Examples 3.15
+      uses: ./.github/actions/run-python-examples
+      with:
+        python-version: '3.15'
 
     - name: Upload Python Test Results
       if: always()
