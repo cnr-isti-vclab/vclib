@@ -176,11 +176,6 @@ endif()
         if(TARGET vclib-3rd-tbb)
             target_link_libraries(${TARGET_NAME} PRIVATE vclib-3rd-tbb)
         endif()
-
-        if(${test})
-            # Catch2
-            target_link_libraries(${TARGET_NAME} PRIVATE vclib-3rd-catch2)
-        endif()
     endif()
 
     if(${ARG_TEST})
