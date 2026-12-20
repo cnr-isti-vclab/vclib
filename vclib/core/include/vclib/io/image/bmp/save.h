@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <fstream>
 #include <stdexcept>
+#include <vector>
 
 namespace vcl {
 
@@ -77,10 +78,21 @@ inline void writeBmp(WriteFn&& write, int w, int h, const unsigned char* data)
     write(fileHeader, sizeof(fileHeader));
     write(infoHeader, sizeof(infoHeader));
 
-    // Write pixel data (BMP stores pixels bottom-up)
-    const std::size_t rowBytes = static_cast<std::size_t>(w) * 4;
+    // Write pixel data. BMP stores the rows bottom-up, and each 32-bit pixel
+    // as B, G, R, A bytes, while the ABGR pixels of data are R, G, B, A bytes
+    // in memory (little endian).
+    const std::size_t          rowBytes = static_cast<std::size_t>(w) * 4;
+    std::vector<unsigned char> row(rowBytes);
     for (int y = h - 1; y >= 0; --y) {
-        write(data + static_cast<std::size_t>(y) * rowBytes, rowBytes);
+        const unsigned char* src =
+            data + static_cast<std::size_t>(y) * rowBytes;
+        for (std::size_t i = 0; i < rowBytes; i += 4) {
+            row[i]     = src[i + 2];
+            row[i + 1] = src[i + 1];
+            row[i + 2] = src[i];
+            row[i + 3] = src[i + 3];
+        }
+        write(row.data(), rowBytes);
     }
 }
 
