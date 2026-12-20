@@ -10,13 +10,13 @@
 
 #include <vclib/io/exceptions.h>
 #include <vclib/io/file_info.h>
+#include <vclib/io/gltf/detail/save_asset.h>
 #include <vclib/io/image/save.h>
 #include <vclib/io/mesh/settings.h>
 
 #include <vclib/algorithms/mesh.h>
 
 #include <fastgltf/core.hpp>
-#include <fastgltf/exporter.hpp>
 #include <fastgltf/types.hpp>
 
 #include <algorithm>
@@ -25,7 +25,6 @@
 #include <filesystem>
 #include <list>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -34,9 +33,6 @@
 namespace vcl {
 
 namespace detail {
-
-inline static const std::string VCL_GLTF_GENERATOR_NAME =
-    "vclib-fastgltf-exporter";
 
 struct GltfAccessors
 {
@@ -1121,48 +1117,12 @@ void addMeshToFastgltfAsset(
     asset.scenes.back().nodeIndices.push_back(nodeI);
 }
 
-inline fastgltf::Asset initFastGltfAsset()
-{
-    fastgltf::Asset asset;
-    asset.assetInfo.version.major = 2;
-    asset.assetInfo.version.minor = 0;
-    asset.assetInfo.generator     = VCL_GLTF_GENERATOR_NAME;
-    asset.scenes.emplace_back();
-    asset.defaultScene = 0;
-    return asset;
-}
-
 inline bool isBinaryGltfFile(
     const std::string&  filename,
     const SaveSettings& settings)
 {
     const std::string ext = toLower(FileInfo::extension(filename));
     return (ext == ".glb") ? true : (ext == ".gltf") ? false : settings.binary;
-}
-
-inline void writeFastGltfAsset(
-    const fastgltf::Asset& asset,
-    const std::string&     filename,
-    bool                   isBinary)
-{
-    fastgltf::FileExporter exporter;
-    fastgltf::Error        err = fastgltf::Error::None;
-
-    if (isBinary) {
-        err = exporter.writeGltfBinary(asset, std::filesystem::path(filename));
-    }
-    else {
-        err = exporter.writeGltfJson(
-            asset,
-            std::filesystem::path(filename),
-            fastgltf::ExportOptions::PrettyPrintJson);
-    }
-
-    if (err != fastgltf::Error::None) {
-        throw CannotOpenFileException(
-            "Failed to export mesh to glTF format: " + filename + ": " +
-            std::string(fastgltf::getErrorMessage(err)));
-    }
 }
 
 } // namespace detail

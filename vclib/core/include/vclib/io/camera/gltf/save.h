@@ -10,16 +10,14 @@
 
 #include <vclib/io/exceptions.h>
 #include <vclib/io/file_info.h>
+#include <vclib/io/gltf/detail/save_asset.h>
 
 #include <vclib/space/core.h>
 
 #include <fastgltf/core.hpp>
-#include <fastgltf/exporter.hpp>
 #include <fastgltf/types.hpp>
 
-#include <filesystem>
 #include <numbers>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -37,10 +35,7 @@ inline void saveCamerasGltf(
     }
     const bool isBinary = (ext == ".glb");
 
-    fastgltf::Asset asset;
-    asset.assetInfo.version.major = 2;
-    asset.assetInfo.version.minor = 0;
-    asset.assetInfo.generator     = "vclib-fastgltf-exporter";
+    fastgltf::Asset asset = detail::initFastGltfAsset();
 
     for (std::size_t i = 0; i < cameras.size(); ++i) {
         const auto& cam = cameras[i];
@@ -85,31 +80,10 @@ inline void saveCamerasGltf(
         node.transform = mat;
 
         asset.nodes.push_back(std::move(node));
-
-        if (asset.scenes.empty()) {
-            asset.scenes.emplace_back();
-            asset.defaultScene = 0;
-        }
         asset.scenes[0].nodeIndices.push_back(i);
     }
 
-    fastgltf::FileExporter exporter;
-    fastgltf::Error        err = fastgltf::Error::None;
-    if (isBinary) {
-        err = exporter.writeGltfBinary(asset, std::filesystem::path(filename));
-    }
-    else {
-        err = exporter.writeGltfJson(
-            asset,
-            std::filesystem::path(filename),
-            fastgltf::ExportOptions::PrettyPrintJson);
-    }
-
-    if (err != fastgltf::Error::None) {
-        throw std::runtime_error(
-            "Failed to save glTF cameras to " + filename + ": " +
-            std::string(fastgltf::getErrorMessage(err)));
-    }
+    detail::writeFastGltfAsset(asset, filename, isBinary);
 }
 
 template<CameraConcept CameraType = Camera<float>>
