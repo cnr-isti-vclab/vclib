@@ -26,8 +26,9 @@ protected:
 public:
     using PlainDrawer<DerivedRenderApp>::PlainDrawer;
 
-    // Every bgfx window manager calls it at the end of the viewer constructor:
-    // the text member functions can be used once the viewer is constructed.
+    // The RenderApp constructor calls it (no bgfx window manager defers the
+    // initialization): the text member functions can be used once the viewer
+    // is constructed.
     void onInit(uint) override final
     {
         const Point2<uint> size = DerivedRenderApp::DRW::canvasSize(derived());
