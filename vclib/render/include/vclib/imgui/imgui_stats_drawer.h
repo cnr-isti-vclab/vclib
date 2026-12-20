@@ -33,6 +33,13 @@
 
 namespace vcl::imgui {
 
+/**
+ * @brief Shows the renderer and frame statistics in an ImGui window.
+ *
+ * @note With bgfx, the draw calls and times come from `bgfx::getStats()`,
+ * which describes the last frame rendered by any window: with several windows
+ * they may be those of another window.
+ */
 template<typename DerivedDrawer>
 class ImguiStatsDrawer : public vcl::PlainDrawer<DerivedDrawer>
 {
