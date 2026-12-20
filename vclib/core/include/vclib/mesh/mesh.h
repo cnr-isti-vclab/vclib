@@ -1389,21 +1389,7 @@ private:
                     auto tanSpan =
                         this->Cont::elements(false).tangents().span().subspan(
                             startFrom);
-                    using TangentPoint =
-                        std::remove_cvref_t<decltype(tanSpan[0].first)>;
-                    using TangentScalar = typename TangentPoint::ScalarType;
-
-                    Matrix33<TangentScalar> m33 =
-                        matrix.template cast<TangentScalar>().block(0, 0, 3, 3);
-                    const bool flipHandedness = m33.determinant() < 0;
-                    removeScalingFromMatrixInPlace(m33);
-
-                    parallelFor(tanSpan, [&](auto& t) {
-                        t.first = m33 * t.first;
-                        if (flipHandedness) {
-                            t.second = !t.second;
-                        }
-                    });
+                    multiplyTangentsByMatrix(tanSpan, matrix);
                 }
             }
 
