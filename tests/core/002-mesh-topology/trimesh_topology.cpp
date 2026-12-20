@@ -378,10 +378,9 @@ TEST_CASE("floodFacePatch returns mutable/const vector and visits once")
 
     // Const face preserves constness
     const vcl::TriMesh& ctm = tm;
-    auto                constPatch =
-        vcl::floodFacePatch(ctm.face(0), [&](const auto& f) {
-            return f.normal().dot(refNormal) > 0.99;
-        });
+    auto constPatch = vcl::floodFacePatch(ctm.face(0), [&](const auto& f) {
+        return f.normal().dot(refNormal) > 0.99;
+    });
     static_assert(std::is_same_v<
                   decltype(constPatch),
                   std::vector<vcl::ConstFaceType<vcl::TriMesh>>>);

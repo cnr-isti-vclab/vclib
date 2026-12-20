@@ -170,8 +170,7 @@ TriMeshType makeBaseTriMesh()
         m.vertex(i).color()  = vcl::Color(10 + i * 20, 20 + i * 15, 30, 255);
     }
     for (vcl::uint i = 0; i < 4; ++i) {
-        m.face(i).normal() =
-            PointType(static_cast<ScalarType>(i + 1), 0, 0);
+        m.face(i).normal() = PointType(static_cast<ScalarType>(i + 1), 0, 0);
         m.face(i).color() =
             vcl::Color(50 + i * 40, 10 + i * 20, 200 - i * 30, 255);
     }
@@ -190,8 +189,8 @@ TEMPLATE_TEST_CASE(
 
     SECTION("Empty TriMesh")
     {
-        TriMesh                      empty;
-        TestMeshRenderData<TriMesh>  rd(empty);
+        TriMesh                     empty;
+        TestMeshRenderData<TriMesh> rd(empty);
 
         REQUIRE(rd.numVerts() == 0);
         REQUIRE(rd.numTris() == 0);

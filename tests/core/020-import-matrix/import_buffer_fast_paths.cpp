@@ -21,9 +21,8 @@
 
 namespace {
 
-using ImportMeshes = std::tuple<vcl::TriMesh, vcl::PolyMesh, vcl::EdgeMesh>;
-using ImportMeshesf =
-    std::tuple<vcl::TriMeshf, vcl::PolyMeshf, vcl::EdgeMeshf>;
+using ImportMeshes  = std::tuple<vcl::TriMesh, vcl::PolyMesh, vcl::EdgeMesh>;
+using ImportMeshesf = std::tuple<vcl::TriMeshf, vcl::PolyMeshf, vcl::EdgeMeshf>;
 using ImportMeshes64 =
     std::tuple<vcl::TriMesh64, vcl::PolyMesh64, vcl::EdgeMesh64>;
 using ImportMeshes64f =
@@ -50,10 +49,18 @@ TEMPLATE_TEST_CASE(
     SECTION("vertexPositionsFromBuffer - memcpy, cast, padded col, non-compact")
     {
         const std::vector<ScalarType> rowSame = {
-            ScalarType(1.25), ScalarType(2.5),  ScalarType(3.75),
-            ScalarType(-1.0), ScalarType(0.5),  ScalarType(4.0),
-            ScalarType(7.5),  ScalarType(-2.0), ScalarType(9.25),
-            ScalarType(0.0),  ScalarType(1.0),  ScalarType(-3.5),
+            ScalarType(1.25),
+            ScalarType(2.5),
+            ScalarType(3.75),
+            ScalarType(-1.0),
+            ScalarType(0.5),
+            ScalarType(4.0),
+            ScalarType(7.5),
+            ScalarType(-2.0),
+            ScalarType(9.25),
+            ScalarType(0.0),
+            ScalarType(1.0),
+            ScalarType(-3.5),
         };
         const std::vector<AltScalar> rowAlt(rowSame.begin(), rowSame.end());
 
@@ -83,7 +90,7 @@ TEMPLATE_TEST_CASE(
         }
 
         // Padded COLUMN_MAJOR (numRows > vertexCount)
-        const IndexType paddedRows = 6;
+        const IndexType         paddedRows = 6;
         std::vector<ScalarType> colBuf(paddedRows * 3, ScalarType(-99));
         for (vcl::uint i = 0; i < 4; ++i) {
             colBuf[0 * paddedRows + i] = rowSame[i * 3 + 0];
@@ -114,9 +121,15 @@ TEMPLATE_TEST_CASE(
         m.deleteVertex(1);
         REQUIRE_FALSE(m.vertices().isCompact());
         const std::vector<ScalarType> ncPos = {
-            ScalarType(10), ScalarType(11), ScalarType(12),
-            ScalarType(20), ScalarType(21), ScalarType(22),
-            ScalarType(30), ScalarType(31), ScalarType(32),
+            ScalarType(10),
+            ScalarType(11),
+            ScalarType(12),
+            ScalarType(20),
+            ScalarType(21),
+            ScalarType(22),
+            ScalarType(30),
+            ScalarType(31),
+            ScalarType(32),
         };
         vcl::vertexPositionsFromBuffer(m, ncPos.data(), 3, false);
         REQUIRE(m.vertex(0).position() == vcl::Point3<ScalarType>(10, 11, 12));
@@ -157,7 +170,7 @@ TEMPLATE_TEST_CASE(
         }
 
         // Padded COLUMN_MAJOR
-        const IndexType paddedRows = 5;
+        const IndexType  paddedRows = 5;
         std::vector<int> fCol(paddedRows * 3, -1);
         for (vcl::uint i = 0; i < 3; ++i) {
             for (vcl::uint j = 0; j < 3; ++j) {
@@ -182,7 +195,7 @@ TEMPLATE_TEST_CASE(
 
         // clearBeforeSet == false on compact & non-compact preserves attributes
         m.enableFaceQuality();
-        m.face(2).quality() = ScalarType(9.5);
+        m.face(2).quality()                   = ScalarType(9.5);
         const std::vector<IndexType> fUpdated = {0, 2, 1, 0, 3, 2, 2, 3, 1};
         vcl::faceIndicesFromBuffer(m, fUpdated.data(), 3, 3, false);
         REQUIRE(m.face(2).quality() == ScalarType(9.5));
@@ -237,7 +250,7 @@ TEMPLATE_TEST_CASE(
         }
 
         // Cross type + padded COLUMN_MAJOR
-        const IndexType paddedRows = 5;
+        const IndexType  paddedRows = 5;
         std::vector<int> eCol(paddedRows * 2, -1);
         for (vcl::uint i = 0; i < 3; ++i) {
             eCol[0 * paddedRows + i] = eInt[i * 2 + 0];
@@ -308,10 +321,18 @@ TEMPLATE_TEST_CASE(
     SECTION("elementNormalsFromBuffer - memcpy, cast, padded col, non-compact")
     {
         const std::vector<ScalarType> nSame = {
-            ScalarType(1),  ScalarType(0),  ScalarType(0),
-            ScalarType(0),  ScalarType(1),  ScalarType(0),
-            ScalarType(0),  ScalarType(0),  ScalarType(1),
-            ScalarType(-1), ScalarType(2),  ScalarType(-3),
+            ScalarType(1),
+            ScalarType(0),
+            ScalarType(0),
+            ScalarType(0),
+            ScalarType(1),
+            ScalarType(0),
+            ScalarType(0),
+            ScalarType(0),
+            ScalarType(1),
+            ScalarType(-1),
+            ScalarType(2),
+            ScalarType(-3),
         };
         const std::vector<AltScalar> nAlt(nSame.begin(), nSame.end());
 
@@ -323,7 +344,7 @@ TEMPLATE_TEST_CASE(
         }
 
         // Cross scalar + padded COLUMN_MAJOR on face normals
-        const IndexType paddedRows = 5;
+        const IndexType        paddedRows = 5;
         std::vector<AltScalar> fnCol(paddedRows * 3, AltScalar(-9));
         for (vcl::uint i = 0; i < 3; ++i) {
             fnCol[0 * paddedRows + i] = nAlt[i * 3 + 0];
@@ -356,8 +377,12 @@ TEMPLATE_TEST_CASE(
         TriMesh nc = tm;
         nc.deleteFace(1);
         const std::vector<ScalarType> ncNorm = {
-            ScalarType(4), ScalarType(5), ScalarType(6),
-            ScalarType(7), ScalarType(8), ScalarType(9),
+            ScalarType(4),
+            ScalarType(5),
+            ScalarType(6),
+            ScalarType(7),
+            ScalarType(8),
+            ScalarType(9),
         };
         vcl::faceNormalsFromBuffer(nc, ncNorm.data());
         REQUIRE(nc.face(0).normal() == vcl::Point3<ScalarType>(4, 5, 6));
@@ -368,10 +393,22 @@ TEMPLATE_TEST_CASE(
     {
         // 4-channel INT_0_255 uint8_t (memcpy)
         const std::vector<uint8_t> rgbaU8 = {
-            10, 20, 30, 40,
-            50, 60, 70, 80,
-            90, 100, 110, 120,
-            130, 140, 150, 255,
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70,
+            80,
+            90,
+            100,
+            110,
+            120,
+            130,
+            140,
+            150,
+            255,
         };
         vcl::vertexColorsFromBuffer(tm, rgbaU8.data(), 4);
         for (vcl::uint i = 0; i < 4; ++i) {
@@ -391,7 +428,7 @@ TEMPLATE_TEST_CASE(
             REQUIRE(tm.face(i).color().alpha() == 255);
         }
 
-        const IndexType paddedRows = 5;
+        const IndexType      paddedRows = 5;
         std::vector<uint8_t> rgbCol(paddedRows * 3, 0);
         for (vcl::uint i = 0; i < 3; ++i) {
             rgbCol[0 * paddedRows + i] =
@@ -414,10 +451,22 @@ TEMPLATE_TEST_CASE(
 
         // 4-channel & 3-channel FLOAT_0_1 (ROW_MAJOR & padded COLUMN_MAJOR)
         const std::vector<float> rgbaF = {
-            0.0f, 0.5f, 1.0f, 0.25f,
-            0.2f, 0.4f, 0.6f, 0.8f,
-            1.0f, 0.0f, 0.5f, 1.0f,
-            0.1f, 0.3f, 0.7f, 0.9f,
+            0.0f,
+            0.5f,
+            1.0f,
+            0.25f,
+            0.2f,
+            0.4f,
+            0.6f,
+            0.8f,
+            1.0f,
+            0.0f,
+            0.5f,
+            1.0f,
+            0.1f,
+            0.3f,
+            0.7f,
+            0.9f,
         };
         vcl::vertexColorsFromBuffer(
             tm,
@@ -519,7 +568,9 @@ TEMPLATE_TEST_CASE(
     {
         // Quality: same scalar (memcpy), cross scalar, edge, non-compact
         const std::vector<ScalarType> qSame = {
-            ScalarType(-1.5), ScalarType(0.25), ScalarType(3.75),
+            ScalarType(-1.5),
+            ScalarType(0.25),
+            ScalarType(3.75),
             ScalarType(9.0)};
         const std::vector<AltScalar> qAlt(qSame.begin(), qSame.end());
 
@@ -537,10 +588,14 @@ TEMPLATE_TEST_CASE(
 
         // TexCoords: ROW_MAJOR same & cross scalar, padded COLUMN_MAJOR
         const std::vector<ScalarType> uvSame = {
-            ScalarType(0.1), ScalarType(0.9),
-            ScalarType(0.2), ScalarType(0.8),
-            ScalarType(0.3), ScalarType(0.7),
-            ScalarType(0.4), ScalarType(0.6),
+            ScalarType(0.1),
+            ScalarType(0.9),
+            ScalarType(0.2),
+            ScalarType(0.8),
+            ScalarType(0.3),
+            ScalarType(0.7),
+            ScalarType(0.4),
+            ScalarType(0.6),
         };
         vcl::vertexTexCoordsFromBuffer(tm, uvSame.data());
         for (vcl::uint i = 0; i < 4; ++i) {
@@ -548,7 +603,7 @@ TEMPLATE_TEST_CASE(
             REQUIRE(tm.vertex(i).texCoord().v() == uvSame[i * 2 + 1]);
         }
 
-        const IndexType paddedRows = 6;
+        const IndexType        paddedRows = 6;
         std::vector<AltScalar> uvCol(paddedRows * 2, AltScalar(-1));
         for (vcl::uint i = 0; i < 4; ++i) {
             uvCol[0 * paddedRows + i] = static_cast<AltScalar>(uvSame[i * 2]);
@@ -611,7 +666,7 @@ TEMPLATE_TEST_CASE(
         tm.enableFaceMaterialIndex();
 
         for (vcl::uint i = 0; i < tm.vertexCount(); ++i) {
-            ScalarType s = static_cast<ScalarType>(i + 1);
+            ScalarType s            = static_cast<ScalarType>(i + 1);
             tm.vertex(i).position() = vcl::Point3<ScalarType>(s, s * 2, s * 3);
             tm.vertex(i).normal()   = vcl::Point3<ScalarType>(0, s, -s);
             tm.vertex(i).color()    = vcl::Color(20 * i, 40 * i, 60 * i, 255);
