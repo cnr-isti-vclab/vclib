@@ -473,6 +473,30 @@ if("vclib-3rd-qt" IN_LIST VCLIB_CONFIG_CORE_3RDPARTY_LIBRARIES)
         OUTPUT_VARIABLE _VCLIB_QT_LIBS
     )
     if(Qt6_FOUND)
+        # Workaround for QTBUG-137687: Qt < 6.9.2 (or < 6.8.4 commercial LTS)
+        # unconditionally links "-framework AGL" via WrapOpenGL::WrapOpenGL on
+        # macOS, but Apple removed AGL.framework in the macOS 26 (Xcode 26) SDK,
+        # causing linker failures ("ld: framework 'AGL' not found").
+        if(APPLE AND TARGET WrapOpenGL::WrapOpenGL)
+            get_target_property(
+                _vclib_wrap_opengl_libs
+                WrapOpenGL::WrapOpenGL
+                INTERFACE_LINK_LIBRARIES
+            )
+            if(_vclib_wrap_opengl_libs)
+                list(
+                    FILTER _vclib_wrap_opengl_libs
+                    EXCLUDE
+                    REGEX "(^|[/ ])AGL(\\.(framework|tbd))?$"
+                )
+                set_target_properties(
+                    WrapOpenGL::WrapOpenGL
+                    PROPERTIES
+                        INTERFACE_LINK_LIBRARIES "${_vclib_wrap_opengl_libs}"
+                )
+            endif()
+        endif()
+
         _vclib_config_register_3rdparty(
             NAME vclib-3rd-qt
             MODULE core
