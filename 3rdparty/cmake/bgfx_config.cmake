@@ -265,6 +265,13 @@ function(vclib_build_shader)
             set(DEPENDS_ARG "")
         endif()
 
+        if(NOT COMMAND bgfx_compile_shaders)
+            message(
+                FATAL_ERROR
+                "vclib_build_shader: bgfx_compile_shaders is not available. Ensure bgfx and its system dependencies (such as X11 on Linux) are installed."
+            )
+        endif()
+
         bgfx_compile_shaders(
             TYPE ${TYPE}
             SHADERS ${ARG_SHADER}

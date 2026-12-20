@@ -154,8 +154,17 @@ if(@VCLIB_INSTALL_MODULE_EXTERNAL@)
 endif()
 
 if(@VCLIB_INSTALL_MODULE_RENDER@)
+    set(_VCLIB_RENDER_EXPLICITLY_REQUIRED FALSE)
+    if("render" IN_LIST vclib_FIND_COMPONENTS AND vclib_FIND_REQUIRED_render)
+        set(_VCLIB_RENDER_EXPLICITLY_REQUIRED TRUE)
+    endif()
+
     if("vclib-3rd-opengl" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES)
-        find_dependency(OpenGL)
+        if(_VCLIB_RENDER_EXPLICITLY_REQUIRED)
+            find_dependency(OpenGL)
+        else()
+            find_package(OpenGL QUIET)
+        endif()
     endif()
     if("vclib-3rd-wayland" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES)
         find_package(Wayland QUIET)
@@ -163,13 +172,15 @@ if(@VCLIB_INSTALL_MODULE_RENDER@)
     if("vclib-3rd-bgfx" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES)
         # Precompiled archives keep their own prefix. Source builds install
         # directly into the shared third-party directories.
-        find_dependency(
-            bgfx
-            CONFIG
-            HINTS
+        set(_VCLIB_BGFX_HINTS
             "${VCLIB_3RDPARTY_LIB_DIR}/bgfx/lib/cmake/bgfx"
             "${VCLIB_3RDPARTY_LIB_DIR}/cmake/bgfx"
         )
+        if(_VCLIB_RENDER_EXPLICITLY_REQUIRED)
+            find_dependency(bgfx CONFIG HINTS ${_VCLIB_BGFX_HINTS})
+        else()
+            find_package(bgfx QUIET CONFIG HINTS ${_VCLIB_BGFX_HINTS})
+        endif()
     endif()
     if(
         "@VCLIB_USED_SYSTEM_GLFW@"
@@ -349,19 +360,22 @@ if(@VCLIB_INSTALL_MODULE_EXTERNAL@)
 endif()
 
 if(@VCLIB_INSTALL_MODULE_RENDER@)
-    if(
-        "vclib-3rd-opengl" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES
-        AND TARGET OpenGL::GL
-    )
-        set(_VCLIB_OPENGL_LIBS OpenGL::GL)
-        if(TARGET OpenGL::GLU)
-            list(APPEND _VCLIB_OPENGL_LIBS OpenGL::GLU)
+    if("vclib-3rd-opengl" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES)
+        if(TARGET OpenGL::GL)
+            set(_VCLIB_OPENGL_LIBS OpenGL::GL)
+            if(TARGET OpenGL::GLU)
+                list(APPEND _VCLIB_OPENGL_LIBS OpenGL::GLU)
+            endif()
+            _vclib_config_register_3rdparty(
+                NAME vclib-3rd-opengl
+                MODULE render
+                LINK_LIBRARIES ${_VCLIB_OPENGL_LIBS}
+            )
+        elseif(TARGET vclib::render)
+            # Core and External can be used without OpenGL. Report missing
+            # OpenGL targets only when a consumer links Render.
+            target_link_libraries(vclib::render INTERFACE OpenGL::GL)
         endif()
-        _vclib_config_register_3rdparty(
-            NAME vclib-3rd-opengl
-            MODULE render
-            LINK_LIBRARIES ${_VCLIB_OPENGL_LIBS}
-        )
     endif()
 
     if(
@@ -378,22 +392,29 @@ if(@VCLIB_INSTALL_MODULE_RENDER@)
     if(
         "@VCLIB_USED_SYSTEM_BGFX@"
         AND "vclib-3rd-bgfx" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES
-        AND TARGET bgfx::bgfx
     )
-        _vclib_config_register_3rdparty(
-            NAME vclib-3rd-bgfx
-            MODULE render
-            LINK_LIBRARIES
-                bgfx::bgfx
-                bgfx::bimg_decode
-                bgfx::bimg_encode
-                bgfx::bimg
-                bgfx::bx
+        set(_VCLIB_BGFX_LIBS
+            bgfx::bgfx
+            bgfx::bimg_decode
+            bgfx::bimg_encode
+            bgfx::bimg
+            bgfx::bx
         )
-        set_property(
-            TARGET vclib::vclib-3rd-bgfx
-            PROPERTY BGFX_SHADER_INCLUDE_PATH "${BGFX_SHADER_INCLUDE_PATH}"
-        )
+        if(TARGET bgfx::bgfx)
+            _vclib_config_register_3rdparty(
+                NAME vclib-3rd-bgfx
+                MODULE render
+                LINK_LIBRARIES ${_VCLIB_BGFX_LIBS}
+            )
+            set_property(
+                TARGET vclib::vclib-3rd-bgfx
+                PROPERTY BGFX_SHADER_INCLUDE_PATH "${BGFX_SHADER_INCLUDE_PATH}"
+            )
+        elseif(TARGET vclib::render)
+            # Core and External can be used without bgfx (e.g. missing X11).
+            # Report missing bgfx targets when a consumer links Render.
+            target_link_libraries(vclib::render INTERFACE ${_VCLIB_BGFX_LIBS})
+        endif()
     endif()
 
     if(
@@ -463,6 +484,50 @@ if("vclib-3rd-qt" IN_LIST VCLIB_CONFIG_CORE_3RDPARTY_LIBRARIES)
         # needs it, so report missing Qt targets when a consumer links Render.
         target_link_libraries(vclib::render INTERFACE ${_VCLIB_QT_LIBS})
     endif()
+endif()
+
+if(@VCLIB_INSTALL_MODULE_CORE@)
+    set(vclib_core_FOUND TRUE)
+else()
+    set(vclib_core_FOUND FALSE)
+endif()
+
+if(@VCLIB_INSTALL_MODULE_EXTERNAL@)
+    set(vclib_external_FOUND TRUE)
+else()
+    set(vclib_external_FOUND FALSE)
+endif()
+
+if(@VCLIB_INSTALL_MODULE_RENDER@)
+    set(vclib_render_FOUND TRUE)
+    if(
+        "vclib-3rd-opengl" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES
+        AND NOT TARGET OpenGL::GL
+    )
+        set(vclib_render_FOUND FALSE)
+    endif()
+    if("vclib-3rd-bgfx" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES)
+        if("@VCLIB_USED_SYSTEM_BGFX@" AND NOT TARGET bgfx::bgfx)
+            set(vclib_render_FOUND FALSE)
+        elseif(
+            (
+                EXISTS
+                    "${VCLIB_3RDPARTY_LIB_DIR}/bgfx/lib/cmake/bgfx/bgfxConfig.cmake"
+                OR EXISTS "${VCLIB_3RDPARTY_LIB_DIR}/cmake/bgfx/bgfxConfig.cmake"
+            )
+            AND NOT bgfx_FOUND
+        )
+            set(vclib_render_FOUND FALSE)
+        endif()
+    endif()
+    if(
+        "vclib-3rd-qt" IN_LIST VCLIB_CONFIG_CORE_3RDPARTY_LIBRARIES
+        AND NOT Qt6_FOUND
+    )
+        set(vclib_render_FOUND FALSE)
+    endif()
+else()
+    set(vclib_render_FOUND FALSE)
 endif()
 
 check_required_components(vclib)
