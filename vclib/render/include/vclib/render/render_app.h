@@ -549,8 +549,6 @@ private:
     /***** Member functions called by Drawer objects *****/
     // Documentation is in the RenderApp::DRW inner class
 
-    void* dWindowPtr() { return WindowManagerType::windowPtr(); }
-
     uint dCanvasViewId() const { return CanvasType::viewId(); }
 
     vcl::Point2<uint> dCanvasSize() const { return CanvasType::size(); }
@@ -928,23 +926,7 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::DRW
     // the functions will be made private.
     // friend Drawers<RenderApp<WindowManagerT, CanvasT, Drawers...>>...;
 
-public: // TODO - remove this when C++26 is supported
-    /**
-     * @brief A Drawer object can request the window pointer of the window
-     * manager (the exact meaning of the window pointer depends on the window
-     * manager implementation).
-     *
-     * To get the window pointer, the Drawer object can call the `windowPtr()`
-     * function. To know the exact meaning of the window pointer, the Drawer
-     * object should refer to the documentation of the specific window manager
-     * implementation, and check the WINDOW_MANAGER_ID of the window manager,
-     * that is a static constant of the WindowManager class.
-     *
-     * @param r
-     * @return
-     */
-    static void* windowPtr(RenderApp* r) { return r->dWindowPtr(); }
-
+public:
     /**
      * @brief A Drawer object can request the viewId of the canvas. This
      * function is called by the Drawer object to request the viewId of the

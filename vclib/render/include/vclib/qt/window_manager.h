@@ -160,8 +160,6 @@ public:
         return detail::WindowManagerNative::handleType();
     }
 
-    void* windowPtr() { return reinterpret_cast<void*>(winId()); }
-
     void update()
     {
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2

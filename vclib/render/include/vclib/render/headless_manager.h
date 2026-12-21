@@ -259,8 +259,6 @@ public:
     }
 
 protected:
-    void* windowPtr() { return nullptr; }
-
     auto* derived() { return static_cast<DerivedRenderApp*>(this); }
 
     const auto* derived() const

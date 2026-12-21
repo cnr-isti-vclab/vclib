@@ -363,9 +363,6 @@ public:
             derived(), xoffset * TO_PIXEL_FACTOR, yoffset * TO_PIXEL_FACTOR);
     }
 
-protected:
-    void* windowPtr() { return reinterpret_cast<void*>(mWindow); }
-
 private:
     void cleanup()
     {

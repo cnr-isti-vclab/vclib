@@ -62,7 +62,8 @@ public:
         static_assert(
             DRA::WINDOW_MANAGER_ID == WindowManagerId::GLFW_WINDOW ||
                 DRA::WINDOW_MANAGER_ID == WindowManagerId::QT_WIDGET,
-            "ImGuiDrawer supports only GLFW or Qt window managers.");
+            "ImGuiDrawer supports only glfw::WindowManager or "
+            "qt::WidgetManager.");
     }
 
     ImGuiDrawer(uint, uint) : ImGuiDrawer() {}
@@ -101,8 +102,7 @@ public:
 
 #ifdef VCLIB_WITH_GLFW
         if constexpr (DRA::WINDOW_MANAGER_ID == WindowManagerId::GLFW_WINDOW) {
-            GLFWwindow* mWindow =
-                reinterpret_cast<GLFWwindow*>(DRA::DRW::windowPtr(derived()));
+            GLFWwindow* mWindow = derived()->glfwWindow();
             // setup platform/RenderApp backends (GLFW and ImGui)
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
             ImGui_ImplGlfw_InitForOpenGL(mWindow, true);
@@ -115,8 +115,7 @@ public:
 #endif // VCLIB_WITH_GLFW
 #ifdef VCLIB_WITH_QT
         if constexpr (DRA::WINDOW_MANAGER_ID == WindowManagerId::QT_WIDGET) {
-            QWidget* mWindow =
-                reinterpret_cast<QWidget*>(DRA::DRW::windowPtr(derived()));
+            QWidget* mWindow = derived(); // the RenderApp is the QWidget
             // setup platform/RenderApp backends (Qt and ImGui)
             ImGui_ImplQt_Init(mWindow);
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
