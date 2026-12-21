@@ -115,12 +115,10 @@ public:
      * explicit `update()` calls triggered by input events or application
      * logic.
      *
-     * @note With OpenGL2, enabling it also disables the vertical sync
-     * (`swapInterval = 0`), so that the driver does not cap the frame rate
-     * to the screen refresh rate, but only if it is called before the window
-     * is shown: the format of a created window does not change. With bgfx,
-     * the vertical sync follows the reset flags of vcl::Context
-     * (`BGFX_RESET_VSYNC` by default, see Context::setResetFlags()).
+     * @note The frame rate stays capped by the vertical sync. With bgfx, it
+     * follows the reset flags of vcl::Context (`BGFX_RESET_VSYNC` by
+     * default, see Context::setResetFlags()). With OpenGL2, it follows the
+     * swap interval of the window's surface format (1 by default).
      *
      * @param[in] enabled: if true, enable continuous redraw; if false,
      *            disconnect the idle hook and restore event-driven behaviour.
@@ -128,12 +126,6 @@ public:
     void setContinuousRedraw(bool enabled)
     {
         if (enabled) {
-#if defined(VCLIB_RENDER_BACKEND_OPENGL2)
-            // Disable vsync so the driver does not cap frame rate
-            QSurfaceFormat fmt = format();
-            fmt.setSwapInterval(0);
-            setFormat(fmt);
-#endif
             if (!mContinuousRedrawConn) {
                 mContinuousRedrawConn = connect(
                     QAbstractEventDispatcher::instance(),
