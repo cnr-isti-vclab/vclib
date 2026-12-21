@@ -11,6 +11,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
+#include <filesystem>
+
 TEST_CASE("Append - Basic Append")
 {
     MyMesh m1 = createSampleQuadMesh(); // 4 vertices, 2 faces
@@ -493,4 +496,68 @@ TEST_CASE(
     REQUIRE(appF.vertexCount() == 2);
     REQUIRE(appF.wedges().size() == 2);
     REQUIRE(appF.adjFaceCount() == 2);
+}
+
+TEST_CASE("Append - Material meshBasePath adoption and rebasing")
+{
+    const std::filesystem::path dirA =
+        std::filesystem::temp_directory_path() / "vclib_append_a";
+    const std::filesystem::path dirB =
+        std::filesystem::temp_directory_path() / "vclib_append_b";
+
+    SECTION("Empty destination adopts source meshBasePath")
+    {
+        vcl::TriMesh dst;
+        vcl::TriMesh src;
+        src.meshBasePath() = (dirB / "").generic_string();
+        vcl::Material mat;
+        mat.baseColorTextureDescriptor().path() = "albedo.png";
+        src.pushMaterial(mat);
+
+        dst.append(src);
+
+        REQUIRE(dst.meshBasePath() == src.meshBasePath());
+        REQUIRE(dst.materialCount() == 1);
+        REQUIRE(
+            dst.material(0).baseColorTextureDescriptor().path() ==
+            "albedo.png");
+    }
+
+    SECTION("Different meshBasePath rebases unloaded relative texture paths")
+    {
+        vcl::TriMesh dst;
+        dst.meshBasePath() = (dirA / "").generic_string();
+        vcl::Material matA;
+        matA.baseColorTextureDescriptor().path() = "albedo.png";
+        dst.pushMaterial(matA);
+
+        vcl::TriMesh src;
+        src.meshBasePath() = (dirB / "").generic_string();
+        vcl::Material matB;
+        matB.baseColorTextureDescriptor().path() = "albedo.png";
+        matB.textureDescriptor(vcl::Material::TextureType::EMISSIVE).path() =
+            "embedded_in_ram.png";
+        src.pushMaterial(matB);
+
+        std::uint32_t pixel = 0xFFFFFFFF;
+        src.pushTextureImage(
+            "embedded_in_ram.png", vcl::Image(&pixel, 1, 1));
+
+        dst.append(src);
+
+        REQUIRE(dst.meshBasePath() == (dirA / "").generic_string());
+        REQUIRE(dst.materialCount() == 2);
+        REQUIRE(
+            dst.material(0).baseColorTextureDescriptor().path() ==
+            "albedo.png");
+        REQUIRE(
+            dst.material(1).baseColorTextureDescriptor().path() ==
+            (dirB / "albedo.png").lexically_normal().generic_string());
+        // loaded image keeps its key unchanged
+        REQUIRE(
+            dst.material(1)
+                .textureDescriptor(vcl::Material::TextureType::EMISSIVE)
+                .path() == "embedded_in_ram.png");
+        REQUIRE_FALSE(dst.textureImage("embedded_in_ram.png").isNull());
+    }
 }

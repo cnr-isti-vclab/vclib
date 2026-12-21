@@ -15,7 +15,9 @@
 #include <vclib/opengl2/drawable/draw_objects3.h>
 #include <vclib/opengl2/shared_context.h>
 
+#include <vclib/algorithms/core.h>
 #include <vclib/algorithms/mesh.h>
+#include <vclib/io/image/load.h>
 #include <vclib/meshes.h>
 
 #ifdef _WIN32
@@ -547,7 +549,8 @@ private:
     }
 
     // Mesh construction and buffer updates can happen before a window is shown.
-    // Upload pending texture data during a textured render pass.
+    // Upload pending texture data during a textured render pass, loading
+    // unloaded external images transiently so they are not kept in CPU RAM.
     void bindTextures()
     {
         // the textures are uploaded again in the share group of another
@@ -558,29 +561,54 @@ private:
 
         unbindTextures();
         mTexturesDirty = false;
-        if (mMRD.textureCount() == 0)
-            return;
 
-        mTextID.resize(mMRD.textureCount());
-        glGenTextures(mMRD.textureCount(), mTextID.data());
-        mTexturesGeneration = sharedOpenGLContextGeneration();
+        if constexpr (HasMaterials<MeshType>) {
+            const ushort nMaterials = MeshType::materialCount();
+            if (nMaterials == 0)
+                return;
 
-        for (uint i = 0; i < mMRD.textureCount(); i++) {
-            glBindTexture(GL_TEXTURE_2D, mTextID[i]);
-            glTexImage2D(
-                GL_TEXTURE_2D,
-                0,
-                GL_RGBA,
-                mMRD.textureSize(i).x(),
-                mMRD.textureSize(i).y(),
-                0,
-                GL_RGBA,
-                GL_UNSIGNED_BYTE,
-                mMRD.textureBufferData(i));
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            mTextID.resize(nMaterials);
+            glGenTextures(nMaterials, mTextID.data());
+            mTexturesGeneration = sharedOpenGLContextGeneration();
+
+            for (ushort i = 0; i < nMaterials; ++i) {
+                const auto& texture =
+                    MeshType::material(i).baseColorTextureDescriptor();
+
+                const Image& cachedImg = MeshType::textureImage(texture.path());
+                Image        txt;
+                if (!cachedImg.isNull()) {
+                    txt = cachedImg;
+                }
+                else {
+                    txt = vcl::loadTextureImage(
+                        texture.path(),
+                        MeshType::meshBasePath(),
+                        Material::TextureType::BASE_COLOR);
+                    if (txt.isNull()) {
+                        txt = vcl::createCheckBoardImage(512);
+                    }
+                }
+                txt.mirror();
+
+                glBindTexture(GL_TEXTURE_2D, mTextID[i]);
+                glTexImage2D(
+                    GL_TEXTURE_2D,
+                    0,
+                    GL_RGBA,
+                    txt.width(),
+                    txt.height(),
+                    0,
+                    GL_RGBA,
+                    GL_UNSIGNED_BYTE,
+                    txt.data());
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                glTexParameteri(
+                    GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(
+                    GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            }
         }
     }
 

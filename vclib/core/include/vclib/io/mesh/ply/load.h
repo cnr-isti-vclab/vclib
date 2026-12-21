@@ -122,7 +122,7 @@ void loadPly(
                 readPlyMaterialIndexPostProcessing(m, loadedInfo, settings);
             }
             if (settings.loadTextureImages) {
-                loadTextureImages(m, m.meshBasePath(), BitSet8::ALL(), log);
+                loadTextureImages(m, m.meshBasePath(), BitSet16::ALL(), log);
             }
         }
     }

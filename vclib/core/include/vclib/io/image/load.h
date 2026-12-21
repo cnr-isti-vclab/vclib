@@ -23,7 +23,7 @@
 #include <vclib/space/core.h>
 
 #include <cstddef>
-#include <filesystem>
+#include <exception>
 #include <memory>
 #include <set>
 #include <string>
@@ -149,6 +149,65 @@ inline Image loadImage(const void* buffer, std::size_t size)
 }
 
 /**
+ * @brief Loads a single texture image from a file, resolving relative paths
+ * against the given base path.
+ *
+ * Resolves `texturePath` against `basePath` using FileInfo::resolvePath()
+ * (absolute paths are used as they are), loads the image, and sets its color
+ * space according to `textureType`.
+ *
+ * If `texturePath` is empty, the file cannot be read, or its image format is
+ * not supported, a warning is logged to `log` and a null Image is returned
+ * without throwing.
+ *
+ * @tparam LogType: The type of the logger.
+ * @param[in] texturePath: The path of the texture (relative to `basePath`, or
+ * absolute).
+ * @param[in] basePath: The base directory path used to resolve relative
+ * texture paths.
+ * @param[in] textureType: The material texture type, used to assign the color
+ * space of the loaded image.
+ * @param[in] log: The logger to use to log warning messages.
+ * @return The loaded Image, or a null Image if loading fails.
+ */
+template<LoggerConcept LogType = NullLogger>
+Image loadTextureImage(
+    const std::string&    texturePath,
+    const std::string&    basePath    = "",
+    Material::TextureType textureType = Material::TextureType::BASE_COLOR,
+    LogType&              log         = nullLogger)
+{
+    if (texturePath.empty()) {
+        return Image();
+    }
+
+    const std::string resolvedPath =
+        FileInfo::resolvePath(basePath, texturePath);
+
+    Image img;
+    try {
+        img = loadImage(resolvedPath);
+    }
+    catch (const std::exception& e) {
+        log.log(
+            LogType::WARNING_LOG,
+            "Cannot load texture {}: {}",
+            texturePath,
+            e.what());
+        return Image();
+    }
+
+    if (img.isNull()) {
+        log.log(LogType::WARNING_LOG, "Cannot load texture {}", texturePath);
+    }
+    else {
+        img.colorSpace() = Material::textureTypeToColorSpace(textureType);
+    }
+
+    return img;
+}
+
+/**
  * @brief Loads from files the texture images of the materials of a mesh.
  *
  * The images are loaded from the given base path (or the mesh base path if
@@ -160,45 +219,43 @@ inline Image loadImage(const void* buffer, std::size_t size)
  * @tparam LogType: The type of the logger.
  * @param[in] mesh: The mesh containing the materials.
  * @param[in] basePath: The base path where to load the texture images.
- * @param[in] textureTypesToSave: A BitSet indicating which texture types to
+ * @param[in] textureTypesToLoad: A BitSet indicating which texture types to
  * load. By default, all texture types are loaded.
  * @param[in] log: The logger to use to log messages.
  */
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
 void loadTextureImages(
-    MeshType&      mesh,
-    std::string    basePath           = "",
-    const BitSet8& textureTypesToLoad = BitSet8::ALL(),
-    LogType&       log = nullLogger) requires HasMaterials<MeshType>
+    MeshType&       mesh,
+    std::string     basePath           = "",
+    const BitSet16& textureTypesToLoad = BitSet16::ALL(),
+    LogType&        log = nullLogger) requires HasMaterials<MeshType>
 {
+    using enum Material::TextureType;
+    constexpr uint N_TEXTURE_TYPES = toUnderlying(COUNT);
+    static_assert(
+        N_TEXTURE_TYPES <= BitSet16::SIZE,
+        "BitSet16 is too small for Material::TextureType::COUNT");
+
     if (basePath.empty()) {
         basePath = mesh.meshBasePath();
     }
 
+    // avoid retrying the same path multiple times within a single call
+    std::set<std::string> attemptedPaths;
+
     for (const Material& mat : mesh.materials()) {
-        using enum Material::TextureType;
-        const uint N_TEXTURE_TYPES = toUnderlying(COUNT);
         for (uint i = 0; i < N_TEXTURE_TYPES; ++i) {
             auto texType = static_cast<Material::TextureType>(i);
             // supported textures to load
             if (textureTypesToLoad[i]) {
                 const TextureDescriptor& tex = mat.textureDescriptor(i);
-                if (!tex.isNull()) {
+                if (!tex.isNull() && !attemptedPaths.contains(tex.path())) {
                     // if not already loaded
                     if (mesh.textureImage(tex.path()).isNull()) {
-                        const bool absolute =
-                            std::filesystem::path(tex.path()).is_absolute();
-                        Image img = loadImage(
-                            absolute ? tex.path() : basePath + tex.path());
-                        if (img.isNull()) {
-                            log.log(
-                                LogType::WARNING_LOG,
-                                "Cannot load texture {}",
-                                tex.path());
-                        }
-                        else {
-                            img.colorSpace() =
-                                Material::textureTypeToColorSpace(texType);
+                        attemptedPaths.insert(tex.path());
+                        Image img = loadTextureImage(
+                            tex.path(), basePath, texType, log);
+                        if (!img.isNull()) {
                             mesh.pushTextureImage(tex.path(), std::move(img));
                         }
                     }

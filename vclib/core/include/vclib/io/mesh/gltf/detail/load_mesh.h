@@ -872,7 +872,9 @@ void gltfLoadMesh(
         }
     }
     if constexpr (HasMaterials<MeshType>) {
-        m.meshBasePath() = (basePath / "").generic_string();
+        m.meshBasePath() = (basePath.empty() || basePath == ".") ?
+                               "" :
+                               (basePath / "").generic_string();
     }
 
     log.startProgress("Reading primitives", fm.primitives.size());
@@ -892,7 +894,7 @@ void gltfLoadMesh(
         if (settings.loadTextureImages) {
             // the embedded images are already loaded: this loads the
             // external ones, from the paths of the texture descriptors
-            loadTextureImages(m, m.meshBasePath(), BitSet8::ALL(), log);
+            loadTextureImages(m, m.meshBasePath(), BitSet16::ALL(), log);
         }
     }
 

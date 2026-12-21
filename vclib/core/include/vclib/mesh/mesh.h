@@ -20,8 +20,10 @@
 #include <array>
 #include <concepts>
 #include <cstring>
+#include <filesystem>
 #include <istream>
 #include <ostream>
+#include <system_error>
 #include <type_traits>
 #include <utility>
 
@@ -458,17 +460,54 @@ public:
         if constexpr (mesh::HasMaterials<Mesh<Args...>>) {
             ushort nMaterials = this->materialCount();
 
+            if (this->meshBasePath().empty() && nMaterials == 0 &&
+                !m.meshBasePath().empty()) {
+                this->meshBasePath() = m.meshBasePath();
+            }
+
+            const bool rebasePaths =
+                this->meshBasePath() != m.meshBasePath() &&
+                !m.meshBasePath().empty();
+
             // mapping from material indices of m to material indices of this
             std::vector<ushort> mapping(m.materialCount());
 
             // for each material of the other mesh, add it to this mesh
             // if it does not exist yet
             for (ushort i = 0; i < m.materialCount(); ++i) {
+                Material mat = m.material(i);
+
+                if (rebasePaths) {
+                    constexpr uint N_TEXTURE_TYPES =
+                        toUnderlying(Material::TextureType::COUNT);
+                    for (uint t = 0; t < N_TEXTURE_TYPES; ++t) {
+                        TextureDescriptor& td = mat.textureDescriptor(t);
+                        if (!td.isNull() &&
+                            m.textureImage(td.path()).isNull()) {
+                            std::filesystem::path p(td.path());
+                            if (p.is_relative()) {
+                                std::filesystem::path resolved =
+                                    std::filesystem::path(m.meshBasePath()) / p;
+                                if (resolved.is_relative()) {
+                                    std::error_code ec;
+                                    auto absPath =
+                                        std::filesystem::absolute(resolved, ec);
+                                    if (!ec) {
+                                        resolved = std::move(absPath);
+                                    }
+                                }
+                                td.path() =
+                                    resolved.lexically_normal().generic_string();
+                            }
+                        }
+                    }
+                }
+
                 auto it = std::find(
-                    this->materialBegin(), this->materialEnd(), m.material(i));
+                    this->materialBegin(), this->materialEnd(), mat);
 
                 if (it == this->materialEnd()) {
-                    this->pushMaterial(m.material(i));
+                    this->pushMaterial(std::move(mat));
                     mapping[i] = nMaterials++;
                 }
                 else {

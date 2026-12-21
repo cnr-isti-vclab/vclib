@@ -800,8 +800,14 @@ private:
                 Context::getAllocatedBufferAndReleaseFn<uint>(sizeWithMips);
 
             const uint* tdata = reinterpret_cast<const uint*>(img.data());
+            const uint  w     = img.width();
+            const uint  h     = img.height();
 
-            std::copy(tdata, tdata + size, buffer); // mip level 0
+            // copy mip level 0 vertically flipped (bottom-left UV origin)
+            for (uint y = 0; y < h; ++y) {
+                const uint* srcRow = tdata + (h - 1 - y) * w;
+                std::copy(srcRow, srcRow + w, buffer + y * w);
+            }
 
             if (numMips > 1) {
                 uint* source = buffer;
@@ -873,26 +879,23 @@ private:
                 uint materialId  = pathPair.second / N_TEXTURE_TYPES;
                 auto textureType = static_cast<Material::TextureType>(
                     pathPair.second % N_TEXTURE_TYPES);
-                // copy the image because it could be not loaded,
-                // and at the end it needs to be mirrored.
-                vcl::Image txtImg = mesh.textureImage(path);
-                if (txtImg.isNull()) { // try to load it just for rendering
-                    try {
-                        txtImg = vcl::loadImage(mesh.meshBasePath() + path);
-                        txtImg.colorSpace() =
-                            Material::textureTypeToColorSpace(textureType);
-                    }
-                    catch (...) {
-                        // do nothing
-                    }
-                    if (txtImg.isNull()) {
+
+                const vcl::Image& cachedImg = mesh.textureImage(path);
+                vcl::Image        loadedImg;
+                const vcl::Image* txtImg = &cachedImg;
+
+                if (cachedImg.isNull()) { // try to load it just for rendering
+                    loadedImg = vcl::loadTextureImage(
+                        path, mesh.meshBasePath(), textureType);
+                    if (loadedImg.isNull()) {
                         // still null, use a dummy texture
-                        txtImg = createCheckBoardImage(512);
+                        loadedImg = createCheckBoardImage(512);
                     }
+                    txtImg = &loadedImg;
                 }
 
                 // if loading succeeded (or dummy texture has been created)
-                if (!txtImg.isNull()) {
+                if (!txtImg->isNull()) {
                     const TextureDescriptor& tex =
                         mesh.material(materialId)
                             .textureDescriptor(textureType);
@@ -905,9 +908,8 @@ private:
                         minFilter >= NEAREST_MIPMAP_NEAREST ||
                         minFilter == NONE; // default LINEAR_MIPMAP_LINEAR
 
-                    txtImg.mirror();
                     setTexture(
-                        txtImg,
+                        *txtImg,
                         path,
                         hasMips,
                         Material::textureTypeIsNormalMap(textureType));

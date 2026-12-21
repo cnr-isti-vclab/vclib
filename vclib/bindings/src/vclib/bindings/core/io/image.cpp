@@ -18,14 +18,14 @@ namespace vcl::bind {
 
 namespace {
 
-BitSet8 toTextureTypeBitSet(
+BitSet16 toTextureTypeBitSet(
     const std::optional<std::vector<Material::TextureType>>& textureTypes)
 {
     if (!textureTypes.has_value()) {
-        return BitSet8::ALL();
+        return BitSet16::ALL();
     }
 
-    BitSet8 bs;
+    BitSet16 bs;
     for (Material::TextureType t : *textureTypes) {
         bs[vcl::toUnderlying(t)] = true;
     }

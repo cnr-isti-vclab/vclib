@@ -89,7 +89,7 @@ void savePly(
             writePlyMaterials(fp, header, m);
         }
         if (settings.saveTextureImages) {
-            saveTextureImages(m, fileBasePath, BitSet8::ALL(), log);
+            saveTextureImages(m, fileBasePath, BitSet16::ALL(), log);
         }
     }
 }

@@ -246,9 +246,8 @@ inline std::size_t addGltfImage(
         }
         else {
             const std::string           outPath = normalizedGltfImagePath(path);
-            const std::filesystem::path fullImgPath =
-                baseDir.empty() ? std::filesystem::path(outPath) :
-                                  baseDir / outPath;
+            const std::filesystem::path fullImgPath(
+                FileInfo::resolvePath(baseDir.string(), outPath));
             if (fullImgPath.has_parent_path()) {
                 std::filesystem::create_directories(fullImgPath.parent_path());
             }
