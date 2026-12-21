@@ -516,15 +516,13 @@ if(@VCLIB_INSTALL_MODULE_RENDER@)
     if("vclib-3rd-bgfx" IN_LIST VCLIB_CONFIG_RENDER_3RDPARTY_LIBRARIES)
         if("@VCLIB_USED_SYSTEM_BGFX@" AND NOT TARGET bgfx::bgfx)
             set(vclib_render_FOUND FALSE)
-        elseif(
-            (
-                EXISTS
-                    "${VCLIB_3RDPARTY_LIB_DIR}/bgfx/lib/cmake/bgfx/bgfxConfig.cmake"
-                OR EXISTS "${VCLIB_3RDPARTY_LIB_DIR}/cmake/bgfx/bgfxConfig.cmake"
-            )
-            AND NOT bgfx_FOUND
-        )
-            set(vclib_render_FOUND FALSE)
+        elseif(NOT bgfx_FOUND)
+            # bgfx installed with vclib, but not found
+            foreach(_hint IN LISTS _VCLIB_BGFX_HINTS)
+                if(EXISTS "${_hint}/bgfxConfig.cmake")
+                    set(vclib_render_FOUND FALSE)
+                endif()
+            endforeach()
         endif()
     endif()
     if(
