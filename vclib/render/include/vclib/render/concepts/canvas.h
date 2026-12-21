@@ -12,6 +12,10 @@
 
 #include <vclib/space/core.h>
 
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+#include <bgfx/bgfx.h>
+#endif
+
 namespace vcl {
 
 /**
@@ -113,12 +117,21 @@ namespace vcl {
  * bool`: Called when a Drawer object asks to read the depth value at the
  * specified point on the canvas. The function should read the depth value at
  * the specified point and call the callback function with the depth value.
+ * - `onReadId(const vcl::Point2i& point, CallbackReadBuffer callback, uint
+ * radius) -> bool`: Called when a Drawer object asks to read the id of the
+ * object drawn at the specified point (within `radius` pixels) on the canvas.
+ * A canvas that cannot read ids returns `false`.
  * - `onScreenshot(const std::string& filename, uint multiplier = 1)
  * -> bool`: Called when a Drawer object asks for a screenshot of the canvas.
  * The function should take a screenshot of the canvas and save it to the
  * specified filename.
  * - `onScreenshot(vcl::Image& image, uint multiplier = 1) -> bool`:
  * Called when a Drawer object asks for a screenshot of the canvas in memory.
+ *
+ * With the bgfx backend, the class must also have:
+ * - `frameBuffer() -> bgfx::FrameBufferHandle`: Returns the frame buffer of
+ * the canvas, where the Drawer objects draw (an invalid handle when the
+ * canvas draws to the default backbuffer of the context).
  */
 template<typename T>
 concept CanvasConcept = requires (
@@ -138,6 +151,9 @@ concept CanvasConcept = requires (
 
     { obj.size() } -> Point2Concept;
     { obj.viewId() } -> std::convertible_to<uint>;
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    { obj.frameBuffer() } -> std::same_as<bgfx::FrameBufferHandle>;
+#endif
 
     // non const requirements
     requires IsConst<T> || requires {
@@ -151,6 +167,7 @@ concept CanvasConcept = requires (
         { obj.onPaint() } -> std::same_as<void>;
 
         { obj.onReadDepth(p, cbrb) } -> std::same_as<bool>;
+        { obj.onReadId(p, cbrb, u) } -> std::same_as<bool>;
         { obj.onScreenshot(str) } -> std::same_as<bool>;
         { obj.onScreenshot(str, u) } -> std::same_as<bool>;
         { obj.onScreenshot(img) } -> std::same_as<bool>;
