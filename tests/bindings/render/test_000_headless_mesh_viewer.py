@@ -111,7 +111,7 @@ def test_headless_viewer_pbr_and_clear():
     with vcl.HeadlessApplication():
         mesh = vcl.load_tri_mesh(
             f"{VCLIB_EXAMPLE_MESHES_PATH}/gltf/DamagedHelmet/DamagedHelmet.gltf",
-            load_texture_images=True,
+            load_texture_images=vcl.TextureLoadingMode.ALL,
         )
         viewer = vcl.HeadlessMeshViewer(width=320, height=240)
         viewer.push_drawable_object(vcl.make_drawable(mesh))

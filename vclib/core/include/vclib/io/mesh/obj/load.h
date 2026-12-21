@@ -669,7 +669,7 @@ void loadObj(
     }
 
     if constexpr (HasMaterials<MeshType>) {
-        if (settings.loadTextureImages) {
+        if (settings.loadExternalTextureImages()) {
             using enum Material::TextureType;
             loadTextureImages(m, m.meshBasePath(), {BASE_COLOR, EMISSIVE}, log);
         }

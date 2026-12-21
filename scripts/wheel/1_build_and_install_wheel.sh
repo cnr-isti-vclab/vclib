@@ -15,8 +15,8 @@ if [ -f "$VENV_ACTIVATE" ]; then
         
         python3 -m build --wheel --outdir dist
         
-        # Find the first wheel file in the dist directory
-        WHEEL_FILE=$(ls dist/vclib-*.whl 2>/dev/null | head -n 1)
+        # Find the most recently built wheel file in the dist directory
+        WHEEL_FILE=$(ls -t dist/vclib-*.whl 2>/dev/null | head -n 1)
         
         if [ -n "$WHEEL_FILE" ]; then
             python3 -m pip install --force-reinstall "$WHEEL_FILE"

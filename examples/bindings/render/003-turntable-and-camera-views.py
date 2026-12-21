@@ -38,7 +38,7 @@ def main():
 
     spot = vcl.load_tri_mesh(
         f"{VCLIB_EXAMPLE_MESHES_PATH}/spot/spot_triangulated.obj",
-        load_texture_images=True,
+        load_texture_images=vcl.TextureLoadingMode.ALL,
     )
     vcl.update_vertex_and_face_normals(spot)
 

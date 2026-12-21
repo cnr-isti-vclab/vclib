@@ -49,7 +49,11 @@ def load_meshes():
     # You can control settings fro loading a mesh using the load function arguments.
     # They allow to choose whether to enable optional components (see example
     # TODO) and whether to load texture images or not.
-    vcl.load_mesh(mesh1, VCLIB_EXAMPLE_MESHES_PATH + "/bunny_textured.ply", load_texture_images = True)
+    vcl.load_mesh(
+        mesh1,
+        VCLIB_EXAMPLE_MESHES_PATH + "/bunny_textured.ply",
+        load_texture_images=vcl.TextureLoadingMode.ALL,
+    )
 
     return mesh0, mesh1
 

@@ -581,10 +581,12 @@ private:
                     txt = cachedImg;
                 }
                 else {
-                    txt = vcl::loadTextureImage(
-                        texture.path(),
-                        MeshType::meshBasePath(),
-                        Material::TextureType::BASE_COLOR);
+                    if (!texture.embedded()) {
+                        txt = vcl::loadTextureImage(
+                            texture.path(),
+                            MeshType::meshBasePath(),
+                            Material::TextureType::BASE_COLOR);
+                    }
                     if (txt.isNull()) {
                         txt = vcl::createCheckBoardImage(512);
                     }

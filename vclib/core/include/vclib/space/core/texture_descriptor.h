@@ -80,6 +80,8 @@ private:
         WrapMode::REPEAT; ///< The wrap mode for the U (S) texture coordinate.
     WrapMode mWrapV =
         WrapMode::REPEAT; ///< The wrap mode for the V (T) texture coordinate.
+    bool mEmbedded =
+        false; ///< True when the texture image originated embedded in the file.
 
 public:
     /**
@@ -139,13 +141,21 @@ public:
     decltype(auto) wrapV(this auto&& self) { return (self.mWrapV); }
 
     /**
+     * @brief Gets a mutable reference to whether this texture originated as an
+     * image embedded inside a mesh file (e.g., glTF/GLB buffer view or data
+     * URI) rather than an external file path on disk.
+     * @return A reference to the embedded flag.
+     */
+    decltype(auto) embedded(this auto&& self) { return (self.mEmbedded); }
+
+    /**
      * @brief Serializes the TextureDescriptor to an output stream.
      * @param[in/out] os: The output stream.
      */
     void serialize(std::ostream& os) const
     {
         vcl::serialize(os, mPath);
-        vcl::serialize(os, mMinFilter, mMagFilter, mWrapU, mWrapV);
+        vcl::serialize(os, mMinFilter, mMagFilter, mWrapU, mWrapV, mEmbedded);
     }
 
     /**
@@ -155,7 +165,7 @@ public:
     void deserialize(std::istream& is)
     {
         vcl::deserialize(is, mPath);
-        vcl::deserialize(is, mMinFilter, mMagFilter, mWrapU, mWrapV);
+        vcl::deserialize(is, mMinFilter, mMagFilter, mWrapU, mWrapV, mEmbedded);
     }
 
     /**

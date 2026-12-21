@@ -312,6 +312,15 @@ inline std::optional<std::size_t> addGltfTexture(
         return std::nullopt;
     }
 
+    if (!saveTextureImages && textureDescriptor.embedded()) {
+        log.log(
+            LogType::WARNING_LOG,
+            "Cannot save embedded texture without saveTextureImages enabled: " +
+                textureDescriptor.path());
+
+        return std::nullopt;
+    }
+
     asset.textures.emplace_back();
     fastgltf::Texture& texture     = asset.textures.back();
     std::size_t        index       = asset.textures.size() - 1;

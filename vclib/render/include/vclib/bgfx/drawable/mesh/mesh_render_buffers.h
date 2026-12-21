@@ -880,13 +880,18 @@ private:
                 auto textureType = static_cast<Material::TextureType>(
                     pathPair.second % N_TEXTURE_TYPES);
 
+                const TextureDescriptor& tex =
+                    mesh.material(materialId).textureDescriptor(textureType);
+
                 const vcl::Image& cachedImg = mesh.textureImage(path);
                 vcl::Image        loadedImg;
                 const vcl::Image* txtImg = &cachedImg;
 
                 if (cachedImg.isNull()) { // try to load it just for rendering
-                    loadedImg = vcl::loadTextureImage(
-                        path, mesh.meshBasePath(), textureType);
+                    if (!tex.embedded()) {
+                        loadedImg = vcl::loadTextureImage(
+                            path, mesh.meshBasePath(), textureType);
+                    }
                     if (loadedImg.isNull()) {
                         // still null, use a dummy texture
                         loadedImg = createCheckBoardImage(512);
@@ -896,9 +901,6 @@ private:
 
                 // if loading succeeded (or dummy texture has been created)
                 if (!txtImg->isNull()) {
-                    const TextureDescriptor& tex =
-                        mesh.material(materialId)
-                            .textureDescriptor(textureType);
                     using enum TextureDescriptor::MinificationFilter;
 
                     TextureDescriptor::MinificationFilter minFilter =

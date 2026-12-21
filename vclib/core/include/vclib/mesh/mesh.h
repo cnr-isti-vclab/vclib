@@ -22,7 +22,9 @@
 #include <cstring>
 #include <filesystem>
 #include <istream>
+#include <map>
 #include <ostream>
+#include <set>
 #include <system_error>
 #include <type_traits>
 #include <utility>
@@ -469,6 +471,10 @@ public:
                 this->meshBasePath() != m.meshBasePath() &&
                 !m.meshBasePath().empty();
 
+            // maps colliding embedded texture keys in m to unique keys in this
+            std::map<std::string, std::string> renamedEmbeddedKeys;
+            std::set<std::string>              usedNewKeys;
+
             // mapping from material indices of m to material indices of this
             std::vector<ushort> mapping(m.materialCount());
 
@@ -477,28 +483,63 @@ public:
             for (ushort i = 0; i < m.materialCount(); ++i) {
                 Material mat = m.material(i);
 
-                if (rebasePaths) {
-                    constexpr uint N_TEXTURE_TYPES =
-                        toUnderlying(Material::TextureType::COUNT);
-                    for (uint t = 0; t < N_TEXTURE_TYPES; ++t) {
-                        TextureDescriptor& td = mat.textureDescriptor(t);
-                        if (!td.isNull() &&
-                            m.textureImage(td.path()).isNull()) {
-                            std::filesystem::path p(td.path());
-                            if (p.is_relative()) {
-                                std::filesystem::path resolved =
-                                    std::filesystem::path(m.meshBasePath()) / p;
-                                if (resolved.is_relative()) {
-                                    std::error_code ec;
-                                    auto absPath =
-                                        std::filesystem::absolute(resolved, ec);
-                                    if (!ec) {
-                                        resolved = std::move(absPath);
-                                    }
+                constexpr uint N_TEXTURE_TYPES =
+                    toUnderlying(Material::TextureType::COUNT);
+                for (uint t = 0; t < N_TEXTURE_TYPES; ++t) {
+                    TextureDescriptor& td = mat.textureDescriptor(t);
+                    if (td.isNull()) {
+                        continue;
+                    }
+
+                    if (td.embedded()) {
+                        auto it = renamedEmbeddedKeys.find(td.path());
+                        if (it != renamedEmbeddedKeys.end()) {
+                            td.path() = it->second;
+                        }
+                        else {
+                            const Image& existingImg =
+                                this->textureImage(td.path());
+                            if (!existingImg.isNull()) {
+                                const Image& otherImg =
+                                    m.textureImage(td.path());
+                                const bool sameImage =
+                                    !otherImg.isNull() &&
+                                    existingImg.colorSpace() ==
+                                        otherImg.colorSpace() &&
+                                    existingImg.isAlmostEqual(otherImg);
+                                if (!sameImage) {
+                                    uint        suffix = 1;
+                                    std::string newKey;
+                                    do {
+                                        newKey = td.path() + "_" +
+                                                 std::to_string(suffix++);
+                                    } while (
+                                        !this->textureImage(newKey).isNull() ||
+                                        !m.textureImage(newKey).isNull() ||
+                                        usedNewKeys.contains(newKey));
+                                    renamedEmbeddedKeys[td.path()] = newKey;
+                                    usedNewKeys.insert(newKey);
+                                    td.path() = newKey;
                                 }
-                                td.path() =
-                                    resolved.lexically_normal().generic_string();
                             }
+                        }
+                    }
+                    else if (
+                        rebasePaths && m.textureImage(td.path()).isNull()) {
+                        std::filesystem::path p(td.path());
+                        if (p.is_relative()) {
+                            std::filesystem::path resolved =
+                                std::filesystem::path(m.meshBasePath()) / p;
+                            if (resolved.is_relative()) {
+                                std::error_code ec;
+                                auto            absPath =
+                                    std::filesystem::absolute(resolved, ec);
+                                if (!ec) {
+                                    resolved = std::move(absPath);
+                                }
+                            }
+                            td.path() =
+                                resolved.lexically_normal().generic_string();
                         }
                     }
                 }
@@ -517,7 +558,13 @@ public:
             }
 
             for (const auto& [path, img] : m.textureImages()) {
-                this->pushTextureImage(path, img);
+                auto it = renamedEmbeddedKeys.find(path);
+                if (it != renamedEmbeddedKeys.end()) {
+                    this->pushTextureImage(it->second, img);
+                }
+                else {
+                    this->pushTextureImage(path, img);
+                }
             }
 
             if (!mapping.empty()) {

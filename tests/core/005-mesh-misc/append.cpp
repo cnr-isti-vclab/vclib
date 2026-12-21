@@ -560,4 +560,48 @@ TEST_CASE("Append - Material meshBasePath adoption and rebasing")
                 .path() == "embedded_in_ram.png");
         REQUIRE_FALSE(dst.textureImage("embedded_in_ram.png").isNull());
     }
+
+    SECTION("Embedded texture keys are disambiguated across appended meshes")
+    {
+        const std::uint32_t pixelA = 0xFF0000FF;
+        const std::uint32_t pixelB = 0xFF00FF00;
+
+        vcl::TriMesh m1;
+        m1.meshBasePath() = (dirA / "").generic_string();
+        vcl::Material mat1;
+        mat1.baseColorTextureDescriptor().path()     = "texture_0";
+        mat1.baseColorTextureDescriptor().embedded() = true;
+        m1.pushMaterial(mat1);
+        m1.pushTextureImage("texture_0", vcl::Image(&pixelA, 1, 1));
+
+        vcl::TriMesh m2;
+        m2.meshBasePath() = (dirB / "").generic_string();
+        vcl::Material mat2;
+        mat2.baseColorTextureDescriptor().path()     = "texture_0";
+        mat2.baseColorTextureDescriptor().embedded() = true;
+        m2.pushMaterial(mat2);
+        m2.pushTextureImage("texture_0", vcl::Image(&pixelB, 1, 1));
+
+        m1.append(m2);
+
+        REQUIRE(m1.materialCount() == 2);
+        REQUIRE(m1.textureImageCount() == 2);
+
+        const auto& td0 = m1.material(0).baseColorTextureDescriptor();
+        const auto& td1 = m1.material(1).baseColorTextureDescriptor();
+        REQUIRE(td0.embedded());
+        REQUIRE(td1.embedded());
+        REQUIRE(td0.path() == "texture_0");
+        REQUIRE(td1.path() != "texture_0");
+        // must not have been rebased against dirB
+        REQUIRE(td1.path().find("vclib_append_b") == std::string::npos);
+
+        REQUIRE(m1.textureImage(td0.path()).pixel(0, 0).abgr() == pixelA);
+        REQUIRE(m1.textureImage(td1.path()).pixel(0, 0).abgr() == pixelB);
+
+        // Self-append still deduplicates materials and keeps texture count
+        m1.append(m1);
+        REQUIRE(m1.materialCount() == 2);
+        REQUIRE(m1.textureImageCount() == 2);
+    }
 }

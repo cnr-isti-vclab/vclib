@@ -147,7 +147,8 @@ TEST_CASE("Non-indexed glTF primitive loading on PolyMesh", "[io][gltf]")
 TEST_CASE("glTF PBR extensions loading", "[io][gltf]")
 {
     vcl::LoadSettings loadSettings;
-    loadSettings.loadTextureImages = true;
+    loadSettings.loadTextureImages =
+        vcl::LoadSettings::TextureLoadingMode::ALL;
 
     SECTION("ClearcoatWicker.gltf (KHR_materials_clearcoat and sampler)")
     {
@@ -236,7 +237,8 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
     GltfTestTempDirGuard tmpDir("vclib_test_gltf_roundtrip");
 
     vcl::LoadSettings loadSettings;
-    loadSettings.loadTextureImages = true;
+    loadSettings.loadTextureImages =
+        vcl::LoadSettings::TextureLoadingMode::ALL;
 
     SECTION("DamagedHelmet textures and images round-trip (.gltf and .glb)")
     {
@@ -475,5 +477,100 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
         REQUIRE(reloaded.vertexCount() >= orig.vertexCount());
         REQUIRE(reloaded.faceCount() > orig.faceCount());
         REQUIRE(reloaded.materialCount() == 1);
+    }
+
+    SECTION("TextureLoadingMode policy for external (.gltf) and embedded (.glb)")
+    {
+        using enum vcl::LoadSettings::TextureLoadingMode;
+        const std::string gltfPath =
+            VCLIB_EXAMPLE_MESHES_PATH "/gltf/DamagedHelmet/DamagedHelmet.gltf";
+
+        // Default (EMBEDDED_ONLY) on .gltf: external textures are not loaded
+        {
+            auto mesh = vcl::loadMesh<vcl::TriMesh>(gltfPath);
+            REQUIRE(mesh.materialCount() == 1);
+            REQUIRE(mesh.textureImageCount() == 0);
+            const auto& td = mesh.material(0).baseColorTextureDescriptor();
+            REQUIRE_FALSE(td.isNull());
+            REQUIRE_FALSE(td.embedded());
+
+            // Explicit loadTextureImages() hydrates external textures on demand
+            vcl::loadTextureImages(mesh);
+            REQUIRE_FALSE(mesh.textureImage(td.path()).isNull());
+        }
+
+        // NONE on .gltf: external textures are not loaded
+        {
+            vcl::LoadSettings noneSettings;
+            noneSettings.loadTextureImages = NONE;
+            auto mesh = vcl::loadMesh<vcl::TriMesh>(gltfPath, noneSettings);
+            REQUIRE(mesh.materialCount() == 1);
+            REQUIRE(mesh.textureImageCount() == 0);
+            REQUIRE_FALSE(
+                mesh.material(0).baseColorTextureDescriptor().embedded());
+        }
+
+        // Export a .glb with embedded images to test embedded loading modes
+        auto orig = vcl::loadMesh<vcl::TriMesh>(gltfPath, loadSettings);
+        const std::string glbPath = (tmpDir.path / "helmet_modes.glb").string();
+        {
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary            = true;
+            saveSettings.saveTextureImages = true;
+            vcl::saveMesh(orig, glbPath, saveSettings);
+        }
+
+        // Default (EMBEDDED_ONLY) on .glb: embedded images are loaded
+        {
+            auto mesh = vcl::loadMesh<vcl::TriMesh>(glbPath);
+            REQUIRE(mesh.materialCount() == 1);
+            REQUIRE(mesh.textureImageCount() > 0);
+            const auto& td = mesh.material(0).baseColorTextureDescriptor();
+            REQUIRE_FALSE(td.isNull());
+            REQUIRE(td.embedded());
+            REQUIRE_FALSE(mesh.textureImage(td.path()).isNull());
+
+            // Saving without saveTextureImages skips embedded descriptors
+            const std::string noImgGltf =
+                (tmpDir.path / "helmet_no_embed.gltf").string();
+            vcl::SaveSettings saveNoImg;
+            saveNoImg.binary            = false;
+            saveNoImg.saveTextureImages = false;
+            vcl::saveMesh(mesh, noImgGltf, saveNoImg);
+
+            auto reloadedNoImg = vcl::loadMesh<vcl::TriMesh>(noImgGltf);
+            REQUIRE(reloadedNoImg.materialCount() == 1);
+            REQUIRE(
+                reloadedNoImg.material(0)
+                    .baseColorTextureDescriptor()
+                    .isNull());
+        }
+
+        // NONE on .glb: embedded images are NOT decoded, descriptor is flagged
+        {
+            vcl::LoadSettings noneSettings;
+            noneSettings.loadTextureImages = NONE;
+            auto mesh = vcl::loadMesh<vcl::TriMesh>(glbPath, noneSettings);
+            REQUIRE(mesh.materialCount() == 1);
+            REQUIRE(mesh.textureImageCount() == 0);
+            const auto& td = mesh.material(0).baseColorTextureDescriptor();
+            REQUIRE_FALSE(td.isNull());
+            REQUIRE(td.embedded());
+            REQUIRE(mesh.textureImage(td.path()).isNull());
+
+            // loadTextureImages() skips embedded descriptors cleanly
+            REQUIRE_NOTHROW(vcl::loadTextureImages(mesh));
+            REQUIRE(mesh.textureImageCount() == 0);
+        }
+
+        // ALL on .glb: embedded images are loaded
+        {
+            auto mesh = vcl::loadMesh<vcl::TriMesh>(glbPath, loadSettings);
+            REQUIRE(mesh.materialCount() == 1);
+            REQUIRE(mesh.textureImageCount() > 0);
+            const auto& td = mesh.material(0).baseColorTextureDescriptor();
+            REQUIRE(td.embedded());
+            REQUIRE_FALSE(mesh.textureImage(td.path()).isNull());
+        }
     }
 }

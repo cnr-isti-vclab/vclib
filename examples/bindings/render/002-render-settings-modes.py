@@ -20,7 +20,7 @@ from paths import VCLIB_EXAMPLE_MESHES_PATH, VCLIB_PYTHON_RESULTS_PATH
 def render_spot_modes(viewer):
     spot = vcl.load_poly_mesh(
         f"{VCLIB_EXAMPLE_MESHES_PATH}/spot/spot_quadrangulated.obj",
-        load_texture_images=True,
+        load_texture_images=vcl.TextureLoadingMode.ALL,
     )
     vcl.update_vertex_and_face_normals(spot)
 

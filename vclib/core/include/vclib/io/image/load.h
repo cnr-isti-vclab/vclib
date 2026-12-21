@@ -212,8 +212,9 @@ Image loadTextureImage(
  *
  * The images are loaded from the given base path (or the mesh base path if
  * `basePath` is left empty), using the paths stored in the texture descriptors
- * of the materials. Absolute paths are used as they are. Images already in the
- * mesh are not loaded again.
+ * of the materials. Absolute paths are used as they are. Embedded textures
+ * (where `TextureDescriptor::embedded()` is true) and images already in the
+ * mesh are skipped.
  *
  * @tparam MeshType: The type of the mesh.
  * @tparam LogType: The type of the logger.
@@ -249,7 +250,8 @@ void loadTextureImages(
             // supported textures to load
             if (textureTypesToLoad[i]) {
                 const TextureDescriptor& tex = mat.textureDescriptor(i);
-                if (!tex.isNull() && !attemptedPaths.contains(tex.path())) {
+                if (!tex.isNull() && !tex.embedded() &&
+                    !attemptedPaths.contains(tex.path())) {
                     // if not already loaded
                     if (mesh.textureImage(tex.path()).isNull()) {
                         attemptedPaths.insert(tex.path());

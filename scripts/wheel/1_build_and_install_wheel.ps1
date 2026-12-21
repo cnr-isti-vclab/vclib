@@ -12,7 +12,7 @@ if (Test-Path $vcvars) {
         if (Test-Path $venvActivate) {
             Write-Host "Activating virtual environment..." -ForegroundColor Cyan
             cmd.exe /c "`"$venvActivate`" && `"$vcvars`" && set CC=cl && set CXX=cl && set VCLIB_LOCAL_WHEEL_BUILD=1 && python -m build --wheel --outdir dist"
-            $wheelFile = Get-ChildItem -Path "dist\vclib-*.whl" | Select-Object -First 1 -ExpandProperty FullName
+            $wheelFile = Get-ChildItem -Path "dist\vclib-*.whl" | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
             if ($wheelFile) {
                 cmd.exe /c "`"$venvActivate`" && `"$vcvars`" && python -m pip install --force-reinstall `"$wheelFile`""
 

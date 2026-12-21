@@ -53,7 +53,10 @@ def main():
         full_path = os.path.join(VCLIB_EXAMPLE_MESHES_PATH, rel_path)
         stem = os.path.splitext(os.path.basename(rel_path))[0]
 
-        mesh = vcl.load_poly_mesh(full_path, load_texture_images=True)
+        mesh = vcl.load_poly_mesh(
+            full_path,
+            load_texture_images=vcl.TextureLoadingMode.ALL,
+        )
         vcl.update_vertex_and_face_normals(mesh)
 
         dm = vcl.make_drawable(mesh)

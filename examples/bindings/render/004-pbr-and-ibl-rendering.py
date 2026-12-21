@@ -30,7 +30,7 @@ def main():
 
     mesh = vcl.load_tri_mesh(
         f"{VCLIB_EXAMPLE_MESHES_PATH}/gltf/DamagedHelmet/DamagedHelmet.gltf",
-        load_texture_images=True,
+        load_texture_images=vcl.TextureLoadingMode.ALL,
     )
 
     viewer = vcl.HeadlessMeshViewer("PBR & IBL Rendering", width=1280, height=720)

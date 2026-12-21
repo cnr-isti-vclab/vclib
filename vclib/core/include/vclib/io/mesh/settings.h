@@ -19,6 +19,32 @@ namespace vcl {
 struct LoadSettings
 {
     /**
+     * @brief Controls which texture images are decoded and stored in the mesh's
+     * Materials component when loading a mesh from a file/stream.
+     */
+    enum class TextureLoadingMode {
+        /**
+         * @brief Do not load or decode any texture images (neither external nor
+         * embedded). Only texture descriptors (paths and sampler metadata) are
+         * populated.
+         */
+        NONE,
+        /**
+         * @brief Load only texture images embedded inside the mesh file (e.g.
+         * glTF/GLB buffer views and data URIs), which have no standalone file
+         * path on disk. External texture images are left unloaded so renderers
+         * can upload them directly to the GPU without keeping CPU copies in the
+         * mesh, or callers can load them later with loadTextureImages().
+         */
+        EMBEDDED_ONLY,
+        /**
+         * @brief Load both embedded texture images and external texture files
+         * into the mesh's Materials component.
+         */
+        ALL
+    };
+
+    /**
      * @brief If true, some eventual optional components of the mesh that were
      * not enabled and that can be loaded from the stream/file, will be enabled
      * before loading the stream/file.
@@ -28,18 +54,30 @@ struct LoadSettings
     bool enableOptionalComponents = true;
 
     /**
-     * @brief If true, and if the Mesh has the TextureImages component, the
-     * loading function will try to load the texture images from the paths
-     * stored in the TextureImages component. Otherwise, only the paths of the
-     * textures will be loaded.
+     * @brief Controls which texture images are loaded into the mesh's Materials
+     * component when loading from a file format that supports textures.
      *
-     * Images embedded in the file (e.g. glTF data URIs and binary buffers) are
-     * always loaded, since they have no path to load them from later.
-     *
-     * It applies to all the loading functions that load from a file format that
-     * supports textures.
+     * Defaults to TextureLoadingMode::EMBEDDED_ONLY.
      */
-    bool loadTextureImages = false;
+    TextureLoadingMode loadTextureImages = TextureLoadingMode::EMBEDDED_ONLY;
+
+    /**
+     * @brief Returns true if images embedded inside the mesh file should be
+     * decoded and stored in the mesh's Materials component.
+     */
+    bool loadEmbeddedTextureImages() const
+    {
+        return loadTextureImages != TextureLoadingMode::NONE;
+    }
+
+    /**
+     * @brief Returns true if external texture image files referenced by path
+     * should be loaded into the mesh's Materials component.
+     */
+    bool loadExternalTextureImages() const
+    {
+        return loadTextureImages == TextureLoadingMode::ALL;
+    }
 };
 
 /**
@@ -58,11 +96,12 @@ struct SaveSettings
     bool binary = true;
 
     /**
-     * @brief If true, and if the Mesh has the TextureImages component, the
-     * saving function will save the texture images to the paths stored in the
-     * TextureImages component. Otherwise, only the paths of the textures will
-     * be saved (meaning that the file will contain the paths to the textures,
-     * but the texture images will not be saved).
+     * @brief If true, and if the Mesh has the Materials component, the saving
+     * function will save the texture images to the paths stored in the
+     * Materials component (or embed them for binary formats such as GLB).
+     * Otherwise, only external texture paths will be saved (meaning that the
+     * file will contain the paths to the textures, but the texture images will
+     * not be saved).
      *
      * This is useful when the texture images are in a format not supported by
      * the saving function, or when the texture images are already saved.
@@ -71,7 +110,7 @@ struct SaveSettings
      * supports textures.
      *
      * @note To avoid saving also the texture paths in the file, you should use
-     * the info class and set the TEXTURES component to false.
+     * the info class and set the MATERIALS component to false.
      */
     bool saveTextureImages = false;
 
