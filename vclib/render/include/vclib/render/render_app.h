@@ -596,10 +596,11 @@ private:
  *
  * The member functions of the RenderApp::WM inner class can be called only by
  * the WindowManagerType class. For example, a window manager that defers
- * render initialization signals that its context is ready with:
+ * render initialization signals that its context is ready with (`derived()`
+ * returns the window manager as the RenderApp it is a base of):
  *
  * @code{.cpp}
- * RenderApp::WM::init(static_cast<RenderApp*>(this));
+ * RenderApp::WM::init(derived());
  * @endcode
  *
  * The RenderApp ignores the calls that do not fit the lifecycle (see
@@ -836,10 +837,10 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
  *
  * The member functions of the RenderApp::CNV inner class can be called only by
  * the CanvasType class. For example, to call the draw member function,
- * the CanvasType can call it in the following way:
+ * the CanvasType passes itself as the RenderApp it is a base of (`derived()`):
  *
  * @code{.cpp}
- * RenderApp::CNV::draw(static_cast<RenderApp*>(this));
+ * RenderApp::CNV::draw(derived());
  * @endcode
  */
 template<
@@ -902,13 +903,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::CNV
  *
  * The member functions of the RenderApp::DRW inner class can be called only by
  * the Drawer classes. For example, to call the canvasFrameBuffer member
- * function, the Drawer can call it in the following way (see
- * PlainDrawer::derived()):
+ * function, the Drawer passes the RenderApp returned by PlainDrawer::derived():
  *
- * @code{.cpp}
- * RenderApp::DRW::canvasFrameBuffer(static_cast<RenderApp*>(this));
- * @endcode
- * or
  * @code{.cpp}
  * RenderApp::DRW::canvasFrameBuffer(derived());
  * @endcode
