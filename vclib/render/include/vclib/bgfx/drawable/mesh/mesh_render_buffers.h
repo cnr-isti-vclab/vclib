@@ -643,17 +643,14 @@ private:
 
     void setEdgeNormalsBuffer(const MeshType& mesh) // override
     {
-        const uint ne      = mesh.edgeCount();
-        const uint padding = (4 - (ne % 4)) % 4;
-        const uint nn      = ne + padding;
+        const uint ne = mesh.edgeCount();
+        const uint nn = detail::paddedVertexBufferSize(ne);
 
         auto [buffer, releaseFn] =
             Context::getAllocatedBufferAndReleaseFn<float>(nn * 3);
         Base::fillEdgeNormals(mesh, buffer);
-        if (padding > 0) {
-            std::fill_n(
-                buffer + static_cast<std::size_t>(ne) * 3, padding * 3, 0.0f);
-        }
+        std::fill(
+            buffer + std::size_t(ne) * 3, buffer + std::size_t(nn) * 3, 0.0f);
 
         VertexBuffer lNormsBuff;
         lNormsBuff.create(

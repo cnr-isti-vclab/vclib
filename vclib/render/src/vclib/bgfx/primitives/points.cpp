@@ -63,6 +63,13 @@ void Points::setVertices(const uint vertexCount, const VertexBuffer& verts)
     mIsUpdateProgramNeeded = true;
 }
 
+void Points::setVertices(uint vertexCount, VertexBuffer&& verts)
+{
+    mVerPosCount = vertexCount;
+    mVertexPositions.setOwned(std::move(verts));
+    mIsUpdateProgramNeeded = true;
+}
+
 /**
  * @brief Sets per-point normals by referencing an existing VertexBuffer.
  *
@@ -77,6 +84,13 @@ void Points::setVertexNormals(uint vNorCount, const VertexBuffer& vertNormals)
 {
     mVerNorCount = vNorCount;
     mVertexNormals.setReferenced(&vertNormals);
+    mIsUpdateProgramNeeded = true;
+}
+
+void Points::setVertexNormals(uint vNorCount, VertexBuffer&& vertNormals)
+{
+    mVerNorCount = vNorCount;
+    mVertexNormals.setOwned(std::move(vertNormals));
     mIsUpdateProgramNeeded = true;
 }
 
@@ -96,6 +110,13 @@ void Points::setVertexColors(uint vColsCount, const VertexBuffer& vertColors)
     mIsUpdateProgramNeeded = true;
 }
 
+void Points::setVertexColors(uint vColsCount, VertexBuffer&& vertColors)
+{
+    mVerColCount = vColsCount;
+    mVertexColors.setOwned(std::move(vertColors));
+    mIsUpdateProgramNeeded = true;
+}
+
 /**
  * @brief Sets per-point selection state by referencing an existing
  * BooleanBuffer.
@@ -107,6 +128,13 @@ void Points::setVertexSelection(uint vSelCount, const BooleanBuffer& vertSels)
 {
     mVerSelCount = vSelCount;
     mSelectionBuffer.setReferenced(&vertSels);
+    mIsUpdateProgramNeeded = true;
+}
+
+void Points::setVertexSelection(uint vSelCount, BooleanBuffer&& vertSels)
+{
+    mVerSelCount = vSelCount;
+    mSelectionBuffer.setOwned(std::move(vertSels));
     mIsUpdateProgramNeeded = true;
 }
 

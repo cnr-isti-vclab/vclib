@@ -22,18 +22,23 @@ Lines::Lines(const uint vertexCount, const VertexBuffer& verts)
 
 void Lines::setVertices(uint vertexCount, const VertexBuffer& verts)
 {
-    if (vertexCount != mVerPosCount)
-        mIsUpdateProgramNeeded = true;
     mVerPosCount = vertexCount;
     mVertexPositions.setReferenced(&verts);
+    mIsUpdateProgramNeeded = true;
+}
+
+void Lines::setVertices(uint vertexCount, VertexBuffer&& verts)
+{
+    mVerPosCount = vertexCount;
+    mVertexPositions.setOwned(std::move(verts));
+    mIsUpdateProgramNeeded = true;
 }
 
 void Lines::setIndices(uint indexCount, const IndexBuffer& indices)
 {
-    if (indexCount != mIndexCount)
-        mIsUpdateProgramNeeded = true;
     mIndexCount = indexCount;
     mIndices.setReferenced(&indices);
+    mIsUpdateProgramNeeded = true;
 }
 
 void Lines::setIndices(uint indexCount, IndexBuffer&& indices)
@@ -45,18 +50,23 @@ void Lines::setIndices(uint indexCount, IndexBuffer&& indices)
 
 void Lines::setVertexColors(uint vColsCount, const VertexBuffer& vertexColors)
 {
-    if (vColsCount != mVerColCount)
-        mIsUpdateProgramNeeded = true;
     mVerColCount = vColsCount;
     mVertexColors.setReferenced(&vertexColors);
+    mIsUpdateProgramNeeded = true;
+}
+
+void Lines::setVertexColors(uint vColsCount, VertexBuffer&& vertexColors)
+{
+    mVerColCount = vColsCount;
+    mVertexColors.setOwned(std::move(vertexColors));
+    mIsUpdateProgramNeeded = true;
 }
 
 void Lines::setLineColors(uint lColorCount, const IndexBuffer& lineColors)
 {
-    if (lColorCount != mLineColorCount)
-        mIsUpdateProgramNeeded = true;
     mLineColorCount = lColorCount;
     mLineColors.setReferenced(&lineColors);
+    mIsUpdateProgramNeeded = true;
 }
 
 void Lines::setLineColors(uint lColorCount, IndexBuffer&& lineColors)
@@ -68,18 +78,23 @@ void Lines::setLineColors(uint lColorCount, IndexBuffer&& lineColors)
 
 void Lines::setVertexNormals(uint vNorCount, const VertexBuffer& vertexNormals)
 {
-    if (vNorCount != mVerNorCount)
-        mIsUpdateProgramNeeded = true;
     mVerNorCount = vNorCount;
     mVertexNormals.setReferenced(&vertexNormals);
+    mIsUpdateProgramNeeded = true;
+}
+
+void Lines::setVertexNormals(uint vNorCount, VertexBuffer&& vertexNormals)
+{
+    mVerNorCount = vNorCount;
+    mVertexNormals.setOwned(std::move(vertexNormals));
+    mIsUpdateProgramNeeded = true;
 }
 
 void Lines::setLineNormals(uint lNorCount, const VertexBuffer& lineNormals)
 {
-    if (lNorCount != mLineNorCount)
-        mIsUpdateProgramNeeded = true;
     mLineNorCount = lNorCount;
     mLineNormals.setReferenced(&lineNormals);
+    mIsUpdateProgramNeeded = true;
 }
 
 void Lines::setLineNormals(uint lNorCount, VertexBuffer&& lineNormals)
@@ -91,10 +106,16 @@ void Lines::setLineNormals(uint lNorCount, VertexBuffer&& lineNormals)
 
 void Lines::setLineSelections(uint lSelCount, const BooleanBuffer& lineSels)
 {
-    if (lSelCount != mLineSelCount)
-        mIsUpdateProgramNeeded = true;
     mLineSelCount = lSelCount;
     mLineSelections.setReferenced(&lineSels);
+    mIsUpdateProgramNeeded = true;
+}
+
+void Lines::setLineSelections(uint lSelCount, BooleanBuffer&& lineSels)
+{
+    mLineSelCount = lSelCount;
+    mLineSelections.setOwned(std::move(lineSels));
+    mIsUpdateProgramNeeded = true;
 }
 
 /**

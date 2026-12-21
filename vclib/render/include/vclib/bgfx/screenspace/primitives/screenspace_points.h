@@ -9,6 +9,7 @@
 #define VCL_BGFX_SCREENSPACE_PRIMITIVES_SCREENSPACE_POINTS_H
 
 #include <vclib/bgfx/buffers.h>
+#include <vclib/bgfx/primitives/detail/buffers.h>
 
 namespace vcl {
 
@@ -136,31 +137,8 @@ public:
     void setVertices(R&& verts)
     {
         mVerPosCount = std::ranges::size(verts);
-
-        // Compute padding to ensure the buffer size is a multiple of 4 floats
-        // (16 bytes). This is required because the vertex shader reads the
-        // buffer as vec4 elements.
-        uint padding = (4 - (mVerPosCount % 4)) % 4;
-        uint nv      = mVerPosCount + padding;
-
-        VertexBuffer vertBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<float>(nv * 2);
-
-        for (size_t i = 0; const auto& v : verts) {
-            buffer[i * 2 + 0] = v.x();
-            buffer[i * 2 + 1] = v.y();
-            ++i;
-        }
-
-        vertBuff.create(
-            buffer,
-            nv,
-            bgfx::Attrib::Position,
-            2,
-            PrimitiveType::FLOAT,
-            releaseFn);
-        mVertexPositions.setOwned(std::move(vertBuff));
+        mVertexPositions.setOwned(
+            detail::pointVertexBuffer(verts, bgfx::Attrib::Position));
         mIsUpdateProgramNeeded = true;
     }
 
@@ -176,30 +154,7 @@ public:
     void setVertexColors(R&& vertColors)
     {
         assert(std::ranges::size(vertColors) == mVerPosCount);
-
-        // Compute padding to ensure the buffer size is a multiple of 16 bytes.
-        uint padding = (4 - (mVerPosCount % 4)) % 4;
-        uint nv      = mVerPosCount + padding;
-
-        VertexBuffer vColsBuff;
-
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<uint>(nv);
-
-        for (uint i = 0; const auto& c : vertColors) {
-            buffer[i] = c.abgr();
-            ++i;
-        }
-
-        vColsBuff.create(
-            buffer,
-            nv,
-            bgfx::Attrib::Color0,
-            4,
-            PrimitiveType::UCHAR,
-            true,
-            releaseFn);
-        mVertexColors.setOwned(std::move(vColsBuff));
+        mVertexColors.setOwned(detail::colorVertexBuffer(vertColors));
         mIsUpdateProgramNeeded = true;
     }
 
