@@ -64,7 +64,8 @@ inline void dispatchSaveImage(
  * @brief Returns the set of image formats supported for saving.
  *
  * The set contains all the image formats that can be saved using all the
- * external libraries compiled with VCLib.
+ * external libraries compiled with VCLib, and always `bmp`, which the built-in
+ * writer saves when no library does.
  *
  * @return A set of image formats supported for saving.
  */
@@ -81,6 +82,8 @@ inline std::set<FileFormat> saveImageFormats()
     auto fstb = stb::saveImageFormats();
     ff.insert(fstb.begin(), fstb.end());
 #endif
+
+    ff.insert(FileFormat("bmp", "Bitmap")); // the built-in writer
     return ff;
 }
 

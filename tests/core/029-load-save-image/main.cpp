@@ -74,6 +74,23 @@ TEST_CASE("Save and load image files", "[io][image]")
         }
     }
 
+    SECTION("Built-in BMP writer")
+    {
+        // saveImage uses it only when no library saves bmp: call it directly
+        REQUIRE(vcl::saveImageFormats().contains(vcl::FileFormat("bmp")));
+        const std::string bmpPath = (tmpDir.path / "builtin.bmp").string();
+        REQUIRE_NOTHROW(
+            vcl::saveImageToBmp(
+                bmpPath, img.width(), img.height(), img.data()));
+        REQUIRE(std::filesystem::exists(bmpPath));
+
+        if (vcl::loadImageFormats().contains(vcl::FileFormat("bmp"))) {
+            vcl::Image loaded = vcl::loadImage(bmpPath);
+            REQUIRE_FALSE(loaded.isNull());
+            REQUIRE(loaded.isAlmostEqual(img, 0, 0.0f));
+        }
+    }
+
     SECTION("PNG save and load (when supported)")
     {
         const vcl::FileFormat png("png");
