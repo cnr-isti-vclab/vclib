@@ -26,6 +26,13 @@ namespace vcl {
  * coordinate, with an additional assert that the values are in the range [0,
  * 1].
  *
+ * Texture coordinates use the bottom-left convention: `(0, 0)` is the
+ * bottom-left corner of the image, `u` grows to the right and `v` grows up, so
+ * that (u, v, n) is a right-handed frame. This is the convention of every
+ * texture coordinate in VCLib. Renderers adapt to it, and the I/O functions of
+ * formats with a different convention convert on load and save (e.g. glTF
+ * flips `v`).
+ *
  * @tparam Scalar: The scalar type of the texture coordinate components.
  *
  * @ingroup space_core
