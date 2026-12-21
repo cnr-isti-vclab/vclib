@@ -58,6 +58,15 @@ inline void loadObjMaterials(
         }
     };
 
+    // the name of the texture comes after the arguments, and may have spaces
+    auto readTextureNameFn = [&](const Tokenizer& tokens, auto& token) {
+        manageMaterialArgsFn(token);
+        std::string name = tokens.joinFrom(token);
+        // replace backslashes with slashes - windows compatibility
+        std::ranges::replace(name, '\\', '/');
+        return name;
+    };
+
     do {
         Tokenizer tokens = readAndTokenizeNextNonEmptyLineNoThrow(stream);
         if (stream) {
@@ -69,7 +78,7 @@ inline void loadObjMaterials(
                 if (!matName.empty())
                     materialMap[matName] = mat;
                 mat         = ObjMaterial();
-                matName     = *token;
+                matName     = tokens.joinFrom(token);
                 mat.matName = matName;
             }
             if (header == "Ka") {
@@ -125,25 +134,13 @@ inline void loadObjMaterials(
                 mat.illum = io::readFloat<int>(token);
             }
             if (header == "map_Kd") {
-                // need to manage args
-                manageMaterialArgsFn(token);
-                mat.map_Kd = *token;
-                // replace backslashes with slashes - windows compatibility
-                std::ranges::replace(mat.map_Kd, '\\', '/');
+                mat.map_Kd = readTextureNameFn(tokens, token);
             }
             if (header == "map_Ke") {
-                // need to manage args
-                manageMaterialArgsFn(token);
-                mat.map_Ke = *token;
-                // replace backslashes with slashes - windows compatibility
-                std::ranges::replace(mat.map_Ke, '\\', '/');
+                mat.map_Ke = readTextureNameFn(tokens, token);
             }
             if (header == "map_bump" || header == "bump") {
-                // need to manage args
-                manageMaterialArgsFn(token);
-                mat.map_bump = *token;
-                // replace backslashes with slashes - windows compatibility
-                std::ranges::replace(mat.map_bump, '\\', '/');
+                mat.map_bump = readTextureNameFn(tokens, token);
             }
         }
     } while (stream);
@@ -536,27 +533,35 @@ void loadObj(
             Tokenizer::iterator token  = tokens.begin();
             std::string         header = *token++;
             if (header == "mtllib" && !ignoreMtlLib) { // material file
-                // we load the material file if they are not ignored
-                const std::string& mtllib = *token;
-                try {
-                    detail::loadObjMaterials(
-                        materialMap,
-                        m,
-                        objFolder,
-                        mtllib,
-                        loadedInfo,
-                        settings);
+                // we load the material files if they are not ignored: the line
+                // has the name of a file, that may have spaces, or the names
+                // of several files
+                std::vector<std::string> mtllibs = {tokens.joinFrom(token)};
+                if (!std::filesystem::exists(
+                        FileInfo::resolvePath(objFolder, mtllibs.front()))) {
+                    mtllibs.assign(token, tokens.end());
                 }
-                catch (CannotOpenFileException) {
-                    log.log(
-                        LogType::WARNING_LOG,
-                        "Cannot open material file " +
-                            FileInfo::resolvePath(objFolder, mtllib));
+                for (const std::string& mtllib : mtllibs) {
+                    try {
+                        detail::loadObjMaterials(
+                            materialMap,
+                            m,
+                            objFolder,
+                            mtllib,
+                            loadedInfo,
+                            settings);
+                    }
+                    catch (CannotOpenFileException) {
+                        log.log(
+                            LogType::WARNING_LOG,
+                            "Cannot open material file " +
+                                FileInfo::resolvePath(objFolder, mtllib));
+                    }
                 }
             }
             // use a new material - change currentMaterial
             if (header == "usemtl") {
-                std::string matname = *token;
+                std::string matname = tokens.joinFrom(token);
                 auto        it      = materialMap.find(matname);
                 if (it != materialMap.end()) {
                     currentMaterial = it->second;

@@ -425,6 +425,57 @@ TEST_CASE("Save OBJ materials with the same name", "[io][obj]")
     REQUIRE(loaded.material(loaded.face(0).materialIndex()).name() == "mat");
 }
 
+TEST_CASE("OBJ names with spaces", "[io][obj]")
+{
+    namespace fs = std::filesystem;
+
+    const fs::path dir = VCLIB_CORE_RESULTS_PATH "/006-obj-spaces";
+    fs::create_directories(dir);
+    std::ofstream(dir / "my mat.mtl")
+        << "newmtl wood light\nmap_Kd -s 1 1 1 light wood.png\n"
+        << "newmtl wood dark\nmap_Kd dark wood.png\nmap_Ke glow map.png\n";
+    std::ofstream(dir / "a.mtl") << "newmtl wood light\nmap_Kd a.png\n";
+    std::ofstream(dir / "b.mtl") << "newmtl wood dark\nmap_Kd b.png\n";
+
+    vcl::TriMesh  tm;
+    vcl::MeshInfo info;
+
+    auto load = [&](const std::string& mtllib) {
+        std::ofstream(dir / "mesh.obj")
+            << "mtllib " << mtllib << "\nv 0 0 0\nv 1 0 0\nv 0 1 0\n"
+            << "usemtl wood light\nf 1 2 3\nusemtl wood dark\nf 3 2 1\n";
+        vcl::loadObj(tm, (dir / "mesh.obj").string(), info);
+    };
+
+    auto requireFaceMaterial = [&](vcl::uint          face,
+                                   const std::string& name,
+                                   const std::string& texture) {
+        const vcl::Material& mat = tm.material(tm.face(face).materialIndex());
+        REQUIRE(mat.name() == name);
+        REQUIRE(mat.baseColorTextureDescriptor().path() == texture);
+    };
+
+    SECTION("One material file")
+    {
+        load("my mat.mtl");
+        REQUIRE(tm.materialCount() == 2);
+        requireFaceMaterial(0, "wood light", "light wood.png");
+        requireFaceMaterial(1, "wood dark", "dark wood.png");
+        REQUIRE(
+            tm.material(tm.face(1).materialIndex())
+                .textureDescriptor(vcl::Material::TextureType::EMISSIVE)
+                .path() == "glow map.png");
+    }
+
+    SECTION("Several material files in a mtllib")
+    {
+        load("a.mtl b.mtl");
+        REQUIRE(tm.materialCount() == 2);
+        requireFaceMaterial(0, "wood light", "a.png");
+        requireFaceMaterial(1, "wood dark", "b.png");
+    }
+}
+
 TEST_CASE("ObjMaterial serialization with map_Ke", "[io][obj]")
 {
     vcl::detail::ObjMaterial mat;
