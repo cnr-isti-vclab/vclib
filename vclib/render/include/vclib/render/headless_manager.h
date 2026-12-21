@@ -131,8 +131,7 @@ public:
 
         // Loop runs as long as an update is requested by the application.
         // In headless mode, this allows fast consecutive renders (no swap
-        // buffer blocking), but can become a busy loop if continuous redraw is
-        // active.
+        // buffer blocking).
         while (mUpdateRequested) {
             mUpdateRequested = false;
             DerivedRenderApp::WM::paint(derived());
@@ -226,10 +225,9 @@ public:
     void runInRenderContext(auto&& fn) { fn(); }
 
     /**
-     * @brief Toggles continuous redraw mode.
-     * @param[in] enabled: Whether to enable continuous redraw.
-     * @note In a headless environment, continuous redraw might lead to an
-     * infinite busy loop.
+     * @brief Does nothing: a headless window has no display refresh, and
+     * show() paints as long as an update is requested.
+     * @param[in] enabled: Ignored.
      */
     void setContinuousRedraw(bool enabled) { (void) enabled; }
 
