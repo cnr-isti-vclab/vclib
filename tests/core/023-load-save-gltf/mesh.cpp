@@ -572,3 +572,65 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
         }
     }
 }
+
+TEST_CASE("glTF texture filters and wrap modes round-trip", "[io][gltf]")
+{
+    using enum vcl::TextureDescriptor::WrapMode;
+    using MinFilter = vcl::TextureDescriptor::MinificationFilter;
+    using MagFilter = vcl::TextureDescriptor::MagnificationFilter;
+
+    const std::vector<MinFilter> minFilters = {
+        MinFilter::NONE,
+        MinFilter::NEAREST,
+        MinFilter::LINEAR,
+        MinFilter::NEAREST_MIPMAP_NEAREST,
+        MinFilter::LINEAR_MIPMAP_NEAREST,
+        MinFilter::NEAREST_MIPMAP_LINEAR,
+        MinFilter::LINEAR_MIPMAP_LINEAR};
+    const std::vector<MagFilter> magFilters = {
+        MagFilter::NONE, MagFilter::NEAREST, MagFilter::LINEAR};
+    const auto wrapModes = {REPEAT, CLAMP_TO_EDGE, MIRRORED_REPEAT};
+
+    // a face, with its own material, for each combination: all the materials
+    // use the same image
+    vcl::TriMesh mesh;
+    mesh.addVertices(
+        vcl::Point3d(0, 0, 0), vcl::Point3d(1, 0, 0), vcl::Point3d(0, 1, 0));
+    mesh.enableFaceMaterialIndex();
+    for (auto minFilter : minFilters) {
+        for (auto magFilter : magFilters) {
+            for (auto wrapU : wrapModes) {
+                for (auto wrapV : wrapModes) {
+                    vcl::Material mat;
+                    mat.name() = std::to_string(mesh.materialCount());
+
+                    vcl::TextureDescriptor& tex =
+                        mat.baseColorTextureDescriptor();
+                    tex.path()      = "tex.png";
+                    tex.minFilter() = minFilter;
+                    tex.magFilter() = magFilter;
+                    tex.wrapU()     = wrapU;
+                    tex.wrapV()     = wrapV;
+
+                    const vcl::uint f            = mesh.addFace(0, 1, 2);
+                    mesh.face(f).materialIndex() = mesh.materialCount();
+                    mesh.pushMaterial(mat);
+                }
+            }
+        }
+    }
+
+    GltfTestTempDirGuard tmpDir("vclib_test_gltf_samplers");
+    const std::string    path = (tmpDir.path / "samplers.gltf").string();
+    vcl::saveMesh(mesh, path);
+
+    const auto loaded = vcl::loadMesh<vcl::TriMesh>(path);
+    REQUIRE(loaded.materialCount() == mesh.materialCount());
+    for (const vcl::Material& mat : loaded.materials()) {
+        const vcl::Material& expected = mesh.material(std::stoi(mat.name()));
+        INFO("material " << mat.name());
+        CHECK(
+            mat.baseColorTextureDescriptor() ==
+            expected.baseColorTextureDescriptor());
+    }
+}

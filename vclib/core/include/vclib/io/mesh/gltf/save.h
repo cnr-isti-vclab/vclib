@@ -24,8 +24,10 @@
 #include <cstddef>
 #include <filesystem>
 #include <list>
+#include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -268,18 +270,24 @@ inline std::size_t addGltfImage(
     return index;
 }
 
-inline std::size_t hashSampler(const TextureDescriptor& textureDescriptor)
-{
-    std::size_t minFilter =
-        std::hash<int> {}(static_cast<int>(textureDescriptor.minFilter()));
-    std::size_t magFilter =
-        std::hash<int> {}(static_cast<int>(textureDescriptor.magFilter()));
-    std::size_t wrapS =
-        std::hash<int> {}(static_cast<int>(textureDescriptor.wrapU()));
-    std::size_t wrapT =
-        std::hash<int> {}(static_cast<int>(textureDescriptor.wrapV()));
+// the filters and wrap modes of a texture: the textures that have the same ones
+// share a glTF sampler
+using GltfSamplerKey = std::tuple<
+    TextureDescriptor::MinificationFilter,
+    TextureDescriptor::MagnificationFilter,
+    TextureDescriptor::WrapMode,
+    TextureDescriptor::WrapMode>;
 
-    return minFilter ^ (magFilter << 1) ^ (wrapS << 2) ^ (wrapT << 3);
+// a glTF texture is an image (its path) with a sampler
+using GltfTextureKey = std::pair<std::string, GltfSamplerKey>;
+
+inline GltfSamplerKey gltfSamplerKey(const TextureDescriptor& textureDescriptor)
+{
+    return {
+        textureDescriptor.minFilter(),
+        textureDescriptor.magFilter(),
+        textureDescriptor.wrapU(),
+        textureDescriptor.wrapV()};
 }
 
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
@@ -288,7 +296,7 @@ inline std::optional<std::size_t> addGltfTexture(
     const MeshType&                               mesh,
     const TextureDescriptor&                      textureDescriptor,
     std::unordered_map<std::string, std::size_t>& addedImages,
-    std::unordered_map<std::size_t, std::size_t>& addedSamplers,
+    std::map<GltfSamplerKey, std::size_t>&        addedSamplers,
     const std::filesystem::path&                  baseDir,
     bool                                          isBinary,
     bool                                          saveTextureImages,
@@ -322,9 +330,9 @@ inline std::optional<std::size_t> addGltfTexture(
     }
 
     asset.textures.emplace_back();
-    fastgltf::Texture& texture     = asset.textures.back();
-    std::size_t        index       = asset.textures.size() - 1;
-    std::size_t        samplerHash = hashSampler(textureDescriptor);
+    fastgltf::Texture&   texture    = asset.textures.back();
+    std::size_t          index      = asset.textures.size() - 1;
+    const GltfSamplerKey samplerKey = gltfSamplerKey(textureDescriptor);
 
     if (!addedImages.contains(textureDescriptor.path())) {
         addedImages[textureDescriptor.path()] = addGltfImage(
@@ -337,20 +345,14 @@ inline std::optional<std::size_t> addGltfTexture(
             bufferName);
     }
 
-    if (!addedSamplers.contains(samplerHash)) {
-        addedSamplers[samplerHash] = addGltfSampler(asset, textureDescriptor);
+    if (!addedSamplers.contains(samplerKey)) {
+        addedSamplers[samplerKey] = addGltfSampler(asset, textureDescriptor);
     }
 
     texture.imageIndex   = addedImages[textureDescriptor.path()];
-    texture.samplerIndex = addedSamplers[samplerHash];
+    texture.samplerIndex = addedSamplers[samplerKey];
 
     return index;
-}
-
-inline std::size_t hashTexture(const TextureDescriptor& textureDescriptor)
-{
-    return std::hash<std::string> {}(textureDescriptor.path()) ^
-           (hashSampler(textureDescriptor) << 1);
 }
 
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
@@ -358,9 +360,9 @@ inline std::pair<std::size_t, fastgltf::Material&> addGltfMaterial(
     fastgltf::Asset&                              asset,
     const MeshType&                               mesh,
     const Material&                               material,
-    std::unordered_map<std::size_t, std::size_t>& addedTextures,
+    std::map<GltfTextureKey, std::size_t>&        addedTextures,
     std::unordered_map<std::string, std::size_t>& addedImages,
-    std::unordered_map<std::size_t, std::size_t>& addedSamplers,
+    std::map<GltfSamplerKey, std::size_t>&        addedSamplers,
     const std::filesystem::path&                  baseDir,
     bool                                          isBinary,
     bool                                          saveTextureImages,
@@ -429,9 +431,10 @@ inline std::pair<std::size_t, fastgltf::Material&> addGltfMaterial(
     for (Material::TextureType type : textureTypes) {
         auto textureDescriptor = material.textureDescriptor(toUnderlying(type));
         if (!textureDescriptor.isNull()) {
-            std::size_t textureHash = hashTexture(textureDescriptor);
+            const GltfTextureKey textureKey = {
+                textureDescriptor.path(), gltfSamplerKey(textureDescriptor)};
 
-            if (!addedTextures.contains(textureHash)) {
+            if (!addedTextures.contains(textureKey)) {
                 auto textureId = addGltfTexture(
                     asset,
                     mesh,
@@ -444,12 +447,12 @@ inline std::pair<std::size_t, fastgltf::Material&> addGltfMaterial(
                     bufferName,
                     log);
                 if (textureId.has_value()) {
-                    addedTextures[textureHash] = *textureId;
+                    addedTextures[textureKey] = *textureId;
                 }
             }
 
-            if (addedTextures.contains(textureHash)) {
-                std::size_t textureIndex = addedTextures[textureHash];
+            if (addedTextures.contains(textureKey)) {
+                std::size_t textureIndex = addedTextures[textureKey];
 
                 switch (type) {
                     using enum Material::TextureType;
@@ -916,10 +919,10 @@ void addMeshToFastgltfAsset(
                     }
                 }
 
-                std::unordered_map<ushort, ushort> modelMaterialIndices;
-                std::unordered_map<std::size_t, std::size_t> addedTextures;
+                std::unordered_map<ushort, ushort>    modelMaterialIndices;
+                std::map<GltfTextureKey, std::size_t> addedTextures;
                 std::unordered_map<std::string, std::size_t> addedImages;
-                std::unordered_map<std::size_t, std::size_t> addedSamplers;
+                std::map<GltfSamplerKey, std::size_t>        addedSamplers;
 
                 auto getOrAddModelMaterial =
                     [&](ushort materialIndex) -> ushort {
