@@ -11,7 +11,7 @@
 #ifdef VCLIB_WITH_QT
 #include <vclib/qt/application.h>
 #endif
-#if VCLIB_WITH_GLFW
+#ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/detail/window_manager_native.h>
 #endif
@@ -69,7 +69,7 @@ consteval auto toApplicationType()
     else if constexpr (AppType == ApplicationType::DEFAULT) {
 #ifdef VCLIB_WITH_QT
         return std::type_identity<qt::Application> {};
-#elif VCLIB_WITH_GLFW
+#elif defined(VCLIB_WITH_GLFW)
         return std::type_identity<glfw::Application> {};
 #else
         return std::type_identity<HeadlessApplication> {};

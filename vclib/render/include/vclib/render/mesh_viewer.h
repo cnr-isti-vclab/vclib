@@ -21,7 +21,8 @@
 #include <vclib/qt/mesh_viewer.h>
 #include <vclib/qt/widget_manager.h>
 #endif
-#if VCLIB_WITH_IMGUI && (VCLIB_WITH_GLFW || VCLIB_WITH_QT)
+#if defined(VCLIB_WITH_IMGUI) && \
+    (defined(VCLIB_WITH_GLFW) || defined(VCLIB_WITH_QT))
 #include <vclib/imgui/mesh_viewer.h>
 #endif
 
@@ -48,7 +49,7 @@ consteval auto meshViewerType()
 #endif
     }
     else if constexpr (VwrType == MeshViewerType::IMGUI_GLFW) {
-#if VCLIB_WITH_GLFW && VCLIB_WITH_IMGUI
+#if defined(VCLIB_WITH_GLFW) && defined(VCLIB_WITH_IMGUI)
         return std::type_identity<imgui::MeshViewer> {};
 #else
         static_assert(
@@ -58,7 +59,7 @@ consteval auto meshViewerType()
 #endif
     }
     else if constexpr (VwrType == MeshViewerType::IMGUI_QT) {
-#if VCLIB_WITH_QT && VCLIB_WITH_IMGUI
+#if defined(VCLIB_WITH_QT) && defined(VCLIB_WITH_IMGUI)
         return std::type_identity<imgui::MeshViewerT<qt::WidgetManager>> {};
 #else
         static_assert(
@@ -73,7 +74,7 @@ consteval auto meshViewerType()
     else if constexpr (VwrType == MeshViewerType::DEFAULT) {
 #ifdef VCLIB_WITH_QT
         return std::type_identity<qt::MeshViewer> {};
-#elif VCLIB_WITH_GLFW && VCLIB_WITH_IMGUI
+#elif defined(VCLIB_WITH_GLFW) && defined(VCLIB_WITH_IMGUI)
         return std::type_identity<imgui::MeshViewer> {};
 #else
         return std::type_identity<HeadlessMeshViewer> {};
