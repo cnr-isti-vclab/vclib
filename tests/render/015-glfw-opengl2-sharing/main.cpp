@@ -257,6 +257,17 @@ int checkSuccessiveApplications(int& argc, char** argv)
     return 0;
 }
 
+// A textured mesh without material indices (per vertex or per face) has no
+// material: it is drawn untextured, as with bgfx (it crashed, RND-16).
+int checkTexturesWithoutMaterialIndices(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+    for (TexCoordsIn texCoords : {TexCoordsIn::VERTICES, TexCoordsIn::WEDGES})
+        texturedTriangle(MESH_TEXTURE_SIZE, texCoords, false).draw();
+    return 0;
+}
+
 // A function that throws in the shared context leaves the previous context
 // current.
 int checkThrowingFunction(int& argc, char** argv)
@@ -348,6 +359,8 @@ int main(int argc, char** argv)
     if (int result = checkSharedResources(argc, argv))
         return result;
     if (int result = checkSuccessiveApplications(argc, argv))
+        return result;
+    if (int result = checkTexturesWithoutMaterialIndices(argc, argv))
         return result;
     if (int result = checkThrowingFunction(argc, argv))
         return result;

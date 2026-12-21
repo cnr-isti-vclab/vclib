@@ -440,6 +440,9 @@ private:
             }
             else if (mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX)) {
                 bindTextures();
+                // without material indices the triangles have no material
+                // (as in bgfx): they are drawn untextured
+                const uint32_t* texIds = mMRD.vertexTextureIDsBufferData();
                 glEnable(GL_TEXTURE_2D);
                 glShadeModel(GL_SMOOTH);
                 int n_tris = nt;
@@ -451,7 +454,7 @@ private:
                     int  vid0_ptr = 3 * vid0;
                     int  vid1_ptr = 3 * vid1;
                     int  vid2_ptr = 3 * vid2;
-                    auto texIdx   = mMRD.vertexTextureIDsBufferData()[tid];
+                    auto texIdx   = texIds ? texIds[tid] : USHORT_NULL;
                     uint texture =
                         (texIdx != USHORT_NULL && texIdx < mTextID.size()) ?
                             mTextID[texIdx] :
@@ -481,6 +484,9 @@ private:
             }
             else if (mMRS.isSurface(MRI::Surface::COLOR_WEDGE_TEX)) {
                 bindTextures();
+                // without material indices the triangles have no material
+                // (as in bgfx): they are drawn untextured
+                const uint32_t* texIds = mMRD.wedgeTextureIDsBufferData();
                 glEnable(GL_TEXTURE_2D);
                 int n_tris = nt;
                 for (int tid = 0; tid < n_tris; ++tid) {
@@ -491,7 +497,7 @@ private:
                     int  vid0_ptr = 3 * vid0;
                     int  vid1_ptr = 3 * vid1;
                     int  vid2_ptr = 3 * vid2;
-                    auto texIdx   = mMRD.wedgeTextureIDsBufferData()[tid];
+                    auto texIdx   = texIds ? texIds[tid] : USHORT_NULL;
                     uint texture =
                         (texIdx != USHORT_NULL && texIdx < mTextID.size()) ?
                             mTextID[texIdx] :
