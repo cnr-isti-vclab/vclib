@@ -110,6 +110,9 @@ namespace vcl {
  * - `setWindowTitle(const std::string&) -> void`: Sets the title of the window.
  * - `width() -> uint`: Returns the width of the window.
  * - `height() -> uint`: Returns the height of the window.
+ * - `isMinimized() -> bool`: Returns true if the window is minimized (any type
+ * convertible to `bool`). A window manager without minimized windows (e.g.
+ * headless) returns false.
  * - `dpiScale() -> Point2Concept`: Returns the DPI scale of the window.
  * - `winId() -> void*`: Returns the platform dependent identifier of the
  * window.
@@ -120,6 +123,11 @@ namespace vcl {
  * - `handleType() -> vcl::NativeWindowHandleType`: Returns the native window
  * handle type. Must be a static method.
  * - `update() -> void`: Updates the window.
+ * - `setContinuousRedraw(bool) -> void`: When true, the window is painted
+ * continuously, without waiting for `update()` (e.g. for benchmarking); when
+ * false, it is painted on request. It does nothing in a window manager that
+ * already paints at every iteration of its loop (glfw) or that has no display
+ * (headless).
  * - `runInRenderContext(auto&& fn) -> void`: Calls `fn()` with the rendering
  * context of the window current when applicable (e.g. OpenGL) and restores the
  * previously current context afterwards; for window managers without a
