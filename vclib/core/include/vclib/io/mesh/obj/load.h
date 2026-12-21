@@ -20,6 +20,7 @@
 #include <vclib/space/core.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 
@@ -34,33 +35,29 @@ inline void loadObjMaterials(
     std::string matName;
     ObjMaterial mat;
 
-    auto manageMaterialArgsFn = [&](auto& token) {
-        while ((*token)[0] == '-') {
-            if (*token == "-o" || *token == "-s" || *token == "-t") {
-                // ignore the argument and the three values
-                ++token;
-                ++token;
-                ++token;
-                ++token;
-            }
-            if (*token == "-mm") {
-                // ignore the argument and the two values
-                ++token;
-                ++token;
-                ++token;
-            }
-            if (*token == "-blendu" || *token == "-blendv" || *token == "-cc" ||
-                *token == "-clamp" || *token == "-texres") {
-                // ignore the argument and the value
-                ++token;
+    auto isNumberFn = [](const std::string& str) {
+        char* end = nullptr;
+        std::strtod(str.c_str(), &end);
+        return end != str.c_str() && *end == '\0';
+    };
+
+    // the name of the texture comes after the options, and may have spaces
+    auto readTextureNameFn = [&](const Tokenizer& tokens, auto& token) {
+        // ignore the options: they have one value, except -mm (two) and -o, -s,
+        // -t (from one to three numbers)
+        while (token != tokens.end() && token->starts_with('-')) {
+            const std::string& option = *token++;
+
+            const bool upTo3 =
+                option == "-o" || option == "-s" || option == "-t";
+            const uint maxValues = upTo3 ? 3 : (option == "-mm" ? 2 : 1);
+
+            for (uint i = 0; i < maxValues && token != tokens.end(); ++i) {
+                if (upTo3 && !isNumberFn(*token))
+                    break;
                 ++token;
             }
         }
-    };
-
-    // the name of the texture comes after the arguments, and may have spaces
-    auto readTextureNameFn = [&](const Tokenizer& tokens, auto& token) {
-        manageMaterialArgsFn(token);
         std::string name = tokens.joinFrom(token);
         // replace backslashes with slashes - windows compatibility
         std::ranges::replace(name, '\\', '/');

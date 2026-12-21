@@ -476,6 +476,37 @@ TEST_CASE("OBJ names with spaces", "[io][obj]")
     }
 }
 
+TEST_CASE("OBJ texture options", "[io][obj]")
+{
+    // the name of the texture after the options of a map_Kd
+    auto textureName = [](const std::string& map) {
+        std::istringstream obj("v 0 0 0\n");
+        std::istringstream mtl("newmtl mat\nmap_Kd " + map + "\n");
+
+        vcl::TriMesh  tm;
+        vcl::MeshInfo info;
+        vcl::loadObj(tm, obj, {&mtl}, info);
+        REQUIRE(tm.materialCount() == 1);
+        return tm.material(0).baseColorTextureDescriptor().path();
+    };
+
+    REQUIRE(textureName("tex.png") == "tex.png");
+    // options with one value, also when they are not known
+    REQUIRE(textureName("-bm 0.5 tex.png") == "tex.png");
+    REQUIRE(textureName("-imfchan r -clamp on tex.png") == "tex.png");
+    REQUIRE(textureName("-unknown 1 tex.png") == "tex.png");
+    // two values
+    REQUIRE(textureName("-mm 0 1 tex.png") == "tex.png");
+    // from one to three values
+    REQUIRE(textureName("-s 2 tex.png") == "tex.png");
+    REQUIRE(textureName("-s 2 2 tex.png") == "tex.png");
+    REQUIRE(
+        textureName("-o -0.5 -.5 1e-3 -t 0 0 0 my tex.png") == "my tex.png");
+    // no name
+    REQUIRE(textureName("").empty());
+    REQUIRE(textureName("-bm").empty());
+}
+
 TEST_CASE("ObjMaterial serialization with map_Ke", "[io][obj]")
 {
     vcl::detail::ObjMaterial mat;
