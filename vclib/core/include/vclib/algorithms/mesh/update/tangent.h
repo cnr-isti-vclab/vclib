@@ -934,8 +934,7 @@ void clearVertexTangents(MeshType& mesh, LogType& log = nullLogger)
  * If @p splitVertices is `true` (default), vertices shared by incident face
  * wedges with incompatible tangents or opposite handedness (e.g., at mirrored
  * UV seams) are duplicated and the corresponding face vertex indices are
- * updated. Note that vertex/face adjacencies, if present, are not updated when
- * vertices are split.
+ * updated.
  *
  * Wedges whose tangent cannot be computed (e.g., collapsed/degenerate UVs or
  * zero normals) are assigned a zero tangent `(0, 0, 0)` with
@@ -959,8 +958,9 @@ void clearVertexTangents(MeshType& mesh, LogType& log = nullLogger)
  * @param[in] uvGetter: Callable returning the UV coordinate for `(faceIdx,
  * wedgeIdx)`.
  * @param[in] splitVertices: If `true` (default), split vertices at
- * incompatible tangent discontinuities. If `false`, average incident wedge
- * tangents per vertex without modifying topology.
+ * incompatible tangent discontinuities (vertex and face adjacencies, if
+ * present, are not updated). If `false`, average incident wedge tangents per
+ * vertex without modifying topology.
  * @param[in,out] log: The logger used to report progress and warnings.
  * @return The number of newly created (split) vertices (`0` if none or if
  * `splitVertices` is `false`).
@@ -1083,8 +1083,9 @@ IndexType<MeshType> updateVertexTangentsMikkTSpace(
  *
  * @param[in,out] mesh: The mesh on which to compute vertex tangents.
  * @param[in] splitVertices: If `true` (default), split vertices at
- * incompatible tangent discontinuities. If `false`, average incident wedge
- * tangents per vertex without modifying topology.
+ * incompatible tangent discontinuities (vertex and face adjacencies, if
+ * present, are not updated). If `false`, average incident wedge tangents per
+ * vertex without modifying topology.
  * @param[in,out] log: The logger used to report progress and warnings.
  * @return The number of newly created (split) vertices (`0` if none or if
  * `splitVertices` is `false`).
@@ -1146,8 +1147,9 @@ IndexType<MeshType> updateVertexTangentsMikkTSpace(
  *
  * @param[in,out] mesh: The mesh on which to compute vertex tangents.
  * @param[in] splitVertices: If `true` (default), split vertices at
- * incompatible tangent discontinuities. If `false`, average incident wedge
- * tangents per vertex without modifying topology.
+ * incompatible tangent discontinuities (vertex and face adjacencies, if
+ * present, are not updated). If `false`, average incident wedge tangents per
+ * vertex without modifying topology.
  * @param[in,out] log: The logger used to report progress and warnings.
  * @return The number of newly created (split) vertices (`0` if none or if
  * `splitVertices` is `false`).
@@ -1190,8 +1192,9 @@ IndexType<MeshType> updateVertexTangents(
  * @param[in] uvGetter: Callable returning the UV coordinate for `(faceIdx,
  * wedgeIdx)`.
  * @param[in] splitVertices: If `true` (default), split vertices at
- * incompatible tangent discontinuities. If `false`, average incident wedge
- * tangents per vertex without modifying topology.
+ * incompatible tangent discontinuities (vertex and face adjacencies, if
+ * present, are not updated). If `false`, average incident wedge tangents per
+ * vertex without modifying topology.
  * @param[in,out] log: The logger used to report progress and warnings.
  * @return The number of newly created (split) vertices (`0` if none or if
  * `splitVertices` is `false`).
