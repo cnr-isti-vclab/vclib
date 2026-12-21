@@ -11,6 +11,9 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <fstream>
+#include <sstream>
+
 std::istringstream objPolyCube()
 {
     // string containing a cube in OBJ format
@@ -277,6 +280,74 @@ TEMPLATE_TEST_CASE(
         REQUIRE(tm.isFaceMaterialIndexAvailable());
         REQUIRE(tm.face(0).materialIndex() == vcl::USHORT_NULL);
         REQUIRE(tm.face(1).materialIndex() == 0);
+    }
+}
+
+TEST_CASE("OBJ materials defined in several material files", "[io][obj]")
+{
+    const std::string objStr =
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+        "usemtl mat1\n"
+        "f 1 2 3\n"
+        "usemtl mat2\n"
+        "f 3 2 1\n";
+    const std::string mtl1 = "newmtl mat1\nKd 1 0 0\n";
+    const std::string mtl2 = "newmtl mat2\nKd 0 1 0\n";
+
+    vcl::TriMesh  tm;
+    vcl::MeshInfo info;
+
+    auto load = [&](const std::vector<std::string>& mtls) {
+        std::istringstream              objStream(objStr);
+        std::vector<std::istringstream> streams;
+        std::vector<std::istream*>      mtlStreams;
+        for (const std::string& mtl : mtls)
+            streams.emplace_back(mtl);
+        for (std::istringstream& stream : streams)
+            mtlStreams.push_back(&stream);
+        vcl::loadObj(tm, objStream, mtlStreams, info);
+    };
+
+    SECTION("Different materials")
+    {
+        load({mtl1, mtl2});
+        REQUIRE(tm.materialCount() == 2);
+        REQUIRE(tm.face(0).materialIndex() == 0);
+        REQUIRE(tm.face(1).materialIndex() == 1);
+    }
+
+    SECTION("The same file twice")
+    {
+        load({mtl1 + mtl2, mtl1 + mtl2});
+        REQUIRE(tm.materialCount() == 2);
+        REQUIRE(tm.face(0).materialIndex() == 0);
+        REQUIRE(tm.face(1).materialIndex() == 1);
+    }
+
+    SECTION("A material defined again with other values")
+    {
+        // the last definition is used
+        load({mtl1 + mtl2, "newmtl mat1\nKd 0 0 1\n"});
+        REQUIRE(tm.materialCount() == 3);
+        REQUIRE(tm.face(0).materialIndex() == 2);
+        REQUIRE(tm.material(2).baseColor() == vcl::Color(0, 0, 255));
+        REQUIRE(tm.face(1).materialIndex() == 1);
+    }
+
+    SECTION("A mtllib with the name of the obj file")
+    {
+        // the material file with the name of the obj file is always loaded
+        const std::string name =
+            VCLIB_CORE_RESULTS_PATH "/006-obj-same-name-material";
+        std::ofstream(name + ".mtl") << mtl1 << mtl2;
+        std::ofstream(name + ".obj")
+            << "mtllib 006-obj-same-name-material.mtl\n"
+            << objStr;
+
+        vcl::loadObj(tm, name + ".obj", info);
+        REQUIRE(tm.materialCount() == 2);
+        REQUIRE(tm.face(0).materialIndex() == 0);
+        REQUIRE(tm.face(1).materialIndex() == 1);
     }
 }
 

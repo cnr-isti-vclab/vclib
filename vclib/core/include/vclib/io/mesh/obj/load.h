@@ -158,15 +158,26 @@ void loadObjMaterials(
     MeshInfo&                           loadedInfo,
     const LoadSettings&                 settings)
 {
-    loadObjMaterials(materialMap, stream);
+    // the materials defined by this file only
+    std::map<std::string, ObjMaterial> fileMaterials;
+    loadObjMaterials(fileMaterials, stream);
 
-    for (auto& [matName, mat] : materialMap) {
+    for (auto& [matName, mat] : fileMaterials) {
+        auto it = materialMap.find(matName);
+        if (it != materialMap.end()) {
+            mat.matId = it->second.matId;
+            // already loaded: the material file with the name of the obj file
+            // is loaded by default, and also when a mtllib names it
+            if (mat == it->second)
+                continue;
+        }
         if constexpr (HasMaterials<MeshType>) {
             loadedInfo.setMaterials();
             Material m = mat.toMaterial();
             mat.matId  = static_cast<ushort>(mesh.materialCount());
             mesh.pushMaterial(m);
         }
+        materialMap[matName] = mat;
     }
 }
 
