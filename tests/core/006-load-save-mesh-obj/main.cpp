@@ -11,6 +11,7 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -388,6 +389,40 @@ TEST_CASE("OBJ textures of a material file in another folder", "[io][obj]")
     REQUIRE(
         load((dir / "sub" / "other.mtl").generic_string()) ==
         (dir / "sub" / "tex.png").generic_string());
+}
+
+TEST_CASE("Save OBJ materials with the same name", "[io][obj]")
+{
+    vcl::TriMesh tm;
+    tm.addVertices(
+        vcl::Point3d(0, 0, 0), vcl::Point3d(1, 0, 0), vcl::Point3d(0, 1, 0));
+    tm.enableFaceMaterialIndex();
+
+    const std::vector<std::string> names = {"mat", "mat", "mat_1", "", "mat"};
+    for (vcl::uint i = 0; i < names.size(); ++i) {
+        vcl::Material mat;
+        mat.name()      = names[i];
+        mat.baseColor() = vcl::Color(i * 50, 0, 0);
+        tm.pushMaterial(mat);
+        tm.addFace(0, 1, 2);
+        tm.face(i).materialIndex() = i;
+    }
+
+    const std::string filename =
+        VCLIB_CORE_RESULTS_PATH "/006-obj-same-material-names.obj";
+    vcl::saveMesh(tm, filename);
+
+    vcl::TriMesh  loaded;
+    vcl::MeshInfo info;
+    vcl::loadObj(loaded, filename, info);
+    REQUIRE(loaded.materialCount() == names.size());
+    for (vcl::uint i = 0; i < names.size(); ++i) {
+        const vcl::Material& mat =
+            loaded.material(loaded.face(i).materialIndex());
+        // the colors are saved as floats
+        REQUIRE(std::abs(int(mat.baseColor().red()) - int(i * 50)) <= 1);
+    }
+    REQUIRE(loaded.material(loaded.face(0).materialIndex()).name() == "mat");
 }
 
 TEST_CASE("ObjMaterial serialization with map_Ke", "[io][obj]")
