@@ -765,13 +765,13 @@ public:
                 winPos, MatrixType(proj * view), vp, homogeneousNDC);
 
             this->focus(unproj);
-            derived()->update();
+            requestUpdate();
         };
 
         mReadRequested =
             DRA::DRW::readDepth(derived(), Point2i(p.x(), p.y()), callback);
         if (mReadRequested)
-            derived()->update();
+            requestUpdate();
     }
 
     /**
@@ -861,12 +861,12 @@ public:
             mReadRequested = false;
 
             idCallback(bestObjectId, bestCustomId, bestElementId);
-            derived()->update();
+            requestUpdate();
         };
 
         mReadRequested = DRA::DRW::readId(derived(), p, callback, radius);
         if (mReadRequested)
-            derived()->update();
+            requestUpdate();
     }
 
     void setContinuousRedraw(bool enabled)
