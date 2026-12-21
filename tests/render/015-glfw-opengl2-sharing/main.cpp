@@ -268,6 +268,30 @@ int checkTexturesWithoutMaterialIndices(int& argc, char** argv)
     return 0;
 }
 
+// A material without a texture is drawn untextured; the checkerboard is only
+// for the textures that cannot be loaded.
+int checkMaterialsWithoutTexture(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    auto          mesh = texturedTriangle(MESH_TEXTURE_SIZE);
+    vcl::Material material;
+    mesh.pushMaterial(material);
+    material.baseColorTextureDescriptor().path() = "missing.png";
+    mesh.pushMaterial(material);
+    mesh.draw();
+
+    const std::vector<vcl::uint> names = mesh.textureNames();
+    if (names.size() != 3 || textureSize(names[0]) != MESH_TEXTURE_SIZE ||
+        names[1] != 0 || textureSize(names[2]) != TextureSize(512, 512)) {
+        std::cerr << "Wrong textures for the materials of a mesh with a "
+                     "texture, without it, and with a missing one\n";
+        return 1;
+    }
+    return 0;
+}
+
 // A function that throws in the shared context leaves the previous context
 // current.
 int checkThrowingFunction(int& argc, char** argv)
@@ -361,6 +385,8 @@ int main(int argc, char** argv)
     if (int result = checkSuccessiveApplications(argc, argv))
         return result;
     if (int result = checkTexturesWithoutMaterialIndices(argc, argv))
+        return result;
+    if (int result = checkMaterialsWithoutTexture(argc, argv))
         return result;
     if (int result = checkThrowingFunction(argc, argv))
         return result;

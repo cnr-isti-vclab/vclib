@@ -155,9 +155,10 @@ public:
 
     /**
      * @brief Returns the OpenGL names of the textures of the mesh, uploaded
-     * when it is first drawn with a textured surface. The vector is empty
-     * before, and after the application whose share group holds them has been
-     * destroyed (see sharedOpenGLContextGeneration()).
+     * when it is first drawn with a textured surface: one for each material, 0
+     * for the materials without a texture. The vector is empty before, and
+     * after the application whose share group holds them has been destroyed
+     * (see sharedOpenGLContextGeneration()).
      */
     std::vector<uint> textureNames() const
     {
@@ -567,13 +568,16 @@ private:
             if (nMaterials == 0)
                 return;
 
-            mTextID.resize(nMaterials);
-            glGenTextures(nMaterials, mTextID.data());
+            mTextID.assign(nMaterials, 0);
             mTexturesGeneration = sharedOpenGLContextGeneration();
 
             for (ushort i = 0; i < nMaterials; ++i) {
                 const auto& texture =
                     MeshType::material(i).baseColorTextureDescriptor();
+
+                // a material without a texture is drawn untextured
+                if (texture.isNull())
+                    continue;
 
                 const Image& cachedImg = MeshType::textureImage(texture.path());
                 Image        txt;
@@ -593,6 +597,7 @@ private:
                 }
                 txt.mirror();
 
+                glGenTextures(1, &mTextID[i]);
                 glBindTexture(GL_TEXTURE_2D, mTextID[i]);
                 glTexImage2D(
                     GL_TEXTURE_2D,
