@@ -40,8 +40,8 @@ namespace vcl::imgui {
  * which describes the last frame rendered by any window: with several windows
  * they may be those of another window.
  */
-template<typename DerivedDrawer>
-class ImguiStatsDrawer : public vcl::PlainDrawer<DerivedDrawer>
+template<typename DerivedRenderApp>
+class ImguiStatsDrawer : public vcl::PlainDrawer<DerivedRenderApp>
 {
     // frame times
     static constexpr size_t FRAME_COUNT = 256;
@@ -56,8 +56,8 @@ class ImguiStatsDrawer : public vcl::PlainDrawer<DerivedDrawer>
 #endif
 
 public:
-    using vcl::PlainDrawer<DerivedDrawer>::PlainDrawer;
-    using Base = vcl::PlainDrawer<DerivedDrawer>;
+    using vcl::PlainDrawer<DerivedRenderApp>::PlainDrawer;
+    using Base = vcl::PlainDrawer<DerivedRenderApp>;
 
 protected:
     using Base::derived;
@@ -159,7 +159,7 @@ public:
         // Display ImGui + Canvas information
         // size of the canvas framebuffer (bgfx::Stats::width and height are the
         // size of the bgfx main swap chain, not of the canvas one)
-        const auto canvasSize = DerivedDrawer::DRW::canvasSize(derived());
+        const auto canvasSize = DerivedRenderApp::DRW::canvasSize(derived());
         ImGui::Text(
             "Display size: %g x %g", io.DisplaySize.x, io.DisplaySize.y);
         ImGui::Text(
