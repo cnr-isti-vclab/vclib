@@ -20,6 +20,7 @@
 #include <vclib/space/core.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <map>
 
 namespace vcl {
@@ -156,13 +157,19 @@ void loadObjMaterials(
     MeshType&                           mesh,
     std::istream&                       stream,
     MeshInfo&                           loadedInfo,
-    const LoadSettings&                 settings)
+    const LoadSettings&                 settings,
+    const std::string&                  mtlFolder = "")
 {
     // the materials defined by this file only
     std::map<std::string, ObjMaterial> fileMaterials;
     loadObjMaterials(fileMaterials, stream);
 
     for (auto& [matName, mat] : fileMaterials) {
+        // the textures are relative to the folder of the material file, while
+        // the paths of the mesh are relative to the folder of the obj file
+        for (std::string* map : {&mat.map_Kd, &mat.map_Ke, &mat.map_bump})
+            *map = FileInfo::resolvePath(mtlFolder, *map);
+
         auto it = materialMap.find(matName);
         if (it != materialMap.end()) {
             mat.matId = it->second.matId;
@@ -185,12 +192,20 @@ template<MeshConcept MeshType>
 void loadObjMaterials(
     std::map<std::string, ObjMaterial>& materialMap,
     MeshType&                           mesh,
+    const std::string&                  objFolder,
     const std::string&                  mtllib,
     MeshInfo&                           loadedInfo,
     const LoadSettings&                 settings)
 {
-    std::ifstream file = openInputFileStream(mtllib);
-    loadObjMaterials(materialMap, mesh, file, loadedInfo, settings);
+    std::ifstream file =
+        openInputFileStream(FileInfo::resolvePath(objFolder, mtllib));
+
+    // folder of the material file relative to the one of the obj file, empty
+    // if they are the same (also when mtllib is e.g. "./file.mtl")
+    const std::string mtlFolder = FileInfo::pathWithoutFileName(
+        std::filesystem::path(mtllib).lexically_normal().generic_string());
+
+    loadObjMaterials(materialMap, mesh, file, loadedInfo, settings, mtlFolder);
 }
 
 template<MeshConcept MeshType>
@@ -498,8 +513,10 @@ void loadObj(
     // the current material, set by 'usemtl'
     detail::ObjMaterial currentMaterial;
 
+    const std::string objFolder = FileInfo::pathWithoutFileName(filename);
+
     if constexpr (HasMaterials<MeshType>) {
-        m.meshBasePath() = FileInfo::pathWithoutFileName(filename);
+        m.meshBasePath() = objFolder;
     }
 
     if constexpr (HasName<MeshType>) {
@@ -520,16 +537,21 @@ void loadObj(
             std::string         header = *token++;
             if (header == "mtllib" && !ignoreMtlLib) { // material file
                 // we load the material file if they are not ignored
-                std::string mtlfile =
-                    FileInfo::pathWithoutFileName(filename) + *token;
+                const std::string& mtllib = *token;
                 try {
                     detail::loadObjMaterials(
-                        materialMap, m, mtlfile, loadedInfo, settings);
+                        materialMap,
+                        m,
+                        objFolder,
+                        mtllib,
+                        loadedInfo,
+                        settings);
                 }
                 catch (CannotOpenFileException) {
                     log.log(
                         LogType::WARNING_LOG,
-                        "Cannot open material file " + mtlfile);
+                        "Cannot open material file " +
+                            FileInfo::resolvePath(objFolder, mtllib));
                 }
             }
             // use a new material - change currentMaterial

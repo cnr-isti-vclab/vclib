@@ -11,6 +11,7 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -349,6 +350,44 @@ TEST_CASE("OBJ materials defined in several material files", "[io][obj]")
         REQUIRE(tm.face(0).materialIndex() == 0);
         REQUIRE(tm.face(1).materialIndex() == 1);
     }
+}
+
+TEST_CASE("OBJ textures of a material file in another folder", "[io][obj]")
+{
+    namespace fs = std::filesystem;
+
+    const fs::path dir = VCLIB_CORE_RESULTS_PATH "/006-obj-mtl-folder";
+    fs::create_directories(dir / "sub");
+
+    const std::string mtl = "newmtl mat1\nmap_Kd tex.png\nmap_Ke " +
+                            (dir / "abs.png").generic_string() + "\n";
+    std::ofstream(dir / "same.mtl") << mtl;
+    std::ofstream(dir / "sub" / "other.mtl") << mtl;
+
+    auto load = [&](const std::string& mtllib) {
+        std::ofstream(dir / "mesh.obj")
+            << "mtllib " << mtllib
+            << "\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl mat1\nf 1 2 3\n";
+
+        vcl::TriMesh  tm;
+        vcl::MeshInfo info;
+        vcl::loadObj(tm, (dir / "mesh.obj").string(), info);
+        REQUIRE(tm.materialCount() == 1);
+        // absolute paths are never changed
+        REQUIRE(
+            tm.material(0)
+                .textureDescriptor(vcl::Material::TextureType::EMISSIVE)
+                .path() == (dir / "abs.png").generic_string());
+        return tm.material(0).baseColorTextureDescriptor().path();
+    };
+
+    // the paths in the mesh are relative to the folder of the obj file
+    REQUIRE(load("same.mtl") == "tex.png");
+    REQUIRE(load("./same.mtl") == "tex.png");
+    REQUIRE(load("sub/other.mtl") == "sub/tex.png");
+    REQUIRE(
+        load((dir / "sub" / "other.mtl").generic_string()) ==
+        (dir / "sub" / "tex.png").generic_string());
 }
 
 TEST_CASE("ObjMaterial serialization with map_Ke", "[io][obj]")
