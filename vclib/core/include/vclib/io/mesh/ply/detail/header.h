@@ -100,8 +100,9 @@ public:
                                          *token, "texture")) {
                                 ++token;
                                 if (token != spaceTokenizer.end()) {
-                                    std::string textName = *token;
-                                    auto        it =
+                                    std::string textName =
+                                        spaceTokenizer.joinFrom(token);
+                                    auto it =
                                         findCaseInsensitive(textName, "<this>");
                                     if (it != textName.end()) {
                                         uint        pos = it - textName.begin();
