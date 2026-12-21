@@ -9,7 +9,7 @@
 
 #include <vclib/imgui/icons_codicons.h>
 
-#include <cstdint>
+#include <cstdint> // uint8_t, used by the generated font headers
 
 #include <imgui/imgui.h>
 
@@ -124,12 +124,9 @@ void setupModernStyle()
     c[ImGuiCol_NavCursor]      = accent;
 }
 
-void setupModernFonts(float fontSize, float dpiScale)
+void setupModernFonts(float fontSize)
 {
     ImGuiIO& io = ImGui::GetIO();
-
-    const float scale      = (dpiScale > 0.0f) ? dpiScale : 1.0f;
-    const float scaledSize = fontSize * scale;
 
     ImFontConfig fontCfg;
     fontCfg.FontDataOwnedByAtlas = false;
@@ -137,7 +134,7 @@ void setupModernFonts(float fontSize, float dpiScale)
     io.Fonts->AddFontFromMemoryTTF(
         const_cast<void*>(static_cast<const void*>(roboto_regular)),
         static_cast<int>(sizeof(roboto_regular)),
-        scaledSize,
+        fontSize,
         &fontCfg);
 
     static const ImWchar iconRanges[] = {ICON_MIN_CI, ICON_MAX_CI, 0};
@@ -146,17 +143,15 @@ void setupModernFonts(float fontSize, float dpiScale)
     iconCfg.FontDataOwnedByAtlas = false;
     iconCfg.MergeMode            = true;
     iconCfg.PixelSnapH           = true;
-    iconCfg.GlyphMinAdvanceX     = scaledSize;
-    iconCfg.GlyphOffset          = ImVec2(0.0f, 2.0f * scale);
+    iconCfg.GlyphMinAdvanceX     = fontSize;
+    iconCfg.GlyphOffset          = ImVec2(0.0f, 2.0f);
 
     io.Fonts->AddFontFromMemoryTTF(
         const_cast<void*>(static_cast<const void*>(codicon)),
         static_cast<int>(sizeof(codicon)),
-        scaledSize,
+        fontSize,
         &iconCfg,
         iconRanges);
-
-    io.FontGlobalScale = 1.0f / scale;
 }
 
 } // namespace vcl::imgui

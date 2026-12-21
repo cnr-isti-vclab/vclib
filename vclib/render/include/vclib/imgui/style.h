@@ -22,10 +22,13 @@ void setupModernStyle();
  * @note Must be called after `ImGui::CreateContext()` and before the renderer
  * backend builds the font atlas texture (e.g. `ImGui_ImplBgfx_Init()`).
  *
+ * The fonts are rasterized at the density of the framebuffer (e.g. 2x on a
+ * Retina display), which ImGui takes from `io.DisplayFramebufferScale`, set by
+ * the platform backend: the size is not scaled by the DPI.
+ *
  * @param[in] fontSize: Base font size in logical pixels.
- * @param[in] dpiScale: Display DPI scale factor for crisp HiDPI rendering.
  */
-void setupModernFonts(float fontSize = 16.0f, float dpiScale = 1.0f);
+void setupModernFonts(float fontSize = 16.0f);
 
 } // namespace vcl::imgui
 
