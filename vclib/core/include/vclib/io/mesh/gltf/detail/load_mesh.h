@@ -82,19 +82,16 @@ inline std::pair<const void*, std::size_t> getGltfDataSourceBytes(
 }
 
 /**
- * @brief Returns the path of the image of a glTF texture, whether it is
- * embedded in the file, and decodes the image if it is embedded and
- * `loadEmbeddedImage` is true.
+ * @brief Returns the path of the image of a glTF texture, and decodes the image
+ * if it is embedded in the file and `loadEmbeddedImage` is true.
  *
  * An external image is not loaded here: the mesh loader loads it from its path
  * with loadTextureImages(), when the LoadSettings ask for it.
  *
  * @param[in] loadEmbeddedImage: If true, decodes embedded images (data URIs and
- * buffer views). If false, only records the texture path and embedded flag.
- * @param[out] uri: the path of the image, or `texture_<textureId>` for an
- * embedded image.
- * @param[out] isEmbedded: true if the image is embedded in the glTF/GLB file,
- * false if it references an external URI.
+ * buffer views). If false, only records the texture path.
+ * @param[out] uri: the path of the image, or `embedded:texture_<textureId>` for
+ * an embedded image.
  * @return the decoded embedded image, or a null image.
  */
 inline Image loadGltfTextureImage(
@@ -102,12 +99,10 @@ inline Image loadGltfTextureImage(
     const fastgltf::Image& img,
     std::size_t            textureId,
     bool                   loadEmbeddedImage,
-    std::string&           uri,
-    bool&                  isEmbedded)
+    std::string&           uri)
 {
     Image timg;
     uri.clear();
-    isEmbedded = false;
 
     std::visit(
         [&](const auto& arg) {
@@ -115,13 +110,11 @@ inline Image loadGltfTextureImage(
             if constexpr (std::is_same_v<T, fastgltf::sources::URI>) {
                 // external image: only its path; loadTextureImages() loads it
                 // when the LoadSettings ask for it
-                uri        = arg.uri->fspath().generic_string();
-                isEmbedded = false;
+                uri = arg.uri->fspath().generic_string();
             }
             else if constexpr (std::is_same_v<
                                    T,
                                    fastgltf::sources::BufferView>) {
-                isEmbedded = true;
                 if (loadEmbeddedImage &&
                     arg.bufferViewIndex < asset.bufferViews.size()) {
                     const fastgltf::BufferView& bv =
@@ -143,7 +136,6 @@ inline Image loadGltfTextureImage(
                 std::is_same_v<T, fastgltf::sources::Array> ||
                 std::is_same_v<T, fastgltf::sources::Vector> ||
                 std::is_same_v<T, fastgltf::sources::ByteView>) {
-                isEmbedded = true;
                 if (loadEmbeddedImage) {
                     timg = loadImage(arg.bytes.data(), arg.bytes.size());
                 }
@@ -152,7 +144,8 @@ inline Image loadGltfTextureImage(
         img.data);
 
     if (uri.empty()) {
-        uri = "texture_" + std::to_string(textureId);
+        uri = std::string(TextureDescriptor::EMBEDDED_PREFIX) + "texture_" +
+              std::to_string(textureId);
     }
 
     return timg;
@@ -319,18 +312,15 @@ int loadGltfPrimitiveMaterial(
             const fastgltf::Image& img = asset.images[*tex.imageIndex];
 
             std::string uri;
-            bool        isEmbedded = false;
-            Image       timg       = loadGltfTextureImage(
+            Image       timg = loadGltfTextureImage(
                 asset,
                 img,
                 textureId,
                 settings.loadEmbeddedTextureImages(),
-                uri,
-                isEmbedded);
+                uri);
 
             vcl::TextureDescriptor& texture = vclMat.textureDescriptor(type);
             texture.path()                  = uri;
-            texture.embedded()              = isEmbedded;
 
             // set sampler parameters
             if (tex.samplerIndex.has_value() &&

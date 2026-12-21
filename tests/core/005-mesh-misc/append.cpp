@@ -568,18 +568,16 @@ TEST_CASE("Append - Material meshBasePath adoption and rebasing")
         vcl::TriMesh m1;
         m1.meshBasePath() = (dirA / "").generic_string();
         vcl::Material mat1;
-        mat1.baseColorTextureDescriptor().path()     = "texture_0";
-        mat1.baseColorTextureDescriptor().embedded() = true;
+        mat1.baseColorTextureDescriptor().path() = "embedded:texture_0";
         m1.pushMaterial(mat1);
-        m1.pushTextureImage("texture_0", vcl::Image(&pixelA, 1, 1));
+        m1.pushTextureImage("embedded:texture_0", vcl::Image(&pixelA, 1, 1));
 
         vcl::TriMesh m2;
         m2.meshBasePath() = (dirB / "").generic_string();
         vcl::Material mat2;
-        mat2.baseColorTextureDescriptor().path()     = "texture_0";
-        mat2.baseColorTextureDescriptor().embedded() = true;
+        mat2.baseColorTextureDescriptor().path() = "embedded:texture_0";
         m2.pushMaterial(mat2);
-        m2.pushTextureImage("texture_0", vcl::Image(&pixelB, 1, 1));
+        m2.pushTextureImage("embedded:texture_0", vcl::Image(&pixelB, 1, 1));
 
         m1.append(m2);
 
@@ -590,8 +588,8 @@ TEST_CASE("Append - Material meshBasePath adoption and rebasing")
         const auto& td1 = m1.material(1).baseColorTextureDescriptor();
         REQUIRE(td0.embedded());
         REQUIRE(td1.embedded());
-        REQUIRE(td0.path() == "texture_0");
-        REQUIRE(td1.path() != "texture_0");
+        REQUIRE(td0.path() == "embedded:texture_0");
+        REQUIRE(td1.path() != "embedded:texture_0");
         // must not have been rebased against dirB
         REQUIRE(td1.path().find("vclib_append_b") == std::string::npos);
 

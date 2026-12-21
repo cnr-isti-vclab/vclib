@@ -207,8 +207,13 @@ inline std::size_t addGltfSampler(
     return index;
 }
 
-inline std::string normalizedGltfImagePath(const std::string& path)
+inline std::string normalizedGltfImagePath(std::string path)
 {
+    // an embedded image has only a name: use it as file name
+    if (path.starts_with(TextureDescriptor::EMBEDDED_PREFIX)) {
+        path.erase(0, TextureDescriptor::EMBEDDED_PREFIX.size());
+    }
+
     const std::string ext = toLower(FileInfo::extension(path));
     if (ext == ".png" || ext == ".jpg" || ext == ".jpeg") {
         return path;

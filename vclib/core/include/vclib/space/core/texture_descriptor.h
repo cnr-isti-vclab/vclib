@@ -10,6 +10,9 @@
 
 #include <vclib/base.h>
 
+#include <string>
+#include <string_view>
+
 namespace vcl {
 
 /**
@@ -17,10 +20,10 @@ namespace vcl {
  * @brief Describes the properties of a texture, such as its source path and
  * rendering parameters.
  *
- * This class encapsulates metadata for a texture, including its file path,
- * minification and magnification filters, and texture coordinate wrapping
- * modes. The enum values for filters and wrap modes follow the glTF 2.0
- * specification.
+ * This class encapsulates metadata for a texture, including its path (see
+ * path()), minification and magnification filters, and texture coordinate
+ * wrapping modes. The enum values for filters and wrap modes follow the
+ * glTF 2.0 specification.
  * @ingroup space_core
  */
 class TextureDescriptor
@@ -80,10 +83,14 @@ private:
         WrapMode::REPEAT; ///< The wrap mode for the U (S) texture coordinate.
     WrapMode mWrapV =
         WrapMode::REPEAT; ///< The wrap mode for the V (T) texture coordinate.
-    bool mEmbedded =
-        false; ///< True when the texture image originated embedded in the file.
 
 public:
+    /**
+     * @brief The prefix of the paths that identify an image embedded in a mesh
+     * file.
+     */
+    static constexpr std::string_view EMBEDDED_PREFIX = "embedded:";
+
     /**
      * @brief Default constructor. Initializes with an empty path and default
      * filter/wrap modes.
@@ -91,11 +98,11 @@ public:
     TextureDescriptor() {}
 
     /**
-     * @brief Constructs a TextureDescriptor from a file path.
+     * @brief Constructs a TextureDescriptor from a path (see path()).
      *
      * Filter/wrap modes are initialized to default values.
      *
-     * @param[in] path: The file path of the texture.
+     * @param[in] path: The path of the texture.
      */
     TextureDescriptor(const std::string& path) : mPath(path) {}
 
@@ -107,8 +114,13 @@ public:
     bool isNull() const { return mPath.empty(); }
 
     /**
-     * @brief Gets a mutable reference to the file path of the texture.
-     * @return A reference to the texture's file path.
+     * @brief Gets a mutable reference to the path of the texture.
+     *
+     * It is the path of an image file, absolute or relative to the base path of
+     * the mesh, or `embedded:<name>` for an image embedded in a mesh file
+     * (e.g., glTF/GLB buffer view or data URI), which has no file on disk.
+     *
+     * @return A reference to the path of the texture.
      */
     decltype(auto) path(this auto&& self) { return (self.mPath); }
 
@@ -141,12 +153,11 @@ public:
     decltype(auto) wrapV(this auto&& self) { return (self.mWrapV); }
 
     /**
-     * @brief Gets a mutable reference to whether this texture originated as an
-     * image embedded inside a mesh file (e.g., glTF/GLB buffer view or data
-     * URI) rather than an external file path on disk.
-     * @return A reference to the embedded flag.
+     * @brief Returns whether the path identifies an image embedded in a mesh
+     * file, that is, whether it starts with EMBEDDED_PREFIX.
+     * @return true if the image of the texture is embedded.
      */
-    decltype(auto) embedded(this auto&& self) { return (self.mEmbedded); }
+    bool embedded() const { return mPath.starts_with(EMBEDDED_PREFIX); }
 
     /**
      * @brief Serializes the TextureDescriptor to an output stream.
@@ -155,7 +166,7 @@ public:
     void serialize(std::ostream& os) const
     {
         vcl::serialize(os, mPath);
-        vcl::serialize(os, mMinFilter, mMagFilter, mWrapU, mWrapV, mEmbedded);
+        vcl::serialize(os, mMinFilter, mMagFilter, mWrapU, mWrapV);
     }
 
     /**
@@ -165,7 +176,7 @@ public:
     void deserialize(std::istream& is)
     {
         vcl::deserialize(is, mPath);
-        vcl::deserialize(is, mMinFilter, mMagFilter, mWrapU, mWrapV, mEmbedded);
+        vcl::deserialize(is, mMinFilter, mMagFilter, mWrapU, mWrapV);
     }
 
     /**

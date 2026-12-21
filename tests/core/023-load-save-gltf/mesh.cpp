@@ -561,6 +561,40 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
             REQUIRE(mesh.textureImageCount() == 0);
         }
 
+        // The path tells whether the texture is embedded: with the path of a
+        // file, its image is loaded from the file
+        {
+            using enum vcl::Material::TextureType;
+            auto  mesh = vcl::loadMesh<vcl::TriMesh>(glbPath);
+            auto& mat  = mesh.material(0);
+            auto& td   = mat.baseColorTextureDescriptor();
+            REQUIRE(td.embedded());
+            td.path() = mat.textureDescriptor(NORMAL).path();
+            CHECK(td.embedded());
+            td.path() = VCLIB_EXAMPLE_MESHES_PATH "/TextureDouble_A.png";
+            CHECK_FALSE(td.embedded());
+            vcl::loadTextureImages(mesh);
+            REQUIRE_FALSE(mesh.textureImage(td.path()).isNull());
+        }
+
+        // An embedded image saved in a .gltf becomes an external file
+        {
+            const std::string outPath =
+                (tmpDir.path / "helmet_extracted.gltf").string();
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary            = false;
+            saveSettings.saveTextureImages = true;
+            vcl::saveMesh(
+                vcl::loadMesh<vcl::TriMesh>(glbPath), outPath, saveSettings);
+
+            auto mesh = vcl::loadMesh<vcl::TriMesh>(outPath, loadSettings);
+            REQUIRE(mesh.materialCount() == 1);
+            const auto& td = mesh.material(0).baseColorTextureDescriptor();
+            CHECK_FALSE(td.embedded());
+            CHECK(std::filesystem::exists(tmpDir.path / td.path()));
+            CHECK_FALSE(mesh.textureImage(td.path()).isNull());
+        }
+
         // ALL on .glb: embedded images are loaded
         {
             auto mesh = vcl::loadMesh<vcl::TriMesh>(glbPath, loadSettings);
