@@ -8,9 +8,8 @@
 #ifndef VCL_BGFX_PRIMITIVES_LINES_H
 #define VCL_BGFX_PRIMITIVES_LINES_H
 
-#include <vclib/bgfx/primitives/detail/buffers.h>
-
 #include <vclib/bgfx/buffers.h>
+#include <vclib/bgfx/primitives/detail/buffers.h>
 
 namespace vcl {
 

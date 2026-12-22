@@ -14,6 +14,7 @@
 #include <vclib/base.h>
 #include <vclib/space/core.h>
 
+#include <concepts>
 #include <cstddef>
 #include <ranges>
 
