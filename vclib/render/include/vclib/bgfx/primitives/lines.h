@@ -266,7 +266,7 @@ public:
      * @param[in] verts: VertexBuffer containing vertex positions.
      * Expected layout: an array of `float` with 3 components per vertex (x, y,
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
-     * yn-1, zn-1], padded to a multiple of 4 vertices.
+     * yn-1, zn-1].
      *
      * @note The buffer must remain valid for the lifetime of this object.
      */
@@ -341,8 +341,7 @@ public:
      * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
      * @param[in] vertexColors: VertexBuffer containing per-vertex colors.
      * Expected layout: an array of `uint` with 4 channels per color in
-     * ABGR order (A, B, G, R packed as a single 32-bit integer), padded to a
-     * multiple of 4 colors.
+     * ABGR order (A, B, G, R packed as a single 32-bit integer).
      *
      * @note The buffer must remain valid for the lifetime of this object.
      */
@@ -415,7 +414,7 @@ public:
      * @param[in] vertexNormals: VertexBuffer containing vertex normals.
      * Expected layout: an array of `float` with 3 components per vertex (x, y,
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
-     * yn-1, zn-1], padded to a multiple of 4 normals.
+     * yn-1, zn-1].
      *
      * @note The buffer must remain valid for the lifetime of this object.
      */
@@ -453,7 +452,7 @@ public:
      * @param[in] lineNormals: VertexBuffer containing per-line normals.
      * Expected layout: an array of `float` with 3 components per line (x, y,
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
-     * yn-1, zn-1], padded to a multiple of 4 normals.
+     * yn-1, zn-1].
      *
      * @note The buffer must remain valid for the lifetime of this object.
      */

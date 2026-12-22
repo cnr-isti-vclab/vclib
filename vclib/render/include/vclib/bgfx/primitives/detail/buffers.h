@@ -14,7 +14,6 @@
 #include <vclib/base.h>
 #include <vclib/space/core.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <ranges>
 
@@ -22,60 +21,47 @@
 // primitives, built from ranges.
 namespace vcl::detail {
 
-// The vertex-pulling shaders of these primitives read their vertex buffers as
-// vec4 elements: the number of elements is rounded up to a multiple of 4.
-inline uint paddedVertexBufferSize(uint elementCount)
-{
-    return (elementCount + 3) / 4 * 4;
-}
-
 // A float vertex buffer (positions or normals) of a range of 2D or 3D points,
-// with DIM components per point, padded with zeros.
+// with DIM components per point.
 template<Range R>
 requires PointConcept<std::ranges::range_value_t<R>>
 VertexBuffer pointVertexBuffer(R&& points, bgfx::Attrib::Enum attrib)
 {
     constexpr uint DIM = std::ranges::range_value_t<R>::DIM;
 
-    const uint n  = std::ranges::size(points);
-    const uint np = paddedVertexBufferSize(n);
+    const uint n = std::ranges::size(points);
 
     auto [buffer, releaseFn] =
-        Context::getAllocatedBufferAndReleaseFn<float>(np * DIM);
+        Context::getAllocatedBufferAndReleaseFn<float>(n * DIM);
 
     for (std::size_t i = 0; const auto& p : points) {
         for (uint d = 0; d < DIM; ++d)
             buffer[i * DIM + d] = p(d);
         ++i;
     }
-    std::fill(
-        buffer + std::size_t(n) * DIM, buffer + std::size_t(np) * DIM, 0.0f);
 
     VertexBuffer vb;
-    vb.create(buffer, np, attrib, DIM, PrimitiveType::FLOAT, releaseFn);
+    vb.create(buffer, n, attrib, DIM, PrimitiveType::FLOAT, releaseFn);
     return vb;
 }
 
-// A vertex buffer of ABGR colors of a range of colors, padded with zeros.
+// A vertex buffer of ABGR colors of a range of colors.
 template<Range R>
 requires ColorConcept<std::ranges::range_value_t<R>>
 VertexBuffer colorVertexBuffer(R&& colors)
 {
-    const uint n  = std::ranges::size(colors);
-    const uint np = paddedVertexBufferSize(n);
+    const uint n = std::ranges::size(colors);
 
-    auto [buffer, releaseFn] =
-        Context::getAllocatedBufferAndReleaseFn<uint>(np);
+    auto [buffer, releaseFn] = Context::getAllocatedBufferAndReleaseFn<uint>(n);
 
     for (std::size_t i = 0; const auto& c : colors) {
         buffer[i++] = c.abgr();
     }
-    std::fill(buffer + n, buffer + np, 0u);
 
     VertexBuffer vb;
     vb.create(
         buffer,
-        np,
+        n,
         bgfx::Attrib::Color0,
         4,
         PrimitiveType::UCHAR,
