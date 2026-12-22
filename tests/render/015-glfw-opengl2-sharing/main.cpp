@@ -258,7 +258,7 @@ int checkSuccessiveApplications(int& argc, char** argv)
 }
 
 // A textured mesh without material indices (per vertex or per face) has no
-// material: it is drawn untextured, as with bgfx (it crashed, RND-16).
+// material: it is drawn untextured, as with bgfx (it crashed).
 int checkTexturesWithoutMaterialIndices(int& argc, char** argv)
 {
     vcl::glfw::Application app(argc, argv);
