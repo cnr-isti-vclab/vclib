@@ -5,11 +5,9 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
+# The release of the version that bgfx imports (1.93.1 WIP, docking branch, see
+# vclib/bgfx_imgui/README.md), fetched from upstream for the platform backends.
 set(IMGUI_VERSION v1.93.1-docking)
-
-# Dear ImGui 1.93.1 WIP (19302), docking branch, is imported by bgfx
-# aaa13c88f (bgfx.cmake v1.175.9677-624). Fetch upstream for the platform backends.
-# set(IMGUI_REVISION 5c7c293a66d7a659d4e6a1abdf18291ce004c07e)
 
 if(VCLIB_ALLOW_DOWNLOAD_IMGUI)
     message(STATUS "- ImGui - using downloaded source")
@@ -24,7 +22,6 @@ if(VCLIB_ALLOW_DOWNLOAD_IMGUI)
         imgui
         GIT_REPOSITORY https://github.com/ocornut/imgui.git
         GIT_TAG ${IMGUI_VERSION}
-        # GIT_TAG ${IMGUI_REVISION}
         SOURCE_DIR ${FETCHCONTENT_BASE_DIR}/imgui-src/imgui
         ${IMGUI_EXCLUDE_FROM_ALL_OPTION}
     )
