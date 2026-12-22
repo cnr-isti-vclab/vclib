@@ -28,11 +28,7 @@ if(VCLIB_USED_SYSTEM_QT)
 
     _vclib_qt_remove_agl()
 
-    list(
-        TRANSFORM QT_COMPONENTS
-        PREPEND "Qt6::"
-        OUTPUT_VARIABLE _QT_LINK_LIBS
-    )
+    list(TRANSFORM QT_COMPONENTS PREPEND "Qt6::" OUTPUT_VARIABLE _QT_LINK_LIBS)
 
     vclib_register_3rdparty_target(
         NAME vclib-3rd-qt

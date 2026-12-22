@@ -166,8 +166,7 @@ TEST_CASE("FileInfo path resolution and separation", "[io][file_info]")
             std::filesystem::temp_directory_path() / "vclib_other" / "tex.png";
 
         REQUIRE(vcl::FileInfo::resolvePath(baseDir.string(), "").empty());
-        REQUIRE(
-            vcl::FileInfo::resolvePath("", "sub/tex.png") == "sub/tex.png");
+        REQUIRE(vcl::FileInfo::resolvePath("", "sub/tex.png") == "sub/tex.png");
         REQUIRE(
             vcl::FileInfo::resolvePath(baseDir.string(), absTex.string()) ==
             absTex.string());
@@ -196,14 +195,15 @@ TEST_CASE("Texture image load and save helpers", "[io][image]")
     std::filesystem::create_directories(meshDir);
     std::filesystem::create_directories(absDir);
 
-    const std::filesystem::path relBmpPath = meshDir / "rel.bmp";
-    const std::filesystem::path absBmpPath = absDir / "abs.bmp";
+    const std::filesystem::path relBmpPath  = meshDir / "rel.bmp";
+    const std::filesystem::path absBmpPath  = absDir / "abs.bmp";
     const std::filesystem::path specBmpPath = meshDir / "spec_color.bmp";
     vcl::saveImage(img, relBmpPath.string());
     vcl::saveImage(img, absBmpPath.string());
     vcl::saveImage(img, specBmpPath.string());
 
-    SECTION("loadTextureImage handles empty and unsupported paths without throwing")
+    SECTION(
+        "loadTextureImage handles empty and unsupported paths without throwing")
     {
         REQUIRE(vcl::loadTextureImage("", meshDir.string()).isNull());
         REQUIRE(
@@ -211,7 +211,9 @@ TEST_CASE("Texture image load and save helpers", "[io][image]")
                 .isNull());
     }
 
-    SECTION("loadTextureImages handles absolute, relative without slash, and BitSet16 slots")
+    SECTION(
+        "loadTextureImages handles absolute, relative without slash, and "
+        "BitSet16 slots")
     {
         if (vcl::loadImageFormats().contains(vcl::FileFormat("bmp"))) {
             vcl::TriMesh mesh;
@@ -252,9 +254,10 @@ TEST_CASE("Texture image load and save helpers", "[io][image]")
         }
     }
 
-    SECTION("saveTextureImages creates subdirectories and covers BitSet16 slots")
+    SECTION(
+        "saveTextureImages creates subdirectories and covers BitSet16 slots")
     {
-        vcl::TriMesh mesh;
+        vcl::TriMesh  mesh;
         vcl::Material mat;
         mat.textureDescriptor(vcl::Material::TextureType::BASE_COLOR).path() =
             "nested/base.bmp";

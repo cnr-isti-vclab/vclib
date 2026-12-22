@@ -18,8 +18,7 @@ int main()
     // Test saving a PolyMesh
 
     vcl::LoadSettings loadSettings;
-    loadSettings.loadTextureImages =
-        vcl::LoadSettings::TextureLoadingMode::ALL;
+    loadSettings.loadTextureImages = vcl::LoadSettings::TextureLoadingMode::ALL;
 
     auto helmet = vcl::loadMesh<vcl::PolyMesh>(
         VCLIB_EXAMPLE_MESHES_PATH "/greek_helmet.obj", loadSettings);

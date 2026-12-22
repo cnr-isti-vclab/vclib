@@ -467,9 +467,8 @@ public:
                 this->meshBasePath() = m.meshBasePath();
             }
 
-            const bool rebasePaths =
-                this->meshBasePath() != m.meshBasePath() &&
-                !m.meshBasePath().empty();
+            const bool rebasePaths = this->meshBasePath() != m.meshBasePath() &&
+                                     !m.meshBasePath().empty();
 
             // maps colliding embedded texture keys in m to unique keys in this
             std::map<std::string, std::string> renamedEmbeddedKeys;
@@ -544,8 +543,8 @@ public:
                     }
                 }
 
-                auto it = std::find(
-                    this->materialBegin(), this->materialEnd(), mat);
+                auto it =
+                    std::find(this->materialBegin(), this->materialEnd(), mat);
 
                 if (it == this->materialEnd()) {
                     this->pushMaterial(std::move(mat));

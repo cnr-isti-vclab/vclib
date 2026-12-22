@@ -540,8 +540,7 @@ TEST_CASE("Append - Material meshBasePath adoption and rebasing")
         src.pushMaterial(matB);
 
         std::uint32_t pixel = 0xFFFFFFFF;
-        src.pushTextureImage(
-            "embedded_in_ram.png", vcl::Image(&pixel, 1, 1));
+        src.pushTextureImage("embedded_in_ram.png", vcl::Image(&pixel, 1, 1));
 
         dst.append(src);
 

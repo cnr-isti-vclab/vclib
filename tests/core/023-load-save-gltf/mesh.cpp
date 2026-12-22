@@ -147,8 +147,7 @@ TEST_CASE("Non-indexed glTF primitive loading on PolyMesh", "[io][gltf]")
 TEST_CASE("glTF PBR extensions loading", "[io][gltf]")
 {
     vcl::LoadSettings loadSettings;
-    loadSettings.loadTextureImages =
-        vcl::LoadSettings::TextureLoadingMode::ALL;
+    loadSettings.loadTextureImages = vcl::LoadSettings::TextureLoadingMode::ALL;
 
     SECTION("ClearcoatWicker.gltf (KHR_materials_clearcoat and sampler)")
     {
@@ -237,8 +236,7 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
     GltfTestTempDirGuard tmpDir("vclib_test_gltf_roundtrip");
 
     vcl::LoadSettings loadSettings;
-    loadSettings.loadTextureImages =
-        vcl::LoadSettings::TextureLoadingMode::ALL;
+    loadSettings.loadTextureImages = vcl::LoadSettings::TextureLoadingMode::ALL;
 
     SECTION("DamagedHelmet textures and images round-trip (.gltf and .glb)")
     {
@@ -479,7 +477,8 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
         REQUIRE(reloaded.materialCount() == 1);
     }
 
-    SECTION("TextureLoadingMode policy for external (.gltf) and embedded (.glb)")
+    SECTION(
+        "TextureLoadingMode policy for external (.gltf) and embedded (.glb)")
     {
         using enum vcl::LoadSettings::TextureLoadingMode;
         const std::string gltfPath =
@@ -540,10 +539,9 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
 
             auto reloadedNoImg = vcl::loadMesh<vcl::TriMesh>(noImgGltf);
             REQUIRE(reloadedNoImg.materialCount() == 1);
-            REQUIRE(
-                reloadedNoImg.material(0)
-                    .baseColorTextureDescriptor()
-                    .isNull());
+            REQUIRE(reloadedNoImg.material(0)
+                        .baseColorTextureDescriptor()
+                        .isNull());
         }
 
         // NONE on .glb: embedded images are NOT decoded, descriptor is flagged

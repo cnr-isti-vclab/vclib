@@ -64,7 +64,8 @@ VertexBuffer colorVertexBuffer(R&& colors)
     const uint n  = std::ranges::size(colors);
     const uint np = paddedVertexBufferSize(n);
 
-    auto [buffer, releaseFn] = Context::getAllocatedBufferAndReleaseFn<uint>(np);
+    auto [buffer, releaseFn] =
+        Context::getAllocatedBufferAndReleaseFn<uint>(np);
 
     for (std::size_t i = 0; const auto& c : colors) {
         buffer[i++] = c.abgr();

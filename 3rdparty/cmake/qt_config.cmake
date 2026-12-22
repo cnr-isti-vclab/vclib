@@ -37,11 +37,7 @@ function(_vclib_qt_remove_agl)
             INTERFACE_LINK_LIBRARIES
         )
         if(_libs)
-            list(
-                FILTER _libs
-                EXCLUDE
-                REGEX "(^|[/ ])AGL(\\.(framework|tbd))?$"
-            )
+            list(FILTER _libs EXCLUDE REGEX "(^|[/ ])AGL(\\.(framework|tbd))?$")
             set_target_properties(
                 WrapOpenGL::WrapOpenGL
                 PROPERTIES INTERFACE_LINK_LIBRARIES "${_libs}"
