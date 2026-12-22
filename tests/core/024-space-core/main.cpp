@@ -187,3 +187,117 @@ TEST_CASE("ContiguousBoolVector")
         REQUIRE(loaded == p);
     }
 }
+
+TEST_CASE("Toolpath basic operations and cast")
+{
+    static_assert(vcl::ToolpathConcept<vcl::Toolpathf>);
+    static_assert(vcl::ToolpathConcept<vcl::Toolpathd>);
+    static_assert(!vcl::ToolpathConcept<int>);
+
+    SECTION("Empty state, segments, layers, filaments, and bounding box")
+    {
+        vcl::Toolpathf tp;
+        REQUIRE(tp.empty());
+        REQUIRE(tp.segmentCount() == 0);
+        REQUIRE(tp.layerCount() == 0);
+        REQUIRE(tp.filamentCount() == 0);
+        REQUIRE(tp.boundingBox().isNull());
+        REQUIRE(tp.filamentColor(0) == vcl::Color::LightGray);
+
+        tp.pushFilament({vcl::Color::Red, "PLA"});
+        tp.pushFilament({vcl::Color::Blue, "PETG"});
+        REQUIRE(tp.filamentCount() == 2);
+        REQUIRE(tp.filamentColor(0) == vcl::Color::Red);
+        REQUIRE(tp.filamentColor(1) == vcl::Color::Blue);
+        REQUIRE(tp.filamentColor(2, vcl::Color::Black) == vcl::Color::Black);
+
+        const uint32_t l0 = tp.beginLayer(0.2f, 0.2f);
+        REQUIRE(l0 == 0);
+
+        vcl::Toolpathf::Segment s0;
+        s0.p0         = vcl::Point3f(0.0f, 0.0f, 0.2f);
+        s0.p1         = vcl::Point3f(10.0f, 0.0f, 0.2f);
+        s0.width      = 0.42f;
+        s0.height     = 0.20f;
+        s0.feedrate   = 3000.0f;
+        s0.layerIndex = l0;
+        s0.feature    = vcl::Toolpathf::FeatureType::OUTER_WALL;
+        s0.filamentId = 0;
+
+        vcl::Toolpathf::Segment s1;
+        s1.p0         = vcl::Point3f(10.0f, 0.0f, 0.2f);
+        s1.p1         = vcl::Point3f(10.0f, 5.0f, 0.2f);
+        s1.layerIndex = l0;
+        s1.feature    = vcl::Toolpathf::FeatureType::TRAVEL;
+
+        tp.pushSegment(s0);
+        tp.pushSegment(s1);
+
+        const uint32_t l1 = tp.beginLayer(0.4f, 0.2f);
+        REQUIRE(l1 == 1);
+
+        vcl::Toolpathf::Segment s2;
+        s2.p0         = vcl::Point3f(0.0f, 0.0f, 0.4f);
+        s2.p1         = vcl::Point3f(0.0f, 4.0f, 0.4f);
+        s2.layerIndex = l1;
+        s2.feature    = vcl::Toolpathf::FeatureType::SPARSE_INFILL;
+        s2.filamentId = 1;
+        s2.isWipe     = true;
+
+        tp.pushSegment(s2);
+        tp.endLayer();
+
+        REQUIRE_FALSE(tp.empty());
+        REQUIRE(tp.segmentCount() == 3);
+        REQUIRE(tp.layerCount() == 2);
+
+        REQUIRE(tp.segment(0).isExtrusion());
+        REQUIRE_FALSE(tp.segment(0).isTravel());
+        REQUIRE(tp.segment(0).length() == 10.0f);
+        REQUIRE(tp.segment(1).isTravel());
+        REQUIRE_FALSE(tp.segment(1).isExtrusion());
+
+        REQUIRE(tp.layer(0).firstSegment == 0);
+        REQUIRE(tp.layer(0).segmentCount == 2);
+        REQUIRE(tp.layer(1).firstSegment == 2);
+        REQUIRE(tp.layer(1).segmentCount == 1);
+
+        auto layer0Segs = tp.layerSegments(0);
+        auto layer1Segs = tp.layerSegments(1);
+        REQUIRE(layer0Segs.size() == 2);
+        REQUIRE(layer0Segs[0] == s0);
+        REQUIRE(layer0Segs[1] == s1);
+        REQUIRE(layer1Segs.size() == 1);
+        REQUIRE(layer1Segs[0] == s2);
+
+        REQUIRE(tp.boundingBox().min() == vcl::Point3f(0.0f, 0.0f, 0.2f));
+        REQUIRE(tp.boundingBox().max() == vcl::Point3f(10.0f, 5.0f, 0.4f));
+
+        // Mutating segments and recomputing bounding box
+        tp.segment(2).p1 = vcl::Point3f(0.0f, 8.0f, 1.0f);
+        tp.recomputeBoundingBox();
+        REQUIRE(tp.boundingBox().max() == vcl::Point3f(10.0f, 8.0f, 1.0f));
+
+        // Cast to double
+        vcl::Toolpathd tpd = tp.cast<double>();
+        REQUIRE(tpd.segmentCount() == 3);
+        REQUIRE(tpd.layerCount() == 2);
+        REQUIRE(tpd.filamentCount() == 2);
+        REQUIRE(
+            tpd.segment(0).p1 ==
+            vcl::Point3d(10.0, 0.0, static_cast<double>(0.2f)));
+        REQUIRE(
+            tpd.segment(2).feature ==
+            vcl::Toolpathd::FeatureType::SPARSE_INFILL);
+        REQUIRE(tpd.segment(2).isWipe == true);
+        REQUIRE(tpd.filament(1).type == "PETG");
+        REQUIRE(tpd.boundingBox().max() == vcl::Point3d(10.0, 8.0, 1.0));
+
+        // Clear
+        tp.clear();
+        REQUIRE(tp.empty());
+        REQUIRE(tp.layerCount() == 0);
+        REQUIRE(tp.filamentCount() == 0);
+        REQUIRE(tp.boundingBox().isNull());
+    }
+}
