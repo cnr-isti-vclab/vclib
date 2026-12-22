@@ -14,6 +14,8 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS "include/vclib/render/*.h")
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "src/vclib/render/*.cpp")
 
 file(GLOB_RECURSE ASSETS CONFIGURE_DEPENDS "assets/*")
+# the licenses of the assets are not embedded in the library
+list(FILTER ASSETS EXCLUDE REGEX "\\.(md|txt)$")
 
 if(TARGET vclib-3rd-qt)
     file(GLOB_RECURSE RESOURCES CONFIGURE_DEPENDS "assets/*.qrc")
@@ -286,6 +288,13 @@ if(VCLIB_INSTALL_MODULE_RENDER)
     install(
         DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/include/vclib
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/
+    )
+
+    install(
+        FILES
+            assets/fonts/README.md
+            assets/fonts/LICENSE-Apache-2.0.txt
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/licenses/vclib/fonts
     )
 
     install(

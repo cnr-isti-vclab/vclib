@@ -24,10 +24,15 @@ namespace vcl {
  */
 struct DrawObjectSettingsBGFX
 {
-    /**< @brief The object ID to assign to the object. */
+    /** @brief The object ID to assign to the object. */
     ushort objectId = 0;
 
-    /**< @brief The view ID on which to draw the object. */
+    /**
+     * @brief The view ID on which to draw the object.
+     *
+     * It must be set: the default is Context::RESOURCE_VIEW_ID, the view
+     * reserved for the generation of GPU resources.
+     */
     uint viewId = 0;
 
     RenderMode renderMode = RenderMode::CLASSIC;

@@ -37,8 +37,6 @@ class MeshRenderVectors : public MeshRenderData
     std::vector<uint32_t> mTris;
     std::vector<float>    mTNormals;
     std::vector<uint32_t> mTColors;
-    std::vector<uint32_t> mVTexIds;
-    std::vector<uint32_t> mWTexIds;
 
     std::vector<uint32_t> mEdges;
     std::vector<float>    mENormals;
@@ -71,8 +69,6 @@ public:
         swap(mTris, other.mTris);
         swap(mTNormals, other.mTNormals);
         swap(mTColors, other.mTColors);
-        swap(mVTexIds, other.mVTexIds);
-        swap(mWTexIds, other.mWTexIds);
         swap(mEdges, other.mEdges);
         swap(mENormals, other.mENormals);
         swap(mEColors, other.mEColors);
@@ -159,25 +155,11 @@ public:
         return mVTexCoords.data();
     }
 
-    const uint32_t* vertexTextureIDsBufferData() const
-    {
-        if (mVTexIds.empty())
-            return nullptr;
-        return mVTexIds.data();
-    }
-
     const float* wedgeTexCoordsBufferData() const
     {
         if (mWTexCoords.empty())
             return nullptr;
         return mWTexCoords.data();
-    }
-
-    const uint32_t* wedgeTextureIDsBufferData() const
-    {
-        if (mWTexIds.empty())
-            return nullptr;
-        return mWTexIds.data();
     }
 
     const float* edgeNormalBufferData() const
@@ -267,26 +249,6 @@ private:
         mTColors.resize(nt);
 
         Base::fillTriangleColors(mesh, mTColors.data(), Color::Format::ABGR);
-    }
-
-    void setVertexMaterialIndicesBuffer(const MeshType& mesh) // override
-    {
-        if (mesh.isVertexMaterialIndexAvailable()) {
-            uint nt = Base::numTris();
-
-            mVTexIds.resize(nt);
-
-            Base::fillVertexMaterialIndices(mesh, mVTexIds.data());
-        }
-    }
-
-    void setFaceMaterialIndicesBuffer(const MeshType& mesh) // override
-    {
-        uint nt = Base::numTris();
-
-        mWTexIds.resize(nt);
-
-        Base::fillFaceMaterialIndices(mesh, mWTexIds.data());
     }
 
     void setEdgeIndicesBuffer(const MeshType& mesh) // override

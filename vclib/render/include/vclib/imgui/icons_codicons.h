@@ -8,7 +8,8 @@
 #ifndef VCL_IMGUI_ICONS_CODICONS_H
 #define VCL_IMGUI_ICONS_CODICONS_H
 
-// VS Code Codicons (https://github.com/microsoft/vscode-codicons, MIT License)
+// Icons of the Visual Studio Code Codicons font, by Microsoft, licensed under
+// CC BY 4.0 (https://github.com/microsoft/vscode-codicons)
 #define ICON_MIN_CI 0xea60
 #define ICON_MAX_CI 0xec33
 

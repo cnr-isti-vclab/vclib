@@ -7,8 +7,6 @@
 
 #include <vclib/opengl2/shared_context.h>
 
-#include <atomic>
-
 #ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/detail/context_restorer.h>
@@ -22,6 +20,8 @@
 #include <QOpenGLContext>
 #include <QThread>
 #endif
+
+#include <atomic>
 
 namespace vcl {
 
