@@ -2,7 +2,7 @@
 
 The library can be used both as a C++ library and as a Python library.
 
-> **WARNING - License Disclaimer:** While VCLib is licensed under the MPL2 license, please note that when using the `External` module or the `IO` module of `Core`, you are implicitly accepting the licenses of the underlying external third-party libraries, which may differ from MPL2.
+> **WARNING - License Disclaimer:** While VCLib is licensed under the MPL2 license, please note that when using the `External` module or the `IO` module of `Core`, you are implicitly accepting the licenses of the underlying external third-party libraries, which may differ from MPL2. The third-party code that is part of the VCLib sources is listed, with its licenses, at the end of this page.
 
 ## C++
 
@@ -168,3 +168,21 @@ If you enable the External module, you must install the following dependencies o
 ## Python
 
 WORK IN PROGRESS
+
+## Third-party Code
+
+The sources of VCLib include the following third-party code, under its own licenses. The notices are in the files or in the folders of each one.
+
+| Module | Code | License |
+| --- | --- | --- |
+| Core | [Eigen](https://eigen.tuxfamily.org) | MPL2 |
+| Core | [earcut.hpp](https://github.com/mapbox/earcut.hpp) | ISC |
+| Core | [poolSTL](https://github.com/alugowski/poolSTL) | BSD 2-Clause, MIT or Boost 1.0 |
+| Core | [MikkTSpace](https://github.com/mmikk/MikkTSpace), by Morten S. Mikkelsen, modified to be header-only | zlib |
+| Render | Text and ImGui rendering of [bgfx](https://github.com/bkaradzic/bgfx), modified | BSD 2-Clause |
+| Render | [UTF-8 decoder](http://bjoern.hoehrmann.de/utf-8/decoder/dfa/), by Bjoern Hoehrmann | MIT |
+| Render | sdf, by Mikko Mononen and Stefan Gustavson | MIT |
+| Render | [IconFontCppHeaders](https://github.com/juliettef/IconFontCppHeaders) | MIT |
+| Render | [Qt-RangeSlider](https://github.com/ThisIsClark/Qt-RangeSlider), adapted | MIT |
+| Render | Roboto and Droid Sans fonts | Apache 2.0 |
+| Render | [Visual Studio Code Codicons](https://github.com/microsoft/vscode-codicons) font | CC BY 4.0 |
