@@ -18,8 +18,8 @@
 #include <cstddef>
 #include <ranges>
 
-// Buffers of the Lines, Points and ScreenSpacePoints primitives, built from
-// ranges.
+// Buffers of the Lines, Points, ScreenSpaceLines and ScreenSpacePoints
+// primitives, built from ranges.
 namespace vcl::detail {
 
 // The vertex-pulling shaders of these primitives read their vertex buffers as

@@ -9,6 +9,7 @@
 #define VCL_BGFX_SCREENSPACE_PRIMITIVES_SCREENSPACE_LINES_H
 
 #include <vclib/bgfx/buffers.h>
+#include <vclib/bgfx/primitives/detail/buffers.h>
 
 namespace vcl {
 
@@ -176,34 +177,32 @@ public:
     requires Point2Concept<std::ranges::range_value_t<R>>
     void setVertices(R&& verts)
     {
-        mVerPosCount = std::ranges::size(verts);
-
-        // Move to the nearest multiple of 2 to ensure we have complete line
-        // pairs
-        uint nv = mVerPosCount + (mVerPosCount % 2);
-
-        VertexBuffer vertBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<float>(nv * 2);
-
-        size_t i = 0;
-        for (const auto& v : verts) {
-            buffer[i * 2 + 0] = v.x();
-            buffer[i * 2 + 1] = v.y();
-            ++i;
-        }
-
-        // Use createForCompute to enable SSBO binding for vertex pulling
-        vertBuff.create(
-            buffer,
-            nv,
-            bgfx::Attrib::Position,
-            2,
-            PrimitiveType::FLOAT,
-            releaseFn);
-        mVertexPositions.setOwned(std::move(vertBuff));
-        mIsUpdateProgramNeeded = true;
+        setVertices(
+            std::ranges::size(verts),
+            detail::pointVertexBuffer(verts, bgfx::Attrib::Position));
     }
+
+    /**
+     * @brief Sets vertex positions by referencing an existing VertexBuffer.
+     *
+     * @param[in] vertexCount: Number of vertices in the VertexBuffer.
+     * @param[in] verts: VertexBuffer containing vertex positions.
+     * Expected layout: an array of `float` with 2 components per vertex (x, y),
+     * stored as consecutive floats: [x0, y0, x1, y1, ..., xn-1, yn-1].
+     *
+     * @note The buffer must remain valid for the lifetime of this object.
+     */
+    void setVertices(uint vertexCount, const VertexBuffer& verts);
+
+    /**
+     * @brief Sets vertex positions by taking ownership of an existing
+     * VertexBuffer.
+     *
+     * @param[in] vertexCount: Number of vertices in the VertexBuffer.
+     * @param[in] verts: VertexBuffer to move into this object, with the layout
+     * described in setVertices(uint, const VertexBuffer&).
+     */
+    void setVertices(uint vertexCount, VertexBuffer&& verts);
 
     /**
      * @brief Sets line indices from a range of unsigned integers.
@@ -222,99 +221,9 @@ public:
     requires std::integral<std::ranges::range_value_t<R>>
     void setIndices(R&& indices)
     {
-        mIndexCount = std::ranges::size(indices);
-
-        IndexBuffer indexBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<uint>(mIndexCount);
-
-        size_t i = 0;
-        for (const auto& idx : indices) {
-            buffer[i] = idx;
-            ++i;
-        }
-
-        indexBuff.create(buffer, mIndexCount, releaseFn);
-
-        mIndices.setOwned(std::move(indexBuff));
-        mIsUpdateProgramNeeded = true;
+        setIndices(
+            std::ranges::size(indices), detail::uintIndexBuffer(indices));
     }
-
-    /**
-     * @brief Sets per-vertex colors from a range of Color elements.
-     *
-     * @tparam R: Range whose value type satisfies ColorConcept.
-     * @param[in] vertColors Range of Color objects. Must have exactly
-     * the lineCoordsSize() size (one color per vertex). Each color is converted
-     * to ABGR format (uint).
-     */
-    template<Range R>
-    requires ColorConcept<std::ranges::range_value_t<R>>
-    void setVertexColors(R&& vertColors)
-    {
-        mVerColCount = std::ranges::size(vertColors);
-
-        VertexBuffer vColsBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<uint>(
-                std::ranges::size(vertColors));
-
-        uint i = 0;
-        for (const auto& c : vertColors) {
-            buffer[i] = c.abgr();
-            ++i;
-        }
-
-        // Use createForCompute to enable SSBO binding for vertex pulling
-        vColsBuff.create(
-            buffer,
-            mVerPosCount,
-            bgfx::Attrib::Color0,
-            4,
-            PrimitiveType::UCHAR,
-            true,
-            releaseFn);
-        mVertexColors.setOwned(std::move(vColsBuff));
-        mIsUpdateProgramNeeded = true;
-    }
-
-    template<Range R>
-    requires ColorConcept<std::ranges::range_value_t<R>>
-    void setLineColors(R&& linColors)
-    {
-        mLineColorCount = std::ranges::size(linColors);
-
-        IndexBuffer lColsBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<uint>(
-                std::ranges::size(linColors));
-
-        uint i = 0;
-        for (const auto& c : linColors) {
-            buffer[i] = c.abgr();
-            ++i;
-        }
-
-        lColsBuff.create(buffer, mLineColorCount, releaseFn);
-        mLineColors.setOwned(std::move(lColsBuff));
-        mIsUpdateProgramNeeded = true;
-    }
-
-    /**
-     * @brief Sets vertex positions by referencing an existing VertexBuffer.
-     *
-     * If no indices are set, the interpretation depends on the topology:
-     * - For LINES topology, each pair of vertices defines one line segment.
-     * - For LINE_STRIP topology, each vertex after the first forms a line
-     *   segment with the previous vertex.
-     *
-     * @param[in] vertexCount: Number of coordinate pairs (each line uses 2
-     * points).
-     * @param[in] verts: VertexBuffer containing vertex positions.
-     *
-     * @note The buffer must remain valid for the lifetime of this object.
-     */
-    void setVertices(uint vertexCount, const VertexBuffer& verts);
 
     /**
      * @brief Sets line indices by referencing an existing IndexBuffer.
@@ -331,6 +240,33 @@ public:
     void setIndices(uint indexCount, const IndexBuffer& indices);
 
     /**
+     * @brief Sets line indices by taking ownership of an existing IndexBuffer.
+     *
+     * @param[in] indexCount: Number of indices in the IndexBuffer.
+     * @param[in] indices: IndexBuffer to move into this object.
+     */
+    void setIndices(uint indexCount, IndexBuffer&& indices);
+
+    /**
+     * @brief Sets per-vertex colors from a range of Color elements.
+     *
+     * @tparam R: Range whose value type satisfies ColorConcept.
+     * @param[in] vertColors: Range of Color objects. Must have exactly
+     * the vertexCount() size. Each color is converted to ABGR format (uint).
+     *
+     * @note This creates an owned buffer copy. The original range is not
+     * referenced.
+     */
+    template<Range R>
+    requires ColorConcept<std::ranges::range_value_t<R>>
+    void setVertexColors(R&& vertColors)
+    {
+        setVertexColors(
+            std::ranges::size(vertColors),
+            detail::colorVertexBuffer(vertColors));
+    }
+
+    /**
      * @brief Sets per-vertex colors by referencing an existing VertexBuffer.
      *
      * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
@@ -343,6 +279,34 @@ public:
     void setVertexColors(uint vColsCount, const VertexBuffer& vertexColors);
 
     /**
+     * @brief Sets per-vertex colors by taking ownership of an existing
+     * VertexBuffer.
+     *
+     * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
+     * @param[in] vertexColors: VertexBuffer to move into this object, with the
+     * layout described in setVertexColors(uint, const VertexBuffer&).
+     */
+    void setVertexColors(uint vColsCount, VertexBuffer&& vertexColors);
+
+    /**
+     * @brief Sets per-line colors from a range of Color elements.
+     *
+     * @tparam R: Range whose value type satisfies ColorConcept.
+     * @param[in] linColors: Range of Color objects. Must have exactly
+     * the linesCount() size. Each color is converted to ABGR format (uint).
+     *
+     * @note This creates an owned buffer copy. The original range is not
+     * referenced.
+     */
+    template<Range R>
+    requires ColorConcept<std::ranges::range_value_t<R>>
+    void setLineColors(R&& linColors)
+    {
+        setLineColors(
+            std::ranges::size(linColors), detail::colorIndexBuffer(linColors));
+    }
+
+    /**
      * @brief Sets per-line colors by referencing an existing IndexBuffer.
      *
      * @param[in] lColorCount: Number of line colors in the IndexBuffer.
@@ -353,6 +317,15 @@ public:
      * @note The buffer must remain valid for the lifetime of this object.
      */
     void setLineColors(uint lColorCount, const IndexBuffer& lineColors);
+
+    /**
+     * @brief Sets per-line colors by taking ownership of an existing
+     * IndexBuffer.
+     *
+     * @param[in] lColorCount: Number of line colors in the IndexBuffer.
+     * @param[in] lineColors: IndexBuffer to move into this object.
+     */
+    void setLineColors(uint lColorCount, IndexBuffer&& lineColors);
 
     /**
      * @brief Sets the width of line segments (in screen-space pixels).
