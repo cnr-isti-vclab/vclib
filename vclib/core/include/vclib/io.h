@@ -12,6 +12,7 @@
 #include "io/file_format.h"
 #include "io/file_info.h"
 #include "io/file_type.h"
+#include "io/gcode.h"
 #include "io/image.h"
 #include "io/mesh.h"
 
