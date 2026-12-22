@@ -290,14 +290,18 @@ private:
                 mMRS.isSurface(MRI::Surface::SHADING_SMOOTH) ||
                 mMRS.isSurface(MRI::Surface::SHADING_NORMAL_MAP);
 
-            // Old fashioned and slow rendering, for the attributes that are not
-            // per vertex: sets the attributes of each triangle and of each of
-            // its vertices, with the normals that the shading needs (the mesh
-            // may not have the others).
-            auto drawTriangles = [&](auto&& setTriangle, auto&& setVertex) {
-                for (uint tid = 0; tid < nt; ++tid) {
+            // Old fashioned rendering, for the attributes that are not per
+            // vertex: sets the attributes of each triangle and of each of its
+            // vertices, with the normals that the shading needs (the mesh may
+            // not have the others). A single glBegin() for all the triangles is
+            // much faster than one for each of them.
+            auto drawTriangles = [&](uint   first,
+                                     uint   count,
+                                     auto&& setTriangle,
+                                     auto&& setVertex) {
+                glBegin(GL_TRIANGLES);
+                for (uint tid = first; tid < first + count; ++tid) {
                     setTriangle(tid);
-                    glBegin(GL_TRIANGLES);
                     for (uint i = 0; i < 3; ++i) {
                         const uint vid = triangles[tid * 3 + i];
                         setVertex(vid);
@@ -307,8 +311,8 @@ private:
                             glNormal3fv(vertexNormals + vid * 3);
                         glVertex3fv(positions + vid * 3);
                     }
-                    glEnd();
                 }
+                glEnd();
             };
             auto nothing = [](uint) {};
 
@@ -318,6 +322,8 @@ private:
 
             if (mMRS.isSurface(MRI::Surface::COLOR_FACE)) {
                 drawTriangles(
+                    0,
+                    nt,
                     [&](uint tid) {
                         glColor4ubv((const GLubyte*) (triangleColors + tid));
                     },
@@ -326,23 +332,23 @@ private:
             else if (
                 mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX) ||
                 mMRS.isSurface(MRI::Surface::COLOR_WEDGE_TEX)) {
-                const bool perVertex =
-                    mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX);
                 const float* texCoords =
-                    perVertex ? vertTexCoords : wedgTexCoords;
-                // without material indices the triangles have no material
-                const uint32_t* materialIds =
-                    perVertex ? mMRD.vertexTextureIDsBufferData() :
-                                mMRD.wedgeTextureIDsBufferData();
+                    mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX) ?
+                        vertTexCoords :
+                        wedgTexCoords;
 
                 bindTextures();
                 glEnable(GL_TEXTURE_2D);
-                drawTriangles(
-                    [&](uint tid) {
-                        bindMaterial(
-                            materialIds ? materialIds[tid] : USHORT_NULL);
-                    },
-                    [&](uint vid) { glTexCoord2fv(texCoords + vid * 2); });
+                // the triangles are sorted by material
+                for (uint i = 0; i < mMRD.triangleChunksNumber(); ++i) {
+                    const auto chunk = mMRD.triangleChunk(i);
+                    bindMaterial(mMRD.materialIndex(mMRS, i));
+                    drawTriangles(
+                        chunk.startIndex,
+                        chunk.indexCount,
+                        nothing,
+                        [&](uint vid) { glTexCoord2fv(texCoords + vid * 2); });
+                }
                 glBindTexture(GL_TEXTURE_2D, 0);
                 glDisable(GL_TEXTURE_2D);
             }
@@ -355,7 +361,7 @@ private:
                     glColor4ubv((const GLubyte*) mMRS.surfaceUserColorData());
 
                 if (flat) {
-                    drawTriangles(nothing, [&](uint vid) {
+                    drawTriangles(0, nt, nothing, [&](uint vid) {
                         if (perVertex)
                             glColor4ubv((const GLubyte*) (vertexColors + vid));
                     });
