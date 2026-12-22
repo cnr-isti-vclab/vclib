@@ -249,9 +249,10 @@ public:
      * @brief Sets point positions by referencing an existing VertexBuffer.
      *
      * @param[in] vertexCount: Number of points in the VertexBuffer.
-     * @param[in] verts: VertexBuffer containing point positions. Expected
-     * layout: an array of `float` with 3 components per point (x, y, z),
-     * padded to a multiple of 4 points.
+     * @param[in] verts: VertexBuffer containing point positions.
+     * Expected layout: an array of `float` with 3 components per point (x, y,
+     * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
+     * yn-1, zn-1], padded to a multiple of 4 points.
      *
      * @note The buffer must remain valid for the lifetime of this object.
      */
@@ -294,7 +295,8 @@ public:
      * @param[in] vNorCount: Number of normals in the VertexBuffer.
      * @param[in] vertNormals: VertexBuffer containing per-point normals.
      * Expected layout: an array of `float` with 3 components per normal (x, y,
-     * z), padded to a multiple of 4 normals.
+     * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
+     * yn-1, zn-1], padded to a multiple of 4 normals.
      *
      * @note The buffer must remain valid for the lifetime of this object.
      */
