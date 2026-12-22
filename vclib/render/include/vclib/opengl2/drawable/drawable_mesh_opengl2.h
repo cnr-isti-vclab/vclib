@@ -444,7 +444,6 @@ private:
             else if (mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX)) {
                 bindTextures();
                 // without material indices the triangles have no material
-                // (as in bgfx): they are drawn untextured
                 const uint32_t* texIds = mMRD.vertexTextureIDsBufferData();
                 glEnable(GL_TEXTURE_2D);
                 glShadeModel(GL_SMOOTH);
@@ -457,14 +456,8 @@ private:
                     int  vid0_ptr = 3 * vid0;
                     int  vid1_ptr = 3 * vid1;
                     int  vid2_ptr = 3 * vid2;
-                    auto texIdx   = texIds ? texIds[tid] : USHORT_NULL;
-                    uint texture =
-                        (texIdx != USHORT_NULL && texIdx < mTextID.size()) ?
-                            mTextID[texIdx] :
-                            0;
-                    glBindTexture(GL_TEXTURE_2D, texture);
+                    bindMaterial(texIds ? texIds[tid] : USHORT_NULL);
                     glBegin(GL_TRIANGLES);
-                    glColor4f(1, 1, 1, 1);
                     glTexCoord2f(
                         vertTexCoords[vid0 * 2 + 0],
                         vertTexCoords[vid0 * 2 + 1]);
@@ -488,7 +481,6 @@ private:
             else if (mMRS.isSurface(MRI::Surface::COLOR_WEDGE_TEX)) {
                 bindTextures();
                 // without material indices the triangles have no material
-                // (as in bgfx): they are drawn untextured
                 const uint32_t* texIds = mMRD.wedgeTextureIDsBufferData();
                 glEnable(GL_TEXTURE_2D);
                 int n_tris = nt;
@@ -500,14 +492,8 @@ private:
                     int  vid0_ptr = 3 * vid0;
                     int  vid1_ptr = 3 * vid1;
                     int  vid2_ptr = 3 * vid2;
-                    auto texIdx   = texIds ? texIds[tid] : USHORT_NULL;
-                    uint texture =
-                        (texIdx != USHORT_NULL && texIdx < mTextID.size()) ?
-                            mTextID[texIdx] :
-                            0;
-                    glBindTexture(GL_TEXTURE_2D, texture);
+                    bindMaterial(texIds ? texIds[tid] : USHORT_NULL);
                     glBegin(GL_TRIANGLES);
-                    glColor4f(1, 1, 1, 1);
                     glTexCoord2f(
                         wedgTexCoords[vid0 * 2 + 0],
                         wedgTexCoords[vid0 * 2 + 1]);
@@ -575,7 +561,7 @@ private:
                 const auto& texture =
                     MeshType::material(i).baseColorTextureDescriptor();
 
-                // a material without a texture is drawn untextured
+                // a material without a texture, see bindMaterial()
                 if (texture.isNull())
                     continue;
 
@@ -617,6 +603,24 @@ private:
                     GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             }
         }
+    }
+
+    // Binds the texture of a material. As in bgfx, a material without a texture
+    // is drawn with its base color, and the triangles without a material (or
+    // with a material added after the last update) in white.
+    void bindMaterial(uint materialId) const
+    {
+        uint  texture = 0;
+        Color color   = Color::White;
+        if constexpr (HasMaterials<MeshType>) {
+            if (materialId < mTextID.size()) {
+                texture = mTextID[materialId];
+                if (texture == 0)
+                    color = MeshType::material(materialId).baseColor();
+            }
+        }
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glColor4ub(color.red(), color.green(), color.blue(), color.alpha());
     }
 
     // The textures of an application that has been destroyed are gone with

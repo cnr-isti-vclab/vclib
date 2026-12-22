@@ -268,8 +268,8 @@ int checkTexturesWithoutMaterialIndices(int& argc, char** argv)
     return 0;
 }
 
-// A material without a texture is drawn untextured; the checkerboard is only
-// for the textures that cannot be loaded.
+// A material without a texture is drawn with its base color; the checkerboard
+// is only for the textures that cannot be loaded.
 int checkMaterialsWithoutTexture(int& argc, char** argv)
 {
     vcl::glfw::Application app(argc, argv);
@@ -287,6 +287,25 @@ int checkMaterialsWithoutTexture(int& argc, char** argv)
         names[1] != 0 || textureSize(names[2]) != TextureSize(512, 512)) {
         std::cerr << "Wrong textures for the materials of a mesh with a "
                      "texture, without it, and with a missing one\n";
+        return 1;
+    }
+
+    // the color set for the last triangle drawn
+    const vcl::Color baseColor(255, 128, 0);
+    mesh.material(0).baseColorTextureDescriptor() = vcl::TextureDescriptor();
+    mesh.material(0).baseColor()                  = baseColor;
+    mesh.updateBuffers({vcl::MeshRenderInfo::Buffers::TEXTURES});
+    mesh.draw();
+    vcl::Point4f drawn;
+    glGetFloatv(GL_CURRENT_COLOR, drawn.data());
+    const vcl::Point4f expected(
+        baseColor.redF(),
+        baseColor.greenF(),
+        baseColor.blueF(),
+        baseColor.alphaF());
+    if ((drawn - expected).norm() > 0.01f) {
+        std::cerr << "A material without a texture was not drawn with its base "
+                     "color\n";
         return 1;
     }
     return 0;

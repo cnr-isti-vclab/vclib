@@ -7,6 +7,7 @@
 
 $input v_position, v_normal, v_tangent, v_color, v_texcoord0, v_texcoord1
 
+#include <vclib/bgfx/drawable/drawable_mesh/material_uniforms.sh>
 #include <vclib/bgfx/drawable/drawable_mesh/mesh_data_uniforms.sh>
 #include <vclib/bgfx/drawable/drawable_mesh/render_settings_uniforms.sh>
 #include <vclib/bgfx/drawable/drawable_mesh/texture_uniforms.sh>
@@ -103,17 +104,18 @@ void main()
 #ifdef SURFACE_COLOR_FACE
     color = uintABGRToVec4Color(rawLoadUint(primitiveColors, primitiveID));
 #endif
+    // the materials without a texture are drawn with their base color
 #ifdef SURFACE_COLOR_TEX_VERTEX
     if (isBaseColorTextureAvailable())
         color = baseColorTex(v_texcoord0);
     else
-        color = vec4(0.0, 0.0, 0.0, 1.0);
+        color = u_baseColorFactor;
 #endif
 #ifdef SURFACE_COLOR_TEX_WEDGE
     if (isBaseColorTextureAvailable())
         color = baseColorTex(v_texcoord1);
     else
-        color = vec4(0.0, 0.0, 0.0, 1.0);
+        color = u_baseColorFactor;
 #endif
 
     color = light * color + vec4(specular, 0);
