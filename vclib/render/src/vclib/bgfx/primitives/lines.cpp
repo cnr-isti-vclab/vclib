@@ -15,9 +15,9 @@
 
 namespace vcl {
 
-Lines::Lines(const uint vertexCount, const VertexBuffer& verts)
+Lines::Lines(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts) :
+        mVerPosCount(vertexCount), mVertexPositions(std::move(verts))
 {
-    setVertices(vertexCount, verts);
 }
 
 void Lines::setVertices(uint vertexCount, const VertexBuffer& verts)

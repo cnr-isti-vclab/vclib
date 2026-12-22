@@ -14,10 +14,10 @@
 namespace vcl {
 
 ScreenSpaceLines::ScreenSpaceLines(
-    const uint          vertexCount,
-    const VertexBuffer& verts)
+    uint                           vertexCount,
+    OwnedOrRefBuffer<VertexBuffer> verts) :
+        mVerPosCount(vertexCount), mVertexPositions(std::move(verts))
 {
-    setVertices(vertexCount, verts);
 }
 
 void ScreenSpaceLines::setVertices(uint vertexCount, const VertexBuffer& verts)

@@ -22,8 +22,6 @@ namespace vcl {
  */
 class ScreenSpacePoints
 {
-    inline static const VertexBuffer NULL_VERTEX_BUFFER;
-
 public:
     /**
      * @brief Specifies how point colors are determined during rendering.
@@ -87,10 +85,22 @@ public:
         }
     }
 
+    /**
+     * @brief Constructs a point set from existing VertexBuffers.
+     *
+     * @param[in] vertexCount: Number of points.
+     * @param[in] verts: VertexBuffer containing point positions, with the
+     * layout described in setVertices(uint, const VertexBuffer&).
+     * @param[in] vertColors: Optional VertexBuffer containing per-point colors,
+     * with the layout described in setVertexColors(uint, const VertexBuffer&).
+     *
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
+     */
     ScreenSpacePoints(
-        const uint          vertexCount,
-        const VertexBuffer& verts,
-        const VertexBuffer& vertColors = NULL_VERTEX_BUFFER);
+        uint                           vertexCount,
+        OwnedOrRefBuffer<VertexBuffer> verts,
+        OwnedOrRefBuffer<VertexBuffer> vertColors = {});
 
     /**
      * @brief Returns the width of point splats.

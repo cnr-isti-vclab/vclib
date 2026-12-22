@@ -13,27 +13,15 @@
 
 namespace vcl {
 
-/**
- * @brief Constructs a point set by referencing existing VertexBuffers.
- *
- * @param[in] vertexCount: Number of points.
- * @param[in] verts: VertexBuffer containing point positions.
- * Expected layout: an array of `float` with 2 components per point (x, y),
- * stored as consecutive floats: [x0, y0, x1, y1, ..., xn-1, yn-1]. The
- * buffer must remain valid for the lifetime of this object.
- * @param[in] vertColors: Optional VertexBuffer containing per-point
- * colors. Expected layout: an array of `uint` with 4 channels per color in
- * ABGR order (A, B, G, R packed as a single 32-bit integer). The buffer
- * must remain valid for the lifetime of this object.
- */
 ScreenSpacePoints::ScreenSpacePoints(
-    const uint          vertexCount,
-    const VertexBuffer& verts,
-    const VertexBuffer& vertColors)
+    uint                           vertexCount,
+    OwnedOrRefBuffer<VertexBuffer> verts,
+    OwnedOrRefBuffer<VertexBuffer> vertColors) :
+        mVerPosCount(vertexCount), mVertexPositions(std::move(verts))
 {
-    setVertices(vertexCount, verts);
     if (vertColors.isValid()) {
-        setVertexColors(vertexCount, vertColors);
+        mVerColCount  = vertexCount;
+        mVertexColors = std::move(vertColors);
     }
 }
 

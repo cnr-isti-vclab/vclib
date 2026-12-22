@@ -125,7 +125,17 @@ public:
         setVertices(verts);
     }
 
-    Lines(const uint vertexCount, const VertexBuffer& verts);
+    /**
+     * @brief Constructs a line set from an existing VertexBuffer.
+     *
+     * @param[in] vertexCount: Number of vertices.
+     * @param[in] verts: VertexBuffer containing vertex positions, with the
+     * layout described in setVertices(uint, const VertexBuffer&).
+     *
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
+     */
+    Lines(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts);
 
     /**
      * @brief Returns the width of line segments.
