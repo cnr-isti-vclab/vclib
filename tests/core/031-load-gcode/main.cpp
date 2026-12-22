@@ -11,8 +11,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <sstream>
 #include <string>
 
@@ -342,5 +344,146 @@ TEST_CASE("Load Bambu Studio / PrusaSlicer metadata and multi-filament", "[io][g
         REQUIRE(tp.segment(1).feature == vcl::Toolpathf::FeatureType::BRIDGE);
         REQUIRE(tp.filamentCount() == 1);
         REQUIRE(tp.filament(0).color == vcl::Color(0x11, 0x22, 0x33, 255));
+    }
+}
+
+TEST_CASE("Load G-code G2/G3 circular arcs", "[io][gcode]")
+{
+    SECTION("Quarter circle CCW (G3) and CW (G2) with I/J")
+    {
+        std::istringstream ss(
+            "G90\n"
+            "M83\n"
+            "; FEATURE: Outer wall\n"
+            "G0 X10 Y0 Z0.2\n"
+            "G3 X0 Y10 I-10 J0 E1.0 F1800\n"
+            "G2 X10 Y0 I0 J-10 E1.0\n");
+
+        vcl::GCodeLoadSettings settings;
+        settings.arcTessellationLength = 0.5f;
+
+        vcl::Toolpathd tp = vcl::loadGCode<vcl::Toolpathd>(ss, settings);
+
+        REQUIRE(tp.layerCount() == 1);
+        REQUIRE(tp.segmentCount() > 10);
+
+        // First half: CCW from (10, 0) to (0, 10) around (0, 0)
+        // Second half: CW from (0, 10) back to (10, 0) around (0, 0)
+        REQUIRE(tp.segment(0).p0 == vcl::Point3d(10.0, 0.0, 0.2));
+        REQUIRE(
+            tp.segment(tp.segmentCount() - 1).p1 ==
+            vcl::Point3d(10.0, 0.0, 0.2));
+
+        double totalLen = 0.0;
+        for (const auto& seg : tp.segments()) {
+            REQUIRE(seg.feature == vcl::Toolpathd::FeatureType::OUTER_WALL);
+            REQUIRE(seg.p0.z() == Catch::Approx(0.2));
+            REQUIRE(seg.p1.z() == Catch::Approx(0.2));
+            // Every endpoint must lie on the circle of radius 10 centered at (0,0)
+            REQUIRE(std::hypot(seg.p0.x(), seg.p0.y()) == Catch::Approx(10.0).margin(1e-6));
+            REQUIRE(std::hypot(seg.p1.x(), seg.p1.y()) == Catch::Approx(10.0).margin(1e-6));
+            // Both arcs stay in the first quadrant (x >= 0, y >= 0)
+            REQUIRE(seg.p1.x() >= -1e-6);
+            REQUIRE(seg.p1.y() >= -1e-6);
+            totalLen += seg.length();
+        }
+        // Total length of two quarter-circles of radius 10 is pi * 10
+        REQUIRE(totalLen == Catch::Approx(std::numbers::pi * 10.0).epsilon(0.01));
+    }
+
+    SECTION("Full circle (p0 == p1) and helical multi-turn spiral (P parameter)")
+    {
+        std::istringstream ss(
+            "G90\n"
+            "M83\n"
+            "G0 X5 Y0 Z0.2\n"
+            "G3 I-5 J0 E2.0\n"
+            "G91\n"
+            "G3 Z0.4 I1.217 J0 P2 F60000\n"
+            "G90\n"
+            "G1 X10 Y0 E0.5\n");
+
+        vcl::GCodeLoadSettings settings;
+        settings.arcTessellationLength = 0.25f;
+        settings.includeTravel         = true;
+
+        vcl::Toolpathd tp = vcl::loadGCode<vcl::Toolpathd>(ss, settings);
+
+        double circleLen = 0.0;
+        double spiralXY  = 0.0;
+        double maxSpiralZ = 0.0;
+        for (const auto& seg : tp.segments()) {
+            if (seg.isExtrusion() && seg.p0.z() == Catch::Approx(0.2)) {
+                REQUIRE(
+                    std::hypot(seg.p1.x(), seg.p1.y()) ==
+                    Catch::Approx(5.0).margin(1e-6));
+                circleLen += seg.length();
+            }
+            else if (seg.isTravel() && seg.p0.z() >= 0.2 - 1e-6 &&
+                     seg.p1.z() > seg.p0.z()) {
+                spiralXY += std::hypot(
+                    seg.p1.x() - seg.p0.x(), seg.p1.y() - seg.p0.y());
+                maxSpiralZ = std::max(maxSpiralZ, seg.p1.z());
+            }
+        }
+
+        // Full circle of radius 5 has circumference 2*pi*5
+        REQUIRE(
+            circleLen ==
+            Catch::Approx(2.0 * std::numbers::pi * 5.0).epsilon(0.01));
+        // 2-turn spiral of radius 1.217 has XY length 2 * 2*pi * 1.217
+        REQUIRE(
+            spiralXY ==
+            Catch::Approx(4.0 * std::numbers::pi * 1.217).epsilon(0.02));
+        REQUIRE(maxSpiralZ == Catch::Approx(0.6));
+
+        // Final G1 starts at (5, 0, 0.6) and ends at (10, 0, 0.6)
+        const auto& lastSeg = tp.segment(tp.segmentCount() - 1);
+        REQUIRE(lastSeg.p0.x() == Catch::Approx(5.0));
+        REQUIRE(lastSeg.p0.y() == Catch::Approx(0.0));
+        REQUIRE(lastSeg.p0.z() == Catch::Approx(0.6));
+        REQUIRE(lastSeg.p1.x() == Catch::Approx(10.0));
+        REQUIRE(lastSeg.p1.y() == Catch::Approx(0.0));
+        REQUIRE(lastSeg.p1.z() == Catch::Approx(0.6));
+    }
+
+    SECTION("R-mode arcs (positive minor arc and negative major arc)")
+    {
+        std::istringstream ss(
+            "G90\n"
+            "M83\n"
+            "G0 X10 Y0 Z0.2\n"
+            "G3 X0 Y10 R10 E1.0\n"
+            "G0 X10 Y0 Z0.4\n"
+            "G3 X0 Y10 R-10 E3.0\n");
+
+        vcl::GCodeLoadSettings settings;
+        settings.arcTessellationLength = 0.5f;
+
+        vcl::Toolpathd tp = vcl::loadGCode<vcl::Toolpathd>(ss, settings);
+        REQUIRE(tp.layerCount() == 2);
+
+        double minorLen = 0.0;
+        for (const auto& seg : tp.layerSegments(0)) {
+            REQUIRE(
+                std::hypot(seg.p1.x(), seg.p1.y()) ==
+                Catch::Approx(10.0).margin(1e-6));
+            minorLen += seg.length();
+        }
+        REQUIRE(
+            minorLen ==
+            Catch::Approx(0.5 * std::numbers::pi * 10.0).epsilon(0.01));
+
+        double majorLen = 0.0;
+        for (const auto& seg : tp.layerSegments(1)) {
+            // Center of major CCW arc from (10,0) to (0,10) with R=-10 is (10,10)
+            REQUIRE(
+                std::hypot(seg.p1.x() - 10.0, seg.p1.y() - 10.0) ==
+                Catch::Approx(10.0).margin(1e-6));
+            majorLen += seg.length();
+        }
+        REQUIRE(
+            majorLen ==
+            Catch::Approx(1.5 * std::numbers::pi * 10.0).epsilon(0.01));
     }
 }

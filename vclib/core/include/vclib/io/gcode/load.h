@@ -8,6 +8,7 @@
 #ifndef VCL_IO_GCODE_LOAD_H
 #define VCL_IO_GCODE_LOAD_H
 
+#include "detail/arc.h"
 #include "detail/comments.h"
 #include "settings.h"
 
@@ -39,6 +40,7 @@ struct GCodeMoveParams
     double i = 0.0;
     double j = 0.0;
     double r = 0.0;
+    double p = 0.0;
 
     bool hasX = false;
     bool hasY = false;
@@ -48,6 +50,7 @@ struct GCodeMoveParams
     bool hasI = false;
     bool hasJ = false;
     bool hasR = false;
+    bool hasP = false;
 };
 
 inline GCodeMoveParams parseGCodeMoveParams(
@@ -107,6 +110,10 @@ inline GCodeMoveParams parseGCodeMoveParams(
         case 'R':
             p.r    = val;
             p.hasR = true;
+            break;
+        case 'P':
+            p.p    = val;
+            p.hasP = true;
             break;
         default: break;
         }
@@ -287,7 +294,9 @@ void processGCodeLine(
     if (cmdLetter == 'G') {
         switch (cmdCode) {
         case 0:
-        case 1: {
+        case 1:
+        case 2:
+        case 3: {
             const GCodeMoveParams p = parseGCodeMoveParams(code);
             if (p.hasF && p.f > 0.0) {
                 state.feedrate = static_cast<float>(p.f);
@@ -324,7 +333,31 @@ void processGCodeLine(
                 }
             }
 
-            emitGCodeLinearMove(tp, state, nextPos, deltaE, settings);
+            if (cmdCode == 0 || cmdCode == 1) {
+                emitGCodeLinearMove(tp, state, nextPos, deltaE, settings);
+            }
+            else {
+                const bool suppressed =
+                    (!settings.includeStartEndBlocks &&
+                     (state.inStartBlock || state.inEndBlock)) ||
+                    (deltaE <= 1e-7 && !settings.includeTravel);
+
+                if (!suppressed) {
+                    const Point3<Scalar> startPos = state.pos;
+                    tessellateGCodeArc(
+                        startPos,
+                        nextPos,
+                        p,
+                        cmdCode == 2,
+                        deltaE,
+                        settings,
+                        [&](const Point3<Scalar>& stepPos, double stepDeltaE) {
+                            emitGCodeLinearMove(
+                                tp, state, stepPos, stepDeltaE, settings);
+                            state.pos = stepPos;
+                        });
+                }
+            }
 
             state.pos = nextPos;
             state.e   = nextE;
