@@ -67,8 +67,8 @@ class MeshRenderData
 public:
     struct TriangleMaterialChunk
     {
-        uint   startIndex     = 0; // start index in the triangle index buffer
-        uint   indexCount     = 0; // num indices in the triangle index buffer
+        uint   startIndex     = 0; // first triangle in the index buffer
+        uint   indexCount     = 0; // number of triangles
         ushort vertMaterialId = USHORT_NULL; // material id associated to verts
         ushort faceMaterialId = USHORT_NULL; // material id associated to faces
     };
