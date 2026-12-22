@@ -25,6 +25,7 @@
 #include "core/sphere.h"
 #include "core/tex_coord.h"
 #include "core/texture_descriptor.h"
+#include "core/toolpath.h"
 #include "core/triangle.h"
 
 #include <pybind11/pybind11.h>
@@ -54,6 +55,7 @@ inline void initCore(pybind11::module& m)
     initSphere(m);
     initTexCoord(m);
     initTextureDescriptor(m);
+    initToolpath(m);
     initTriangle(m);
 }
 
