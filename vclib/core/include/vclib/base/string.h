@@ -13,12 +13,47 @@
 #include <vclib/base/min_max.h>
 
 #include <algorithm>
-#include <cctype>
+#include <charconv>
+#include <concepts>
+#include <cstdlib>
+#include <cstring>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace vcl {
+
+/**
+ * @brief Converts an ASCII uppercase character to lowercase.
+ *
+ * Characters outside `'A'..'Z'` are returned unchanged.
+ *
+ * @param[in] c: input character.
+ * @return the lowercase character.
+ */
+inline constexpr char toLower(char c)
+{
+    if (c >= 'A' && c <= 'Z')
+        return static_cast<char>(c + ('a' - 'A'));
+    return c;
+}
+
+/**
+ * @brief Converts an ASCII lowercase character to uppercase.
+ *
+ * Characters outside `'a'..'z'` are returned unchanged.
+ *
+ * @param[in] c: input character.
+ * @return the uppercase character.
+ */
+inline constexpr char toUpper(char c)
+{
+    if (c >= 'a' && c <= 'z')
+        return static_cast<char>(c - ('a' - 'A'));
+    return c;
+}
 
 /**
  * @brief Looks into `input` if there is a substring equal to `substr`, without
@@ -32,19 +67,16 @@ namespace vcl {
  */
 inline std::string::const_iterator findCaseInsensitive(
     const std::string& input,
-    const std::string& substr)
+    std::string_view   substr)
 {
     // link: https://stackoverflow.com/a/19839371/5851101
 
-    std::string::const_iterator it = std::search(
+    return std::search(
         input.begin(),
         input.end(),
         substr.begin(),
         substr.end(),
-        [](unsigned char ch1, unsigned char ch2) {
-            return std::toupper(ch1) == std::toupper(ch2);
-        });
-    return it;
+        [](char ch1, char ch2) { return toUpper(ch1) == toUpper(ch2); });
 }
 
 /**
@@ -127,29 +159,142 @@ T fromString(const std::string& str)
  * @param substr: substring to look into `input`.
  * @return `true` if `substr` was found in `input`
  */
-inline bool containsCaseInsensitive(
-    const std::string& input,
-    const std::string& substr)
+inline constexpr bool containsCaseInsensitive(
+    std::string_view input,
+    std::string_view substr)
 {
-    return findCaseInsensitive(input, substr) != input.end();
+    return std::search(
+               input.begin(),
+               input.end(),
+               substr.begin(),
+               substr.end(),
+               [](char ch1, char ch2) {
+                   return toUpper(ch1) == toUpper(ch2);
+               }) != input.end();
 }
 
-inline constexpr std::string toLower(const std::string& s)
+inline constexpr std::string toLower(std::string_view s)
 {
-    std::string ret(s);
-    std::transform(s.begin(), s.end(), ret.begin(), [](unsigned char c) {
-        return std::tolower(c);
+    std::string ret(s.size(), '\0');
+    std::transform(s.begin(), s.end(), ret.begin(), [](char c) {
+        return toLower(c);
     });
     return ret;
 }
 
-inline constexpr std::string toUpper(const std::string& s)
+inline constexpr std::string toUpper(std::string_view s)
 {
-    std::string ret(s);
-    std::transform(s.begin(), s.end(), ret.begin(), [](unsigned char c) {
-        return std::toupper(c);
+    std::string ret(s.size(), '\0');
+    std::transform(s.begin(), s.end(), ret.begin(), [](char c) {
+        return toUpper(c);
     });
     return ret;
+}
+
+/**
+ * @brief Removes leading and trailing characters contained in `chars` from a
+ * string view.
+ *
+ * @param[in] sv: input string view.
+ * @param[in] chars: set of characters to trim (default: ASCII whitespace
+ * `" \t\r\n"`).
+ * @return the trimmed string view.
+ */
+inline constexpr std::string_view trim(
+    std::string_view sv,
+    std::string_view chars = " \t\r\n")
+{
+    while (!sv.empty() && chars.find(sv.front()) != std::string_view::npos) {
+        sv.remove_prefix(1);
+    }
+    while (!sv.empty() && chars.find(sv.back()) != std::string_view::npos) {
+        sv.remove_suffix(1);
+    }
+    return sv;
+}
+
+/**
+ * @brief Extracts the next non-empty token from `sv`, skipping leading
+ * delimiter characters and advancing `sv` past the extracted token.
+ *
+ * @param[in,out] sv: string view to consume from.
+ * @param[in] delimiters: delimiter characters (default: `" \t"`).
+ * @return the extracted token, or an empty view if no token remains.
+ */
+inline constexpr std::string_view nextToken(
+    std::string_view& sv,
+    std::string_view  delimiters = " \t")
+{
+    while (!sv.empty() &&
+           delimiters.find(sv.front()) != std::string_view::npos) {
+        sv.remove_prefix(1);
+    }
+    std::size_t pos = 0;
+    while (pos < sv.size() &&
+           delimiters.find(sv[pos]) == std::string_view::npos) {
+        ++pos;
+    }
+    const std::string_view tok = sv.substr(0, pos);
+    sv.remove_prefix(pos);
+    return tok;
+}
+
+/**
+ * @brief Parses a numeric value of type `T` from the entire `sv` without
+ * dynamic allocations or exceptions.
+ *
+ * Leading `'+'` signs are accepted. The entire string view must be consumed for
+ * parsing to succeed.
+ *
+ * @tparam T: an integral (non-bool) or floating-point type.
+ * @param[in] sv: input string view.
+ * @param[out] out: parsed value (unmodified on failure).
+ * @return `true` if parsing succeeded, `false` otherwise.
+ */
+template<typename T>
+    requires ((std::integral<T> && !std::same_as<T, bool>) ||
+              std::floating_point<T>)
+inline bool parseNumber(std::string_view sv, T& out)
+{
+    if (sv.empty())
+        return false;
+    if (sv.front() == '+')
+        sv.remove_prefix(1);
+    if (sv.empty())
+        return false;
+
+    if constexpr (std::integral<T>) {
+        T          val = 0;
+        const auto res =
+            std::from_chars(sv.data(), sv.data() + sv.size(), val);
+        if (res.ec != std::errc() || res.ptr != sv.data() + sv.size())
+            return false;
+        out = val;
+        return true;
+    }
+    else {
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+        T          val = 0;
+        const auto res =
+            std::from_chars(sv.data(), sv.data() + sv.size(), val);
+        if (res.ec != std::errc() || res.ptr != sv.data() + sv.size())
+            return false;
+        out = val;
+        return true;
+#else
+        if (sv.size() >= 64)
+            return false;
+        char buf[64];
+        std::memcpy(buf, sv.data(), sv.size());
+        buf[sv.size()] = '\0';
+        char*  end     = nullptr;
+        double val     = std::strtod(buf, &end);
+        if (end == buf || end != buf + sv.size())
+            return false;
+        out = static_cast<T>(val);
+        return true;
+#endif
+    }
 }
 
 /**
@@ -160,14 +305,15 @@ inline constexpr std::string toUpper(const std::string& s)
  * @param[in] s: input string.
  * @return the input string converted to snake case.
  */
-inline constexpr std::string camelCaseToSnakeCase(const std::string& s)
+inline constexpr std::string camelCaseToSnakeCase(std::string_view s)
 {
     std::string ret;
+    ret.reserve(s.size() + 4);
     for (size_t i = 0; i < s.size(); i++) {
-        const auto c = static_cast<unsigned char>(s[i]);
-        if (i > 0 && std::isupper(c))
+        const char c = s[i];
+        if (i > 0 && c >= 'A' && c <= 'Z')
             ret += '_';
-        ret += static_cast<char>(std::tolower(c));
+        ret += toLower(c);
     }
     return ret;
 }
@@ -183,8 +329,8 @@ inline constexpr std::string camelCaseToSnakeCase(const std::string& s)
  */
 inline void removeCarriageReturn(std::string& s)
 {
-    if (s.size() > 0 && s[s.size() - 1] == '\r')
-        s = s.substr(0, s.size() - 1);
+    if (!s.empty() && s.back() == '\r')
+        s.pop_back();
 }
 
 /**
@@ -197,36 +343,40 @@ inline void removeCarriageReturn(std::string& s)
  *
  * @param[in] str1: first string.
  * @param[in] str2: second string.
- * @return the Levenshtein distance between `str2` and `str2`.
+ * @return the Levenshtein distance between `str1` and `str2`.
  */
-inline uint levenshteinDist(const std::string& str1, const std::string& str2)
+inline uint levenshteinDist(std::string_view str1, std::string_view str2)
 {
-    std::vector<std::vector<uint>> d(
-        str1.size() + 1, std::vector<uint>(str2.size() + 1));
+    if (str1.empty())
+        return static_cast<uint>(str2.size());
+    if (str2.empty())
+        return static_cast<uint>(str1.size());
 
-    if (str1.size() == 0)
-        return str2.size();
-    if (str2.size() == 0)
-        return str1.size();
+    if (str1.size() < str2.size())
+        std::swap(str1, str2);
 
-    for (uint i = 0; i <= str1.size(); i++)
-        d[i][0] = i;
-    for (uint j = 0; j <= str2.size(); j++)
-        d[0][j] = j;
+    const std::size_t m = str2.size();
+    std::vector<uint> row(m + 1);
+    for (std::size_t j = 0; j <= m; ++j)
+        row[j] = static_cast<uint>(j);
 
-    for (uint i = 1; i <= str1.size(); i++) {
-        for (uint j = 1; j <= str2.size(); j++) {
-            uint cost = (str2[j - 1] == str1[i - 1]) ? 0 : 1;
+    for (std::size_t i = 1; i <= str1.size(); ++i) {
+        uint prevDiag = row[0];
+        row[0]        = static_cast<uint>(i);
+        for (std::size_t j = 1; j <= m; ++j) {
+            const uint saved = row[j];
+            const uint cost  = (str2[j - 1] == str1[i - 1]) ? 0u : 1u;
 
-            uint deletion     = d[i - 1][j] + 1;
-            uint insertion    = d[i][j - 1] + 1;
-            uint substitution = d[i - 1][j - 1] + cost;
+            const uint deletion     = row[j] + 1;
+            const uint insertion    = row[j - 1] + 1;
+            const uint substitution = prevDiag + cost;
 
-            d[i][j] = vcl::min(deletion, insertion, substitution);
+            row[j]   = vcl::min(deletion, insertion, substitution);
+            prevDiag = saved;
         }
     }
 
-    return d[str1.size()][str2.size()];
+    return row[m];
 }
 
 /**
@@ -238,7 +388,7 @@ inline uint levenshteinDist(const std::string& str1, const std::string& str2)
  * @param[in] str2: second string.
  * @return the Levenshtein distance between `str1` and `str2`.
  */
-inline uint distance(const std::string& str1, const std::string& str2)
+inline uint distance(std::string_view str1, std::string_view str2)
 {
     return levenshteinDist(str1, str2);
 }
