@@ -10,6 +10,7 @@
 
 #include "io/camera.h"
 #include "io/file_format.h"
+#include "io/gcode.h"
 #include "io/image.h"
 #include "io/mesh.h"
 
@@ -21,6 +22,7 @@ inline void initIO(pybind11::module& m)
 {
     initIOCamera(m);
     initFileFormat(m);
+    initIOGCode(m);
     initIOImage(m);
     initIOMesh(m);
 }
