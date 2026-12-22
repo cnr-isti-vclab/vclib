@@ -39,6 +39,7 @@ add_subdirectory(027-mesh-provider)
 add_subdirectory(028-space-complex)
 add_subdirectory(029-load-save-image)
 add_subdirectory(030-mesh-update-tangent)
+add_subdirectory(031-load-gcode)
 
 if(TARGET vclib-3rd-fastgltf)
     add_subdirectory(023-load-save-gltf)
