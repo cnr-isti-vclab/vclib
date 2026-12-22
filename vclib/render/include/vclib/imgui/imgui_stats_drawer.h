@@ -157,8 +157,7 @@ public:
         mFrameTimes.back() = io.Framerate;
 
         // Display ImGui + Canvas information
-        // size of the canvas framebuffer (bgfx::Stats::width and height are the
-        // size of the bgfx main swap chain, not of the canvas one)
+        // size of the canvas framebuffer
         const auto canvasSize = DerivedRenderApp::DRW::canvasSize(derived());
         ImGui::Text(
             "Display size: %g x %g", io.DisplaySize.x, io.DisplaySize.y);
