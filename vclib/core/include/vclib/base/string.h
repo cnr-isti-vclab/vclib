@@ -201,6 +201,19 @@ inline constexpr bool startsWithCaseInsensitive(
     return equalsCaseInsensitive(str.substr(0, prefix.size()), prefix);
 }
 
+/**
+ * @brief Returns `true` if `str` ends with `suffix` ignoring ASCII case.
+ */
+inline constexpr bool endsWithCaseInsensitive(
+    std::string_view str,
+    std::string_view suffix)
+{
+    if (str.size() < suffix.size())
+        return false;
+    return equalsCaseInsensitive(
+        str.substr(str.size() - suffix.size()), suffix);
+}
+
 inline constexpr std::string toLower(std::string_view s)
 {
     std::string ret(s.size(), '\0');

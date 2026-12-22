@@ -11,6 +11,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#ifdef VCLIB_WITH_MINIZ
+#include <miniz.h>
+#endif
+
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -487,3 +491,158 @@ TEST_CASE("Load G-code G2/G3 circular arcs", "[io][gcode]")
             Catch::Approx(1.5 * std::numbers::pi * 10.0).epsilon(0.01));
     }
 }
+
+#ifdef VCLIB_WITH_MINIZ
+TEST_CASE("Load G-code from .gcode.3mf archives via miniz", "[io][gcode][3mf]")
+{
+    REQUIRE(vcl::loadGCodeFormats().contains(vcl::FileFormat("3mf")));
+
+    TempDirGuard tmpDir("vclib_test_gcode_3mf");
+
+    SECTION("Synthetic multi-plate .gcode.3mf archive and error handling")
+    {
+        const std::string plate1 =
+            "G90\n"
+            "M83\n"
+            "; filament_colour = #FF0000\n"
+            "; CHANGE_LAYER\n"
+            "; Z_HEIGHT: 0.2\n"
+            "; FEATURE: Outer wall\n"
+            "G0 X0 Y0 Z0.2\n"
+            "G1 X10 Y0 E0.5\n";
+
+        const std::string plate2 =
+            "G90\n"
+            "M83\n"
+            "; CHANGE_LAYER\n"
+            "; Z_HEIGHT: 0.3\n"
+            "; FEATURE: Sparse infill\n"
+            "G0 X0 Y0 Z0.3\n"
+            "G1 X0 Y20 E1.0\n";
+
+        const std::string archivePath =
+            (tmpDir.path / "synthetic.gcode.3mf").string();
+
+        mz_zip_archive zip {};
+        REQUIRE(mz_zip_writer_init_file(&zip, archivePath.c_str(), 0));
+        REQUIRE(mz_zip_writer_add_mem(
+            &zip,
+            "Metadata/plate_1.gcode",
+            plate1.data(),
+            plate1.size(),
+            MZ_DEFAULT_COMPRESSION));
+        REQUIRE(mz_zip_writer_add_mem(
+            &zip,
+            "Metadata/plate_2.gcode",
+            plate2.data(),
+            plate2.size(),
+            MZ_DEFAULT_COMPRESSION));
+        REQUIRE(mz_zip_writer_finalize_archive(&zip));
+        REQUIRE(mz_zip_writer_end(&zip));
+
+        // Default plateIndex == 1
+        vcl::Toolpathf tp1 = vcl::loadGCode(archivePath);
+        REQUIRE(tp1.segmentCount() == 1);
+        REQUIRE(tp1.segment(0).p1 == vcl::Point3f(10.0f, 0.0f, 0.2f));
+        REQUIRE(
+            tp1.segment(0).feature == vcl::Toolpathf::FeatureType::OUTER_WALL);
+        REQUIRE(tp1.filamentCount() == 1);
+        REQUIRE(tp1.filament(0).color == vcl::Color::Red);
+
+        // Explicit plateIndex == 2
+        vcl::GCodeLoadSettings s2;
+        s2.plateIndex      = 2;
+        vcl::Toolpathf tp2 = vcl::loadGCode(archivePath, s2);
+        REQUIRE(tp2.segmentCount() == 1);
+        REQUIRE(tp2.segment(0).p1 == vcl::Point3f(0.0f, 20.0f, 0.3f));
+        REQUIRE(
+            tp2.segment(0).feature ==
+            vcl::Toolpathf::FeatureType::SPARSE_INFILL);
+
+        // Missing plateIndex == 3
+        vcl::GCodeLoadSettings s3;
+        s3.plateIndex = 3;
+        REQUIRE_THROWS_AS(
+            vcl::loadGCode(archivePath, s3), vcl::MalformedFileException);
+
+        // Nonexistent .3mf file
+        REQUIRE_THROWS_AS(
+            vcl::loadGCode((tmpDir.path / "missing.gcode.3mf").string()),
+            vcl::CannotOpenFileException);
+
+        // Corrupted .3mf file
+        const std::string badPath = (tmpDir.path / "corrupt.3mf").string();
+        {
+            std::ofstream out(badPath, std::ios::binary);
+            out << "not a valid zip archive";
+        }
+        REQUIRE_THROWS_AS(
+            vcl::loadGCode(badPath), vcl::MalformedFileException);
+    }
+
+#ifdef VCLIB_ASSETS_PATH
+    SECTION("Mesh-only 3MF throws MalformedFileException")
+    {
+        const std::string meshOnly3mf =
+            std::string(VCLIB_ASSETS_PATH) + "/example_meshes/box.3mf";
+        if (std::filesystem::exists(meshOnly3mf)) {
+            REQUIRE_THROWS_AS(
+                vcl::loadGCode(meshOnly3mf), vcl::MalformedFileException);
+        }
+    }
+
+    SECTION("Real Bambu Studio asset (bunny.gcode.3mf)")
+    {
+        const std::string bunnyPath =
+            std::string(VCLIB_ASSETS_PATH) + "/gcode/bunny.gcode.3mf";
+        if (std::filesystem::exists(bunnyPath)) {
+            vcl::Toolpathf tp = vcl::loadGCode(bunnyPath);
+
+            REQUIRE(tp.filamentCount() == 6);
+            REQUIRE(tp.filament(0).color == vcl::Color(0x00, 0x56, 0xB8, 255));
+            REQUIRE(tp.filament(0).type == "PLA");
+            REQUIRE(tp.filament(1).color == vcl::Color(0x00, 0x00, 0x00, 255));
+            REQUIRE(tp.filament(2).color == vcl::Color(0xFF, 0xFF, 0xFF, 255));
+
+            REQUIRE(tp.layerCount() >= 560);
+            REQUIRE(tp.layerCount() <= 575);
+            REQUIRE(tp.segmentCount() > 100000);
+            REQUIRE_FALSE(tp.boundingBox().isNull());
+            REQUIRE(
+                tp.boundingBox().max().z() == Catch::Approx(45.62f).margin(0.5f));
+
+            bool hasOuterWall = false;
+            bool hasInnerWall = false;
+            bool hasInfill    = false;
+            bool hasBrim      = false;
+            bool hasSupport   = false;
+            bool hasTop       = false;
+            bool hasBottom    = false;
+            bool hasBridge    = false;
+            for (const auto& seg : tp.segments()) {
+                using FT = vcl::Toolpathf::FeatureType;
+                switch (seg.feature) {
+                case FT::OUTER_WALL: hasOuterWall = true; break;
+                case FT::INNER_WALL: hasInnerWall = true; break;
+                case FT::SPARSE_INFILL: hasInfill = true; break;
+                case FT::BRIM: hasBrim = true; break;
+                case FT::SUPPORT: hasSupport = true; break;
+                case FT::TOP_SURFACE: hasTop = true; break;
+                case FT::BOTTOM_SURFACE: hasBottom = true; break;
+                case FT::BRIDGE: hasBridge = true; break;
+                default: break;
+                }
+            }
+            REQUIRE(hasOuterWall);
+            REQUIRE(hasInnerWall);
+            REQUIRE(hasInfill);
+            REQUIRE(hasBrim);
+            REQUIRE(hasSupport);
+            REQUIRE(hasTop);
+            REQUIRE(hasBottom);
+            REQUIRE(hasBridge);
+        }
+    }
+#endif
+}
+#endif // VCLIB_WITH_MINIZ

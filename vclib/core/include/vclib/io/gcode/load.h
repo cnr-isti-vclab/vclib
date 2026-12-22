@@ -10,6 +10,7 @@
 
 #include "detail/arc.h"
 #include "detail/comments.h"
+#include "detail/zip.h"
 #include "settings.h"
 
 #include <vclib/io/exceptions.h>
@@ -450,6 +451,16 @@ constexpr FileFormat gcodeFileFormat()
 }
 
 /**
+ * @brief Returns the FileFormat descriptor for 3MF packages containing embedded
+ * G-code (e.g. `.gcode.3mf`).
+ */
+constexpr FileFormat gcode3mfFileFormat()
+{
+    return FileFormat(
+        std::vector<std::string> {"3mf"}, "3D Manufacturing Format");
+}
+
+/**
  * @brief Returns the set of file formats supported for loading G-code
  * toolpaths.
  */
@@ -457,8 +468,44 @@ inline std::set<FileFormat> loadGCodeFormats()
 {
     std::set<FileFormat> ff;
     ff.insert(gcodeFileFormat());
+#ifdef VCLIB_WITH_MINIZ
+    ff.insert(gcode3mfFileFormat());
+#endif
     return ff;
 }
+
+namespace detail {
+
+template<ToolpathConcept ToolpathType, LoggerConcept LogType>
+void loadGCodeFromView(
+    ToolpathType&            tp,
+    std::string_view         content,
+    const GCodeLoadSettings& settings,
+    LogType&                 log)
+{
+    using Scalar = typename ToolpathType::ScalarType;
+
+    tp.clear();
+    GCodeParserState<Scalar> state(settings);
+
+    log.startProgress("Loading G-code", 100);
+    std::size_t pos = 0;
+    while (pos < content.size()) {
+        const std::size_t      nl = content.find('\n', pos);
+        const std::string_view line =
+            (nl == std::string_view::npos) ?
+                content.substr(pos) :
+                content.substr(pos, nl - pos);
+        processGCodeLine(tp, state, line, settings);
+        if (nl == std::string_view::npos)
+            break;
+        pos = nl + 1;
+    }
+    tp.endLayer();
+    log.endProgress();
+}
+
+} // namespace detail
 
 /**
  * @brief Loads a G-code toolpath from an input stream.
@@ -509,10 +556,13 @@ ToolpathType loadGCode(
 }
 
 /**
- * @brief Loads a G-code toolpath from a file.
+ * @brief Loads a G-code toolpath from a file (`.gcode`, `.gco`, `.g`, or
+ * `.3mf`/`.gcode.3mf` when built with miniz).
  *
  * @throws UnknownFileFormatException if the file extension is not supported.
  * @throws CannotOpenFileException if the file cannot be opened.
+ * @throws MalformedFileException if a `.3mf` archive is invalid or contains no
+ * matching G-code entry.
  */
 template<ToolpathConcept ToolpathType, LoggerConcept LogType = NullLogger>
 void loadGCode(
@@ -526,6 +576,16 @@ void loadGCode(
         std::ifstream fp = openInputFileStream(filename);
         loadGCode(tp, fp, settings, log);
     }
+#ifdef VCLIB_WITH_MINIZ
+    else if (ff == gcode3mfFileFormat()) {
+        if (!FileInfo::exists(filename)) {
+            throw CannotOpenFileException(filename);
+        }
+        const detail::MinizHeapBuffer buf =
+            detail::extractGCodeFrom3mf(filename, settings.plateIndex);
+        detail::loadGCodeFromView(tp, buf.view(), settings, log);
+    }
+#endif
     else {
         throw UnknownFileFormatException(ff.extensions().front());
     }
