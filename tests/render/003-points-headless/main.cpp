@@ -8,6 +8,11 @@
 #include "get_drawable_mesh.h"
 #include "run_render_test.h"
 
+#include <vclib/bgfx/drawable/drawable_points.h>
+
+#include <ranges>
+#include <vector>
+
 static const std::string TEST_NAME = "003-points-headless";
 
 TEST_CASE("Points Shading Modes")
@@ -254,5 +259,46 @@ TEST_CASE("Points Depth Offset")
             },
             0.0f,
             -150.0f);
+    }
+}
+
+// With these counts, most buffers are not a multiple of 16 bytes: DirectX would
+// cut the last points if the shaders read them as vec4. Each point covers more
+// pixels than the test tolerates.
+TEST_CASE("Points Small Counts")
+{
+    SECTION("1, 2 and 5 points")
+    {
+        runRenderTest(
+            TEST_NAME, "small_counts", [](vcl::HeadlessMeshViewer& mv) {
+                const std::vector<vcl::Color> colors = {
+                    vcl::Color::Red,
+                    vcl::Color::Green,
+                    vcl::Color::Blue,
+                    vcl::Color::Yellow,
+                    vcl::Color::Cyan};
+
+                for (double y = 0; uint n : {1, 2, 5}) {
+                    std::vector<vcl::Point3d> positions;
+                    std::vector<vcl::Point3d> normals;
+                    for (uint i = 0; i < n; ++i) {
+                        positions.push_back({double(i), y, 0.0});
+                        normals.push_back(
+                            vcl::Point3d(0.0, double(i), 2.0).normalized());
+                    }
+
+                    vcl::DrawablePoints points;
+                    points.setVertices(positions);
+                    points.setVertexNormals(normals);
+                    points.setVertexColors(colors | std::views::take(n));
+                    points.setShading(vcl::DrawablePoints::Shading::PER_VERTEX);
+                    points.setColorSetting(
+                        vcl::DrawablePoints::ColorSetting::PER_VERTEX);
+                    points.setWidth(120.0f);
+
+                    mv.pushDrawableObject(std::move(points));
+                    y += 1.0;
+                }
+            });
     }
 }
