@@ -236,14 +236,14 @@ public:
     const std::string& name() const override { return MeshType::name(); }
 
 private:
-    // Renders the mesh with the shading of its surface.
+    // Renders the mesh, lit if its surface has a shading.
     void renderSurfacePass()
     {
-        if (mMRS.isSurface(MRI::Surface::SHADING_FLAT) ||
-            mMRS.isSurface(MRI::Surface::SHADING_SMOOTH)) {
+        if (mMRS.isSurface(MRI::Surface::SHADING_NONE))
+            glDisable(GL_LIGHTING);
+        else
             glEnable(GL_LIGHTING);
-            renderPass();
-        }
+        renderPass();
     }
 
     void renderPass()
@@ -284,8 +284,11 @@ private:
         }
 
         if (mMRS.isSurface(MRI::Surface::VISIBLE)) {
-            const bool smooth = mMRS.isSurface(MRI::Surface::SHADING_SMOOTH);
-            const bool flat   = mMRS.isSurface(MRI::Surface::SHADING_FLAT);
+            const bool flat = mMRS.isSurface(MRI::Surface::SHADING_FLAT);
+            // the normal maps are not supported: drawn as the smooth shading
+            const bool smooth =
+                mMRS.isSurface(MRI::Surface::SHADING_SMOOTH) ||
+                mMRS.isSurface(MRI::Surface::SHADING_NORMAL_MAP);
 
             // Old fashioned and slow rendering, for the attributes that are not
             // per vertex: sets the attributes of each triangle and of each of

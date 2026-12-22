@@ -311,6 +311,36 @@ int checkMaterialsWithoutTexture(int& argc, char** argv)
     return 0;
 }
 
+// The surface is drawn with every shading, SHADING_NONE and SHADING_NORMAL_MAP
+// included: drawing it uploads its texture.
+int checkShadings(int& argc, char** argv)
+{
+    using enum vcl::MeshRenderInfo::Surface;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    for (auto shading :
+         {SHADING_NONE, SHADING_FLAT, SHADING_SMOOTH, SHADING_NORMAL_MAP}) {
+        auto mesh = texturedTriangle(MESH_TEXTURE_SIZE);
+        mesh.enableVertexTangent(); // needed by the normal maps
+        mesh.updateBuffers();
+        auto settings = mesh.renderSettings();
+        if (!settings.setSurface(shading)) {
+            std::cerr << "A shading is not available\n";
+            return 1;
+        }
+        mesh.setRenderSettings(settings);
+        mesh.draw();
+        if (textureSize(textureOf(mesh)) != MESH_TEXTURE_SIZE) {
+            std::cerr << "A surface was not drawn with the shading "
+                      << vcl::toUnderlying(shading) << '\n';
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // A function that throws in the shared context leaves the previous context
 // current.
 int checkThrowingFunction(int& argc, char** argv)
@@ -406,6 +436,8 @@ int main(int argc, char** argv)
     if (int result = checkTexturesWithoutMaterialIndices(argc, argv))
         return result;
     if (int result = checkMaterialsWithoutTexture(argc, argv))
+        return result;
+    if (int result = checkShadings(argc, argv))
         return result;
     if (int result = checkThrowingFunction(argc, argv))
         return result;
