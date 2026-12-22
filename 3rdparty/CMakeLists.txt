@@ -143,6 +143,17 @@ if(VCLIB_BUILD_CORE_WITH_3RDPARTY_IO_LIBRARIES OR VCLIB_BUILD_MODULE_RENDER)
     )
     include(stb.cmake)
 
+    # miniz
+    option(VCLIB_ALLOW_DOWNLOAD_MINIZ "Allow use of downloaded miniz source" ON)
+    cmake_dependent_option(
+        VCLIB_ALLOW_INSTALL_MINIZ
+        "Allow install miniz source"
+        ON
+        "VCLIB_ALLOW_INSTALL_3RDPARTY_LIBRARIES"
+        OFF
+    )
+    include(miniz.cmake)
+
     # Qt
     option(VCLIB_ALLOW_SYSTEM_QT "Allow use of system-provided Qt" ON)
     include(qt.cmake)
