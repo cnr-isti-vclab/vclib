@@ -8,6 +8,7 @@
 #ifndef VCL_IO_GCODE_LOAD_H
 #define VCL_IO_GCODE_LOAD_H
 
+#include "detail/comments.h"
 #include "settings.h"
 
 #include <vclib/io/exceptions.h>
@@ -116,17 +117,23 @@ inline GCodeMoveParams parseGCodeMoveParams(
 template<typename Scalar>
 struct GCodeParserState
 {
-    Point3<Scalar> pos            = Point3<Scalar>(0, 0, 0);
-    double         e              = 0.0;
-    float          feedrate       = 0.0f;
-    float          lineWidth      = 0.42f;
-    float          layerHeight    = 0.20f;
-    bool           absoluteXYZ    = true; // G90 default
-    bool           absoluteE      = true; // M82 default (M83 sets false)
-    bool           hasExtruded    = false;
-    Scalar         lastExtrusionZ = 0;
-    uint32_t       currentLayer   = 0;
-    bool           layerOpen      = false;
+    Point3<Scalar> pos                     = Point3<Scalar>(0, 0, 0);
+    double         e                       = 0.0;
+    float          feedrate                = 0.0f;
+    float          lineWidth               = 0.42f;
+    float          layerHeight             = 0.20f;
+    bool           absoluteXYZ             = true; // G90 default
+    bool           absoluteE               = true; // M82 default (M83 sets false)
+    bool           hasExtruded             = false;
+    Scalar         lastExtrusionZ          = 0;
+    uint32_t       currentLayer            = 0;
+    bool           layerOpen               = false;
+    bool           pendingLayerChange      = false;
+    bool           hasPendingLayerZ        = false;
+    Scalar         pendingLayerZ           = 0;
+    bool           sawExecutableBlockStart = false;
+    bool           inStartBlock            = false;
+    bool           inEndBlock              = false;
     typename Toolpath<Scalar>::FeatureType feature =
         Toolpath<Scalar>::FeatureType::UNKNOWN;
     uint8_t filamentId = 0;
@@ -160,12 +167,21 @@ void emitGCodeLinearMove(
     if (sqDist <= POS_EPS_SQ)
         return;
 
+    if (!settings.includeStartEndBlocks &&
+        (state.inStartBlock || state.inEndBlock)) {
+        return;
+    }
+
     const bool isExtrusion = deltaE > E_EPS;
     if (isExtrusion) {
-        if (!state.layerOpen) {
-            state.currentLayer = tp.beginLayer(
-                nextPos.z(), static_cast<Scalar>(state.layerHeight));
-            state.layerOpen = true;
+        const Scalar layerZ =
+            state.hasPendingLayerZ ? state.pendingLayerZ : nextPos.z();
+        if (!state.layerOpen || state.pendingLayerChange) {
+            state.currentLayer =
+                tp.beginLayer(layerZ, static_cast<Scalar>(state.layerHeight));
+            state.layerOpen          = true;
+            state.pendingLayerChange = false;
+            state.hasPendingLayerZ   = false;
         }
         else if (
             state.hasExtruded &&
@@ -190,10 +206,15 @@ void emitGCodeLinearMove(
         tp.pushSegment(seg);
     }
     else if (settings.includeTravel) {
-        if (!state.layerOpen) {
-            state.currentLayer = tp.beginLayer(
-                nextPos.z(), static_cast<Scalar>(state.layerHeight));
-            state.layerOpen = true;
+        const Scalar layerZ =
+            state.hasPendingLayerZ ? state.pendingLayerZ : nextPos.z();
+        if (!state.layerOpen || state.pendingLayerChange) {
+            state.currentLayer =
+                tp.beginLayer(layerZ, static_cast<Scalar>(state.layerHeight));
+            state.layerOpen          = true;
+            state.pendingLayerChange = false;
+            state.hasPendingLayerZ   = false;
+            state.lastExtrusionZ     = layerZ;
         }
 
         SegmentType seg;
@@ -220,10 +241,16 @@ void processGCodeLine(
     using Scalar = typename ToolpathType::ScalarType;
 
     // Split code and comment at ';'
-    std::string_view code = rawLine;
+    std::string_view code    = rawLine;
+    std::string_view comment = {};
     if (const std::size_t semi = rawLine.find(';');
         semi != std::string_view::npos) {
-        code = rawLine.substr(0, semi);
+        code    = rawLine.substr(0, semi);
+        comment = rawLine.substr(semi + 1);
+    }
+
+    if (!comment.empty()) {
+        processGCodeComment(tp, state, comment);
     }
 
     // Strip optional trailing checksum '*<digits>'
@@ -244,11 +271,13 @@ void processGCodeLine(
     if (cmdTok.size() < 2)
         return;
 
-    const char       cmdLetter = toUpper(cmdTok.front());
-    std::string_view codePart  = cmdTok.substr(1);
+    const char       cmdLetter  = toUpper(cmdTok.front());
+    std::string_view codePart   = cmdTok.substr(1);
+    bool             hasSubCode = false;
     if (const std::size_t dot = codePart.find('.');
         dot != std::string_view::npos) {
-        codePart = codePart.substr(0, dot);
+        hasSubCode = true;
+        codePart   = codePart.substr(0, dot);
     }
 
     int cmdCode = -1;
@@ -340,7 +369,38 @@ void processGCodeLine(
         switch (cmdCode) {
         case 82: state.absoluteE = true; break;
         case 83: state.absoluteE = false; break;
+        case 620: {
+            // Bambu Lab AMS filament selection: M620 S<slot>[A|B]
+            // Ignore subcodes (M620.1, M620.10, ...) and unload sentinel S255.
+            if (!hasSubCode) {
+                while (!code.empty()) {
+                    const std::string_view tok = nextToken(code);
+                    if (tok.size() >= 2 && toUpper(tok.front()) == 'S') {
+                        std::string_view numPart = tok.substr(1);
+                        while (!numPart.empty() &&
+                               ((numPart.back() >= 'A' &&
+                                 numPart.back() <= 'Z') ||
+                                (numPart.back() >= 'a' &&
+                                 numPart.back() <= 'z'))) {
+                            numPart.remove_suffix(1);
+                        }
+                        int slot = -1;
+                        if (parseNumber(numPart, slot) && slot >= 0 &&
+                            slot < 255) {
+                            state.filamentId = static_cast<uint8_t>(slot);
+                        }
+                        break;
+                    }
+                }
+            }
+            break;
+        }
         default: break;
+        }
+    }
+    else if (cmdLetter == 'T' && !hasSubCode) {
+        if (cmdCode >= 0 && cmdCode < 255) {
+            state.filamentId = static_cast<uint8_t>(cmdCode);
         }
     }
 }

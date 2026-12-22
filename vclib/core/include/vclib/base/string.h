@@ -173,6 +173,34 @@ inline constexpr bool containsCaseInsensitive(
                }) != input.end();
 }
 
+/**
+ * @brief Returns `true` if `a` and `b` are equal ignoring ASCII case.
+ */
+inline constexpr bool equalsCaseInsensitive(
+    std::string_view a,
+    std::string_view b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (toUpper(a[i]) != toUpper(b[i]))
+            return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Returns `true` if `str` starts with `prefix` ignoring ASCII case.
+ */
+inline constexpr bool startsWithCaseInsensitive(
+    std::string_view str,
+    std::string_view prefix)
+{
+    if (str.size() < prefix.size())
+        return false;
+    return equalsCaseInsensitive(str.substr(0, prefix.size()), prefix);
+}
+
 inline constexpr std::string toLower(std::string_view s)
 {
     std::string ret(s.size(), '\0');

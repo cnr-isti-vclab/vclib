@@ -176,6 +176,171 @@ TEST_CASE("Load G-code from files and error handling", "[io][gcode]")
         REQUIRE(benchy.segmentCount() > 10000);
         REQUIRE(benchy.layerCount() > 100);
         REQUIRE_FALSE(benchy.boundingBox().isNull());
+
+        bool hasSkirt = false;
+        bool hasOuter = false;
+        bool hasInner = false;
+        bool hasInfill = false;
+        for (const auto& seg : benchy.segments()) {
+            using FT = vcl::Toolpathf::FeatureType;
+            if (seg.feature == FT::SKIRT)
+                hasSkirt = true;
+            else if (seg.feature == FT::OUTER_WALL)
+                hasOuter = true;
+            else if (seg.feature == FT::INNER_WALL)
+                hasInner = true;
+            else if (seg.feature == FT::SPARSE_INFILL)
+                hasInfill = true;
+        }
+        REQUIRE(hasSkirt);
+        REQUIRE(hasOuter);
+        REQUIRE(hasInner);
+        REQUIRE(hasInfill);
+        REQUIRE(benchy.segment(0).width == Catch::Approx(0.6f));
+        REQUIRE(benchy.segment(0).height == Catch::Approx(0.3f));
     }
 #endif
+}
+
+TEST_CASE("Load Bambu Studio / PrusaSlicer metadata and multi-filament", "[io][gcode]")
+{
+    SECTION("Bambu Studio header/config, features, wipe, start/end blocks, AMS")
+    {
+        const std::string bambuGCode =
+            "; HEADER_BLOCK_START\n"
+            "; BambuStudio 02.09.02.65\n"
+            "; HEADER_BLOCK_END\n"
+            "; CONFIG_BLOCK_START\n"
+            "; filament_colour = #0056B8;#FF0000;#00FF00\n"
+            "; filament_type = PLA;PETG;TPU\n"
+            "; CONFIG_BLOCK_END\n"
+            "; EXECUTABLE_BLOCK_START\n"
+            "G90\n"
+            "M83\n"
+            "; FEATURE: Custom\n"
+            "G0 X0 Y0 Z0.2\n"
+            "G1 X50 Y0 E2.0 ; purge line in start block\n"
+            "M620.10 A0 F74.8 S1 ; subcode must NOT change filament\n"
+            "; MACHINE_START_GCODE_END\n"
+            "; CHANGE_LAYER\n"
+            "; Z_HEIGHT: 0.2\n"
+            "; LAYER_HEIGHT: 0.2\n"
+            "; LINE_WIDTH: 0.45\n"
+            "G0 X10 Y10 Z0.2 F6000\n"
+            "; FEATURE: Outer wall\n"
+            "G1 X20 Y10 E0.5 F1800\n"
+            "; WIPE_START\n"
+            "G1 X21 Y10 E0.01\n"
+            "; WIPE_END\n"
+            "M620 S1A\n"
+            "; FEATURE: Sparse infill\n"
+            "G1 X21 Y20 E0.4\n"
+            "M620 S255 ; unload sentinel must NOT overwrite filament\n"
+            "; CHANGE_LAYER\n"
+            "; Z_HEIGHT: 0.36\n"
+            "; LAYER_HEIGHT: 0.16\n"
+            "; LINE_WIDTH: 0.40\n"
+            "T2\n"
+            "G0 X10 Y10 Z0.36\n"
+            "; FEATURE: Top surface\n"
+            "G1 X20 Y10 E0.3\n"
+            "; FEATURE: Custom\n"
+            "; MACHINE_END_GCODE_START\n"
+            "G1 X0 Y0 E0.5 ; end block move\n"
+            "; EXECUTABLE_BLOCK_END\n";
+
+        // Default: exclude start/end machine blocks
+        {
+            std::istringstream ss(bambuGCode);
+            vcl::Toolpathf     tp = vcl::loadGCode(ss);
+
+            REQUIRE(tp.filamentCount() == 3);
+            REQUIRE(tp.filament(0).color == vcl::Color(0x00, 0x56, 0xB8, 255));
+            REQUIRE(tp.filament(0).type == "PLA");
+            REQUIRE(tp.filament(1).color == vcl::Color(0xFF, 0x00, 0x00, 255));
+            REQUIRE(tp.filament(1).type == "PETG");
+            REQUIRE(tp.filament(2).color == vcl::Color(0x00, 0xFF, 0x00, 255));
+            REQUIRE(tp.filament(2).type == "TPU");
+
+            REQUIRE(tp.layerCount() == 2);
+            REQUIRE(tp.segmentCount() == 4);
+
+            REQUIRE(tp.layer(0).z == Catch::Approx(0.2f));
+            REQUIRE(tp.layer(0).height == Catch::Approx(0.2f));
+            REQUIRE(tp.layer(0).segmentCount == 3);
+
+            REQUIRE(tp.layer(1).z == Catch::Approx(0.36f));
+            REQUIRE(tp.layer(1).height == Catch::Approx(0.16f));
+            REQUIRE(tp.layer(1).firstSegment == 3);
+            REQUIRE(tp.layer(1).segmentCount == 1);
+
+            using FT = vcl::Toolpathf::FeatureType;
+            REQUIRE(tp.segment(0).feature == FT::OUTER_WALL);
+            REQUIRE(tp.segment(0).width == Catch::Approx(0.45f));
+            REQUIRE(tp.segment(0).height == Catch::Approx(0.20f));
+            REQUIRE(tp.segment(0).filamentId == 0);
+            REQUIRE_FALSE(tp.segment(0).isWipe);
+
+            REQUIRE(tp.segment(1).isWipe);
+            REQUIRE(tp.segment(1).filamentId == 0);
+
+            REQUIRE(tp.segment(2).feature == FT::SPARSE_INFILL);
+            REQUIRE(tp.segment(2).filamentId == 1);
+            REQUIRE_FALSE(tp.segment(2).isWipe);
+
+            REQUIRE(tp.segment(3).feature == FT::TOP_SURFACE);
+            REQUIRE(tp.segment(3).width == Catch::Approx(0.40f));
+            REQUIRE(tp.segment(3).height == Catch::Approx(0.16f));
+            REQUIRE(tp.segment(3).filamentId == 2);
+        }
+
+        // Including start/end blocks + travel must not create duplicate layers
+        {
+            std::istringstream     ss(bambuGCode);
+            vcl::GCodeLoadSettings settings;
+            settings.includeStartEndBlocks = true;
+            settings.includeTravel         = true;
+
+            vcl::Toolpathf tp = vcl::loadGCode(ss, settings);
+            // start(travel + purge) + layer0(travel + 3 extrusions) +
+            // layer1(travel + 1 extrusion + end move) = 9 segments, 3 layers
+            REQUIRE(tp.segmentCount() == 9);
+            REQUIRE(tp.layerCount() == 3);
+            REQUIRE(tp.segment(0).isTravel());
+            REQUIRE(
+                tp.segment(1).feature == vcl::Toolpathf::FeatureType::CUSTOM);
+            REQUIRE(
+                tp.segment(8).feature == vcl::Toolpathf::FeatureType::CUSTOM);
+        }
+    }
+
+    SECTION("PrusaSlicer tags (;LAYER_CHANGE, ;Z:, ;HEIGHT:, ;WIDTH:, ;TYPE:)")
+    {
+        std::istringstream ss(
+            "G90\n"
+            "M83\n"
+            ";LAYER_CHANGE\n"
+            ";Z:0.25\n"
+            ";HEIGHT:0.25\n"
+            ";WIDTH:0.44\n"
+            "G0 X0 Y0 Z0.25\n"
+            ";TYPE:External perimeter\n"
+            "G1 X10 Y0 E0.5\n"
+            ";TYPE:Bridge infill\n"
+            "G1 X10 Y10 E0.5\n"
+            "; filament_colour = #112233\n");
+
+        vcl::Toolpathf tp = vcl::loadGCode(ss);
+
+        REQUIRE(tp.layerCount() == 1);
+        REQUIRE(tp.layer(0).z == Catch::Approx(0.25f));
+        REQUIRE(tp.layer(0).height == Catch::Approx(0.25f));
+        REQUIRE(tp.segmentCount() == 2);
+        REQUIRE(
+            tp.segment(0).feature == vcl::Toolpathf::FeatureType::OUTER_WALL);
+        REQUIRE(tp.segment(0).width == Catch::Approx(0.44f));
+        REQUIRE(tp.segment(1).feature == vcl::Toolpathf::FeatureType::BRIDGE);
+        REQUIRE(tp.filamentCount() == 1);
+        REQUIRE(tp.filament(0).color == vcl::Color(0x11, 0x22, 0x33, 255));
+    }
 }
