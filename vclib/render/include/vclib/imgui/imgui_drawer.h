@@ -95,8 +95,7 @@ public:
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         // Enable Gamepad Controls
         // io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
-        // setup modern ImGui style and fonts (must happen before backend init
-        // builds the font atlas texture)
+        // setup modern ImGui style and fonts (before the first frame)
         setupModernStyle();
         setupModernFonts(16.0f);
 

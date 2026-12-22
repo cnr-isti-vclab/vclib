@@ -19,8 +19,8 @@ void setupModernStyle();
  * @brief Loads the embedded modern UI font (Roboto) and merges VS Code Codicons
  * into the current ImGui font atlas.
  *
- * @note Must be called after `ImGui::CreateContext()` and before the renderer
- * backend builds the font atlas texture (e.g. `ImGui_ImplBgfx_Init()`).
+ * @note Must be called after `ImGui::CreateContext()` and before the first
+ * `ImGui::NewFrame()`, that adds the default font of ImGui if there is none.
  *
  * The fonts are rasterized at the density of the framebuffer (e.g. 2x on a
  * Retina display), which ImGui takes from `io.DisplayFramebufferScale`, set by
