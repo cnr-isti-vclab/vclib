@@ -155,7 +155,18 @@ int read3mfTexture(
     vcl::TextureDescriptor& texture =
         mat.textureDescriptor(Material::TextureType::BASE_COLOR);
 
-    std::string               uri = textureAttachment->GetPath();
+    std::string attachmentPath = textureAttachment->GetPath();
+    while (!attachmentPath.empty() &&
+           (attachmentPath.front() == '/' || attachmentPath.front() == '\\')) {
+        attachmentPath.erase(0, 1);
+    }
+    if (attachmentPath.empty()) {
+        attachmentPath =
+            "texture_" + std::to_string(textureProperty->GetUniqueResourceID());
+    }
+    const std::string uri =
+        std::string(TextureDescriptor::EMBEDDED_PREFIX) + attachmentPath;
+
     Lib3MF::eTextureTileStyle wrapU, wrapV;
     textureProperty->GetTileStyleUV(wrapU, wrapV);
     Lib3MF::eTextureFilter textureFilter = textureProperty->GetFilter();
@@ -172,7 +183,7 @@ int read3mfTexture(
     texture.wrapU() = eTextureTileStyleToVclWrapMode(wrapU);
     texture.wrapV() = eTextureTileStyleToVclWrapMode(wrapV);
 
-    if (settings.loadTextureImages) {
+    if (settings.loadEmbeddedTextureImages() && m.textureImage(uri).isNull()) {
         std::vector<unsigned char> buffer;
         textureAttachment->WriteToBuffer(buffer);
 
@@ -419,6 +430,7 @@ void readMeshObject(
     const Lib3MF::PMeshObject& meshObject,
     const MatrixType&          transf,
     const Lib3MF::PModel&      model,
+    const std::string&         basePath,
     const LoadSettings&        settings)
 {
     MeshType newMesh;
@@ -426,6 +438,9 @@ void readMeshObject(
 
     if constexpr (HasName<MeshType>) {
         newMesh.name() = meshObject->GetName();
+    }
+    if constexpr (HasMaterials<MeshType>) {
+        newMesh.meshBasePath() = basePath;
     }
 
     std::vector<Lib3MF::sPosition> vertices;
@@ -505,13 +520,15 @@ void readObject(
     const Lib3MF::PObject& currObject,
     const MatrixType&      transf,
     const Lib3MF::PModel&  model,
+    const std::string&     basePath,
     const LoadSettings&    settings)
 {
     if (currObject->IsMeshObject()) {
         const Lib3MF::PMeshObject currMeshObject =
             model->GetMeshObjectByID(currObject->GetUniqueResourceID());
 
-        readMeshObject(m, info, currMeshObject, transf, model, settings);
+        readMeshObject(
+            m, info, currMeshObject, transf, model, basePath, settings);
     }
     else if (currObject->IsComponentsObject()) {
         // recursive call: for each component, read the corresponding object and
@@ -534,7 +551,8 @@ void readObject(
                 componentTransform = transf;
             }
 
-            readObject(m, info, currObj, componentTransform, model, settings);
+            readObject(
+                m, info, currObj, componentTransform, model, basePath, settings);
         }
     }
 }
@@ -552,6 +570,8 @@ void load3mf(
     if (!FileInfo::exists(filename)) {
         throw CannotOpenFileException(filename);
     }
+
+    const std::string basePath = FileInfo::pathWithoutFileName(filename);
 
     try {
         // entrypoint to the 3MF library
@@ -586,7 +606,13 @@ void load3mf(
             }
 
             detail::readObject(
-                m, loadedInfo, currObject, transformMatrix, model, settings);
+                m,
+                loadedInfo,
+                currObject,
+                transformMatrix,
+                model,
+                basePath,
+                settings);
         }
     }
     catch (Lib3MF::ELib3MFException& e) {
