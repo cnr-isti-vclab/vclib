@@ -10,6 +10,7 @@
 #include <vclib/bgfx/selection/uniforms.sh>
 
 BUFFER_RAW_RO(positions, 0); // coordinates (3 floats)
+DECLARE_FETCH_VEC3(fetchPosition, positions)
 
 BUFFER_RW(vertex_selected, uint, 4);   // is vertex selected? 1 bit per vertex...
 
@@ -24,9 +25,6 @@ void main()
     if(pointId >= u_primitiveCount) {
         return;
     }
-    uint idx30 = pointId * 3;
-    uint idx31 = idx30+1;
-    uint idx32 = idx30+2;
 
     float minX = u_selectionBox[0];
     float minY = u_selectionBox[1];
@@ -44,14 +42,7 @@ void main()
         0
     );
 
-    vec4 p = vec4(
-        rawLoadFloat(positions, idx30),
-        rawLoadFloat(positions, idx31),
-        rawLoadFloat(positions, idx32),
-        1
-    );
-
-    vec4 pNDC = mul(u_modelViewProj, p);
+    vec4 pNDC = mul(u_modelViewProj, vec4(fetchPosition(pointId), 1));
     pNDC = pNDC / pNDC.w;
 
     if (pointInAABB(pNDC.xyz, minNDC, maxNDC)) {

@@ -12,6 +12,7 @@
 #include <vclib/bgfx/drawable/mesh/mesh_render_buffers_macros.h>
 
 BUFFER_RAW_RO(positions, 0); // coordinates (3 floats)
+DECLARE_FETCH_VEC3(fetchPosition, positions)
 
 BUFFER_RO(indices, uint, 5);
 BUFFER_RW(face_selected, uint, 12); // is face selected? 1 bit per triangle (MSb first)
@@ -53,15 +54,9 @@ void main()
         0
     );
 
-    mat3 poss = mat3(
-        rawLoadFloat(positions, idcs[0] * 3), rawLoadFloat(positions, idcs[0] * 3 + 1), rawLoadFloat(positions, idcs[0] * 3 + 2),
-        rawLoadFloat(positions, idcs[1] * 3), rawLoadFloat(positions, idcs[1] * 3 + 1), rawLoadFloat(positions, idcs[1] * 3 + 2),
-        rawLoadFloat(positions, idcs[2] * 3), rawLoadFloat(positions, idcs[2] * 3 + 1), rawLoadFloat(positions, idcs[2] * 3 + 2)
-    );
-
-    vec4 p0Clip = mul(u_modelViewProj, vec4(poss[0].xyz, 1));
-    vec4 p1Clip = mul(u_modelViewProj, vec4(poss[1].xyz, 1));
-    vec4 p2Clip = mul(u_modelViewProj, vec4(poss[2].xyz, 1));
+    vec4 p0Clip = mul(u_modelViewProj, vec4(fetchPosition(idcs[0]), 1));
+    vec4 p1Clip = mul(u_modelViewProj, vec4(fetchPosition(idcs[1]), 1));
+    vec4 p2Clip = mul(u_modelViewProj, vec4(fetchPosition(idcs[2]), 1));
 
     // Conservative reject for fully out-of-frustum triangles before NDC divide
     if (!pointInClipSpace(p0Clip) && !pointInClipSpace(p1Clip) && !pointInClipSpace(p2Clip)) {

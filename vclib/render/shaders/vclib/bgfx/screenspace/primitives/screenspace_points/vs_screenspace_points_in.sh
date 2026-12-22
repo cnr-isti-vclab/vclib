@@ -12,6 +12,7 @@ $output v_color, v_texcoord1
 
 // Input buffers (bound as compute buffers for vertex shader access)
 BUFFER_RAW_RO(pointsBuffer, 0); // 2D point positions
+DECLARE_FETCH_VEC2(fetchPosition, pointsBuffer)
 #if SCREENSPACE_POINTS_COLOR_PER_VERTEX
 BUFFER_RAW_RO(pointColors, 1); // colors
 #endif
@@ -24,7 +25,7 @@ void main()
     uint localVertex = gl_VertexID % 6u;
 
     // Fetch the center position of this point
-    vec2 centerPos = vec2(rawLoadFloat(pointsBuffer, pointIndex * 2u), rawLoadFloat(pointsBuffer, pointIndex * 2u + 1u));
+    vec2 centerPos = fetchPosition(pointIndex);
 
     const vec2 offsets[6] = {
         vec2(-1.0, -1.0), vec2(-1.0,  1.0), vec2( 1.0, -1.0),
