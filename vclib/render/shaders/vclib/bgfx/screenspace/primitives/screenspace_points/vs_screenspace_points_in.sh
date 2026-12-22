@@ -35,8 +35,8 @@ void main()
     vec2 offset = offsets[localVertex];
     vec2 quadUv = offset * 0.5 + 0.5;
 
-    // Apply the splat width to the offset
-    offset *= u_pointsWidth;
+    // Half of the splat width (in pixels) on each side of the center
+    offset *= 0.5 * u_pointsWidth;
 
     // Calculate world position: center + offset
     vec2 vLocalPos = centerPos + offset;

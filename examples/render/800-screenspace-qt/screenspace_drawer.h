@@ -49,7 +49,7 @@ public:
             {500, 300}
         };
 
-        mPointsGCS.setWidth(10);
+        mPointsGCS.setWidth(20);
         mPointsGCS.setColorSetting(
             vcl::ScreenSpacePoints::ColorSetting::GENERAL);
         mPointsGCS.setShapeSetting(vcl::ScreenSpacePoints::Shape::SQUARE);
@@ -61,7 +61,7 @@ public:
         for (auto& p : pts)
             p += vcl::Point2f {100, 0};
 
-        mPointsGCC.setWidth(12);
+        mPointsGCC.setWidth(24);
         mPointsGCC.setColorSetting(
             vcl::ScreenSpacePoints::ColorSetting::GENERAL);
         mPointsGCC.setGeneralColor(vcl::Color::Blue);
@@ -81,7 +81,7 @@ public:
             vcl::Color::Yellow,
             vcl::Color::Magenta};
 
-        mPointsVC.setWidth(15);
+        mPointsVC.setWidth(30);
         mPointsVC.setColorSetting(
             vcl::ScreenSpacePoints::ColorSetting::PER_VERTEX);
         mPointsVC.setShapeSetting(vcl::ScreenSpacePoints::Shape::CIRCLE);

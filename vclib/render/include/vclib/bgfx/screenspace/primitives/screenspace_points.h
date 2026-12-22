@@ -215,8 +215,7 @@ public:
     void setVertexColors(uint vColsCount, VertexBuffer&& vertColors);
 
     /**
-     * @brief Sets the width of point splats (in screen-space pixels or
-     * normalized units).
+     * @brief Sets the width of point splats (in screen-space pixels).
      * @param[in] width: The splat width value.
      */
     void setWidth(float width) { mWidth = width; }
