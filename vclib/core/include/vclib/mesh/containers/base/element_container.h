@@ -30,6 +30,7 @@
 #include <concepts>
 #include <istream>
 #include <ostream>
+#include <string_view>
 #include <utility>
 
 namespace vcl::mesh {
@@ -861,7 +862,7 @@ public:
      * @param[in] name: The name of the custom component.
      * @return true if the custom component exists, false otherwise.
      */
-    bool hasElemCustomComponent(const std::string& name) const
+    bool hasElemCustomComponent(std::string_view name) const
         requires comp::HasCustomComponents<Components>
     {
         return mCustomComponents.componentExists(name);
@@ -889,7 +890,7 @@ public:
      * @return true if the custom component is of type K, false otherwise.
      */
     template<typename K>
-    bool isElemCustomComponentOfType(const std::string& name) const
+    bool isElemCustomComponentOfType(std::string_view name) const
         requires comp::HasCustomComponents<Components>
     {
         return mCustomComponents.template isComponentOfType<K>(name);
@@ -902,7 +903,7 @@ public:
      * @param[in] name: The name of the custom component.
      * @return The `std::type_index` of the custom component.
      */
-    std::type_index elemCustomComponentType(const std::string& name) const
+    std::type_index elemCustomComponentType(std::string_view name) const
         requires comp::HasCustomComponents<Components>
     {
         return mCustomComponents.componentType(name);
@@ -943,7 +944,7 @@ public:
      *
      * @param[in] name: The name of the custom component to delete.
      */
-    void deleteElemCustomComponent(const std::string& name)
+    void deleteElemCustomComponent(std::string_view name)
         requires comp::HasCustomComponents<Components>
     {
         mCustomComponents.deleteComponent(name);
@@ -959,7 +960,7 @@ public:
      */
     template<typename K>
     CustomComponentVectorHandle<K> customComponentVectorHandle(
-        const std::string& name) requires comp::HasCustomComponents<Components>
+        std::string_view name) requires comp::HasCustomComponents<Components>
     {
         return CustomComponentVectorHandle<K>(
             mCustomComponents.template componentVector<K>(name));
@@ -975,7 +976,7 @@ public:
      */
     template<typename K>
     ConstCustomComponentVectorHandle<K> customComponentVectorHandle(
-        const std::string& name) const
+        std::string_view name) const
         requires comp::HasCustomComponents<Components>
     {
         return ConstCustomComponentVectorHandle<K>(
@@ -1200,11 +1201,10 @@ protected:
      * @return A reference to the custom component value.
      */
     template<typename K>
-    K& elemCustomComponent(const std::string& name, IndexType i)
+    K& elemCustomComponent(std::string_view name, IndexType i)
         requires comp::HasCustomComponents<Components>
     {
-        return std::any_cast<K&>(
-            mCustomComponents.template componentVector<K>(name)[i]);
+        return mCustomComponents.template componentVector<K>(name)[i];
     }
 
     /**
@@ -1217,11 +1217,10 @@ protected:
      * @return A const reference to the custom component value.
      */
     template<typename K>
-    const K& elemCustomComponent(const std::string& name, IndexType i) const
+    const K& elemCustomComponent(std::string_view name, IndexType i) const
         requires comp::HasCustomComponents<Components>
     {
-        return std::any_cast<const K&>(
-            mCustomComponents.template componentVector<K>(name)[i]);
+        return mCustomComponents.template componentVector<K>(name)[i];
     }
 
 private:

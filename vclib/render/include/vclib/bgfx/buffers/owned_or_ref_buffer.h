@@ -9,6 +9,7 @@
 #define VCL_BGFX_BUFFERS_OWNED_OR_REF_BUFFER_H
 
 #include <stdexcept>
+#include <utility>
 #include <variant>
 
 namespace vcl {
@@ -45,14 +46,19 @@ public:
     OwnedOrRefBuffer& operator=(OwnedOrRefBuffer&& other) noexcept = default;
 
     /**
-     * @brief Construct with an owned buffer.
+     * @brief Construct with an owned buffer, moved from a temporary.
+     *
+     * This constructor and the one that takes a const reference are implicit: a
+     * function that takes an OwnedOrRefBuffer by value owns the temporaries and
+     * references the other buffers.
      */
-    explicit OwnedOrRefBuffer(T&& owned) : mBuffer(std::move(owned)) {}
+    OwnedOrRefBuffer(T&& owned) : mBuffer(std::move(owned)) {}
 
     /**
-     * @brief Construct with a referenced (non-owned) buffer.
+     * @brief Construct with a referenced (non-owned) buffer, that must outlive
+     * this object.
      */
-    explicit OwnedOrRefBuffer(const T* ref) : mBuffer(ref) {}
+    OwnedOrRefBuffer(const T& ref) : mBuffer(&ref) {}
 
     /**
      * @brief Get a const reference to the underlying buffer.

@@ -12,6 +12,7 @@
 #include "base/component_predicates.h"
 
 #include <string>
+#include <string_view>
 #include <typeindex>
 #include <vector>
 
@@ -60,7 +61,7 @@ public:
      * @return true if the element has a custom component with the given name,
      * false otherwise.
      */
-    bool hasCustomComponent(this const auto& self, const std::string& compName)
+    bool hasCustomComponent(this const auto& self, std::string_view compName)
     {
         return self.parentContainer().hasElemCustomComponent(compName);
     }
@@ -76,8 +77,8 @@ public:
      */
     template<typename CompType>
     bool isCustomComponentOfType(
-        this const auto&   self,
-        const std::string& compName)
+        this const auto& self,
+        std::string_view compName)
     {
         return self.parentContainer()
             .template isElemCustomComponentOfType<CompType>(compName);
@@ -91,8 +92,8 @@ public:
      * @return The `std::type_index` of the custom component of the given name.
      */
     std::type_index customComponentType(
-        this const auto&   self,
-        const std::string& compName)
+        this const auto& self,
+        std::string_view compName)
     {
         return self.parentContainer().elemCustomComponentType(compName);
     }
@@ -138,9 +139,7 @@ public:
      * @return A reference to the custom component of the given name.
      */
     template<typename CompType>
-    decltype(auto) customComponent(
-        this auto&&        self,
-        const std::string& compName)
+    decltype(auto) customComponent(this auto&& self, std::string_view compName)
     {
         return self.parentContainer().template elemCustomComponent<CompType>(
             compName, self.index());

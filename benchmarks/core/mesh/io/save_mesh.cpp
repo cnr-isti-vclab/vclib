@@ -108,7 +108,7 @@ BENCH("io/save_mesh/save_off", []<typename Mesh>(bench::State<Mesh>& s) {
     s.run([&]() { vcl::saveMesh(s.mesh(), pathStr); });
 });
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 BENCH("io/save_mesh/save_glb", []<typename Mesh>(bench::State<Mesh>& s) {
     if constexpr (!vcl::FaceMeshConcept<Mesh>) {
         return s.skip("the mesh has no faces");

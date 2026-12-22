@@ -27,19 +27,19 @@
  * @ingroup version
  * @brief Minor version number
  */
-#define VCLIB_VERSION_MINOR 0
+#define VCLIB_VERSION_MINOR 1
 
 /**
  * @ingroup version
  * @brief Patch version number
  */
-#define VCLIB_VERSION_PATCH 1
+#define VCLIB_VERSION_PATCH 0
 
 /**
  * @ingroup version
  * @brief Full version string
  */
-#define VCLIB_VERSION_STRING "0.0.1"
+#define VCLIB_VERSION_STRING "0.1.0"
 
 /**
  * @ingroup version

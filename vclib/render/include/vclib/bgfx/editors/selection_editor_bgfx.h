@@ -40,8 +40,10 @@ private:
     // ---- BGFX rendering resources ----
     FrameBuffer                 mVisibleSelectionFB;
     FrameBuffer                 mComputePassFB;
-    std::array<bgfx::ViewId, 2> mVisibleSelectionViewIds = {};
-    ScreenSpaceBox              mScreenSpaceBox;
+    std::array<bgfx::ViewId, 2> mVisibleSelectionViewIds = {
+        BGFX_INVALID_VIEW,
+        BGFX_INVALID_VIEW};
+    ScreenSpaceBox mScreenSpaceBox;
 
     inline static const uint DEFAULT_VISIBLE_FACE_FB_SIZE = 4096u;
     uint                     mVisibleFaceFBSize = DEFAULT_VISIBLE_FACE_FB_SIZE;
@@ -70,79 +72,30 @@ private:
 public:
     SelectionEditorBGFX()
     {
-        mVisibleFaceFBSize = std::min(
-            DEFAULT_VISIBLE_FACE_FB_SIZE,
-            Context::instance().capabilites().limits.maxTextureSize);
-
-        // Initialize screen-space box for selection overlay
-        mScreenSpaceBox.init();
         mScreenSpaceBox.setColor(mSettings.selectionBoxColor);
-
-        // ---- Pass 1: render scene into visible-selection framebuffer ----
-        mVisibleSelectionViewIds[0] = Context::instance().requestViewId();
-        bgfx::TextureHandle texHandles[3];
-        texHandles[0] = bgfx::createTexture2D(
-            mVisibleFaceFBSize,
-            mVisibleFaceFBSize,
-            false,
-            1,
-            bgfx::TextureFormat::RGBA8,
-            BGFX_TEXTURE_RT | BGFX_TEXTURE_COMPUTE_WRITE |
-                BGFX_SAMPLER_UVW_CLAMP);
-        texHandles[1] = bgfx::createTexture2D(
-            mVisibleFaceFBSize,
-            mVisibleFaceFBSize,
-            false,
-            1,
-            bgfx::TextureFormat::RGBA8,
-            BGFX_TEXTURE_RT | BGFX_TEXTURE_COMPUTE_WRITE |
-                BGFX_SAMPLER_UVW_CLAMP);
-        texHandles[2] = bgfx::createTexture2D(
-            mVisibleFaceFBSize,
-            mVisibleFaceFBSize,
-            false,
-            1,
-            Context::defaultDepthFormat(),
-            BGFX_TEXTURE_RT);
-        mVisibleSelectionFB.create(texHandles, 3, true);
-        bgfx::setViewFrameBuffer(
-            mVisibleSelectionViewIds[0], mVisibleSelectionFB.handle());
-        bgfx::setViewClear(
-            mVisibleSelectionViewIds[0],
-            BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH,
-            UINT_NULL);
-        bgfx::setViewRect(
-            mVisibleSelectionViewIds[0],
-            0,
-            0,
-            mVisibleFaceFBSize,
-            mVisibleFaceFBSize);
-        bgfx::touch(mVisibleSelectionViewIds[0]);
-
-        // ---- Pass 2: compute pass (uses a small "useless" framebuffer) ----
-        mVisibleSelectionViewIds[1] = Context::instance().requestViewId();
-        bgfx::TextureHandle computePassTexs[2];
-        computePassTexs[0] = bgfx::createTexture2D(
-            1,
-            1,
-            false,
-            1,
-            Context::instance().DEFAULT_COLOR_FORMAT,
-            BGFX_TEXTURE_RT);
-        computePassTexs[1] = bgfx::createTexture2D(
-            1, 1, false, 1, Context::defaultDepthFormat(), BGFX_TEXTURE_RT);
-        mComputePassFB.create(computePassTexs, 2, true);
-        bgfx::setViewFrameBuffer(
-            mVisibleSelectionViewIds[1], mComputePassFB.handle());
-        bgfx::setViewClear(mVisibleSelectionViewIds[1], BGFX_CLEAR_NONE);
-        bgfx::setViewRect(mVisibleSelectionViewIds[1], 0, 0, 1, 1);
-        bgfx::touch(mVisibleSelectionViewIds[1]);
     }
 
-    ~SelectionEditorBGFX()
+    // the bgfx resources, created at the first draw, are released while bgfx
+    // is initialized, also when the editor outlives its viewer
+    void onClose() override
     {
-        Context::instance().releaseViewId(mVisibleSelectionViewIds[0]);
-        Context::instance().releaseViewId(mVisibleSelectionViewIds[1]);
+        if (Context::isInitialized()) {
+            auto& ctx = Context::instance();
+            for (bgfx::ViewId& viewId : mVisibleSelectionViewIds) {
+                if (ctx.isValidViewId(viewId)) {
+                    bgfx::setViewFrameBuffer(viewId, BGFX_INVALID_HANDLE);
+                    ctx.releaseViewId(viewId);
+                }
+                viewId = BGFX_INVALID_VIEW;
+            }
+        }
+        else {
+            mVisibleSelectionViewIds.fill(BGFX_INVALID_VIEW);
+        }
+
+        mVisibleSelectionFB.destroy();
+        mComputePassFB.destroy();
+        mScreenSpaceBox.destroy();
     }
 
     void onViewerSet() override
@@ -212,6 +165,8 @@ public:
             mSelectionAnchor.reset();
             return;
         }
+
+        createResources();
 
         // Re-configure visible selection views every frame — required by Qt
         // (all other views follow this pattern; see context.cpp comment)
@@ -371,6 +326,63 @@ public:
     }
 
 private:
+    // creates the bgfx resources, if they have not been created yet (they are
+    // released by onClose())
+    void createResources()
+    {
+        if (mVisibleSelectionFB.isValid())
+            return;
+
+        mVisibleFaceFBSize = std::min(
+            DEFAULT_VISIBLE_FACE_FB_SIZE,
+            Context::instance().capabilites().limits.maxTextureSize);
+
+        // Initialize screen-space box for selection overlay
+        mScreenSpaceBox.init();
+
+        // ---- Pass 1: render scene into visible-selection framebuffer ----
+        mVisibleSelectionViewIds[0] = Context::instance().requestViewId();
+        bgfx::TextureHandle texHandles[3];
+        texHandles[0] = bgfx::createTexture2D(
+            mVisibleFaceFBSize,
+            mVisibleFaceFBSize,
+            false,
+            1,
+            bgfx::TextureFormat::RGBA8,
+            BGFX_TEXTURE_RT | BGFX_TEXTURE_COMPUTE_WRITE |
+                BGFX_SAMPLER_UVW_CLAMP);
+        texHandles[1] = bgfx::createTexture2D(
+            mVisibleFaceFBSize,
+            mVisibleFaceFBSize,
+            false,
+            1,
+            bgfx::TextureFormat::RGBA8,
+            BGFX_TEXTURE_RT | BGFX_TEXTURE_COMPUTE_WRITE |
+                BGFX_SAMPLER_UVW_CLAMP);
+        texHandles[2] = bgfx::createTexture2D(
+            mVisibleFaceFBSize,
+            mVisibleFaceFBSize,
+            false,
+            1,
+            Context::defaultDepthFormat(),
+            BGFX_TEXTURE_RT);
+        mVisibleSelectionFB.create(texHandles, 3, true);
+
+        // ---- Pass 2: compute pass (uses a small "useless" framebuffer) ----
+        mVisibleSelectionViewIds[1] = Context::instance().requestViewId();
+        bgfx::TextureHandle computePassTexs[2];
+        computePassTexs[0] = bgfx::createTexture2D(
+            1,
+            1,
+            false,
+            1,
+            Context::instance().DEFAULT_COLOR_FORMAT,
+            BGFX_TEXTURE_RT);
+        computePassTexs[1] = bgfx::createTexture2D(
+            1, 1, false, 1, Context::defaultDepthFormat(), BGFX_TEXTURE_RT);
+        mComputePassFB.create(computePassTexs, 2, true);
+    }
+
     // ---- Settings helpers ----
 
     /**

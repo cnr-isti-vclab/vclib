@@ -8,7 +8,10 @@
 #ifndef VCL_IMGUI_MESH_VIEWER_H
 #define VCL_IMGUI_MESH_VIEWER_H
 
+#ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/window_manager.h>
+#endif
+
 #include <vclib/imgui/gui/editor_frame.h>
 #include <vclib/imgui/imgui_drawer.h>
 #include <vclib/imgui/mesh_viewer_imgui_drawer.h>
@@ -23,15 +26,15 @@
 namespace vcl::imgui {
 
 /**
- * @brief The MeshViewer class for the ImGui backend.
+ * @brief An ImGui mesh viewer hosted in a GLFW window or a Qt widget.
  *
- * This class provides a complete GUI for manipulating and rendering meshes
- * using GLFW and ImGui. It manages an internal `RenderApp` instance.
+ * @tparam WindowManagerT The window manager used by the internal RenderApp.
  */
-class MeshViewer
+template<template<typename> typename WindowManagerT>
+class MeshViewerT
 {
     using ViewerApp = vcl::RenderApp<
-        vcl::glfw::WindowManager,
+        WindowManagerT,
         vcl::Canvas,
         vcl::imgui::ImGuiDrawer,
         vcl::imgui::MeshViewerDrawerImgui>;
@@ -41,7 +44,7 @@ class MeshViewer
 public:
     using ViewerType = ViewerApp::ViewerType;
 
-    explicit MeshViewer(const std::string& title = "VCLib Mesh Viewer") :
+    explicit MeshViewerT(const std::string& title = "VCLib Mesh Viewer") :
             mApp(title)
     {
     }
@@ -192,9 +195,15 @@ public:
 
     void showMaximized() { mApp.showMaximized(); }
 
-    void setViewerSettings(const ViewerSettings& settings);
+    void setViewerSettings(const ViewerSettings& settings)
+    {
+        mApp.setViewerSettings(settings);
+    }
 
-    const ViewerSettings& viewerSettings() const;
+    const ViewerSettings& viewerSettings() const
+    {
+        return mApp.viewerSettings();
+    }
 
     /**
      * @brief Changes the current zoom (scale) of the trackball.
@@ -227,6 +236,10 @@ public:
      */
     void trackballRoll(float angleRad) { mApp.trackballRoll(angleRad); }
 };
+
+#ifdef VCLIB_WITH_GLFW
+using MeshViewer = MeshViewerT<glfw::WindowManager>;
+#endif
 
 } // namespace vcl::imgui
 

@@ -28,10 +28,10 @@ inline auto meshTextureAndTexCoords()
               << std::endl;
     vcl::TriMesh meshVertexTexCoords;
 
-    // note: by default, the texture images are not loaded when loading a mesh
-    // only the texture paths will be available
-    // To load the texture images, you can set the 'loadTextureImages' option of
-    // the LoadSettings object to true, that can be passed to the load function.
+    // note: by default (EMBEDDED_ONLY), external texture images are not loaded
+    // when loading a mesh: only the texture paths will be available.
+    // To load external texture images too, set 'loadTextureImages' in
+    // LoadSettings to TextureLoadingMode::ALL.
     // example of loading also the textures shown below (wedges)
     vcl::loadMesh(
         meshVertexTexCoords,
@@ -71,7 +71,8 @@ inline auto meshTextureAndTexCoords()
     vcl::TriMesh meshWedgeTexCoords;
 
     vcl::LoadSettings settings;
-    settings.loadTextureImages = true; // load texture images
+    settings.loadTextureImages =
+        vcl::LoadSettings::TextureLoadingMode::ALL; // load texture images
     vcl::loadMesh(
         meshWedgeTexCoords,
         VCLIB_EXAMPLE_MESHES_PATH "/bunny_textured.ply",

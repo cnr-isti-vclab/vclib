@@ -5,7 +5,9 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
-find_package(Catch2 3 QUIET)
+if(VCLIB_ALLOW_SYSTEM_CATCH2)
+    find_package(Catch2 3 QUIET)
+endif()
 
 if(VCLIB_ALLOW_SYSTEM_CATCH2 AND TARGET Catch2::Catch2WithMain)
     message(STATUS "- Catch2 - using system-provided library")

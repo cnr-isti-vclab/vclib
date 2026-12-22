@@ -12,6 +12,7 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <functional>
 #include <list>
 #include <utility>
 #include <vector>
@@ -57,5 +58,37 @@ TEMPLATE_TEST_CASE(
         REQUIRE(vertWedgeMap.size() == tm2.vertexCount());
         REQUIRE(vertsToDuplicate.size() == nV);
         REQUIRE(facesToReassign.size() == nV);
+
+        // applying the duplication leaves a unique texcoord per vertex
+        vcl::duplicateVertices(tm2, vertsToDuplicate, facesToReassign);
+
+        REQUIRE(tm2.vertexCount() == 18);
+        REQUIRE(vcl::verticesToDuplicateByWedgeTexCoordsCount(tm2) == 0);
+        for (IndexType vi = 10; IndexType orig : vertsToDuplicate) {
+            REQUIRE(tm2.vertex(vi).position() == tm2.vertex(orig).position());
+            ++vi;
+        }
+    }
+
+    THEN("Split the vertices by wedge texcoords")
+    {
+        tm2.enableVertexTexCoord();
+
+        // the vertex and the wedge texcoords of TriMesh have the same type
+        IndexType nV = vcl::splitVerticesByWedgeAttribute(
+            tm2,
+            [&](IndexType fi, vcl::uint wi) {
+                return tm2.face(fi).wedge(wi).texCoord();
+            },
+            std::equal_to<>(),
+            [](auto v, const auto& t) { v.texCoord() = t; });
+
+        REQUIRE(nV == 8);
+        REQUIRE(tm2.vertexCount() == 16);
+        for (const auto& f : tm2.faces()) {
+            for (vcl::uint wi = 0; wi < f.vertexCount(); ++wi) {
+                REQUIRE(f.vertex(wi).texCoord() == f.wedge(wi).texCoord());
+            }
+        }
     }
 }

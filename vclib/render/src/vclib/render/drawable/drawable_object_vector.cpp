@@ -9,13 +9,6 @@
 
 namespace vcl {
 
-void DrawableObjectVector::init()
-{
-    for (auto& p : *this) {
-        p->init();
-    }
-}
-
 void DrawableObjectVector::draw(const DrawObjectSettings& settings)
 {
     if (isVisible()) {
@@ -31,8 +24,8 @@ void DrawableObjectVector::drawId(const DrawObjectSettings& settings)
     DrawObjectSettings sts = settings;
     if (isVisible()) {
         for (size_t idx = 0; idx < Base::size(); idx++) {
-            // TODO: combine idx with the content of settings.objectId
-            sts.objectId = idx;
+            assert(idx < 65536); // Ensure the index fits in a ushort
+            sts.objectId = static_cast<ushort>(idx);
 
             const auto& p = Base::at(idx);
 

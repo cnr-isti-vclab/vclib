@@ -19,8 +19,9 @@
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
 #include <QWidget>
 #elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+#include "detail/context_restorer.h"
+
 #include <QOpenGLWidget>
-#include <QSurfaceFormat>
 #endif
 
 #include <QAbstractEventDispatcher>
@@ -58,40 +59,35 @@ public:
      */
     static const uint WINDOW_MANAGER_ID = WindowManagerId::QT_WIDGET;
 
-    WidgetManager(QWidget* parent = nullptr) : Base(parent)
-    {
-        static_assert(
-            RenderAppConcept<DerivedRenderApp>,
-            "The DerivedRenderApp must satisfy the RenderAppConcept.");
-#if defined(VCLIB_RENDER_BACKEND_BGFX)
-        setAttribute(
-            Qt::WA_PaintOnScreen); // do not remove - needed on macos and x
-        setAttribute(Qt::WA_DontCreateNativeAncestors);
-        setAttribute(Qt::WA_NativeWindow);
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    static constexpr bool DEFER_RENDER_INIT = true; // Qt calls initializeGL().
+#else
+    static constexpr bool DEFER_RENDER_INIT = false;
 #endif
-        setFocusPolicy(Qt::StrongFocus);
-    }
+
+    WidgetManager(QWidget* parent = nullptr) : Base(parent) { construct(); }
 
     explicit WidgetManager(
         const std::string& windowTitle,
         uint               width  = 1024,
         uint               height = 768,
-        QWidget*           parent = nullptr) : WidgetManager(parent)
+        QWidget*           parent = nullptr) : Base(parent)
     {
         setGeometry(100, 100, width, height);
-        setWindowTitle(windowTitle.c_str());
+        setWindowTitle(windowTitle);
+        construct();
     }
 
     ~WidgetManager() = default;
 
-    const std::string& windowTitle() const
+    std::string windowTitle() const
     {
         return QWidget::windowTitle().toStdString();
     }
 
     void setWindowTitle(const std::string& title)
     {
-        QWidget::setWindowTitle(title.c_str());
+        QWidget::setWindowTitle(QString::fromStdString(title));
     }
 
     Point2f dpiScale() const { return Point2f(pixelRatio(), pixelRatio()); }
@@ -104,6 +100,17 @@ public:
     static vcl::NativeWindowHandleType handleType()
     {
         return detail::WindowManagerNative::handleType();
+    }
+
+    // Calls fn with the rendering context of the widget current when applicable
+    // (OpenGL), then restores the previous one.
+    void runInRenderContext(auto&& fn)
+    {
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+        detail::ContextRestorer restorer;
+        makeCurrent();
+#endif
+        fn();
     }
 
     QPaintEngine* paintEngine() const override { return nullptr; }
@@ -121,9 +128,10 @@ public:
      * explicit `update()` calls triggered by input events or application
      * logic.
      *
-     * @note For the OpenGL2 backend, this function also disables vsync
-     * (`swapInterval = 0`) when enabling continuous redraw, so that the
-     * driver does not cap the frame rate to the screen refresh rate.
+     * @note The frame rate stays capped by the vertical sync. With bgfx, it
+     * follows the reset flags of vcl::Context (`BGFX_RESET_VSYNC` by
+     * default, see Context::setResetFlags()). With OpenGL2, Qt composes the
+     * widget into its top-level window, which keeps its own vertical sync.
      *
      * @param[in] enabled: if true, enable continuous redraw; if false,
      *            disconnect the idle hook and restore event-driven behaviour.
@@ -131,12 +139,6 @@ public:
     void setContinuousRedraw(bool enabled)
     {
         if (enabled) {
-#if defined(VCLIB_RENDER_BACKEND_OPENGL2)
-            // Disable vsync so the driver does not cap frame rate
-            QSurfaceFormat fmt = format();
-            fmt.setSwapInterval(0);
-            setFormat(fmt);
-#endif
             if (!mContinuousRedrawConn) {
                 mContinuousRedrawConn = connect(
                     QAbstractEventDispatcher::instance(),
@@ -154,19 +156,15 @@ public:
     }
 
 protected:
-    void* windowPtr() { return reinterpret_cast<void*>(this); }
-
 #ifdef Q_OS_MACOS
     // TODO: eventually choose if checking for pixel ratio every update
 
     // current pixel ratio
     // values > 0 are used to detect changes in pixel ratio
     double mCurrentPixelRatio = -1.0;
-#endif
 
     bool event(QEvent* event) override
     {
-#ifdef Q_OS_MACOS
         if (event->type() == QEvent::DevicePixelRatioChange) {
             // save current ratio
             mCurrentPixelRatio = pixelRatio();
@@ -188,23 +186,18 @@ protected:
                 app->sendEvent(this, &resizeEvent);
             }
         }
-#endif
-        // if widgets' window is blocked or deactivated, reset mofiifers
-        if (event->type() == QEvent::WindowBlocked ||
-            event->type() == QEvent::WindowDeactivate) {
-            DerivedRenderApp::WM::setModifiers(
-                derived(), {KeyModifier::NO_MODIFIER});
-        }
-
         return Base::event(event);
     }
+#endif
 
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
     void resizeEvent(QResizeEvent* event) override
     {
         Base::resizeEvent(event);
-        DerivedRenderApp::WM::resize(
-            derived(), width() * pixelRatio(), height() * pixelRatio());
+        if (mConstructed) {
+            DerivedRenderApp::WM::resize(
+                derived(), width() * pixelRatio(), height() * pixelRatio());
+        }
     }
 #elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
     void resizeGL(int w, int h) override
@@ -215,13 +208,19 @@ protected:
     }
 #endif
 
-#if defined(VCLIB_RENDER_BACKEND_BGFX)
     void showEvent(QShowEvent* event) override
     {
         Base::showEvent(event);
-        DerivedRenderApp::WM::init(derived());
+        DerivedRenderApp::WM::surfaceShown(derived());
     }
-#elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+
+    void hideEvent(QHideEvent* event) override
+    {
+        DerivedRenderApp::WM::surfaceHidden(derived());
+        Base::hideEvent(event);
+    }
+
+#if defined(VCLIB_RENDER_BACKEND_OPENGL2)
     void initializeGL() override { DerivedRenderApp::WM::init(derived()); }
 #endif
 
@@ -331,6 +330,36 @@ private:
     // Connection handle for the continuous-redraw idle hook.
     // A default-constructed QMetaObject::Connection is falsy (not connected).
     QMetaObject::Connection mContinuousRedrawConn;
+
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    // False while the constructor creates the native window. The creation may
+    // send a resize (e.g. on macOS, when the window lands on another screen),
+    // which must not reach the RenderApp: its canvas is constructed after the
+    // window manager, and receives the size of the window at its construction.
+    bool mConstructed = false;
+#endif
+
+    // The part of the construction shared by the constructors, after the
+    // geometry and the title of the widget are set.
+    void construct()
+    {
+        static_assert(
+            RenderAppConcept<DerivedRenderApp>,
+            "The DerivedRenderApp must satisfy the RenderAppConcept.");
+        setFocusPolicy(Qt::StrongFocus);
+#if defined(VCLIB_RENDER_BACKEND_BGFX)
+        setAttribute(
+            Qt::WA_PaintOnScreen); // do not remove - needed on macos and x
+        setAttribute(Qt::WA_DontCreateNativeAncestors);
+        setAttribute(Qt::WA_NativeWindow);
+        detail::WindowManagerNative::initBgfxContext();
+        // The canvas is constructed with the native window: create it here,
+        // with its final geometry, so that winId() does not create it while
+        // the RenderApp is constructing the canvas.
+        winId();
+        mConstructed = true;
+#endif
+    }
 
 #if defined(VCLIB_RENDER_BACKEND_BGFX)
     void paintEvent(QPaintEvent* event) override

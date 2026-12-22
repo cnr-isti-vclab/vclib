@@ -7,22 +7,22 @@
 
 set(CGAL_VER 6.1.1)
 
-find_package(Threads REQUIRED QUIET)
-find_package(CGAL QUIET)
+vclib_find_system_3rdparty(NAME CGAL PACKAGE CGAL TARGET CGAL::CGAL)
 
-if(VCLIB_ALLOW_SYSTEM_CGAL AND CGAL_FOUND)
+if(VCLIB_USED_SYSTEM_CGAL)
     message(STATUS "- CGAL - using system-provided library")
-    set(VCLIB_USED_SYSTEM_CGAL ON CACHE INTERNAL "")
 
-    add_library(vclib-3rd-cgal INTERFACE)
-    target_link_libraries(vclib-3rd-cgal INTERFACE CGAL::CGAL)
-
-    list(APPEND VCLIB_EXTERNAL_OPTIONAL_SYSTEM_LIBRARIES vclib-3rd-cgal)
-
-    target_compile_definitions(vclib-3rd-cgal INTERFACE VCLIB_WITH_CGAL)
-
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-cgal
+        MODULE EXTERNAL
+        SYSTEM
+        LINK_LIBRARIES CGAL::CGAL
+        COMPILE_DEFINITIONS VCLIB_WITH_CGAL
+    )
 elseif(VCLIB_ALLOW_DOWNLOAD_CGAL)
     message(STATUS "- CGAL - using downloaded source")
+
+    find_package(Threads REQUIRED QUIET)
 
     FetchContent_Declare(
         cgal
@@ -31,17 +31,10 @@ elseif(VCLIB_ALLOW_DOWNLOAD_CGAL)
         SOURCE_SUBDIR "include" # trick to avoid add_subdir of cgal directory
         SYSTEM
     )
-
     FetchContent_MakeAvailable(cgal)
 
-    add_library(vclib-3rd-cgal INTERFACE)
-    target_include_directories(
-        vclib-3rd-cgal
-        SYSTEM
-        INTERFACE
-            $<BUILD_INTERFACE:${cgal_SOURCE_DIR}/include>
-            $<INSTALL_INTERFACE:${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}>
-    )
+    set(_CGAL_EXTRA_INCLUDES "")
+    set(_CGAL_EXTRA_LIBS Threads::Threads)
 
     if(WIN32)
         # populate in ${cgal_SOURCE_DIR} the auxiliary libraries for GMP and MPFR, which are required by CGAL
@@ -51,7 +44,6 @@ elseif(VCLIB_ALLOW_DOWNLOAD_CGAL)
                 https://github.com/CGAL/cgal/releases/download/v${CGAL_VER}/CGAL-${CGAL_VER}-win64-auxiliary-libraries-gmp-mpfr.zip
             SOURCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/gmpmpfr_temp"
         )
-
         FetchContent_MakeAvailable(gmp-mpfr)
 
         file(
@@ -111,10 +103,7 @@ elseif(VCLIB_ALLOW_DOWNLOAD_CGAL)
             INTERFACE "${cgal_SOURCE_DIR}/auxiliary/gmp/include"
         )
 
-        target_link_libraries(
-            vclib-3rd-cgal
-            INTERFACE gmp gmpxx mpfr Threads::Threads
-        )
+        list(PREPEND _CGAL_EXTRA_LIBS gmp gmpxx mpfr)
     else()
         # On Linux and macOS, we rely on the system-provided GMP and MPFR libraries.
         # We use the FindGMP and FindMPFR modules provided by CGAL.
@@ -122,33 +111,35 @@ elseif(VCLIB_ALLOW_DOWNLOAD_CGAL)
         find_package(GMP REQUIRED)
         find_package(MPFR REQUIRED)
 
-        target_include_directories(
-            vclib-3rd-cgal
-            INTERFACE "${GMP_INCLUDE_DIR}" "${MPFR_INCLUDE_DIR}"
+        set(_CGAL_EXTRA_INCLUDES
+            $<BUILD_INTERFACE:${GMP_INCLUDE_DIR}>
+            $<BUILD_INTERFACE:${MPFR_INCLUDE_DIR}>
         )
-        target_link_libraries(
-            vclib-3rd-cgal
-            INTERFACE "${GMP_LIBRARIES}" "${MPFR_LIBRARIES}" Threads::Threads
-        )
+        list(PREPEND _CGAL_EXTRA_LIBS "${GMP_LIBRARIES}" "${MPFR_LIBRARIES}")
     endif()
 
-    list(APPEND VCLIB_EXTERNAL_3RDPARTY_LIBRARIES vclib-3rd-cgal)
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-cgal
+        MODULE EXTERNAL
+        SYSTEM_INCLUDES
+        INCLUDE_DIRECTORIES
+            $<BUILD_INTERFACE:${cgal_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}>
+            ${_CGAL_EXTRA_INCLUDES}
+        LINK_LIBRARIES ${_CGAL_EXTRA_LIBS}
+        COMPILE_DEFINITIONS VCLIB_WITH_CGAL
+    )
 
-    target_compile_definitions(vclib-3rd-cgal INTERFACE VCLIB_WITH_CGAL)
-
-    # Install
     if(VCLIB_ALLOW_INSTALL_CGAL)
         install(
             DIRECTORY "${cgal_SOURCE_DIR}/include/CGAL"
             DESTINATION ${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}
         )
         if(WIN32)
-            # Install headers
             install(
                 DIRECTORY "${cgal_SOURCE_DIR}/auxiliary/gmp/include/"
                 DESTINATION ${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}
             )
-            # Install .lib files
             install(
                 FILES
                     "${cgal_SOURCE_DIR}/auxiliary/gmp/lib/gmp.lib"
@@ -156,7 +147,6 @@ elseif(VCLIB_ALLOW_DOWNLOAD_CGAL)
                     "${cgal_SOURCE_DIR}/auxiliary/gmp/lib/mpfr.lib"
                 DESTINATION ${VCLIB_3RDPARTY_INSTALL_LIBDIR}
             )
-            # Install .dll files
             install(
                 FILES
                     "${cgal_SOURCE_DIR}/auxiliary/gmp/bin/gmp-10.dll"
@@ -167,7 +157,6 @@ elseif(VCLIB_ALLOW_DOWNLOAD_CGAL)
             )
         endif()
     endif()
-
 else()
-    message(STATUS "- CGAL - not found, skipping")
+    vclib_3rdparty_not_found("CGAL")
 endif()

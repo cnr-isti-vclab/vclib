@@ -82,6 +82,36 @@ public:
     void reset() { *this = {}; }
 
     /**
+     * @brief Casts the Camera object to a different scalar type.
+     *
+     * @tparam S: The scalar type to cast to.
+     * @return A new Camera object with all parameters cast to the requested
+     * scalar type.
+     */
+    template<typename S>
+    auto cast() const
+    {
+        if constexpr (std::is_same_v<Scalar, S>) {
+            return *this;
+        }
+        else {
+            Camera<S> res;
+            res.center()      = mCenter.template cast<S>();
+            res.eye()         = mEye.template cast<S>();
+            res.up()          = mUp.template cast<S>();
+            res.fieldOfView() = static_cast<S>(mFovDeg);
+            res.projectionMode() =
+                static_cast<typename Camera<S>::ProjectionMode>(
+                    mProjectionMode);
+            res.verticalHeight() = static_cast<S>(mVerticalHeight);
+            res.aspectRatio()    = static_cast<S>(mAspect);
+            res.nearPlane()      = static_cast<S>(mNear);
+            res.farPlane()       = static_cast<S>(mFar);
+            return res;
+        }
+    }
+
+    /**
      * @brief Returns a reference to the camera center (look-at target point).
      *
      * @return Reference to the center point.

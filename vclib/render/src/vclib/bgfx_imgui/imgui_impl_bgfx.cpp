@@ -9,16 +9,14 @@
 #include <vclib/bgfx/programs/vert_frag_loader.h>
 
 #include <bgfx/bgfx.h>
-#include <bgfx/embedded_shader.h>
-#include <bx/allocator.h>
+// #include <bgfx/embedded_shader.h>
+// #include <bx/allocator.h>
 #include <bx/math.h>
-#include <bx/timer.h>
+// #include <bx/timer.h>
 
-// #include <iostream>
 // #include <dear-imgui/imgui.h>
 // #include <dear-imgui/imgui_internal.h>
-
-
+// #include "imgui.h"
 // #include "../bgfx_utils.h"
 // From bgfx_utils.h
 /// Returns true if both internal transient index and vertex buffer have
@@ -55,6 +53,7 @@ inline bool checkAvailTransientBuffers(uint32_t _numVertices, const bgfx::Vertex
 #endif // USE_ENTRY
 
 #ifndef USE_LOCAL_STB
+// The bgfx examples set USE_LOCAL_STB to 1. VCLib builds ImGui with its bundled stb.
 #	define USE_LOCAL_STB 0
 #endif // USE_LOCAL_STB
 
@@ -72,16 +71,8 @@ inline bool checkAvailTransientBuffers(uint32_t _numVertices, const bgfx::Vertex
 // #include "robotomono_regular.ttf.h"
 // #include "icons_kenney.ttf.h"
 // #include "icons_font_awesome.ttf.h"
-
-// #include <vclib/bgfx_imgui/vs_ocornut_imgui.bin.h>
-// #include <vclib/bgfx_imgui/fs_ocornut_imgui.bin.h>
-// #include <vclib/bgfx_imgui/vs_imgui_image.bin.h>
-// #include <vclib/bgfx_imgui/fs_imgui_image.bin.h>
-
-// #include <vclib/bgfx/imgui/roboto_regular.ttf.h>
-// #include <vclib/bgfx/imgui/robotomono_regular.ttf.h>
-// #include <vclib/bgfx/imgui/icons_kenney.ttf.h>
-// #include <vclib/bgfx/imgui/icons_font_awesome.ttf.h>
+// #include "icons_font_awesome_7_brands.ttf.h"
+// #include "icons_codicons.ttf.h"
 
 // static const bgfx::EmbeddedShader s_embeddedShaders[] =
 // {
@@ -104,27 +95,116 @@ inline bool checkAvailTransientBuffers(uint32_t _numVertices, const bgfx::Vertex
 // {
 // 	{ s_iconsKenneyTtf,      sizeof(s_iconsKenneyTtf),      { ICON_MIN_KI, ICON_MAX_KI, 0 } },
 // 	{ s_iconsFontAwesomeTtf, sizeof(s_iconsFontAwesomeTtf), { ICON_MIN_FA, ICON_MAX_FA, 0 } },
+// 	{ s_iconsFontAwesome7BrandsTtf, sizeof(s_iconsFontAwesome7BrandsTtf), { ICON_MIN_FAB, ICON_MAX_FAB, 0 } },
+// 	{ s_iconsCodiconsTtf, sizeof(s_iconsCodiconsTtf), { ICON_MIN_CI, ICON_MAX_CI, 0 } },
 // };
 
 // NO custom allocator
 // static void* memAlloc(size_t _size, void* _userData);
 // static void memFree(void* _ptr, void* _userData);
 
+// Current upstream viewport code requires docking ImGui, a platform backend,
+// and integration with VCLib's view-ID and framebuffer ownership.
+// static void rendererCreateWindow(ImGuiViewport* _viewport);
+// static void rendererDestroyWindow(ImGuiViewport* _viewport);
+// static void rendererSetWindowSize(ImGuiViewport* _viewport, ImVec2 _size);
+// static void rendererRenderWindow(ImGuiViewport* _viewport, void* _userData);
+//
+// constexpr uint32_t kMaxViewports = 16;
+//
+// struct ImguiViewport
+// {
+// 	bgfx::FrameBufferHandle fbh;
+// 	uint32_t                slot;
+// };
+
 struct OcornutImguiContext
 {
-	void render(ImDrawData* _drawData)
+	void render(ImDrawData* _drawData, bgfx::ViewId _viewId)
 	{
+		if (NULL != _drawData->Textures)
+		{
+			for (ImTextureData* texData : *_drawData->Textures)
+			{
+				switch (texData->Status)
+				{
+				case ImTextureStatus_WantCreate:
+					{
+						ImGui::TextureBgfx tex =
+						{
+							.handle = bgfx::createTexture2D(
+								  (uint16_t)texData->Width
+								, (uint16_t)texData->Height
+								, false
+								, 1
+								, bgfx::TextureFormat::BGRA8
+								, 0
+								),
+							.flags  = IMGUI_FLAGS_ALPHA_BLEND,
+							.mip    = 0,
+							.unused = 0,
+						};
+
+						bgfx::setName(tex.handle, "ImGui Font Atlas");
+						bgfx::updateTexture2D(tex.handle, 0, 0, 0, 0
+							, bx::narrowCast<uint16_t>(texData->Width)
+							, bx::narrowCast<uint16_t>(texData->Height)
+							, bgfx::copy(texData->GetPixels(), texData->GetSizeInBytes() )
+							);
+
+						texData->SetTexID(bx::bitCast<ImTextureID>(tex) );
+						texData->SetStatus(ImTextureStatus_OK);
+					}
+					break;
+
+				case ImTextureStatus_WantDestroy:
+					{
+						ImGui::TextureBgfx tex = bx::bitCast<ImGui::TextureBgfx>(texData->GetTexID() );
+						bgfx::destroy(tex.handle);
+						texData->SetTexID(ImTextureID_Invalid);
+						texData->SetStatus(ImTextureStatus_Destroyed);
+					}
+					break;
+
+				case ImTextureStatus_WantUpdates:
+					{
+						ImGui::TextureBgfx tex = bx::bitCast<ImGui::TextureBgfx>(texData->GetTexID() );
+
+						for (ImTextureRect& rect : texData->Updates)
+						{
+							const uint32_t bpp = texData->BytesPerPixel;
+							const bgfx::Memory* pix = bgfx::alloc(rect.h * rect.w * bpp);
+							bx::gather(pix->data, texData->GetPixelsAt(rect.x, rect.y), texData->GetPitch(), rect.w * bpp, rect.h);
+							bgfx::updateTexture2D(tex.handle, 0, 0, rect.x, rect.y, rect.w, rect.h, pix);
+						}
+						texData->SetStatus(ImTextureStatus_OK);
+					}
+					break;
+
+				default:
+					break;
+				}
+			}
+		}
+
 		// Avoid rendering when minimized, scale coordinates for retina displays (screen coordinates != framebuffer coordinates)
-		int32_t dispWidth  = _drawData->DisplaySize.x * _drawData->FramebufferScale.x;
-		int32_t dispHeight = _drawData->DisplaySize.y * _drawData->FramebufferScale.y;
+		int32_t dispWidth  = int32_t(_drawData->DisplaySize.x * _drawData->FramebufferScale.x);
+		int32_t dispHeight = int32_t(_drawData->DisplaySize.y * _drawData->FramebufferScale.y);
 		if (dispWidth  <= 0
 		||  dispHeight <= 0)
 		{
 			return;
 		}
 
-		bgfx::setViewName(m_viewId, "ImGui");
-		bgfx::setViewMode(m_viewId, bgfx::ViewMode::Sequential);
+		bgfx::setViewName(_viewId, "ImGui");
+		bgfx::setViewMode(_viewId, bgfx::ViewMode::Sequential);
+
+		constexpr uint64_t kBlendOver = BGFX_STATE_BLEND_FUNC_SEPARATE(
+			  BGFX_STATE_BLEND_SRC_ALPHA
+			, BGFX_STATE_BLEND_INV_SRC_ALPHA
+			, BGFX_STATE_BLEND_ONE
+			, BGFX_STATE_BLEND_INV_SRC_ALPHA
+			);
 
 		const bgfx::Caps* caps = bgfx::getCaps();
 		{
@@ -136,9 +216,11 @@ struct OcornutImguiContext
 			float height = _drawData->DisplaySize.y;
 
 			bx::mtxOrtho(ortho, x, x + width, y + height, y, 0.0f, 1000.0f, 0.0f, caps->homogeneousDepth);
-			bgfx::setViewTransform(m_viewId, NULL, ortho);
+			bgfx::setViewTransform(_viewId, NULL, ortho);
 			// the viewport is set using scaled coordinates
-			bgfx::setViewRect(m_viewId, 0, 0, uint16_t(dispWidth), uint16_t(dispHeight) );
+			bgfx::setViewRect(_viewId, 0, 0, uint16_t(dispWidth), uint16_t(dispHeight) );
+			// Upstream's output modes require its corresponding fragment shaders:
+			// bgfx::setFrameUniform(u_imguiOutput, m_output);
 
 			// by doing this we use the projection space using non-scaled coordinates
 			// and the input should not be scaled, while the framebuffer space
@@ -149,7 +231,7 @@ struct OcornutImguiContext
 		const ImVec2 clipScale = _drawData->FramebufferScale; // (1,1) unless using retina display which are often (2,2)
 
 		// Render command lists
-		for (int32_t ii = 0, num = _drawData->CmdListsCount; ii < num; ++ii)
+		for (int32_t ii = 0, num = _drawData->CmdLists.Size; ii < num; ++ii)
 		{
 			bgfx::TransientVertexBuffer tvb;
 			bgfx::TransientIndexBuffer tib;
@@ -189,29 +271,31 @@ struct OcornutImguiContext
 						| BGFX_STATE_MSAA
 						;
 
-					bgfx::TextureHandle th = m_texture;
+					bgfx::TextureHandle th = BGFX_INVALID_HANDLE;
 					bgfx::ProgramHandle program = m_program;
 
-					if (ImU64(0) != cmd->TexRef._TexID)
-					{
-						union { ImTextureID ptr; struct { bgfx::TextureHandle handle; uint8_t flags; uint8_t mip; } s; } texture = { cmd->TexRef._TexID };
+					const ImTextureID texId = cmd->GetTexID();
 
-						state |= 0 != (IMGUI_FLAGS_ALPHA_BLEND & texture.s.flags)
-							? BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA)
+					if (ImTextureID_Invalid != texId)
+					{
+						ImGui::TextureBgfx tex = bx::bitCast<ImGui::TextureBgfx>(texId);
+
+						state |= 0 != (IMGUI_FLAGS_ALPHA_BLEND & tex.flags)
+							? kBlendOver
 							: BGFX_STATE_NONE
 							;
-						th = texture.s.handle;
+						th = tex.handle;
 
-						if (0 != texture.s.mip)
+						if (0 != tex.mip)
 						{
-							const float lodEnabled[4] = { float(texture.s.mip), 1.0f, 0.0f, 0.0f };
+							const float lodEnabled[4] = { float(tex.mip), 1.0f, 0.0f, 0.0f };
 							bgfx::setUniform(u_imageLodEnabled, lodEnabled);
 							program = m_imageProgram;
 						}
 					}
 					else
 					{
-						state |= BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA);
+						state |= kBlendOver;
 					}
 
 					// Project scissor/clipping rectangles into framebuffer space
@@ -237,7 +321,7 @@ struct OcornutImguiContext
 						encoder->setTexture(0, s_tex, th);
 						encoder->setVertexBuffer(0, &tvb, cmd->VtxOffset, numVertices);
 						encoder->setIndexBuffer(&tib, cmd->IdxOffset, cmd->ElemCount);
-						encoder->submit(m_viewId, program);
+						encoder->submit(_viewId, program);
 					}
 				}
 			}
@@ -246,7 +330,7 @@ struct OcornutImguiContext
 		}
 	}
 
-	// void create(float _fontSize)
+	// void create(float _fontSize, bx::AllocatorI* _allocator)
 	void create()
 	{
 		IMGUI_CHECKVERSION();
@@ -263,6 +347,8 @@ struct OcornutImguiContext
 		// NO performance and input management
 		// m_lastScroll = 0;
 		// m_last = bx::getHPCounter();
+
+		// setOutput(ImguiOutput::Srgb, 1.0f);
 
 		// ImGui::SetAllocatorFunctions(memAlloc, memFree, NULL);
 
@@ -284,9 +370,32 @@ struct OcornutImguiContext
 		// NO style
 		// setupStyle(true);
 
-		io.BackendRendererName = "imgui_impl_bgfx";
+		io.BackendRendererName     = "imgui_impl_bgfx";
+		io.BackendRendererUserData = this;
 		
-		io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
+		io.BackendFlags |= 0
+			| ImGuiBackendFlags_RendererHasVtxOffset
+			| ImGuiBackendFlags_RendererHasTextures
+			;
+
+		// Multi-viewport rendering is intentionally disabled. To enable it later,
+		// provide a platform backend that creates native windows, set
+		// ImGuiBackendFlags_RendererHasViewports, and register the renderer
+		// PlatformIO callbacks. Each viewport needs its own bgfx swap chain and
+		// view; keep that path coordinated with render() and the platform backend.
+		// if (0 != (bgfx::getCaps()->supported & BGFX_CAPS_SWAP_CHAIN) )
+		// {
+		// 	io.BackendFlags |= ImGuiBackendFlags_RendererHasViewports;
+		// 	ImGuiPlatformIO& platformIo = ImGui::GetPlatformIO();
+		// 	platformIo.Renderer_CreateWindow  = rendererCreateWindow;
+		// 	platformIo.Renderer_DestroyWindow = rendererDestroyWindow;
+		// 	platformIo.Renderer_SetWindowSize = rendererSetWindowSize;
+		// 	platformIo.Renderer_RenderWindow  = rendererRenderWindow;
+		// }
+		// bx::memSet(m_viewportUsed, 0, sizeof(m_viewportUsed) );
+		// m_swapChainFlags = 0;
+		// m_swapChainColorSpace = bgfx::ColorSpace::Count;
+		// io.ConfigDebugHighlightIdConflicts = !!BX_CONFIG_DEBUG;
 
 #if USE_ENTRY
 		for (int32_t ii = 0; ii < (int32_t)entry::Key::Count; ++ii)
@@ -381,6 +490,7 @@ struct OcornutImguiContext
 		m_keyMap[entry::Key::KeyZ]         = ImGuiKey_Z;
 
 		io.ConfigFlags |= 0
+			| ImGuiConfigFlags_DockingEnable
 			| ImGuiConfigFlags_NavEnableGamepad
 			| ImGuiConfigFlags_NavEnableKeyboard
 			;
@@ -401,17 +511,19 @@ struct OcornutImguiContext
 		m_keyMap[entry::Key::GamepadThumbR]    = ImGuiKey_GamepadR3;
 #endif // USE_ENTRY
 
+		// bgfx::RendererType::Enum type = bgfx::getRendererType();
 		vcl::ProgramManager& pm = vcl::Context::instance().programManager();
 		m_program = pm.getProgram<vcl::VertFragProgram::ORCONUT_IMGUI>();
-			/*bgfx::createProgram(
+			/*m_program = bgfx::createProgram(
 			  bgfx::createEmbeddedShader(s_embeddedShaders, type, "vs_ocornut_imgui")
 			, bgfx::createEmbeddedShader(s_embeddedShaders, type, "fs_ocornut_imgui")
 			, true
 			);*/
 
 		u_imageLodEnabled = bgfx::createUniform("u_imageLodEnabled", bgfx::UniformType::Vec4);
+		// u_imguiOutput = bgfx::createUniform("u_imguiOutput", bgfx::UniformFreq::Frame, bgfx::UniformType::Vec4);
 		m_imageProgram = pm.getProgram<vcl::VertFragProgram::IMGUI_IMAGE>();
-			/*bgfx::createProgram(
+			/*m_imageProgram = bgfx::createProgram(
 			  bgfx::createEmbeddedShader(s_embeddedShaders, type, "vs_imgui_image")
 			, bgfx::createEmbeddedShader(s_embeddedShaders, type, "fs_imgui_image")
 			, true
@@ -426,16 +538,12 @@ struct OcornutImguiContext
 
 		s_tex = bgfx::createUniform("s_tex", bgfx::UniformType::Sampler);
 
-		uint8_t* data;
-		int32_t width;
-		int32_t height;
 // 		{
 // 			ImFontConfig config;
 // 			config.FontDataOwnedByAtlas = false;
 // 			config.MergeMode = false;
-// //			config.MergeGlyphCenterV = true;
 
-// 			const ImWchar* ranges = io.Fonts->GetGlyphRangesCyrillic();
+// 			const ImWchar* ranges = io.Fonts->GetGlyphRangesDefault();
 // 			m_font[ImGui::Font::Regular] = io.Fonts->AddFontFromMemoryTTF( (void*)s_robotoRegularTtf,     sizeof(s_robotoRegularTtf),     _fontSize,      &config, ranges);
 // 			m_font[ImGui::Font::Mono   ] = io.Fonts->AddFontFromMemoryTTF( (void*)s_robotoMonoRegularTtf, sizeof(s_robotoMonoRegularTtf), _fontSize-3.0f, &config, ranges);
 
@@ -455,35 +563,54 @@ struct OcornutImguiContext
 // 			}
 // 		}
 
-		io.Fonts->GetTexDataAsRGBA32(&data, &width, &height);
-
-		m_texture = bgfx::createTexture2D(
-			  (uint16_t)width
-			, (uint16_t)height
-			, false
-			, 1
-			, bgfx::TextureFormat::BGRA8
-			, 0
-			, bgfx::copy(data, width*height*4)
-			);
-
-		// NO DOCKING
+		// Docking helpers from the bgfx examples.
+		// ImGuizmo::Create();
 		// ImGui::InitDockContext();
 	}
 
 	void destroy()
 	{
-		// NO DOCKING
+		// ImGuizmo::Destroy();
+
+		// after the vcl::Context shutdown, bgfx has already freed every
+		// handle: only the ImGui state is cleared
+		const bool bgfxAlive = vcl::Context::isInitialized();
+
+		for (ImTextureData* texData : ImGui::GetPlatformIO().Textures)
+		{
+			if (1 == texData->RefCount && ImTextureID_Invalid != texData->GetTexID() )
+			{
+				ImGui::TextureBgfx tex = bx::bitCast<ImGui::TextureBgfx>(texData->GetTexID() );
+				if (bgfxAlive)
+					bgfx::destroy(tex.handle);
+				texData->SetTexID(ImTextureID_Invalid);
+				texData->SetStatus(ImTextureStatus_Destroyed);
+			}
+		}
+
+		// Docking helpers from the bgfx examples.
+		// ImGui::DestroyPlatformWindows();
 		// ImGui::ShutdownDockContext();
-		// No destory context
+		// The drawer owns the ImGui context.
 		// ImGui::DestroyContext(m_imgui);
 
-		bgfx::destroy(s_tex);
-		bgfx::destroy(m_texture);
+		ImGuiIO& io = ImGui::GetIO();
+		io.BackendRendererName     = NULL;
+		io.BackendRendererUserData = NULL;
+		io.BackendFlags &= ~(0
+			| ImGuiBackendFlags_RendererHasVtxOffset
+			| ImGuiBackendFlags_RendererHasTextures
+			);
 
-		bgfx::destroy(u_imageLodEnabled);
-		bgfx::destroy(m_imageProgram);
-		bgfx::destroy(m_program);
+		if (bgfxAlive)
+		{
+			bgfx::destroy(s_tex);
+			bgfx::destroy(u_imageLodEnabled);
+		}
+		// bgfx::destroy(u_imguiOutput);
+		// bgfx::destroy(m_imageProgram);
+		// bgfx::destroy(m_program);
+		// The programs are cached and owned by Context::ProgramManager.
 
 		// m_allocator = NULL;
 	}
@@ -533,6 +660,14 @@ struct OcornutImguiContext
 // 		const double freq = double(bx::getHPFrequency() );
 // 		io.DeltaTime = float(frameTime/freq);
 
+// #if USE_ENTRY
+// 		const bx::Ticks step = entry::getFixedTimeStep();
+// 		if (bx::Ticks(bx::InitZero) != step)
+// 		{
+// 			io.DeltaTime = bx::toSeconds<float>(step);
+// 		}
+// #endif // USE_ENTRY
+
 // 		io.AddMousePosEvent( (float)_mx, (float)_my);
 // 		io.AddMouseButtonEvent(ImGuiMouseButton_Left,   0 != (_button & IMGUI_MBUT_LEFT  ) );
 // 		io.AddMouseButtonEvent(ImGuiMouseButton_Right,  0 != (_button & IMGUI_MBUT_RIGHT ) );
@@ -541,33 +676,137 @@ struct OcornutImguiContext
 // 		m_lastScroll = _scroll;
 
 // #if USE_ENTRY
-// 		uint8_t modifiers = inputGetModifiersState();
+// 		const uint8_t modifiers = inputGetModifiersState();
 // 		io.AddKeyEvent(ImGuiMod_Shift, 0 != (modifiers & (entry::Modifier::LeftShift | entry::Modifier::RightShift) ) );
 // 		io.AddKeyEvent(ImGuiMod_Ctrl,  0 != (modifiers & (entry::Modifier::LeftCtrl  | entry::Modifier::RightCtrl ) ) );
 // 		io.AddKeyEvent(ImGuiMod_Alt,   0 != (modifiers & (entry::Modifier::LeftAlt   | entry::Modifier::RightAlt  ) ) );
 // 		io.AddKeyEvent(ImGuiMod_Super, 0 != (modifiers & (entry::Modifier::LeftMeta  | entry::Modifier::RightMeta ) ) );
-// 		for (int32_t ii = 0; ii < (int32_t)entry::Key::Count; ++ii)
+// 		for (int32_t ii = 0; ii < int32_t(entry::Key::Count); ++ii)
 // 		{
 // 			io.AddKeyEvent(m_keyMap[ii], inputGetKeyState(entry::Key::Enum(ii) ) );
 // 			io.SetKeyEventNativeData(m_keyMap[ii], 0, 0, ii);
+// 		}
+//
+// 		for (const uint8_t* utf8 = inputGetChar(); NULL != utf8; utf8 = inputGetChar() )
+// 		{
+// 			uint32_t ch;
+// 			ImTextCharFromUtf8(&ch, (const char*)utf8, (const char*)utf8 + 4);
+// 			io.AddInputCharacter(ch);
 // 		}
 // #endif // USE_ENTRY
 
 // 		ImGui::NewFrame();
 
-// 		// no gizmo
-// 		// ImGuizmo::BeginFrame();
+// 		ImGuizmo::BeginFrame();
 // 	}
-
-	void beginFrameAlt(bgfx::ViewId _viewId)
-	{
-		m_viewId = _viewId;
-	}
 
 	// void endFrame()
 	// {
 	// 	ImGui::Render();
-	// 	render(ImGui::GetDrawData() );
+	// 	render(ImGui::GetDrawData(), m_viewId);
+	// 	if (0 != (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) )
+	// 	{
+	// 		ImGui::UpdatePlatformWindows();
+	// 		ImGui::RenderPlatformWindowsDefault();
+	// 	}
+	// }
+
+	// Upstream viewport methods are inactive until VCLib owns their views and
+	// swap chains through its platform backends.
+	// bgfx::SwapChain viewportSwapChain(ImGuiViewport* _viewport, ImVec2 _size) const
+	// {
+	// 	bgfx::SwapChain swapChain;
+	// 	swapChain.nwh    = NULL != _viewport->PlatformHandleRaw
+	// 		? _viewport->PlatformHandleRaw
+	// 		: _viewport->PlatformHandle
+	// 		;
+	// 	swapChain.width  = uint32_t(bx::max(_size.x * _viewport->FramebufferScale.x, 1.0f) );
+	// 	swapChain.height = uint32_t(bx::max(_size.y * _viewport->FramebufferScale.y, 1.0f) );
+	// 	swapChain.flags  = m_swapChainFlags;
+	// 	swapChain.colorSpace = m_swapChainColorSpace;
+
+	// 	return swapChain;
+	// }
+
+	// void viewportCreate(ImGuiViewport* _viewport)
+	// {
+	// 	for (uint32_t ii = 0; ii < kMaxViewports; ++ii)
+	// 	{
+	// 		if (!m_viewportUsed[ii])
+	// 		{
+	// 			m_viewportUsed[ii] = true;
+
+	// 			_viewport->RendererUserData = BX_NEW(m_allocator, ImguiViewport)
+	// 			{
+	// 				.fbh  = bgfx::createFrameBuffer(viewportSwapChain(_viewport, _viewport->Size) ),
+	// 				.slot = ii,
+	// 			};
+	// 			return;
+	// 		}
+	// 	}
+	// }
+
+	// void viewportDestroy(ImGuiViewport* _viewport)
+	// {
+	// 	ImguiViewport* viewport = (ImguiViewport*)_viewport->RendererUserData;
+
+	// 	if (NULL != viewport)
+	// 	{
+	// 		if (bgfx::isValid(viewport->fbh) )
+	// 		{
+	// 			bgfx::destroy(viewport->fbh);
+	// 		}
+
+	// 		m_viewportUsed[viewport->slot] = false;
+	// 		bx::deleteObject(m_allocator, viewport);
+	// 	}
+
+	// 	_viewport->RendererUserData = NULL;
+	// }
+
+	// void viewportSetSize(ImGuiViewport* _viewport, ImVec2 _size)
+	// {
+	// 	ImguiViewport* viewport = (ImguiViewport*)_viewport->RendererUserData;
+
+	// 	if (NULL != viewport
+	// 	&&  bgfx::isValid(viewport->fbh) )
+	// 	{
+	// 		bgfx::updateSwapChain(viewport->fbh, viewportSwapChain(_viewport, _size) );
+	// 	}
+	// }
+
+	// void viewportRender(ImGuiViewport* _viewport)
+	// {
+	// 	const ImguiViewport* viewport = (const ImguiViewport*)_viewport->RendererUserData;
+
+	// 	if (NULL == viewport
+	// 	||  !bgfx::isValid(viewport->fbh)
+	// 	||  m_viewId <= viewport->slot)
+	// 	{
+	// 		return;
+	// 	}
+
+	// 	const bgfx::ViewId viewId = bgfx::ViewId(m_viewId - 1 - viewport->slot);
+	// 	bgfx::setViewFrameBuffer(viewId, viewport->fbh);
+	// 	bgfx::setViewClear(viewId
+	// 		, 0 != (_viewport->Flags & ImGuiViewportFlags_NoRendererClear) ? BGFX_CLEAR_NONE : BGFX_CLEAR_COLOR
+	// 		, 0x000000ff
+	// 		);
+	// 	bgfx::touch(viewId);
+
+	// 	render(_viewport->DrawData, viewId);
+	// }
+
+	// void setOutput(ImguiOutput::Enum _output, float _white)
+	// {
+	// 	m_output[0] = float(_output);
+	// 	m_output[1] = ImguiOutput::Pq        == _output ? _white/10000.0f
+	// 		:         ImguiOutput::Hlg       == _output ? _white/1000.0f
+	// 		:         ImguiOutput::DisplayP3 == _output ? 1.0f
+	// 		:         _white
+	// 		;
+	// 	m_output[2] = 0.0f;
+	// 	m_output[3] = 0.0f;
 	// }
 
 	ImGuiContext*       m_imgui;
@@ -575,19 +814,54 @@ struct OcornutImguiContext
 	bgfx::VertexLayout  m_layout;
 	bgfx::ProgramHandle m_program;
 	bgfx::ProgramHandle m_imageProgram;
-	bgfx::TextureHandle m_texture;
 	bgfx::UniformHandle s_tex;
 	bgfx::UniformHandle u_imageLodEnabled;
+	// bgfx::UniformHandle u_imguiOutput; // TODO: handle color space
+	// float m_output[4];
 	// ImFont* m_font[ImGui::Font::Count];
 	// int64_t m_last;
 	// int32_t m_lastScroll;
 	bgfx::ViewId m_viewId;
+	// bool m_viewportUsed[kMaxViewports];
+	// uint32_t m_swapChainFlags;
+	// bgfx::ColorSpace::Enum m_swapChainColorSpace;
 #if USE_ENTRY
 	ImGuiKey m_keyMap[(int)entry::Key::Count];
 #endif // USE_ENTRY
 };
 
-static OcornutImguiContext s_ctx;
+// Upstream uses a single global instance (static OcornutImguiContext s_ctx).
+// VCLib creates one ImGui context per window, so the backend state is bound to
+// the current ImGui context through io.BackendRendererUserData, like the
+// official ImGui backends do. The GPU resources it uses are shared by name or
+// owned by vcl::Context::ProgramManager.
+static OcornutImguiContext* getBackendData()
+{
+	return ImGui::GetCurrentContext()
+		? (OcornutImguiContext*)ImGui::GetIO().BackendRendererUserData
+		: NULL;
+}
+
+// static void rendererCreateWindow(ImGuiViewport* _viewport)
+// {
+// 	getBackendData()->viewportCreate(_viewport);
+// }
+//
+// static void rendererDestroyWindow(ImGuiViewport* _viewport)
+// {
+// 	getBackendData()->viewportDestroy(_viewport);
+// }
+//
+// static void rendererSetWindowSize(ImGuiViewport* _viewport, ImVec2 _size)
+// {
+// 	getBackendData()->viewportSetSize(_viewport, _size);
+// }
+//
+// static void rendererRenderWindow(ImGuiViewport* _viewport, void* _userData)
+// {
+// 	BX_UNUSED(_userData);
+// 	getBackendData()->viewportRender(_viewport);
+// }
 
 // NO custom allocator
 // static void* memAlloc(size_t _size, void* _userData)
@@ -614,7 +888,7 @@ static OcornutImguiContext s_ctx;
 
 // void imguiBeginFrame(int32_t _mx, int32_t _my, uint8_t _button, int32_t _scroll, uint16_t _width, uint16_t _height, int _inputChar, bgfx::ViewId _viewId)
 // {
-// 	// s_ctx.beginFrame(_mx, _my, _button, _scroll, _width, _height, _inputChar, _viewId);
+// 	s_ctx.beginFrame(_mx, _my, _button, _scroll, _width, _height, _inputChar, bgfx::ViewId(bx::min<uint32_t>(_viewId, bgfx::getCaps()->limits.maxViews-1) ) );
 // }
 
 // void imguiEndFrame()
@@ -622,56 +896,81 @@ static OcornutImguiContext s_ctx;
 // 	s_ctx.endFrame();
 // }
 
+// void imguiSetOutput(ImguiOutput::Enum _output, float _white)
+// {
+// 	getBackendData()->setOutput(_output, _white);
+// }
+//
+// void imguiSetSwapChainFlags(uint32_t _flags)
+// {
+// 	getBackendData()->m_swapChainFlags = _flags;
+// }
+//
+// void imguiSetSwapChainColorSpace(bgfx::ColorSpace::Enum _colorSpace)
+// {
+// 	getBackendData()->m_swapChainColorSpace = _colorSpace;
+// }
+//
+// bgfx::FrameBufferHandle imguiGetFrameBuffer(const ImGuiViewport* _viewport)
+// {
+// 	const ImguiViewport* viewport = (const ImguiViewport*)_viewport->RendererUserData;
+// 	return NULL != viewport ? viewport->fbh : bgfx::FrameBufferHandle(BGFX_INVALID_HANDLE);
+// }
+
 
 
 // General API *****************************************************************
+// All the functions operate on the current ImGui context: with multiple
+// windows, call ImGui::SetCurrentContext() on the window's context first.
 void ImGui_ImplBgfx_Init()
 {
-	s_ctx.create();
+	IM_ASSERT(NULL != ImGui::GetCurrentContext() && "No current ImGui context!");
+	IM_ASSERT(NULL == getBackendData() && "Already initialized for this context!");
+
+	OcornutImguiContext* ctx = new OcornutImguiContext();
+	ctx->create();
 }
 
 void ImGui_ImplBgfx_Shutdown()
 {
-	s_ctx.destroy();
+	OcornutImguiContext* ctx = getBackendData();
+	IM_ASSERT(NULL != ctx && "No renderer backend to shutdown, or already shutdown?");
+
+	ctx->destroy();
+	delete ctx;
 }
 
 void ImGui_ImplBgfx_NewFrame(bgfx::ViewId viewId)
 {
-	s_ctx.beginFrameAlt(viewId);
+	OcornutImguiContext* ctx = getBackendData();
+	IM_ASSERT(NULL != ctx && "Context or backend not initialized! Did you call ImGui_ImplBgfx_Init()?");
+
+	const uint32_t lastView = bgfx::getCaps()->limits.maxViews - 1;
+	ctx->m_viewId = bgfx::ViewId(bx::min<uint32_t>(viewId, lastView));
 }
 
 void ImGui_ImplBgfx_RenderDrawData(ImDrawData* draw_data)
 {
-	s_ctx.render(draw_data);
+	OcornutImguiContext* ctx = getBackendData();
+	IM_ASSERT(NULL != ctx && "Context or backend not initialized! Did you call ImGui_ImplBgfx_Init()?");
+
+	ctx->render(draw_data, ctx->m_viewId);
 }
 // ***************************************************************** General API
 
 
-// PERCHE QUESTE ROBE???
+// Font selection in the bgfx examples. VCLib drawers supply their own fonts.
 // namespace ImGui
 // {
-	// void PushFont(Font::Enum _font)
-	// {
-	// 	PushFont(s_ctx.m_font[_font]);
-	// }
-
-	// void PushEnabled(bool _enabled)
-	// {
-	// 	extern void PushItemFlag(int option, bool enabled);
-	// 	PushItemFlag(ImGuiItemFlags_Disabled, !_enabled);
-	// 	PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (_enabled ? 1.0f : 0.5f) );
-	// }
-
-	// void PopEnabled()
-	// {
-	// 	extern void PopItemFlag();
-	// 	PopItemFlag();
-	// 	PopStyleVar();
-	// }
+// 	void PushFont(Font::Enum _font, float _fontSizeBaseUnscaled)
+// 	{
+// 		PushFont(s_ctx.m_font[_font], _fontSizeBaseUnscaled);
+// 	}
 
 // } // namespace ImGui
 
 #if USE_LOCAL_STB
+BX_PRAGMA_DIAGNOSTIC_IGNORED_MSVC(4244); // error C4244: 'argument': conversion from 'double' to 'float', possible loss of data
 BX_PRAGMA_DIAGNOSTIC_IGNORED_MSVC(4505); // error C4505: '' : unreferenced local function has been removed
 BX_PRAGMA_DIAGNOSTIC_IGNORED_CLANG_GCC("-Wunused-function"); // warning: 'int rect_width_compare(const void*, const void*)' defined but not used
 BX_PRAGMA_DIAGNOSTIC_IGNORED_CLANG("-Wunknown-pragmas")

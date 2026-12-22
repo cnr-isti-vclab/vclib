@@ -40,7 +40,6 @@ public:
     void setLinesColor(const vcl::Color& c);
 
     // AbstractGizmo interface
-    void init() override {}
 
     void draw(uint viewId = 0) override;
 

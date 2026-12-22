@@ -9,6 +9,7 @@
 #define VCL_BGFX_BUFFERS_GENERIC_BUFFER_H
 
 #include <vclib/base.h>
+#include <vclib/bgfx/context.h>
 
 #include <bgfx/bgfx.h>
 
@@ -40,11 +41,16 @@ public:
 
     /**
      * @brief Destroy the Buffer.
+     *
+     * It never creates the bgfx context: if the context has already been shut
+     * down, the buffer is just invalidated.
      */
     void destroy()
     {
         if (bgfx::isValid(mHandle)) {
-            bgfx::destroy(mHandle);
+            // after the context shutdown, bgfx has already freed it
+            if (Context::isInitialized())
+                bgfx::destroy(mHandle);
             mHandle = BGFX_INVALID_HANDLE;
         }
     }

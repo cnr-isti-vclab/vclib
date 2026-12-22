@@ -20,8 +20,12 @@
 #include <array>
 #include <concepts>
 #include <cstring>
+#include <filesystem>
 #include <istream>
+#include <map>
 #include <ostream>
+#include <set>
+#include <system_error>
 #include <type_traits>
 #include <utility>
 
@@ -458,17 +462,92 @@ public:
         if constexpr (mesh::HasMaterials<Mesh<Args...>>) {
             ushort nMaterials = this->materialCount();
 
+            if (this->meshBasePath().empty() && nMaterials == 0 &&
+                !m.meshBasePath().empty()) {
+                this->meshBasePath() = m.meshBasePath();
+            }
+
+            const bool rebasePaths = this->meshBasePath() != m.meshBasePath() &&
+                                     !m.meshBasePath().empty();
+
+            // maps colliding embedded texture keys in m to unique keys in this
+            std::map<std::string, std::string> renamedEmbeddedKeys;
+            std::set<std::string>              usedNewKeys;
+
             // mapping from material indices of m to material indices of this
             std::vector<ushort> mapping(m.materialCount());
 
             // for each material of the other mesh, add it to this mesh
             // if it does not exist yet
             for (ushort i = 0; i < m.materialCount(); ++i) {
-                auto it = std::find(
-                    this->materialBegin(), this->materialEnd(), m.material(i));
+                Material mat = m.material(i);
+
+                constexpr uint N_TEXTURE_TYPES =
+                    toUnderlying(Material::TextureType::COUNT);
+                for (uint t = 0; t < N_TEXTURE_TYPES; ++t) {
+                    TextureDescriptor& td = mat.textureDescriptor(t);
+                    if (td.isNull()) {
+                        continue;
+                    }
+
+                    if (td.embedded()) {
+                        auto it = renamedEmbeddedKeys.find(td.path());
+                        if (it != renamedEmbeddedKeys.end()) {
+                            td.path() = it->second;
+                        }
+                        else {
+                            const Image& existingImg =
+                                this->textureImage(td.path());
+                            if (!existingImg.isNull()) {
+                                const Image& otherImg =
+                                    m.textureImage(td.path());
+                                const bool sameImage =
+                                    !otherImg.isNull() &&
+                                    existingImg.colorSpace() ==
+                                        otherImg.colorSpace() &&
+                                    existingImg.isAlmostEqual(otherImg);
+                                if (!sameImage) {
+                                    uint        suffix = 1;
+                                    std::string newKey;
+                                    do {
+                                        newKey = td.path() + "_" +
+                                                 std::to_string(suffix++);
+                                    } while (
+                                        !this->textureImage(newKey).isNull() ||
+                                        !m.textureImage(newKey).isNull() ||
+                                        usedNewKeys.contains(newKey));
+                                    renamedEmbeddedKeys[td.path()] = newKey;
+                                    usedNewKeys.insert(newKey);
+                                    td.path() = newKey;
+                                }
+                            }
+                        }
+                    }
+                    else if (
+                        rebasePaths && m.textureImage(td.path()).isNull()) {
+                        std::filesystem::path p(td.path());
+                        if (p.is_relative()) {
+                            std::filesystem::path resolved =
+                                std::filesystem::path(m.meshBasePath()) / p;
+                            if (resolved.is_relative()) {
+                                std::error_code ec;
+                                auto            absPath =
+                                    std::filesystem::absolute(resolved, ec);
+                                if (!ec) {
+                                    resolved = std::move(absPath);
+                                }
+                            }
+                            td.path() =
+                                resolved.lexically_normal().generic_string();
+                        }
+                    }
+                }
+
+                auto it =
+                    std::find(this->materialBegin(), this->materialEnd(), mat);
 
                 if (it == this->materialEnd()) {
-                    this->pushMaterial(m.material(i));
+                    this->pushMaterial(std::move(mat));
                     mapping[i] = nMaterials++;
                 }
                 else {
@@ -478,7 +557,13 @@ public:
             }
 
             for (const auto& [path, img] : m.textureImages()) {
-                this->pushTextureImage(path, img);
+                auto it = renamedEmbeddedKeys.find(path);
+                if (it != renamedEmbeddedKeys.end()) {
+                    this->pushTextureImage(it->second, img);
+                }
+                else {
+                    this->pushTextureImage(path, img);
+                }
             }
 
             if (!mapping.empty()) {
@@ -1151,13 +1236,13 @@ public:
      * }
      * @endcode
      *
-     * Using handles allows to access more efficiently to custom components
-     * rather accessing from an element object. However, note that references
-     * are bound to the container of the mesh.
+     * Using handles allows to access custom components directly in contiguous
+     * memory rather than performing a name lookup on every element access.
      *
-     * @note Since the handle contains references, any operation that changes
-     * the size of the container could be destructive and invalidate the
-     * references contained in the handle.
+     * @note Because the handle refers to the underlying column container rather
+     * than individual elements, it remains valid when elements are added,
+     * resized, or compacted. It is invalidated only if the custom component is
+     * deleted/replaced or the mesh is destroyed or overwritten.
      *
      * @tparam ELEM_ID: the ID of the element.
      * @tparam K: the type of the custom component.
@@ -1354,18 +1439,20 @@ private:
             if constexpr (comp::HasComponent<CompId::POSITION, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::POSITION>()) {
-                    auto posview = this->template elements<ELEM_ID>(startFrom) |
-                                   views::positions;
-                    multiplyPointsByMatrix(posview, matrix);
+                    auto posSpan =
+                        this->Cont::elements(false).positions().span().subspan(
+                            startFrom);
+                    multiplyPointsByMatrix(posSpan, matrix);
                 }
             }
 
             if constexpr (comp::HasComponent<CompId::NORMAL, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::NORMAL>()) {
-                    auto norview = this->template elements<ELEM_ID>(startFrom) |
-                                   views::normals;
-                    multiplyNormalsByMatrix(norview, matrix);
+                    auto norSpan =
+                        this->Cont::elements(false).normals().span().subspan(
+                            startFrom);
+                    multiplyNormalsByMatrix(norSpan, matrix);
                 }
             }
 
@@ -1384,18 +1471,10 @@ private:
             if constexpr (comp::HasComponent<CompId::TANGENT, Cont>) {
                 if (this->Cont::template isComponentAvailable<
                         CompId::TANGENT>()) {
-                    auto tanview = this->template elements<ELEM_ID>(startFrom) |
-                                   views::tangents;
-                    multiplyNormalsByMatrix(tanview, matrix);
-
-                    Matrix33<double> m33 =
-                        matrix.template cast<double>().block(0, 0, 3, 3);
-                    if (m33.determinant() < 0) {
-                        for (auto e :
-                             this->template elements<ELEM_ID>(startFrom)) {
-                            e.tangentRightHanded() = !e.tangentRightHanded();
-                        }
-                    }
+                    auto tanSpan =
+                        this->Cont::elements(false).tangents().span().subspan(
+                            startFrom);
+                    multiplyTangentsByMatrix(tanSpan, matrix);
                 }
             }
 

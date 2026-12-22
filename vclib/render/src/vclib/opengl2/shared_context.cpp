@@ -1,0 +1,138 @@
+// VCLib - Visual Computing Library
+// Copyright (C) 2021-2026 Visual Computing Lab, ISTI - CNR.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public License,
+// v. 2.0. If a copy of the MPL was not distributed with this file, You can
+// obtain one at https://mozilla.org/MPL/2.0/.
+
+#include <vclib/opengl2/shared_context.h>
+
+#include <atomic>
+
+#ifdef VCLIB_WITH_GLFW
+#include <vclib/glfw/application.h>
+#include <vclib/glfw/detail/context_restorer.h>
+#endif
+
+#ifdef VCLIB_WITH_QT
+#include <vclib/qt/detail/context_restorer.h>
+
+#include <QGuiApplication>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
+#include <QThread>
+#endif
+
+namespace vcl {
+
+namespace {
+
+std::atomic<unsigned int> sGeneration {1};
+
+#ifdef VCLIB_WITH_GLFW
+bool runInGlfwSharedContext(const std::function<void()>& fn)
+{
+    glfw::Application* app = glfw::Application::instance();
+    if (!app)
+        return false;
+
+    glfw::detail::ContextRestorer restorer;
+    glfwMakeContextCurrent(app->openGLShareWindow());
+    fn();
+    return true;
+}
+#endif
+
+#ifdef VCLIB_WITH_QT
+bool runInQtSharedContext(const std::function<void()>& fn)
+{
+    auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
+    if (!app || QThread::currentThread() != app->thread())
+        return false;
+
+    // Qt creates the global share context only if Qt::AA_ShareOpenGLContexts
+    // is set before the application
+    QOpenGLContext* global = QOpenGLContext::globalShareContext();
+    if (!global)
+        return false;
+
+    QOpenGLContext* previous = QOpenGLContext::currentContext();
+    if (previous && QOpenGLContext::areSharing(previous, global)) {
+        // fn may make another context current
+        qt::detail::ContextRestorer restorer;
+        fn();
+        return true;
+    }
+
+    // the global share context must not be made current: use a temporary
+    // context that shares with it
+    QOffscreenSurface surface;
+    surface.setFormat(global->format());
+    surface.create();
+    QOpenGLContext context;
+    context.setFormat(global->format());
+    context.setShareContext(global);
+    // destroyed before the context
+    qt::detail::ContextRestorer restorer;
+    if (!context.create() || !context.makeCurrent(&surface))
+        return false;
+
+    fn();
+    return true;
+}
+#endif
+
+#ifdef VCLIB_WITH_QT
+// The share group of the Qt contexts lives as long as the QGuiApplication: the
+// generation changes when the application is destroyed.
+void watchQtApplication()
+{
+    // the watched application, accessed only from its thread
+    static QGuiApplication* watched = nullptr;
+
+    // a QCoreApplication has no OpenGL contexts
+    auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
+    if (!app || app == watched || QThread::currentThread() != app->thread())
+        return;
+
+    watched = app;
+    QObject::connect(app, &QObject::destroyed, [] {
+        watched = nullptr;
+        detail::sharedOpenGLContextDestroyed();
+    });
+}
+#endif
+
+} // namespace
+
+bool runInSharedOpenGLContext(const std::function<void()>& fn)
+{
+#ifdef VCLIB_WITH_GLFW
+    if (runInGlfwSharedContext(fn))
+        return true;
+#endif
+#ifdef VCLIB_WITH_QT
+    if (runInQtSharedContext(fn))
+        return true;
+#endif
+    return false;
+}
+
+unsigned int sharedOpenGLContextGeneration()
+{
+#ifdef VCLIB_WITH_QT
+    watchQtApplication();
+#endif
+    return sGeneration.load();
+}
+
+namespace detail {
+
+void sharedOpenGLContextDestroyed()
+{
+    ++sGeneration;
+}
+
+} // namespace detail
+
+} // namespace vcl

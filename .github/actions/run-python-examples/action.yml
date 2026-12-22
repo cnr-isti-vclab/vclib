@@ -1,5 +1,5 @@
-name: 'Run Python Examples'
-description: 'Set up Python, install the built wheel, and run examples'
+name: 'Run Python Examples and Tests'
+description: 'Set up Python, install the built wheel, and run examples and tests'
 inputs:
   python-version:
     description: 'Python version to use'
@@ -13,14 +13,20 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
 
-    - name: Run examples ${{ inputs.python-version }}
+    - name: Run examples and tests ${{ inputs.python-version }}
       shell: bash
       run: |
-        python -m pip install --upgrade pip setuptools wheel
+        python -m pip install --upgrade pip setuptools wheel pytest
         PY_VER_CLEAN=$(echo "${{ inputs.python-version }}" | tr -d '.')
         python -m pip install dist/*cp${PY_VER_CLEAN}*.whl
-        for f in examples/bindings/core/*.py; do
+        for f in examples/bindings/core/*.py examples/bindings/render/*.py; do
+          if [ "$f" = "examples/bindings/render/999-misc.py" ]; then
+            printf "=== Skipping GUI example $f ===\n\n"
+            continue
+          fi
           printf "=== Running $f ===\n"
           python "$f"
           printf "\n"
         done
+        printf "=== Running Python tests ===\n"
+        pytest --verbose tests/bindings

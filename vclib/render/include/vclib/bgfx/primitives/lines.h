@@ -9,6 +9,7 @@
 #define VCL_BGFX_PRIMITIVES_LINES_H
 
 #include <vclib/bgfx/buffers.h>
+#include <vclib/bgfx/primitives/detail/buffers.h>
 
 namespace vcl {
 
@@ -123,7 +124,17 @@ public:
         setVertices(verts);
     }
 
-    Lines(const uint vertexCount, const VertexBuffer& verts);
+    /**
+     * @brief Constructs a line set from an existing VertexBuffer.
+     *
+     * @param[in] vertexCount: Number of vertices.
+     * @param[in] verts: VertexBuffer containing vertex positions, with the
+     * layout described in setVertices(uint, const VertexBuffer&).
+     *
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
+     */
+    Lines(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts);
 
     /**
      * @brief Returns the width of line segments.
@@ -252,212 +263,9 @@ public:
     requires Point3Concept<std::ranges::range_value_t<R>>
     void setVertices(R&& verts)
     {
-        mVerPosCount = std::ranges::size(verts);
-
-        uint padding = (4 - (mVerPosCount % 4)) % 4;
-        uint nv      = mVerPosCount + padding;
-
-        VertexBuffer vertBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<float>(nv * 3);
-
-        size_t i = 0;
-        for (const auto& v : verts) {
-            buffer[i * 3 + 0] = v.x();
-            buffer[i * 3 + 1] = v.y();
-            buffer[i * 3 + 2] = v.z();
-            ++i;
-        }
-
-        // Use create for compute binding (vertex pulling)
-        vertBuff.create(
-            buffer,
-            nv,
-            bgfx::Attrib::Position,
-            3,
-            PrimitiveType::FLOAT,
-            releaseFn);
-        mVertexPositions.setOwned(std::move(vertBuff));
-        mIsUpdateProgramNeeded = true;
-    }
-
-    /**
-     * @brief Sets line indices from a range of unsigned integers.
-     */
-    template<Range R>
-    requires std::integral<std::ranges::range_value_t<R>>
-    void setIndices(R&& indices)
-    {
-        mIndexCount = std::ranges::size(indices);
-
-        IndexBuffer indexBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<uint>(mIndexCount);
-
-        size_t i = 0;
-        for (const auto& idx : indices) {
-            buffer[i] = idx;
-            ++i;
-        }
-
-        indexBuff.create(buffer, mIndexCount, releaseFn);
-
-        mIndices.setOwned(std::move(indexBuff));
-        mIsUpdateProgramNeeded = true;
-    }
-
-    /**
-     * @brief Sets per-vertex colors from a range of Color elements.
-     */
-    template<Range R>
-    requires ColorConcept<std::ranges::range_value_t<R>>
-    void setVertexColors(R&& vertColors)
-    {
-        mVerColCount = std::ranges::size(vertColors);
-
-        uint padding = (4 - (mVerColCount % 4)) % 4;
-        uint nc      = mVerColCount + padding;
-
-        VertexBuffer vColsBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<uint>(nc);
-
-        uint i = 0;
-        for (const auto& c : vertColors) {
-            buffer[i] = c.abgr();
-            ++i;
-        }
-
-        vColsBuff.create(
-            buffer,
-            nc,
-            bgfx::Attrib::Color0,
-            4,
-            PrimitiveType::UCHAR,
-            true,
-            releaseFn);
-        mVertexColors.setOwned(std::move(vColsBuff));
-        mIsUpdateProgramNeeded = true;
-    }
-
-    /**
-     * @brief Sets per-line colors from a range of Color elements.
-     */
-    template<Range R>
-    requires ColorConcept<std::ranges::range_value_t<R>>
-    void setLineColors(R&& linColors)
-    {
-        mLineColorCount = std::ranges::size(linColors);
-
-        IndexBuffer lColsBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<uint>(mLineColorCount);
-
-        uint i = 0;
-        for (const auto& c : linColors) {
-            buffer[i] = c.abgr();
-            ++i;
-        }
-
-        lColsBuff.create(buffer, mLineColorCount, releaseFn);
-        mLineColors.setOwned(std::move(lColsBuff));
-        mIsUpdateProgramNeeded = true;
-    }
-
-    /**
-     * @brief Sets per-vertex normals from a range of 3D points.
-     */
-    template<Range R>
-    requires Point3Concept<std::ranges::range_value_t<R>>
-    void setVertexNormals(R&& vertNormals)
-    {
-        mVerNorCount = std::ranges::size(vertNormals);
-
-        uint padding = (4 - (mVerNorCount % 4)) % 4;
-        uint nn      = mVerNorCount + padding;
-
-        VertexBuffer vNormsBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<float>(nn * 3);
-
-        size_t i = 0;
-        for (const auto& n : vertNormals) {
-            buffer[i * 3 + 0] = n.x();
-            buffer[i * 3 + 1] = n.y();
-            buffer[i * 3 + 2] = n.z();
-            ++i;
-        }
-
-        vNormsBuff.create(
-            buffer,
-            nn,
-            bgfx::Attrib::Normal,
-            3,
-            PrimitiveType::FLOAT,
-            releaseFn);
-        mVertexNormals.setOwned(std::move(vNormsBuff));
-        mIsUpdateProgramNeeded = true;
-    }
-
-    /**
-     * @brief Sets per-line normals from a range of 3D points.
-     */
-    template<Range R>
-    requires Point3Concept<std::ranges::range_value_t<R>>
-    void setLineNormals(R&& lineNormals)
-    {
-        mLineNorCount = std::ranges::size(lineNormals);
-
-        uint padding = (4 - (mLineNorCount % 4)) % 4;
-        uint nn      = mLineNorCount + padding;
-
-        VertexBuffer lNormsBuff;
-        auto [buffer, releaseFn] =
-            Context::getAllocatedBufferAndReleaseFn<float>(nn * 3);
-
-        size_t i = 0;
-        for (const auto& n : lineNormals) {
-            buffer[i * 3 + 0] = n.x();
-            buffer[i * 3 + 1] = n.y();
-            buffer[i * 3 + 2] = n.z();
-            ++i;
-        }
-
-        lNormsBuff.create(
-            buffer,
-            nn,
-            bgfx::Attrib::Normal,
-            3,
-            PrimitiveType::FLOAT,
-            releaseFn);
-        mLineNormals.setOwned(std::move(lNormsBuff));
-        mIsUpdateProgramNeeded = true;
-    }
-
-    /**
-     * @brief Sets per-line selection state from a range of booleans.
-     *
-     * @tparam R: Range whose value type is bool.
-     * @param[in] selections: A range of booleans (size must match line count).
-     */
-    template<Range R>
-    requires std::convertible_to<std::ranges::range_value_t<R>, bool>
-    void setLineSelections(R&& selections)
-    {
-        mLineSelCount = std::ranges::size(selections);
-        BooleanBuffer buf;
-        buf.init(mLineSelCount);
-
-        vcl::BitVector<true> backup(mLineSelCount, false);
-
-        uint vidx = 0;
-        for (bool sel : selections) {
-            backup[vidx++] = sel;
-        }
-
-        buf.setFromCPUBuffer(backup);
-        mLineSelections.setOwned(std::move(buf));
-        mIsUpdateProgramNeeded = true;
+        setVertices(
+            std::ranges::size(verts),
+            detail::pointVertexBuffer(verts, bgfx::Attrib::Position));
     }
 
     /**
@@ -472,6 +280,30 @@ public:
      * @note The buffer must remain valid for the lifetime of this object.
      */
     void setVertices(uint vertexCount, const VertexBuffer& verts);
+
+    /**
+     * @brief Sets vertex positions by taking ownership of an existing
+     * VertexBuffer.
+     *
+     * @param[in] vertexCount: Number of vertices in the VertexBuffer.
+     * @param[in] verts: VertexBuffer to move into this object, with the layout
+     * described in setVertices(uint, const VertexBuffer&).
+     */
+    void setVertices(uint vertexCount, VertexBuffer&& verts);
+
+    /**
+     * @brief Sets line indices from a range of unsigned integers.
+     *
+     * @note This creates an owned buffer copy. The original range is not
+     * referenced.
+     */
+    template<Range R>
+    requires std::integral<std::ranges::range_value_t<R>>
+    void setIndices(R&& indices)
+    {
+        setIndices(
+            std::ranges::size(indices), detail::uintIndexBuffer(indices));
+    }
 
     /**
      * @brief Sets line indices by referencing an existing IndexBuffer.
@@ -490,6 +322,29 @@ public:
     void setIndices(uint indexCount, const IndexBuffer& indices);
 
     /**
+     * @brief Sets line indices by taking ownership of an existing IndexBuffer.
+     *
+     * @param[in] indexCount: Number of indices in the IndexBuffer.
+     * @param[in] indices: IndexBuffer to move into this object.
+     */
+    void setIndices(uint indexCount, IndexBuffer&& indices);
+
+    /**
+     * @brief Sets per-vertex colors from a range of Color elements.
+     *
+     * @note This creates an owned buffer copy. The original range is not
+     * referenced.
+     */
+    template<Range R>
+    requires ColorConcept<std::ranges::range_value_t<R>>
+    void setVertexColors(R&& vertColors)
+    {
+        setVertexColors(
+            std::ranges::size(vertColors),
+            detail::colorVertexBuffer(vertColors));
+    }
+
+    /**
      * @brief Sets per-vertex colors by referencing an existing VertexBuffer.
      *
      * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
@@ -502,6 +357,30 @@ public:
     void setVertexColors(uint vColsCount, const VertexBuffer& vertexColors);
 
     /**
+     * @brief Sets per-vertex colors by taking ownership of an existing
+     * VertexBuffer.
+     *
+     * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
+     * @param[in] vertexColors: VertexBuffer to move into this object, with the
+     * layout described in setVertexColors(uint, const VertexBuffer&).
+     */
+    void setVertexColors(uint vColsCount, VertexBuffer&& vertexColors);
+
+    /**
+     * @brief Sets per-line colors from a range of Color elements.
+     *
+     * @note This creates an owned buffer copy. The original range is not
+     * referenced.
+     */
+    template<Range R>
+    requires ColorConcept<std::ranges::range_value_t<R>>
+    void setLineColors(R&& linColors)
+    {
+        setLineColors(
+            std::ranges::size(linColors), detail::colorIndexBuffer(linColors));
+    }
+
+    /**
      * @brief Sets per-line colors by referencing an existing IndexBuffer.
      *
      * @param[in] lColorCount: Number of line colors in the IndexBuffer.
@@ -512,6 +391,30 @@ public:
      * @note The buffer must remain valid for the lifetime of this object.
      */
     void setLineColors(uint lColorCount, const IndexBuffer& lineColors);
+
+    /**
+     * @brief Sets per-line colors by taking ownership of an existing
+     * IndexBuffer.
+     *
+     * @param[in] lColorCount: Number of line colors in the IndexBuffer.
+     * @param[in] lineColors: IndexBuffer to move into this object.
+     */
+    void setLineColors(uint lColorCount, IndexBuffer&& lineColors);
+
+    /**
+     * @brief Sets per-vertex normals from a range of 3D points.
+     *
+     * @note This creates an owned buffer copy. The original range is not
+     * referenced.
+     */
+    template<Range R>
+    requires Point3Concept<std::ranges::range_value_t<R>>
+    void setVertexNormals(R&& vertNormals)
+    {
+        setVertexNormals(
+            std::ranges::size(vertNormals),
+            detail::pointVertexBuffer(vertNormals, bgfx::Attrib::Normal));
+    }
 
     /**
      * @brief Sets vertex normals by referencing an existing VertexBuffer.
@@ -527,6 +430,31 @@ public:
     void setVertexNormals(uint vNorCount, const VertexBuffer& vertexNormals);
 
     /**
+     * @brief Sets vertex normals by taking ownership of an existing
+     * VertexBuffer.
+     *
+     * @param[in] vNorCount: Number of vertex normals in the VertexBuffer.
+     * @param[in] vertexNormals: VertexBuffer to move into this object, with the
+     * layout described in setVertexNormals(uint, const VertexBuffer&).
+     */
+    void setVertexNormals(uint vNorCount, VertexBuffer&& vertexNormals);
+
+    /**
+     * @brief Sets per-line normals from a range of 3D points.
+     *
+     * @note This creates an owned buffer copy. The original range is not
+     * referenced.
+     */
+    template<Range R>
+    requires Point3Concept<std::ranges::range_value_t<R>>
+    void setLineNormals(R&& lineNormals)
+    {
+        setLineNormals(
+            std::ranges::size(lineNormals),
+            detail::pointVertexBuffer(lineNormals, bgfx::Attrib::Normal));
+    }
+
+    /**
      * @brief Sets per-line normals by referencing an existing VertexBuffer.
      *
      * @param[in] lNorCount: Number of line normals in the VertexBuffer.
@@ -540,13 +468,48 @@ public:
     void setLineNormals(uint lNorCount, const VertexBuffer& lineNormals);
 
     /**
+     * @brief Sets per-line normals by taking ownership of an existing
+     * VertexBuffer.
+     *
+     * @param[in] lNorCount: Number of line normals in the VertexBuffer.
+     * @param[in] lineNormals: VertexBuffer to move into this object, with the
+     * layout described in setLineNormals(uint, const VertexBuffer&).
+     */
+    void setLineNormals(uint lNorCount, VertexBuffer&& lineNormals);
+
+    /**
+     * @brief Sets per-line selection state from a range of booleans.
+     *
+     * @tparam R: Range whose value type is bool.
+     * @param[in] selections: A range of booleans (size must match line count).
+     */
+    template<Range R>
+    requires std::convertible_to<std::ranges::range_value_t<R>, bool>
+    void setLineSelections(R&& selections)
+    {
+        setLineSelections(
+            std::ranges::size(selections), detail::booleanBuffer(selections));
+    }
+
+    /**
      * @brief Sets per-line selection state by referencing an existing
      * BooleanBuffer.
      *
      * @param[in] lSelCount: Number of selection states in the BooleanBuffer.
      * @param[in] lineSels: The BooleanBuffer containing selection state.
+     *
+     * @note The buffer must remain valid for the lifetime of this object.
      */
     void setLineSelections(uint lSelCount, const BooleanBuffer& lineSels);
+
+    /**
+     * @brief Sets per-line selection state by taking ownership of an existing
+     * BooleanBuffer.
+     *
+     * @param[in] lSelCount: Number of selection states in the BooleanBuffer.
+     * @param[in] lineSels: The BooleanBuffer to move into this object.
+     */
+    void setLineSelections(uint lSelCount, BooleanBuffer&& lineSels);
 
     /**
      * @brief Sets the width of line segments.

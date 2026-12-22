@@ -121,8 +121,8 @@ void loadPly(
                 addMaterialsFromHeaderTextures(header, m, log);
                 readPlyMaterialIndexPostProcessing(m, loadedInfo, settings);
             }
-            if (settings.loadTextureImages) {
-                loadTextureImages(m, m.meshBasePath(), BitSet8::ALL(), log);
+            if (settings.loadExternalTextureImages()) {
+                loadTextureImages(m, m.meshBasePath(), BitSet16::ALL(), log);
             }
         }
     }

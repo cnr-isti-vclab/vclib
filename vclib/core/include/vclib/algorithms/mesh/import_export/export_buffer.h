@@ -16,6 +16,9 @@
 #include <vclib/mesh.h>
 #include <vclib/space/complex.h>
 
+#include <algorithm>
+#include <cstring>
+
 /**
  * @defgroup export_buffer Export Mesh to Buffer Algorithms
  *
@@ -61,6 +64,13 @@ void vertexPositionsToBuffer(
 
     const auto NUM_ROWS =
         numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
+
+    if (mesh.vertices().isCompact()) {
+        copySpanToBuffer<3>(
+            buffer, mesh.vertices().positions().span(), storage, NUM_ROWS);
+        return;
+    }
+
     for (IndexType i = 0; const auto& p : mesh.vertices() | views::positions) {
         at(buffer, i, 0, NUM_ROWS, 3, storage) = p.x();
         at(buffer, i, 1, NUM_ROWS, 3, storage) = p.y();
@@ -105,7 +115,8 @@ void vertexQuadIndicesToBuffer(const MeshType& mesh, auto* buffer)
     // - Triangle 1: [0, 1, 2]
     // - Triangle 2: [1, 3, 2]
     //
-    for (IndexType i = 0; const auto& v : mesh.vertices()) {
+    const IndexType n = mesh.vertexCount();
+    for (IndexType i = 0; i < n; ++i) {
         const auto baseIdx  = i * 6;
         const auto quadIdx  = i * 4;
         buffer[baseIdx + 0] = quadIdx + 0;
@@ -114,7 +125,6 @@ void vertexQuadIndicesToBuffer(const MeshType& mesh, auto* buffer)
         buffer[baseIdx + 3] = quadIdx + 1;
         buffer[baseIdx + 4] = quadIdx + 3;
         buffer[baseIdx + 5] = quadIdx + 2;
-        ++i;
     }
 }
 
@@ -147,13 +157,22 @@ auto faceSizesToBuffer(const MeshType& mesh, auto* buffer)
 {
     using IndexType = typename MeshType::IndexType;
 
-    IndexType sum = 0;
-    for (IndexType i = 0; const auto& f : mesh.faces()) {
-        buffer[i] = f.vertexCount();
-        sum += f.vertexCount();
-        ++i;
+    if constexpr (comp::HasStaticVertexReferences<FaceType<MeshType>>) {
+        using BufferValueType = std::remove_cvref_t<decltype(*buffer)>;
+        constexpr uint VC     = FaceType<MeshType>::VERTEX_COUNT;
+        const auto     n      = mesh.faceCount();
+        std::fill_n(buffer, n, static_cast<BufferValueType>(VC));
+        return static_cast<IndexType>(n * VC);
     }
-    return sum;
+    else {
+        IndexType sum = 0;
+        for (IndexType i = 0; const auto& f : mesh.faces()) {
+            buffer[i] = f.vertexCount();
+            sum += f.vertexCount();
+            ++i;
+        }
+        return sum;
+    }
 }
 
 /**
@@ -218,6 +237,19 @@ void faceVertexIndicesToBuffer(
                                          mesh.vertexContainerSize());
 
     using IndexType = typename MeshType::IndexType;
+
+    if constexpr (comp::HasStaticVertexReferences<FaceType<MeshType>>) {
+        if (mesh.faces().isCompact() &&
+            (!getIndicesAsIfContainerCompact || mesh.vertices().isCompact())) {
+            constexpr uint VC = FaceType<MeshType>::VERTEX_COUNT;
+            detail::copySpanToBuffer<VC>(
+                buffer,
+                mesh.faces().vertexIndices().span(),
+                MatrixStorageType::ROW_MAJOR,
+                0);
+            return;
+        }
+    }
 
     auto vertCompIndices =
         detail::vertCompactIndices(mesh, getIndicesAsIfContainerCompact);
@@ -299,14 +331,24 @@ void faceVertexIndicesToBuffer(
 
     using IndexType = typename MeshType::IndexType;
 
+    const auto NUM_ROWS =
+        numRows == MeshType::NULL_INDEX ? mesh.faceCount() : numRows;
+
+    if constexpr (comp::HasStaticVertexReferences<FaceType<MeshType>>) {
+        constexpr uint VC = FaceType<MeshType>::VERTEX_COUNT;
+        if (largestFaceSize == VC && mesh.faces().isCompact() &&
+            (!getIndicesAsIfContainerCompact || mesh.vertices().isCompact())) {
+            copySpanToBuffer<VC>(
+                buffer, mesh.faces().vertexIndices().span(), storage, NUM_ROWS);
+            return;
+        }
+    }
+
     auto vertCompIndices =
         detail::vertCompactIndices(mesh, getIndicesAsIfContainerCompact);
 
     // lambda to get the vertex index of a face (considering compact indices)
     auto vIndex = detail::vIndexLambda(mesh, vertCompIndices);
-
-    const auto NUM_ROWS =
-        numRows == MeshType::NULL_INDEX ? mesh.faceCount() : numRows;
 
     const auto SENTINEL = bufferSentinel<BufferValueType>();
 
@@ -384,28 +426,45 @@ void triangulatedFaceVertexIndicesToBuffer(
 
     using IndexType = typename MeshType::IndexType;
 
-    auto vertCompIndices =
-        detail::vertCompactIndices(mesh, getIndicesAsIfContainerCompact);
-
-    // lambda to get the vertex index of a face (considering compact indices)
-    auto vIndex = detail::vIndexLambda(mesh, vertCompIndices);
-
-    // there will be at least a triangle for each polygon
-    indexMap.clear();
-    indexMap.reserve(mesh.faceCount(), mesh.faceContainerSize());
+    const bool fillIndexMap = (&indexMap != &detail::indexMap);
 
     if constexpr (TriangleMeshConcept<MeshType>) {
-        // construct the indexMap, which maps each triangle to the face index
-        for (IndexType t = 0; const auto& f : mesh.faces()) {
-            // map the ith triangle to the f face
-            indexMap.insert(t, f.index());
-            ++t;
+        if (fillIndexMap) {
+            if (mesh.faces().isCompact()) {
+                indexMap.setTrivial(mesh.faceCount());
+            }
+            else {
+                indexMap.clear();
+                indexMap.reserve(mesh.faceCount(), mesh.faceContainerSize());
+                for (IndexType t = 0; const auto& f : mesh.faces()) {
+                    indexMap.insert(t, f.index());
+                    ++t;
+                }
+            }
         }
 
         faceVertexIndicesToBuffer(
-            mesh, buffer, 3, storage, getIndicesAsIfContainerCompact);
+            mesh,
+            buffer,
+            3,
+            storage,
+            getIndicesAsIfContainerCompact,
+            numTriangles);
     }
     else {
+        auto vertCompIndices =
+            detail::vertCompactIndices(mesh, getIndicesAsIfContainerCompact);
+
+        // lambda to get the vertex index of a face (considering compact
+        // indices)
+        auto vIndex = detail::vIndexLambda(mesh, vertCompIndices);
+
+        if (fillIndexMap) {
+            // there will be at least a triangle for each polygon
+            indexMap.clear();
+            indexMap.reserve(mesh.faceCount(), mesh.faceContainerSize());
+        }
+
         // if the user did not give the number of triangles, and the buffer
         // storage is column major, we need to compute the number of resulting
         // triangles
@@ -419,8 +478,10 @@ void triangulatedFaceVertexIndicesToBuffer(
 
             // for each triangle of the triangulation (t is the triangle index)
             for (uint vi = 0; vi < vind.size(); vi += 3) {
-                // map the t-th triangle to the f polygonal face
-                indexMap.insert(t, f.index());
+                if (fillIndexMap) {
+                    // map the t-th triangle to the f polygonal face
+                    indexMap.insert(t, f.index());
+                }
 
                 for (uint k = 0; k < 3; ++k)
                     at(buffer, t, k, numTriangles, 3, storage) =
@@ -429,12 +490,6 @@ void triangulatedFaceVertexIndicesToBuffer(
                 ++t;
             }
         }
-    }
-
-    if (&indexMap == &detail::indexMap) {
-        // if the user did not give an indexMap, we clear it at the end of the
-        // function to keep the global one empty for the next call.
-        indexMap.clear();
     }
 }
 
@@ -485,14 +540,23 @@ void edgeVertexIndicesToBuffer(
 
     using IndexType = typename MeshType::IndexType;
 
+    const auto NUM_ROWS =
+        numRows == MeshType::NULL_INDEX ? mesh.edgeCount() : numRows;
+
+    if constexpr (comp::HasStaticVertexReferences<EdgeType<MeshType>>) {
+        if (mesh.edges().isCompact() &&
+            (!getIndicesAsIfContainerCompact || mesh.vertices().isCompact())) {
+            copySpanToBuffer<2>(
+                buffer, mesh.edges().vertexIndices().span(), storage, NUM_ROWS);
+            return;
+        }
+    }
+
     auto vertCompIndices =
         detail::vertCompactIndices(mesh, getIndicesAsIfContainerCompact);
 
     // lambda to get the vertex index of a edge (considering compact indices)
     auto vIndex = detail::vIndexLambda(mesh, vertCompIndices);
-
-    const auto NUM_ROWS =
-        numRows == MeshType::NULL_INDEX ? mesh.edgeCount() : numRows;
 
     for (IndexType i = 0; const auto& e : mesh.edges()) {
         at(buffer, i, 0, NUM_ROWS, 2, storage) =
@@ -746,6 +810,35 @@ void elementNormalsToBuffer(
                               mesh.template count<ELEM_ID>() :
                               numRows;
 
+    if (mesh.template elements<ELEM_ID>().isCompact()) {
+        auto span = mesh.template elements<ELEM_ID>().normals().span();
+        if (!span.empty()) {
+            if (!normalize) {
+                copySpanToBuffer<3>(buffer, span, storage, NUM_ROWS);
+            }
+            else if (storage == MatrixStorageType::ROW_MAJOR) {
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    auto n = span[i];
+                    n.normalize();
+                    buffer[i * 3 + 0] = n.x();
+                    buffer[i * 3 + 1] = n.y();
+                    buffer[i * 3 + 2] = n.z();
+                }
+            }
+            else {
+                const std::size_t stride = NUM_ROWS;
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    auto n = span[i];
+                    n.normalize();
+                    buffer[i]              = n.x();
+                    buffer[stride + i]     = n.y();
+                    buffer[2 * stride + i] = n.z();
+                }
+            }
+        }
+        return;
+    }
+
     for (IndexType i = 0;
          auto      n : mesh.template elements<ELEM_ID>() | views::normals) {
         if (normalize)
@@ -866,6 +959,12 @@ void triangulatedFaceNormalsToBuffer(
 
     requireFaceNormal(mesh);
 
+    if (mesh.faces().isCompact() && indexMap.isMappingTrivial() &&
+        indexMap.triangleCount() == mesh.faceCount()) {
+        faceNormalsToBuffer(mesh, buffer, normalize, storage, numRows);
+        return;
+    }
+
     const auto NUM_ROWS =
         numRows == MeshType::NULL_INDEX ? indexMap.triangleCount() : numRows;
 
@@ -950,7 +1049,8 @@ void elementColorsToBuffer(
     typename MeshType::IndexType numRows = MeshType::NULL_INDEX)
 {
     using namespace detail;
-    using IndexType = typename MeshType::IndexType;
+    using IndexType       = typename MeshType::IndexType;
+    using BufferValueType = std::remove_cvref_t<decltype(*buffer)>;
 
     requireElementComponent<ELEM_ID, CompId::COLOR>(mesh);
 
@@ -959,6 +1059,35 @@ void elementColorsToBuffer(
     const auto NUM_ROWS = numRows == MeshType::NULL_INDEX ?
                               mesh.template count<ELEM_ID>() :
                               numRows;
+
+    if (mesh.template elements<ELEM_ID>().isCompact()) {
+        auto span = mesh.template elements<ELEM_ID>().colors().span();
+        if (!span.empty()) {
+            if (R_INT) {
+                copySpanToBuffer<4>(buffer, span, storage, NUM_ROWS);
+            }
+            else if (storage == MatrixStorageType::ROW_MAJOR) {
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    const uint8_t* c = span[i].data();
+                    for (uint j = 0; j < 4; ++j) {
+                        buffer[i * 4 + j] = static_cast<BufferValueType>(
+                            static_cast<float>(c[j]) / 255.0f);
+                    }
+                }
+            }
+            else {
+                const std::size_t stride = NUM_ROWS;
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    const uint8_t* c = span[i].data();
+                    for (uint j = 0; j < 4; ++j) {
+                        buffer[j * stride + i] = static_cast<BufferValueType>(
+                            static_cast<float>(c[j]) / 255.0f);
+                    }
+                }
+            }
+        }
+        return;
+    }
 
     for (IndexType   i = 0;
          const auto& c : mesh.template elements<ELEM_ID>() | views::colors) {
@@ -998,9 +1127,49 @@ void elementColorsToBuffer(
     auto*           buffer,
     Color::Format   colorFormat)
 {
-    using IndexType = typename MeshType::IndexType;
+    using IndexType       = typename MeshType::IndexType;
+    using BufferValueType = std::remove_cvref_t<decltype(*buffer)>;
 
     requireElementComponent<ELEM_ID, CompId::COLOR>(mesh);
+
+    if (mesh.template elements<ELEM_ID>().isCompact()) {
+        auto span = mesh.template elements<ELEM_ID>().colors().span();
+        if (!span.empty()) {
+            switch (colorFormat) {
+                using enum Color::Format;
+            case ABGR:
+                if constexpr (std::same_as<BufferValueType, uint32_t>) {
+                    std::memcpy(
+                        buffer,
+                        static_cast<const void*>(span.data()),
+                        span.size_bytes());
+                }
+                else {
+                    for (std::size_t i = 0; i < span.size(); ++i) {
+                        buffer[i] =
+                            static_cast<BufferValueType>(span[i].abgr());
+                    }
+                }
+                break;
+            case ARGB:
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    buffer[i] = static_cast<BufferValueType>(span[i].argb());
+                }
+                break;
+            case RGBA:
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    buffer[i] = static_cast<BufferValueType>(span[i].rgba());
+                }
+                break;
+            case BGRA:
+                for (std::size_t i = 0; i < span.size(); ++i) {
+                    buffer[i] = static_cast<BufferValueType>(span[i].bgra());
+                }
+                break;
+            }
+        }
+        return;
+    }
 
     for (IndexType   i = 0;
          const auto& c : mesh.template elements<ELEM_ID>() | views::colors) {
@@ -1154,6 +1323,12 @@ void triangulatedFaceColorsToBuffer(
 
     requireFaceColor(mesh);
 
+    if (mesh.faces().isCompact() && indexMap.isMappingTrivial() &&
+        indexMap.triangleCount() == mesh.faceCount()) {
+        faceColorsToBuffer(mesh, buffer, storage, representation, numRows);
+        return;
+    }
+
     const bool R_INT = representation == Color::Representation::INT_0_255;
 
     const auto NUM_ROWS =
@@ -1235,6 +1410,12 @@ void triangulatedFaceColorsToBuffer(
     Color::Format            colorFormat)
 {
     requireElementComponent<ElemId::FACE, CompId::COLOR>(mesh);
+
+    if (mesh.faces().isCompact() && indexMap.isMappingTrivial() &&
+        indexMap.triangleCount() == mesh.faceCount()) {
+        faceColorsToBuffer(mesh, buffer, colorFormat);
+        return;
+    }
 
     for (const auto& f : mesh.faces()) {
         const auto& c     = f.color();
@@ -1341,6 +1522,12 @@ void elementQualityToBuffer(const MeshType& mesh, auto* buffer)
     using IndexType = typename MeshType::IndexType;
 
     requireElementComponent<ELEM_ID, CompId::QUALITY>(mesh);
+
+    if (mesh.template elements<ELEM_ID>().isCompact()) {
+        auto span = mesh.template elements<ELEM_ID>().qualities().span();
+        detail::copyScalarBuffer(buffer, span.data(), span.size());
+        return;
+    }
 
     for (IndexType   i = 0;
          const auto& q : mesh.template elements<ELEM_ID>() | views::quality) {
@@ -1454,13 +1641,37 @@ void vertexTangentsToBuffer(
     typename MeshType::IndexType numRows = MeshType::NULL_INDEX)
 {
     using namespace detail;
-    using IndexType = typename MeshType::IndexType;
+    using IndexType       = typename MeshType::IndexType;
+    using BufferValueType = std::remove_cvref_t<decltype(*buffer)>;
 
     requireVertexTangent(mesh);
 
     const auto NUM_ROWS =
         numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
     const uint NUM_COLS = storeHandednessAsW ? 4 : 3;
+
+    if (mesh.vertices().isCompact() &&
+        storage == MatrixStorageType::ROW_MAJOR) {
+        auto span = mesh.vertices().tangents().span();
+        if (storeHandednessAsW) {
+            for (std::size_t i = 0; i < span.size(); ++i) {
+                const auto& [t, rh] = span[i];
+                buffer[i * 4 + 0]   = static_cast<BufferValueType>(t.x());
+                buffer[i * 4 + 1]   = static_cast<BufferValueType>(t.y());
+                buffer[i * 4 + 2]   = static_cast<BufferValueType>(t.z());
+                buffer[i * 4 + 3]   = static_cast<BufferValueType>(rh ? 1 : -1);
+            }
+        }
+        else {
+            for (std::size_t i = 0; i < span.size(); ++i) {
+                const auto& t     = span[i].first;
+                buffer[i * 3 + 0] = static_cast<BufferValueType>(t.x());
+                buffer[i * 3 + 1] = static_cast<BufferValueType>(t.y());
+                buffer[i * 3 + 2] = static_cast<BufferValueType>(t.z());
+            }
+        }
+        return;
+    }
 
     for (IndexType i = 0; const auto& v : mesh.vertices()) {
         at(buffer, i, 0, NUM_ROWS, NUM_COLS, storage) = v.tangent().x();
@@ -1511,6 +1722,12 @@ void vertexTexCoordsToBuffer(
     const auto NUM_ROWS =
         numRows == MeshType::NULL_INDEX ? mesh.vertexCount() : numRows;
 
+    if (mesh.vertices().isCompact()) {
+        copySpanToBuffer<2>(
+            buffer, mesh.vertices().texCoords().span(), storage, NUM_ROWS);
+        return;
+    }
+
     for (IndexType i = 0; const auto& t : mesh.vertices() | views::texCoords) {
         at(buffer, i, 0, NUM_ROWS, 2, storage) = t.u();
         at(buffer, i, 1, NUM_ROWS, 2, storage) = t.v();
@@ -1551,6 +1768,22 @@ void vertexMaterialIndicesToBuffer(const MeshType& mesh, auto* buffer)
     const auto SENTINEL   = detail::bufferSentinel<BufferValueType>();
 
     requireVertexMaterialIndex(mesh);
+
+    if (mesh.vertices().isCompact()) {
+        auto span = mesh.vertices().materialIndices().span();
+        if constexpr (std::same_as<BufferValueType, ushort>) {
+            detail::copyScalarBuffer(buffer, span.data(), span.size());
+        }
+        else {
+            for (std::size_t i = 0; i < span.size(); ++i) {
+                auto mi   = span[i];
+                buffer[i] = (mi == USHORT_NULL) ?
+                                SENTINEL :
+                                static_cast<BufferValueType>(mi);
+            }
+        }
+        return;
+    }
 
     for (IndexType i = 0; const auto& v : mesh.vertices()) {
         auto mi = v.materialIndex();
@@ -1648,6 +1881,12 @@ void vertexMaterialIndicesAsTriangulatedFaceMaterialIndicesToBuffer(
     const auto SENTINEL   = detail::bufferSentinel<BufferValueType>();
 
     requireVertexMaterialIndex(mesh);
+
+    if (mesh.faces().isCompact() && indexMap.isMappingTrivial() &&
+        indexMap.triangleCount() == mesh.faceCount()) {
+        vertexMaterialIndicesAsFaceMaterialIndicesToBuffer(mesh, buffer);
+        return;
+    }
 
     for (const auto& f : mesh.faces()) {
         auto mi = f.vertex(0).materialIndex();
@@ -1767,6 +2006,22 @@ void faceMaterialIndicesToBuffer(const MeshType& mesh, auto* buffer)
 
     requireFaceMaterialIndex(mesh);
 
+    if (mesh.faces().isCompact()) {
+        auto span = mesh.faces().materialIndices().span();
+        if constexpr (std::same_as<BufferValueType, ushort>) {
+            detail::copyScalarBuffer(buffer, span.data(), span.size());
+        }
+        else {
+            for (std::size_t i = 0; i < span.size(); ++i) {
+                auto mi   = span[i];
+                buffer[i] = (mi == USHORT_NULL) ?
+                                SENTINEL :
+                                static_cast<BufferValueType>(mi);
+            }
+        }
+        return;
+    }
+
     for (IndexType i = 0; const auto& f : mesh.faces()) {
         auto mi = f.materialIndex();
         buffer[i] =
@@ -1813,6 +2068,12 @@ void triangulatedFaceMaterialIndicesToBuffer(
     const auto SENTINEL   = detail::bufferSentinel<BufferValueType>();
 
     requireFaceMaterialIndex(mesh);
+
+    if (mesh.faces().isCompact() && indexMap.isMappingTrivial() &&
+        indexMap.triangleCount() == mesh.faceCount()) {
+        faceMaterialIndicesToBuffer(mesh, buffer);
+        return;
+    }
 
     for (const auto& f : mesh.faces()) {
         auto mi = f.materialIndex();

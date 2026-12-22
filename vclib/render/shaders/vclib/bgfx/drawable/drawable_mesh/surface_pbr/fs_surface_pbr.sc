@@ -27,7 +27,7 @@ BUFFER_RAW_RO(primitiveColors, VCL_MRB_PRIMITIVE_COLOR_BUFFER);
 
 // normal of each face / edge
 BUFFER_RAW_RO(primitiveNormals, VCL_MRB_PRIMITIVE_NORMAL_BUFFER);
-DECLARE_FETCH_VEC3_FROM_FLOAT(fetchPrimitiveNormal, primitiveNormals)
+DECLARE_FETCH_VEC3(fetchPrimitiveNormal, primitiveNormals)
 
 SAMPLERCUBE(s_irradiance, VCL_MRB_CUBEMAP0);
 SAMPLERCUBE(s_specular, VCL_MRB_CUBEMAP1);

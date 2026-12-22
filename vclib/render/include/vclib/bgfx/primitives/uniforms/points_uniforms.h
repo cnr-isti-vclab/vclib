@@ -28,7 +28,7 @@ class PointsUniforms
     // .x = point width in pixels
     // .y = general color
     // .z = depth offset
-    // .w = unused
+    // .w = id
     inline static std::array<float, 4> sPointsSettings =
         {1.0f, 0.0f, 0.0f, 0.0f};
     inline static StaticUniform sPointsSettingsUniform {
@@ -70,8 +70,9 @@ public:
     }
 
     /**
-     * @brief Sets the object ID for points.
-     * @param[in] id: The object ID.
+     * @brief Sets the ID for picking.
+     * @param[in] id: The packed ID (lower 16 bits: objectId, upper 16 bits:
+     * customId).
      */
     static void setId(uint32_t id)
     {

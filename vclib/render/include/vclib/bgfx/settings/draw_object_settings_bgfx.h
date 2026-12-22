@@ -25,7 +25,7 @@ namespace vcl {
 struct DrawObjectSettingsBGFX
 {
     /**< @brief The object ID to assign to the object. */
-    uint objectId = 0;
+    ushort objectId = 0;
 
     /**< @brief The view ID on which to draw the object. */
     uint viewId = 0;

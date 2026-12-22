@@ -14,10 +14,10 @@
 namespace vcl {
 
 ScreenSpaceLines::ScreenSpaceLines(
-    const uint          vertexCount,
-    const VertexBuffer& verts)
+    uint                           vertexCount,
+    OwnedOrRefBuffer<VertexBuffer> verts) :
+        mVerPosCount(vertexCount), mVertexPositions(std::move(verts))
 {
-    setVertices(vertexCount, verts);
 }
 
 void ScreenSpaceLines::setVertices(uint vertexCount, const VertexBuffer& verts)
@@ -27,10 +27,24 @@ void ScreenSpaceLines::setVertices(uint vertexCount, const VertexBuffer& verts)
     mIsUpdateProgramNeeded = true;
 }
 
+void ScreenSpaceLines::setVertices(uint vertexCount, VertexBuffer&& verts)
+{
+    mVerPosCount = vertexCount;
+    mVertexPositions.setOwned(std::move(verts));
+    mIsUpdateProgramNeeded = true;
+}
+
 void ScreenSpaceLines::setIndices(uint indexCount, const IndexBuffer& indices)
 {
     mIndexCount = indexCount;
     mIndices.setReferenced(&indices);
+    mIsUpdateProgramNeeded = true;
+}
+
+void ScreenSpaceLines::setIndices(uint indexCount, IndexBuffer&& indices)
+{
+    mIndexCount = indexCount;
+    mIndices.setOwned(std::move(indices));
     mIsUpdateProgramNeeded = true;
 }
 
@@ -43,12 +57,28 @@ void ScreenSpaceLines::setVertexColors(
     mIsUpdateProgramNeeded = true;
 }
 
+void ScreenSpaceLines::setVertexColors(
+    uint           vColsCount,
+    VertexBuffer&& vertexColors)
+{
+    mVerColCount = vColsCount;
+    mVertexColors.setOwned(std::move(vertexColors));
+    mIsUpdateProgramNeeded = true;
+}
+
 void ScreenSpaceLines::setLineColors(
     uint               lColorCount,
     const IndexBuffer& lineColors)
 {
     mLineColorCount = lColorCount;
     mLineColors.setReferenced(&lineColors);
+    mIsUpdateProgramNeeded = true;
+}
+
+void ScreenSpaceLines::setLineColors(uint lColorCount, IndexBuffer&& lineColors)
+{
+    mLineColorCount = lColorCount;
+    mLineColors.setOwned(std::move(lineColors));
     mIsUpdateProgramNeeded = true;
 }
 

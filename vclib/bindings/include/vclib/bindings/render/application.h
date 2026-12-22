@@ -10,10 +10,20 @@
 
 #include <pybind11/pybind11.h>
 
+#include <memory>
+
 namespace vcl::bind {
 
+struct ApplicationState;
+
 /**
- * @brief Initializes the Application Python bindings.
+ * @brief Returns the current ApplicationState if an Application instance is
+ * active, or nullptr otherwise.
+ */
+std::shared_ptr<ApplicationState> currentApplicationState();
+
+/**
+ * @brief Initializes the Application and HeadlessApplication Python bindings.
  * @param[in,out] m: The pybind11 module where the bindings will be registered.
  */
 void initApplication(pybind11::module& m);

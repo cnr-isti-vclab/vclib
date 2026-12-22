@@ -48,7 +48,7 @@ jobs:
       run: |
         echo "CC=gcc-15" >> $GITHUB_ENV
         echo "CXX=g++-15" >> $GITHUB_ENV
-        echo "LDFLAGS=-static-libstdc++ -static-libgcc" >> $GITHUB_ENV
+        echo "LDFLAGS=-static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL" >> $GITHUB_ENV
 
     - name: Install dependencies
       if: runner.os == 'Windows'
@@ -84,6 +84,12 @@ jobs:
       uses: ./.github/actions/build-python-wheel
       with:
         python-version: '3.14'
+        os: ${{ runner.os }}
+    
+    - name: Build Wheel 3.15
+      uses: ./.github/actions/build-python-wheel
+      with:
+        python-version: '3.15'
         os: ${{ runner.os }}
 
     - name: Verify Universal macOS Wheels
@@ -148,7 +154,7 @@ jobs:
       if: runner.os == 'Linux'
       run: |
         sudo apt-get update
-        sudo apt-get install freeglut3-dev libgl1-mesa-dev
+        sudo apt-get install -y freeglut3-dev libgl1-mesa-dev mesa-vulkan-drivers
 
     - uses: actions/download-artifact@v8
       with:
@@ -169,3 +175,15 @@ jobs:
       uses: ./.github/actions/run-python-examples
       with:
         python-version: '3.14'
+
+    - name: Run Examples 3.15
+      uses: ./.github/actions/run-python-examples
+      with:
+        python-version: '3.15'
+
+    - name: Upload Python Test Results
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: python-render-results-${{ matrix.os }}
+        path: assets/results/python/*.png

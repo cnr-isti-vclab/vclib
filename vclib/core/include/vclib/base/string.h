@@ -8,6 +8,7 @@
 #ifndef VCL_BASE_STRING_H
 #define VCL_BASE_STRING_H
 
+#include <vclib/base/base.h>
 #include <vclib/base/concepts/serialization.h>
 #include <vclib/base/min_max.h>
 
@@ -40,7 +41,7 @@ inline std::string::const_iterator findCaseInsensitive(
         input.end(),
         substr.begin(),
         substr.end(),
-        [](char ch1, char ch2) {
+        [](unsigned char ch1, unsigned char ch2) {
             return std::toupper(ch1) == std::toupper(ch2);
         });
     return it;
@@ -136,7 +137,9 @@ inline bool containsCaseInsensitive(
 inline constexpr std::string toLower(const std::string& s)
 {
     std::string ret(s);
-    std::transform(s.begin(), s.end(), ret.begin(), ::tolower);
+    std::transform(s.begin(), s.end(), ret.begin(), [](unsigned char c) {
+        return std::tolower(c);
+    });
     return ret;
 }
 
@@ -161,9 +164,10 @@ inline constexpr std::string camelCaseToSnakeCase(const std::string& s)
 {
     std::string ret;
     for (size_t i = 0; i < s.size(); i++) {
-        if (i > 0 && std::isupper(s[i]))
+        const auto c = static_cast<unsigned char>(s[i]);
+        if (i > 0 && std::isupper(c))
             ret += '_';
-        ret += std::tolower(s[i]);
+        ret += static_cast<char>(std::tolower(c));
     }
     return ret;
 }

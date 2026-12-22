@@ -29,6 +29,8 @@
 #include <bgfx/bgfx.h>
 #include <bimg/bimg.h>
 
+#include <algorithm>
+
 namespace vcl {
 
 template<MeshConcept Mesh>
@@ -626,11 +628,14 @@ private:
         // lines
         updateLinesVertexBuffers(*this, mEdgeLines);
 
-        const uint        ne = Base::numEdges();
-        std::vector<uint> indices(ne * 2);
-        Base::fillEdgeIndices(mesh, indices.data());
+        const uint ne = Base::numEdges();
+        auto [buffer, releaseFn] =
+            Context::getAllocatedBufferAndReleaseFn<uint>(ne * 2);
+        Base::fillEdgeIndices(mesh, buffer);
 
-        mEdgeLines.setIndices(indices);
+        IndexBuffer indexBuff;
+        indexBuff.create(buffer, ne * 2, releaseFn);
+        mEdgeLines.setIndices(ne * 2, std::move(indexBuff));
 
         // to avoid z-fighting with filled triangles
         mEdgeLines.setDepthOffset(0.0001f);
@@ -638,12 +643,32 @@ private:
 
     void setEdgeNormalsBuffer(const MeshType& mesh) // override
     {
-        mEdgeLines.setLineNormals(mesh.edges() | vcl::views::normals);
+        const uint ne = mesh.edgeCount();
+        auto [buffer, releaseFn] =
+            Context::getAllocatedBufferAndReleaseFn<float>(ne * 3);
+        Base::fillEdgeNormals(mesh, buffer);
+
+        VertexBuffer lNormsBuff;
+        lNormsBuff.create(
+            buffer,
+            ne,
+            bgfx::Attrib::Normal,
+            3,
+            PrimitiveType::FLOAT,
+            releaseFn);
+        mEdgeLines.setLineNormals(ne, std::move(lNormsBuff));
     }
 
     void setEdgeColorsBuffer(const MeshType& mesh) // override
     {
-        mEdgeLines.setLineColors(mesh.edges() | vcl::views::colors);
+        const uint ne = mesh.edgeCount();
+        auto [buffer, releaseFn] =
+            Context::getAllocatedBufferAndReleaseFn<uint>(ne);
+        Base::fillEdgeColors(mesh, buffer, Color::Format::ABGR);
+
+        IndexBuffer lColsBuff;
+        lColsBuff.create(buffer, ne, releaseFn);
+        mEdgeLines.setLineColors(ne, std::move(lColsBuff));
     }
 
     void setEdgeSelectionBuffer(const MeshType& mesh) // override
@@ -657,11 +682,14 @@ private:
         // lines
         updateLinesVertexBuffers(*this, mWireframeLines);
 
-        const uint        nw = Base::numWireframeLines();
-        std::vector<uint> indices(nw * 2);
-        Base::fillWireframeIndices(mesh, indices.data());
+        const uint nw = Base::numWireframeLines();
+        auto [buffer, releaseFn] =
+            Context::getAllocatedBufferAndReleaseFn<uint>(nw * 2);
+        Base::fillWireframeIndices(mesh, buffer);
 
-        mWireframeLines.setIndices(indices);
+        IndexBuffer indexBuff;
+        indexBuff.create(buffer, nw * 2, releaseFn);
+        mWireframeLines.setIndices(nw * 2, std::move(indexBuff));
 
         // to avoid z-fighting with filled triangles
         mWireframeLines.setDepthOffset(0.0001f);
@@ -669,38 +697,33 @@ private:
 
     void setTextures(const MeshType& mesh) // override
     {
-        auto downsampleNormalMap2x2 = [](const uint8_t* src,
-                                         uint8_t*       dst,
-                                         uint           srcWidth,
-                                         uint           srcHeight,
-                                         uint           dstWidth,
-                                         uint           dstHeight) {
+        auto downsampleNormalMap = [](const uint8_t* src,
+                                      uint8_t*       dst,
+                                      uint           srcWidth,
+                                      uint           srcHeight,
+                                      uint           dstWidth,
+                                      uint           dstHeight) {
             for (uint y = 0; y < dstHeight; ++y) {
+                // Mip dimensions round down. Include any extra row or column
+                // in the last footprint along that axis.
+                const uint yBegin = y * 2;
+                const uint yEnd   = y + 1 == dstHeight ? srcHeight : yBegin + 2;
                 for (uint x = 0; x < dstWidth; ++x) {
-                    uint sx = x * 2;
-                    uint sy = y * 2;
-
-                    uint sx1 = std::min(sx + 1, srcWidth - 1);
-                    uint sy1 = std::min(sy + 1, srcHeight - 1);
-
-                    // Fetch the 4 neighboring pixels from the higher resolution
-                    // mip level
-                    const uint8_t* p00 = src + (sy * srcWidth + sx) * 4;
-                    const uint8_t* p10 = src + (sy * srcWidth + sx1) * 4;
-                    const uint8_t* p01 = src + (sy1 * srcWidth + sx) * 4;
-                    const uint8_t* p11 = src + (sy1 * srcWidth + sx1) * 4;
+                    const uint xBegin = x * 2;
+                    const uint xEnd = x + 1 == dstWidth ? srcWidth : xBegin + 2;
+                    const uint count = (xEnd - xBegin) * (yEnd - yBegin);
 
                     float nx = 0.0f, ny = 0.0f, nz = 0.0f, alpha = 0.0f;
-                    const uint8_t* pixels[4] = {p00, p10, p01, p11};
-
-                    for (int i = 0; i < 4; ++i) {
-                        // Remap from [0, 255] to [-1.0, 1.0] to get the true
-                        // normal vector direction
-                        nx += (pixels[i][0] / 255.0f) * 2.0f - 1.0f;
-                        ny += (pixels[i][1] / 255.0f) * 2.0f - 1.0f;
-                        nz += (pixels[i][2] / 255.0f) * 2.0f - 1.0f;
-                        // Accumulate alpha for standard bilinear interpolation
-                        alpha += pixels[i][3];
+                    for (uint sy = yBegin; sy < yEnd; ++sy) {
+                        for (uint sx = xBegin; sx < xEnd; ++sx) {
+                            const uint8_t* pixel =
+                                src + (sy * srcWidth + sx) * 4;
+                            // Decode the normal from [0, 255] to [-1, 1].
+                            nx += (pixel[0] / 255.0f) * 2.0f - 1.0f;
+                            ny += (pixel[1] / 255.0f) * 2.0f - 1.0f;
+                            nz += (pixel[2] / 255.0f) * 2.0f - 1.0f;
+                            alpha += pixel[3];
+                        }
                     }
 
                     // Normalize the averaged normal vector to preserve unit
@@ -732,7 +755,7 @@ private:
                         0.0f,
                         std::min(255.0f, (nz * 0.5f + 0.5f) * 255.0f + 0.5f)));
                     out[3]       = static_cast<uint8_t>(
-                        std::max(0.0f, std::min(255.0f, alpha / 4.0f + 0.5f)));
+                        std::max(0.0f, std::min(255.0f, alpha / count + 0.5f)));
                 }
             }
         };
@@ -744,6 +767,11 @@ private:
                               bool               isNormalMap) {
             const uint size = img.width() * img.height();
             assert(size > 0);
+
+            // the sampler decodes sRGB textures to linear values before
+            // filtering them, and filters the other textures as they are: the
+            // mips are averaged in the same space
+            const bool isSRGB = img.colorSpace() == Image::ColorSpace::SRGB;
 
             uint sizeWithMips = bimg::imageGetSize(
                                     nullptr,
@@ -765,8 +793,14 @@ private:
                 Context::getAllocatedBufferAndReleaseFn<uint>(sizeWithMips);
 
             const uint* tdata = reinterpret_cast<const uint*>(img.data());
+            const uint  w     = img.width();
+            const uint  h     = img.height();
 
-            std::copy(tdata, tdata + size, buffer); // mip level 0
+            // copy mip level 0 vertically flipped (bottom-left UV origin)
+            for (uint y = 0; y < h; ++y) {
+                const uint* srcRow = tdata + (h - 1 - y) * w;
+                std::copy(srcRow, srcRow + w, buffer + y * w);
+            }
 
             if (numMips > 1) {
                 uint* source = buffer;
@@ -786,7 +820,7 @@ private:
                         const uint8_t* src8 =
                             reinterpret_cast<const uint8_t*>(source);
                         uint8_t* dst8 = reinterpret_cast<uint8_t*>(dest);
-                        downsampleNormalMap2x2(
+                        downsampleNormalMap(
                             src8,
                             dst8,
                             srcWidth,
@@ -802,7 +836,8 @@ private:
                             1,            // depth, always 1 for 2D textures
                             srcWidth * 4, // input pitch
                             dstWidth * 4, // output pitch
-                            source        // input location
+                            source,       // input location
+                            isSRGB        // decode sRGB before averaging
                         );
                     }
 
@@ -813,7 +848,7 @@ private:
 
             uint64_t flags = BGFX_TEXTURE_NONE | BGFX_SAMPLER_NONE;
 
-            if (img.colorSpace() == Image::ColorSpace::SRGB)
+            if (isSRGB)
                 flags |= BGFX_TEXTURE_SRGB;
 
             Texture tex;
@@ -830,51 +865,51 @@ private:
             mMaterialTextures.at(path) = std::move(tex);
         };
 
-        auto loadImageAndSetTexture = [&](const std::pair<std::string, uint>&
-                                              pathPair) {
-            const std::string& path = pathPair.first;
+        auto loadImageAndSetTexture =
+            [&](const std::pair<std::string, uint>& pathPair) {
+                const std::string& path = pathPair.first;
 
-            uint materialId  = pathPair.second / N_TEXTURE_TYPES;
-            uint textureType = pathPair.second % N_TEXTURE_TYPES;
-            // copy the image because it could be not loaded,
-            // and at the end it needs to be mirrored.
-            vcl::Image txtImg = mesh.textureImage(path);
-            if (txtImg.isNull()) { // try to load it just for rendering
-                try {
-                    txtImg = vcl::loadImage(mesh.meshBasePath() + path);
-                    txtImg.colorSpace() = Material::textureTypeToColorSpace(
-                        static_cast<Material::TextureType>(textureType));
-                }
-                catch (...) {
-                    // do nothing
-                }
-                if (txtImg.isNull()) {
-                    // still null, use a dummy texture
-                    txtImg = createCheckBoardImage(512);
-                }
-            }
+                uint materialId  = pathPair.second / N_TEXTURE_TYPES;
+                auto textureType = static_cast<Material::TextureType>(
+                    pathPair.second % N_TEXTURE_TYPES);
 
-            // if loading succeeded (or dummy texture has been created)
-            if (!txtImg.isNull()) {
                 const TextureDescriptor& tex =
                     mesh.material(materialId).textureDescriptor(textureType);
-                using enum TextureDescriptor::MinificationFilter;
 
-                TextureDescriptor::MinificationFilter minFilter =
-                    tex.minFilter();
+                const vcl::Image& cachedImg = mesh.textureImage(path);
+                vcl::Image        loadedImg;
+                const vcl::Image* txtImg = &cachedImg;
 
-                bool hasMips =
-                    minFilter >= NEAREST_MIPMAP_NEAREST ||
-                    minFilter == NONE; // default LINEAR_MIPMAP_LINEAR
+                if (cachedImg.isNull()) { // try to load it just for rendering
+                    if (!tex.embedded()) {
+                        loadedImg = vcl::loadTextureImage(
+                            path, mesh.meshBasePath(), textureType);
+                    }
+                    if (loadedImg.isNull()) {
+                        // still null, use a dummy texture
+                        loadedImg = createCheckBoardImage(512);
+                    }
+                    txtImg = &loadedImg;
+                }
 
-                txtImg.mirror();
-                setTexture(
-                    txtImg,
-                    path,
-                    hasMips,
-                    textureType == toUnderlying(Material::TextureType::NORMAL));
-            }
-        };
+                // if loading succeeded (or dummy texture has been created)
+                if (!txtImg->isNull()) {
+                    using enum TextureDescriptor::MinificationFilter;
+
+                    TextureDescriptor::MinificationFilter minFilter =
+                        tex.minFilter();
+
+                    bool hasMips =
+                        minFilter >= NEAREST_MIPMAP_NEAREST ||
+                        minFilter == NONE; // default LINEAR_MIPMAP_LINEAR
+
+                    setTexture(
+                        *txtImg,
+                        path,
+                        hasMips,
+                        Material::textureTypeIsNormalMap(textureType));
+                }
+            };
 
         mMaterialTextures.clear();
 

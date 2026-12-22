@@ -124,8 +124,6 @@ public:
     }
 
     // DrawableObject interface
-    void init();
-
     void draw(const DrawObjectSettings& settings);
 
     void drawId(const DrawObjectSettings& settings);

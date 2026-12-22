@@ -17,6 +17,8 @@
 
 #include <pybind11/pybind11.h>
 
+#include <iterator>
+
 namespace vcl::bind {
 
 namespace detail {
@@ -62,7 +64,8 @@ void initContainer(
     static const ElemId ELEM_ID = Element::ELEMENT_ID;
 
     std::string capitalName = name;
-    capitalName[0]          = std::toupper(capitalName[0]);
+    capitalName[0]          = static_cast<char>(
+        std::toupper(static_cast<unsigned char>(capitalName[0])));
 
     if (namePlural.empty())
         namePlural = name + "s";
@@ -144,7 +147,10 @@ void initContainer(
                 if (i < 0 || i >= s) {
                     throw py::index_error();
                 }
-                return *(t.begin() + i);
+                if (t.isCompact() || !t.jumpDeleted()) {
+                    return t[static_cast<typename ElemView::IndexType>(i)];
+                }
+                return *std::ranges::next(t.begin(), i);
             },
             py::keep_alive<0, 1>());
 

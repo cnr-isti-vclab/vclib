@@ -10,7 +10,6 @@
 
 #include <vclib/algorithms/core.h>
 #include <vclib/algorithms/mesh.h>
-#include <vclib/io.h>
 #include <vclib/mesh.h>
 #include <vclib/space/complex.h>
 #include <vclib/space/core.h>
@@ -47,8 +46,6 @@ class MeshRenderVectors : public MeshRenderData
 
     std::vector<uint32_t> mWireframe;
 
-    std::vector<vcl::Image> mTextures;
-
     std::array<float, 4> mMeshColor = {0.5, 0.5, 0.5, 1};
 
 public:
@@ -80,7 +77,6 @@ public:
         swap(mENormals, other.mENormals);
         swap(mEColors, other.mEColors);
         swap(mWireframe, other.mWireframe);
-        swap(mTextures, other.mTextures);
         swap(mMeshColor, other.mMeshColor);
     }
 
@@ -91,13 +87,6 @@ public:
     uint edgeCount() const { return mEdges.size() / 2; }
 
     uint wireframeEdgeCount() const { return mWireframe.size() / 2; }
-
-    uint textureCount() const { return mTextures.size(); }
-
-    vcl::Point2i textureSize(uint ti) const
-    {
-        return vcl::Point2i(mTextures[ti].width(), mTextures[ti].height());
-    }
 
     const float* vertexBufferData() const
     {
@@ -206,11 +195,6 @@ public:
     }
 
     const float* meshColorBufferData() const { return mMeshColor.data(); }
-
-    const unsigned char* textureBufferData(uint ti) const
-    {
-        return mTextures[ti].data();
-    }
 
 private:
     void setVertexPositionsBuffer(const MeshType& mesh) // override
@@ -339,39 +323,6 @@ private:
         mWireframe.resize(nw * 2);
 
         Base::fillWireframeIndices(mesh, mWireframe.data());
-    }
-
-    void setTextures(const MeshType& mesh) // override
-    {
-        mTextures.clear();
-
-        if constexpr (vcl::HasMaterials<MeshType>) {
-            mTextures.reserve(mesh.materialCount());
-            for (ushort i = 0; i < mesh.materialCount(); ++i) {
-                const auto& texture =
-                    mesh.material(i).baseColorTextureDescriptor();
-
-                vcl::Image txt = mesh.textureImage(texture.path());
-
-                if (txt.isNull()) {
-                    if (!texture.path().empty()) {
-                        try {
-                            txt = vcl::loadImage(
-                                mesh.meshBasePath() + texture.path());
-                        }
-                        catch (...) {
-                            // do nothing
-                        }
-                    }
-                }
-
-                if (txt.isNull()) {
-                    txt = vcl::createCheckBoardImage(512);
-                }
-                txt.mirror();
-                mTextures.push_back(txt);
-            }
-        }
     }
 
     void setMeshAdditionalData(const MeshType& m) // override

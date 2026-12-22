@@ -12,6 +12,7 @@
 #include <vclib/render/drawers/plain_drawer.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <vector>
 
 #ifdef VCLIB_RENDER_BACKEND_BGFX
@@ -32,8 +33,15 @@
 
 namespace vcl::imgui {
 
-template<typename DerivedDrawer>
-class ImguiStatsDrawer : public vcl::PlainDrawer<DerivedDrawer>
+/**
+ * @brief Shows the renderer and frame statistics in an ImGui window.
+ *
+ * @note With bgfx, the draw calls and times come from `bgfx::getStats()`,
+ * which describes the last frame rendered by any window: with several windows
+ * they may be those of another window.
+ */
+template<typename DerivedRenderApp>
+class ImguiStatsDrawer : public vcl::PlainDrawer<DerivedRenderApp>
 {
     // frame times
     static constexpr size_t FRAME_COUNT = 256;
@@ -48,9 +56,13 @@ class ImguiStatsDrawer : public vcl::PlainDrawer<DerivedDrawer>
 #endif
 
 public:
-    using vcl::PlainDrawer<DerivedDrawer>::PlainDrawer;
-    using Base = vcl::PlainDrawer<DerivedDrawer>;
+    using vcl::PlainDrawer<DerivedRenderApp>::PlainDrawer;
+    using Base = vcl::PlainDrawer<DerivedRenderApp>;
 
+protected:
+    using Base::derived;
+
+public:
     void onDraw(uint viewId)
     {
         Base::onDraw(viewId);
@@ -94,18 +106,22 @@ public:
             stats->numDraw,
             stats->numCompute,
             stats->numBlit);
-        ImGui::Text("Backbuffer size: %d x %d", stats->width, stats->height);
         if (stats->gpuMemoryUsed > 0) {
             ImGui::Text(
                 "GPU mem: %d / %d MB",
                 int(stats->gpuMemoryUsed / (1024 * 1024)),
                 int(stats->gpuMemoryMax / (1024 * 1024)));
         }
-        ImGui::Text(
-            "Texture memory: %d MB",
-            int(stats->textureMemoryUsed / (1024 * 1024)));
-        ImGui::Text(
-            "RT memory: %d MB", int(stats->rtMemoryUsed / (1024 * 1024)));
+        const int64_t texMem =
+            stats->gpuMemoryUsedByType[bgfx::MemoryType::Texture];
+        if (texMem != -INT64_MAX) {
+            ImGui::Text("Texture memory: %d MB", int(texMem / (1024 * 1024)));
+        }
+        const int64_t rtMem =
+            stats->gpuMemoryUsedByType[bgfx::MemoryType::RenderTarget];
+        if (rtMem != -INT64_MAX) {
+            ImGui::Text("RT memory: %d MB", int(rtMem / (1024 * 1024)));
+        }
 
         // frame times
         const double toMsCpu = 1000.0 / stats->cpuTimerFreq;
@@ -140,15 +156,18 @@ public:
             mFrameTimes.begin(), mFrameTimes.begin() + 1, mFrameTimes.end());
         mFrameTimes.back() = io.Framerate;
 
-        // Display ImGui information
+        // Display ImGui + Canvas information
+        // size of the canvas framebuffer (bgfx::Stats::width and height are the
+        // size of the bgfx main swap chain, not of the canvas one)
+        const auto canvasSize = DerivedRenderApp::DRW::canvasSize(derived());
         ImGui::Text(
             "Display size: %g x %g", io.DisplaySize.x, io.DisplaySize.y);
         ImGui::Text(
             "Framebuffer scale: %g x %g",
             io.DisplayFramebufferScale.x,
             io.DisplayFramebufferScale.y);
+        ImGui::Text("Canvas size: %u x %u", canvasSize.x(), canvasSize.y());
         ImGui::Separator();
-
         // Display framerate plot
         ImGui::PlotLines(
             "FPS",

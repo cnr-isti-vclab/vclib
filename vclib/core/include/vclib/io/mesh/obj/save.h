@@ -19,6 +19,8 @@
 #include <vclib/space/core.h>
 #include <vclib/version.h>
 
+#include <algorithm>
+
 namespace vcl {
 
 namespace detail {
@@ -38,9 +40,18 @@ std::vector<std::string> saveObjMaterials(
             ObjMaterial     omat(mat, i);
             std::string     matName = mat.name();
             if (matName.empty()) {
-                matName      = "MATERIAL_" + std::to_string(i);
-                omat.matName = matName;
+                matName = "MATERIAL_" + std::to_string(i);
             }
+
+            // the faces refer to the materials by name: names must be unique
+            const std::string baseName = matName;
+            for (uint n = 1;
+                 std::find(materials.begin(), materials.end(), matName) !=
+                 materials.end();
+                 ++n) {
+                matName = baseName + "_" + std::to_string(n);
+            }
+            omat.matName = matName;
 
             mtlfp << "newmtl " << matName << std::endl;
             mtlfp << omat << std::endl;

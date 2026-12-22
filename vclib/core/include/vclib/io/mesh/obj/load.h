@@ -20,6 +20,8 @@
 #include <vclib/space/core.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
 #include <map>
 
 namespace vcl {
@@ -33,28 +35,33 @@ inline void loadObjMaterials(
     std::string matName;
     ObjMaterial mat;
 
-    auto manageMaterialArgsFn = [&](auto& token) {
-        while ((*token)[0] == '-') {
-            if (*token == "-o" || *token == "-s" || *token == "-t") {
-                // ignore the argument and the three values
-                ++token;
-                ++token;
-                ++token;
-                ++token;
-            }
-            if (*token == "-mm") {
-                // ignore the argument and the two values
-                ++token;
-                ++token;
-                ++token;
-            }
-            if (*token == "-blendu" || *token == "-blendv" || *token == "-cc" ||
-                *token == "-clamp" || *token == "-texres") {
-                // ignore the argument and the value
-                ++token;
+    auto isNumberFn = [](const std::string& str) {
+        char* end = nullptr;
+        std::strtod(str.c_str(), &end);
+        return end != str.c_str() && *end == '\0';
+    };
+
+    // the name of the texture comes after the options, and may have spaces
+    auto readTextureNameFn = [&](const Tokenizer& tokens, auto& token) {
+        // ignore the options: they have one value, except -mm (two) and -o, -s,
+        // -t (from one to three numbers)
+        while (token != tokens.end() && token->starts_with('-')) {
+            const std::string& option = *token++;
+
+            const bool upTo3 =
+                option == "-o" || option == "-s" || option == "-t";
+            const uint maxValues = upTo3 ? 3 : (option == "-mm" ? 2 : 1);
+
+            for (uint i = 0; i < maxValues && token != tokens.end(); ++i) {
+                if (upTo3 && !isNumberFn(*token))
+                    break;
                 ++token;
             }
         }
+        std::string name = tokens.joinFrom(token);
+        // replace backslashes with slashes - windows compatibility
+        std::ranges::replace(name, '\\', '/');
+        return name;
     };
 
     do {
@@ -68,7 +75,7 @@ inline void loadObjMaterials(
                 if (!matName.empty())
                     materialMap[matName] = mat;
                 mat         = ObjMaterial();
-                matName     = *token;
+                matName     = tokens.joinFrom(token);
                 mat.matName = matName;
             }
             if (header == "Ka") {
@@ -124,25 +131,13 @@ inline void loadObjMaterials(
                 mat.illum = io::readFloat<int>(token);
             }
             if (header == "map_Kd") {
-                // need to manage args
-                manageMaterialArgsFn(token);
-                mat.map_Kd = *token;
-                // replace backslashes with slashes - windows compatibility
-                std::ranges::replace(mat.map_Kd, '\\', '/');
+                mat.map_Kd = readTextureNameFn(tokens, token);
             }
             if (header == "map_Ke") {
-                // need to manage args
-                manageMaterialArgsFn(token);
-                mat.map_Ke = *token;
-                // replace backslashes with slashes - windows compatibility
-                std::ranges::replace(mat.map_Ke, '\\', '/');
+                mat.map_Ke = readTextureNameFn(tokens, token);
             }
             if (header == "map_bump" || header == "bump") {
-                // need to manage args
-                manageMaterialArgsFn(token);
-                mat.map_bump = *token;
-                // replace backslashes with slashes - windows compatibility
-                std::ranges::replace(mat.map_bump, '\\', '/');
+                mat.map_bump = readTextureNameFn(tokens, token);
             }
         }
     } while (stream);
@@ -156,17 +151,34 @@ void loadObjMaterials(
     MeshType&                           mesh,
     std::istream&                       stream,
     MeshInfo&                           loadedInfo,
-    const LoadSettings&                 settings)
+    const LoadSettings&                 settings,
+    const std::string&                  mtlFolder = "")
 {
-    loadObjMaterials(materialMap, stream);
+    // the materials defined by this file only
+    std::map<std::string, ObjMaterial> fileMaterials;
+    loadObjMaterials(fileMaterials, stream);
 
-    for (auto& [matName, mat] : materialMap) {
+    for (auto& [matName, mat] : fileMaterials) {
+        // the textures are relative to the folder of the material file, while
+        // the paths of the mesh are relative to the folder of the obj file
+        for (std::string* map : {&mat.map_Kd, &mat.map_Ke, &mat.map_bump})
+            *map = FileInfo::resolvePath(mtlFolder, *map);
+
+        auto it = materialMap.find(matName);
+        if (it != materialMap.end()) {
+            mat.matId = it->second.matId;
+            // already loaded: the material file with the name of the obj file
+            // is loaded by default, and also when a mtllib names it
+            if (mat == it->second)
+                continue;
+        }
         if constexpr (HasMaterials<MeshType>) {
             loadedInfo.setMaterials();
             Material m = mat.toMaterial();
             mat.matId  = static_cast<ushort>(mesh.materialCount());
             mesh.pushMaterial(m);
         }
+        materialMap[matName] = mat;
     }
 }
 
@@ -174,12 +186,20 @@ template<MeshConcept MeshType>
 void loadObjMaterials(
     std::map<std::string, ObjMaterial>& materialMap,
     MeshType&                           mesh,
+    const std::string&                  objFolder,
     const std::string&                  mtllib,
     MeshInfo&                           loadedInfo,
     const LoadSettings&                 settings)
 {
-    std::ifstream file = openInputFileStream(mtllib);
-    loadObjMaterials(materialMap, mesh, file, loadedInfo, settings);
+    std::ifstream file =
+        openInputFileStream(FileInfo::resolvePath(objFolder, mtllib));
+
+    // folder of the material file relative to the one of the obj file, empty
+    // if they are the same (also when mtllib is e.g. "./file.mtl")
+    const std::string mtlFolder = FileInfo::pathWithoutFileName(
+        std::filesystem::path(mtllib).lexically_normal().generic_string());
+
+    loadObjMaterials(materialMap, mesh, file, loadedInfo, settings, mtlFolder);
 }
 
 template<MeshConcept MeshType>
@@ -487,8 +507,10 @@ void loadObj(
     // the current material, set by 'usemtl'
     detail::ObjMaterial currentMaterial;
 
+    const std::string objFolder = FileInfo::pathWithoutFileName(filename);
+
     if constexpr (HasMaterials<MeshType>) {
-        m.meshBasePath() = FileInfo::pathWithoutFileName(filename);
+        m.meshBasePath() = objFolder;
     }
 
     if constexpr (HasName<MeshType>) {
@@ -508,22 +530,35 @@ void loadObj(
             Tokenizer::iterator token  = tokens.begin();
             std::string         header = *token++;
             if (header == "mtllib" && !ignoreMtlLib) { // material file
-                // we load the material file if they are not ignored
-                std::string mtlfile =
-                    FileInfo::pathWithoutFileName(filename) + *token;
-                try {
-                    detail::loadObjMaterials(
-                        materialMap, m, mtlfile, loadedInfo, settings);
+                // we load the material files if they are not ignored: the line
+                // has the name of a file, that may have spaces, or the names
+                // of several files
+                std::vector<std::string> mtllibs = {tokens.joinFrom(token)};
+                if (!std::filesystem::exists(
+                        FileInfo::resolvePath(objFolder, mtllibs.front()))) {
+                    mtllibs.assign(token, tokens.end());
                 }
-                catch (CannotOpenFileException) {
-                    log.log(
-                        LogType::WARNING_LOG,
-                        "Cannot open material file " + mtlfile);
+                for (const std::string& mtllib : mtllibs) {
+                    try {
+                        detail::loadObjMaterials(
+                            materialMap,
+                            m,
+                            objFolder,
+                            mtllib,
+                            loadedInfo,
+                            settings);
+                    }
+                    catch (CannotOpenFileException) {
+                        log.log(
+                            LogType::WARNING_LOG,
+                            "Cannot open material file " +
+                                FileInfo::resolvePath(objFolder, mtllib));
+                    }
                 }
             }
             // use a new material - change currentMaterial
             if (header == "usemtl") {
-                std::string matname = *token;
+                std::string matname = tokens.joinFrom(token);
                 auto        it      = materialMap.find(matname);
                 if (it != materialMap.end()) {
                     currentMaterial = it->second;
@@ -669,7 +704,7 @@ void loadObj(
     }
 
     if constexpr (HasMaterials<MeshType>) {
-        if (settings.loadTextureImages) {
+        if (settings.loadExternalTextureImages()) {
             using enum Material::TextureType;
             loadTextureImages(m, m.meshBasePath(), {BASE_COLOR, EMISSIVE}, log);
         }

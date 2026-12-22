@@ -17,6 +17,7 @@
 #include <vclib/render/render_app.h>
 #include <vclib/render/settings/viewer_settings.h>
 
+#include <memory>
 #include <ranges>
 
 namespace vcl {
@@ -42,7 +43,6 @@ public:
         uint               width  = 1024,
         uint               height = 768) : mApp(title, width, height)
     {
-        mApp.init();
     }
 
     /**
@@ -67,21 +67,46 @@ public:
     /**
      * @brief Requests a screenshot and saves it to a file.
      * Auto-concludes by running the render loop.
+     * @param[in] filename: The filename where the screenshot will be saved.
+     * @param[in] multiplier: The resolution multiplier applied to the canvas.
+     * @return True if the screenshot was successfully requested, false
+     * otherwise.
      */
-    void screenshot(const std::string& filename)
+    bool screenshot(const std::string& filename, uint multiplier = 1)
     {
-        mApp.screenshot(filename);
+        if (!mApp.screenshot(filename, multiplier))
+            return false;
         mApp.show();
+        return true;
     }
 
     /**
      * @brief Requests a screenshot and saves it to a vcl::Image.
      * Auto-concludes by running the render loop.
+     * @param[out] image: The image where the screenshot will be stored.
+     * @param[in] multiplier: The resolution multiplier applied to the canvas.
+     * @return True if the screenshot was successfully requested, false
+     * otherwise.
      */
-    void screenshot(vcl::Image& image)
+    bool screenshot(vcl::Image& image, uint multiplier = 1)
     {
-        mApp.screenshot(image);
+        if (!mApp.screenshot(image, multiplier))
+            return false;
         mApp.show();
+        return true;
+    }
+
+    /**
+     * @brief Requests a screenshot and returns it as a vcl::Image.
+     * Auto-concludes by running the render loop.
+     * @param[in] multiplier: The resolution multiplier applied to the canvas.
+     * @return The captured screenshot image (null if the request failed).
+     */
+    vcl::Image screenshot(uint multiplier = 1)
+    {
+        vcl::Image image;
+        screenshot(image, multiplier);
+        return image;
     }
 
     /**
@@ -300,6 +325,91 @@ public:
      * @param[in] angleRad: Rotation angle in radians.
      */
     void trackballRoll(float angleRad) { mApp.trackballRoll(angleRad); }
+
+    /**
+     * @brief Resets the camera/trackball to the fitted scene state.
+     */
+    void resetCamera() { mApp.reset(); }
+
+    /**
+     * @brief Retrieves the current background color.
+     * @return The current background color.
+     */
+    const Color& backgroundColor() const { return mApp.backgroundColor(); }
+
+    /**
+     * @brief Sets the background color.
+     * @param[in] color: The new background color.
+     */
+    void setBackgroundColor(const Color& color)
+    {
+        mApp.setBackgroundColor(color);
+    }
+
+    /**
+     * @brief Sets the panorama environment map path.
+     * @param[in] panorama: Path to the panorama image file.
+     */
+    void setPanorama(const std::string& panorama)
+    {
+        ViewerSettings sts = viewerSettings();
+        sts.panoramaPath   = panorama;
+        setViewerSettings(sts);
+    }
+
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    /**
+     * @brief Returns the environment of the viewer, null if there is none.
+     */
+    const std::shared_ptr<const DrawableEnvironment>& environment() const
+    {
+        return mApp.environment();
+    }
+
+    /**
+     * @brief Sets the environment of the viewer, used from the next frame.
+     *
+     * The environment can be shared with other viewers, and swapped at any
+     * time without loading it again. The panorama path of the viewer settings
+     * becomes the one of the environment (empty if `env` is null).
+     *
+     * @param[in] env: The environment; null for no environment.
+     */
+    void setEnvironment(std::shared_ptr<const DrawableEnvironment> env)
+    {
+        mApp.setEnvironment(std::move(env));
+    }
+#endif // VCLIB_RENDER_BACKEND_BGFX
+
+    /**
+     * @brief Retrieves the current directional light.
+     * @return The directional light.
+     */
+    DirectionalLight<float> light() const { return mApp.light(); }
+
+    /**
+     * @brief Sets the directional light direction.
+     * @param[in] direction: The new light direction vector.
+     */
+    void setLightDirection(const Point3f& direction)
+    {
+        mApp.setLightDirection(direction);
+    }
+
+    /**
+     * @brief Rotates the directional light around an arbitrary axis.
+     * @param[in] axis: Rotation axis.
+     * @param[in] angleRad: Rotation angle in radians.
+     */
+    void trackballRotateLight(const Point3f& axis, float angleRad)
+    {
+        mApp.trackballRotateLight(axis, angleRad);
+    }
+
+    /**
+     * @brief Resets the directional light to its default direction.
+     */
+    void resetDirectionalLight() { mApp.resetDirectionalLight(); }
 
     /**
      * @brief Simulates a key press event.

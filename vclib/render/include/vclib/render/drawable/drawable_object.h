@@ -22,20 +22,15 @@ namespace vcl {
  * The DrawableObject class stores only an attribute that represents the name
  * of the object, that will be used to identify it in the viewer.
  *
- * A class that inherits from DrawableObject must implement the following member
- * functions:
- * - draw(DrawObjectSettings settings);
- * - center();
- * - radius();
- * - isVisibile();
- * - setVisibility(bool);
+ * A class that inherits from DrawableObject must implement the pure virtual
+ * member functions: draw(), boundingBox(), isVisible() and setVisibility().
+ * For more details about them, check the documentation of each one.
  *
- * There is also a member function that can be implemented, but it is not
- * mandatory:
- * - init();
- *
- * For more details about these member functions, check the documentation of
- * each one.
+ * A DrawableObject has no initialization step: it must be ready to be drawn
+ * as soon as it is constructed. With bgfx, GPU buffers are created in the
+ * constructor (or when the data is set), in the global bgfx context that is
+ * shared by all the windows. With OpenGL 2, GPU resources (e.g. textures) are
+ * created lazily, the first time the object is drawn.
  */
 class DrawableObject
 {
@@ -50,13 +45,6 @@ public:
     virtual ~DrawableObject() {}
 
     /**
-     * @brief This member function is called after the initialization of the
-     * Context. It must initialize and bind data to the GPU like buffers and
-     * textures.
-     */
-    virtual void init() {};
-
-    /**
      * @brief This member function must draw the object.
      * It will be called at every frame.
      *
@@ -68,6 +56,11 @@ public:
      * @brief This member function should draw the object.
      * It will be called on request when the renderer needs to draw the ID of
      * the object.
+     *
+     * @note `settings.objectId` (16-bit) is written into the lower 16 bits of
+     * the first 32-bit ID render target; implementations may pack an optional
+     * 16-bit custom ID in its upper 16 bits, and a 32-bit element ID in the
+     * second render target.
      *
      * @param[in] settings: The settings to use to draw the object.
      */

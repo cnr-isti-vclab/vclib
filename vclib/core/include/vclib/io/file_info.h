@@ -144,7 +144,7 @@ public:
      * @code{.cpp}
      * std::string fullname = "/usr/bin/foo.sh";
      * std::string path, filename;
-     * FileInfo::separateExtensionFromFileName(fullname, path, filename);
+     * FileInfo::separateFileNameFromPath(fullname, path, filename);
      * //path = "/usr/bin/"
      * //filename = "foo.sh"
      * @endcode
@@ -159,14 +159,39 @@ public:
         std::string&       path,
         std::string&       filename)
     {
-        size_t lastIndex = fullpath.find_last_of("/");
+        size_t lastIndex = fullpath.find_last_of("/\\");
         if (lastIndex != std::string::npos) {
             path     = fullpath.substr(0, lastIndex + 1);
             filename = fullpath.substr(lastIndex + 1, fullpath.size());
         }
         else {
+            path.clear();
             filename = fullpath;
         }
+    }
+
+    /**
+     * @brief Resolves a file path against a base directory path.
+     *
+     * If `path` is empty, returns an empty string. If `path` is absolute or
+     * `basePath` is empty, returns `path` as-is. Otherwise, joins `basePath`
+     * and `path` using `std::filesystem::path`, inserting a directory
+     * separator if `basePath` does not end with one.
+     *
+     * @param[in] basePath: The base directory path.
+     * @param[in] path: The file path to resolve (relative or absolute).
+     * @return The resolved file path string.
+     */
+    static std::string resolvePath(
+        const std::string& basePath,
+        const std::string& path)
+    {
+        if (path.empty())
+            return {};
+        const std::filesystem::path p(path);
+        if (p.is_absolute() || basePath.empty())
+            return path;
+        return (std::filesystem::path(basePath) / p).string();
     }
 
     /**

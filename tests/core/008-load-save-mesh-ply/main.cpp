@@ -289,3 +289,24 @@ TEMPLATE_TEST_CASE(
         REQUIRE(em.edge(0).quality() == 42.5);
     }
 }
+
+TEST_CASE("PLY texture file name with spaces", "[io][ply]")
+{
+    std::istringstream ss(
+        "ply\n"
+        "format ascii 1.0\n"
+        "comment TextureFile my texture.png\n"
+        "element vertex 1\n"
+        "property float x\n"
+        "property float y\n"
+        "property float z\n"
+        "end_header\n"
+        "0 0 0\n");
+
+    vcl::TriMesh  tm;
+    vcl::MeshInfo info;
+    vcl::loadPly(tm, ss, info);
+    REQUIRE(tm.materialCount() == 1);
+    REQUIRE(
+        tm.material(0).baseColorTextureDescriptor().path() == "my texture.png");
+}

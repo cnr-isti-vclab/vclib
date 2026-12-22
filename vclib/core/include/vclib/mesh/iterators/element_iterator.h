@@ -17,10 +17,13 @@
 namespace vcl::mesh {
 
 /**
- * @brief Random-access iterator over the elements of an ElementContainer.
+ * @brief Bidirectional iterator over the elements of an ElementContainer.
  *
  * It yields lightweight ElementProxy objects by value. By default, it jumps
  * elements that are marked as deleted (jumpDeleted = true).
+ *
+ * Models `std::bidirectional_iterator` (with legacy `iterator_category` set to
+ * `std::input_iterator_tag` because `operator*()` returns a proxy by value).
  *
  * @tparam ContainerType: The type of the container (mutable or const).
  */
@@ -83,13 +86,6 @@ public:
     }
 
     pointer operator->() const { return pointer(operator*()); }
-
-    friend ElementIterator operator+(
-        std::integral auto     n,
-        const ElementIterator& it)
-    {
-        return it + static_cast<difference_type>(n);
-    }
 };
 
 } // namespace vcl::mesh

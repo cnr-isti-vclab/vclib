@@ -7,28 +7,24 @@
 
 set(NLOHMANN_JSON_VERSION 3.12.0)
 
-if(VCLIB_ALLOW_SYSTEM_NLOHMANN_JSON)
-    find_package(nlohmann_json QUIET)
-endif()
+vclib_find_system_3rdparty(
+    NAME NLOHMANN_JSON
+    PACKAGE nlohmann_json
+    TARGET nlohmann_json::nlohmann_json
+)
 
-if(VCLIB_ALLOW_SYSTEM_NLOHMANN_JSON AND nlohmann_json_FOUND)
+if(VCLIB_USED_SYSTEM_NLOHMANN_JSON)
     message(STATUS "- nlohmann_json - using system-provided library")
-    set(VCLIB_USED_SYSTEM_NLOHMANN_JSON ON CACHE INTERNAL "")
 
-    add_library(vclib-3rd-nlohmann_json INTERFACE)
-    target_link_libraries(
-        vclib-3rd-nlohmann_json
-        INTERFACE nlohmann_json::nlohmann_json
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-nlohmann_json
+        MODULE CORE
+        SYSTEM
+        LINK_LIBRARIES nlohmann_json::nlohmann_json
+        COMPILE_DEFINITIONS VCLIB_WITH_JSON
     )
-    target_compile_definitions(
-        vclib-3rd-nlohmann_json
-        INTERFACE VCLIB_WITH_JSON
-    )
-    list(APPEND VCLIB_CORE_OPTIONAL_SYSTEM_LIBRARIES vclib-3rd-nlohmann_json)
-
 elseif(VCLIB_ALLOW_DOWNLOAD_NLOHMANN_JSON)
     message(STATUS "- nlohmann_json - using downloaded source")
-    set(VCLIB_USED_SYSTEM_NLOHMANN_JSON OFF CACHE INTERNAL "")
 
     if(VCLIB_ALLOW_INSTALL_NLOHMANN_JSON)
         set(JSON_Install ON CACHE BOOL "" FORCE)
@@ -42,26 +38,19 @@ elseif(VCLIB_ALLOW_DOWNLOAD_NLOHMANN_JSON)
         GIT_REPOSITORY https://github.com/nlohmann/json.git
         GIT_TAG v${NLOHMANN_JSON_VERSION}
     )
-    vclib_begin_3rdparty_install_scope()
+    vclib_make_available_3rdparty(nlohmann_json)
 
-    FetchContent_MakeAvailable(nlohmann_json)
-
-    vclib_end_3rdparty_install_scope()
-
-    add_library(vclib-3rd-nlohmann_json INTERFACE)
-    target_link_libraries(
-        vclib-3rd-nlohmann_json
-        INTERFACE nlohmann_json::nlohmann_json
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-nlohmann_json
+        MODULE CORE
+        LINK_LIBRARIES nlohmann_json::nlohmann_json
+        COMPILE_DEFINITIONS VCLIB_WITH_JSON
     )
-    target_compile_definitions(
-        vclib-3rd-nlohmann_json
-        INTERFACE VCLIB_WITH_JSON
-    )
-    list(APPEND VCLIB_CORE_3RDPARTY_LIBRARIES vclib-3rd-nlohmann_json)
-
 else()
-    message(
-        FATAL_ERROR
-        "nlohmann_json is required - VCLIB_ALLOW_DOWNLOAD_NLOHMANN_JSON must be enabled if not found."
+    vclib_3rdparty_not_found(
+        "nlohmann_json"
+        REQUIRED
+        MESSAGE
+            "nlohmann_json is required - VCLIB_ALLOW_DOWNLOAD_NLOHMANN_JSON must be enabled if not found."
     )
 endif()

@@ -13,8 +13,11 @@
 #include <vclib/render/drawable/abstract_drawable_mesh.h>
 
 #include <vclib/opengl2/drawable/draw_objects3.h>
+#include <vclib/opengl2/shared_context.h>
 
+#include <vclib/algorithms/core.h>
 #include <vclib/algorithms/mesh.h>
+#include <vclib/io/image/load.h>
 #include <vclib/meshes.h>
 
 #ifdef _WIN32
@@ -78,6 +81,10 @@ class DrawableMeshOpenGL2 : public AbstractDrawableMesh, public MeshType
         static_cast<const MeshType&>(*this)};
 
     std::vector<uint> mTextID;
+    bool              mTexturesDirty = true;
+    // generation of the share group of the textures, see
+    // sharedOpenGLContextGeneration()
+    uint mTexturesGeneration = 0;
 
 public:
     DrawableMeshOpenGL2() = default;
@@ -105,7 +112,6 @@ public:
             AbstractDrawableMesh::name() = drawableMesh.name();
         }
         updateBuffers();
-        mMRS.setDefaultSettingsFromCapability();
     }
 
     DrawableMeshOpenGL2(DrawableMeshOpenGL2&& drawableMesh)
@@ -113,7 +119,15 @@ public:
         swap(drawableMesh);
     }
 
-    ~DrawableMeshOpenGL2() = default;
+    ~DrawableMeshOpenGL2()
+    {
+        // the textures belong to the share group of the contexts of the
+        // application, while the current context may be the one of another
+        // window, or none
+        forgetLostTextures();
+        if (!mTextID.empty())
+            runInSharedOpenGLContext([this] { unbindTextures(); });
+    }
 
     DrawableMeshOpenGL2& operator=(DrawableMeshOpenGL2 drawableMesh)
     {
@@ -128,6 +142,8 @@ public:
         MeshType::swap(other);
         swap(mMRD, other.mMRD);
         swap(mTextID, other.mTextID);
+        swap(mTexturesDirty, other.mTexturesDirty);
+        swap(mTexturesGeneration, other.mTexturesGeneration);
     }
 
     friend void swap(DrawableMeshOpenGL2& a, DrawableMeshOpenGL2& b)
@@ -136,6 +152,20 @@ public:
     }
 
     using AbstractDrawableMesh::boundingBox;
+
+    /**
+     * @brief Returns the OpenGL names of the textures of the mesh, uploaded
+     * when it is first drawn with a textured surface: one for each material, 0
+     * for the materials without a texture. The vector is empty before, and
+     * after the application whose share group holds them has been destroyed
+     * (see sharedOpenGLContextGeneration()).
+     */
+    std::vector<uint> textureNames() const
+    {
+        if (mTexturesGeneration != sharedOpenGLContextGeneration())
+            return {};
+        return mTextID;
+    }
 
     // AbstractDrawableMesh implementation
 
@@ -151,10 +181,10 @@ public:
             AbstractDrawableMesh::name() = MeshType::name();
         }
 
-        unbindTextures();
         mMRD.update(*this, buffersToUpdate);
         mMRS.setRenderCapabilityFrom(*this);
-        bindTextures();
+        if (buffersToUpdate[toUnderlying(MRI::Buffers::TEXTURES)])
+            mTexturesDirty = true;
     }
 
     const AbstractMeshProvider& meshProvider() const override
@@ -163,8 +193,6 @@ public:
     }
 
     // DrawableObject implementation
-
-    void init() override { bindTextures(); }
 
     void draw(const DrawObjectSettings& settings = {}) override
     {
@@ -414,6 +442,11 @@ private:
                 }
             }
             else if (mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX)) {
+                bindTextures();
+                // without material indices the triangles have no material
+                // (as in bgfx): they are drawn untextured
+                const uint32_t* texIds = mMRD.vertexTextureIDsBufferData();
+                glEnable(GL_TEXTURE_2D);
                 glShadeModel(GL_SMOOTH);
                 int n_tris = nt;
                 for (int tid = 0; tid < n_tris; ++tid) {
@@ -424,7 +457,7 @@ private:
                     int  vid0_ptr = 3 * vid0;
                     int  vid1_ptr = 3 * vid1;
                     int  vid2_ptr = 3 * vid2;
-                    auto texIdx   = mMRD.vertexTextureIDsBufferData()[tid];
+                    auto texIdx   = texIds ? texIds[tid] : USHORT_NULL;
                     uint texture =
                         (texIdx != USHORT_NULL && texIdx < mTextID.size()) ?
                             mTextID[texIdx] :
@@ -450,8 +483,14 @@ private:
                     glEnd();
                     glBindTexture(GL_TEXTURE_2D, 0);
                 }
+                glDisable(GL_TEXTURE_2D);
             }
             else if (mMRS.isSurface(MRI::Surface::COLOR_WEDGE_TEX)) {
+                bindTextures();
+                // without material indices the triangles have no material
+                // (as in bgfx): they are drawn untextured
+                const uint32_t* texIds = mMRD.wedgeTextureIDsBufferData();
+                glEnable(GL_TEXTURE_2D);
                 int n_tris = nt;
                 for (int tid = 0; tid < n_tris; ++tid) {
                     int  tid_ptr  = 3 * tid;
@@ -461,7 +500,7 @@ private:
                     int  vid0_ptr = 3 * vid0;
                     int  vid1_ptr = 3 * vid1;
                     int  vid2_ptr = 3 * vid2;
-                    auto texIdx   = mMRD.wedgeTextureIDsBufferData()[tid];
+                    auto texIdx   = texIds ? texIds[tid] : USHORT_NULL;
                     uint texture =
                         (texIdx != USHORT_NULL && texIdx < mTextID.size()) ?
                             mTextID[texIdx] :
@@ -487,6 +526,7 @@ private:
                     glEnd();
                     glBindTexture(GL_TEXTURE_2D, 0);
                 }
+                glDisable(GL_TEXTURE_2D);
             }
         }
 
@@ -509,28 +549,85 @@ private:
         }
     }
 
+    // Mesh construction and buffer updates can happen before a window is shown.
+    // Upload pending texture data during a textured render pass, loading
+    // unloaded external images transiently so they are not kept in CPU RAM.
     void bindTextures()
     {
-        mTextID.resize(mMRD.textureCount());
-        glEnable(GL_TEXTURE_2D);
-        glGenTextures(mMRD.textureCount(), mTextID.data());
+        // the textures are uploaded again in the share group of another
+        // application
+        forgetLostTextures();
+        if (!mTexturesDirty)
+            return;
 
-        for (uint i = 0; i < mMRD.textureCount(); i++) {
-            glBindTexture(GL_TEXTURE_2D, mTextID[i]);
-            glTexImage2D(
-                GL_TEXTURE_2D,
-                0,
-                GL_RGBA,
-                mMRD.textureSize(i).x(),
-                mMRD.textureSize(i).y(),
-                0,
-                GL_RGBA,
-                GL_UNSIGNED_BYTE,
-                mMRD.textureBufferData(i));
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        unbindTextures();
+        mTexturesDirty = false;
+
+        if constexpr (HasMaterials<MeshType>) {
+            const ushort nMaterials = MeshType::materialCount();
+            if (nMaterials == 0)
+                return;
+
+            mTextID.assign(nMaterials, 0);
+            mTexturesGeneration = sharedOpenGLContextGeneration();
+
+            for (ushort i = 0; i < nMaterials; ++i) {
+                const auto& texture =
+                    MeshType::material(i).baseColorTextureDescriptor();
+
+                // a material without a texture is drawn untextured
+                if (texture.isNull())
+                    continue;
+
+                const Image& cachedImg = MeshType::textureImage(texture.path());
+                Image        txt;
+                if (!cachedImg.isNull()) {
+                    txt = cachedImg;
+                }
+                else {
+                    if (!texture.embedded()) {
+                        txt = vcl::loadTextureImage(
+                            texture.path(),
+                            MeshType::meshBasePath(),
+                            Material::TextureType::BASE_COLOR);
+                    }
+                    if (txt.isNull()) {
+                        txt = vcl::createCheckBoardImage(512);
+                    }
+                }
+                txt.mirror();
+
+                glGenTextures(1, &mTextID[i]);
+                glBindTexture(GL_TEXTURE_2D, mTextID[i]);
+                glTexImage2D(
+                    GL_TEXTURE_2D,
+                    0,
+                    GL_RGBA,
+                    txt.width(),
+                    txt.height(),
+                    0,
+                    GL_RGBA,
+                    GL_UNSIGNED_BYTE,
+                    txt.data());
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                glTexParameteri(
+                    GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(
+                    GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            }
+        }
+    }
+
+    // The textures of an application that has been destroyed are gone with
+    // its share group, and their names may belong to textures of the current
+    // application: forget them, without deleting them.
+    void forgetLostTextures()
+    {
+        if (!mTextID.empty() &&
+            mTexturesGeneration != sharedOpenGLContextGeneration()) {
+            mTextID.clear();
+            mTexturesDirty = true;
         }
     }
 

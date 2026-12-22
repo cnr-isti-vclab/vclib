@@ -24,7 +24,8 @@ class DrawableMeshUniforms
 {
     inline static std::array<float, 4> sMeshColor = {0.5, 0.5, 0.5, 1.0};
 
-    // sMeshData[0]: as uint, mesh id
+    // sMeshData[0]: as uint, packed mesh id (lower 16 bits: objectId, upper 16
+    // bits: customId / ElemId)
     // sMeshData[1]: as uint, first chunk primitive id drawn
     // sMeshData[2]: 8 texture stages with 4 bit each, to specify if texture is
     //    used (value != 15) and which stage is used for each texture (as uint):

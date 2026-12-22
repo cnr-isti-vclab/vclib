@@ -8,6 +8,8 @@
 #ifndef VCLIB_RENDER_TESTS_COMMON_RUN_RENDER_TEST_H
 #define VCLIB_RENDER_TESTS_COMMON_RUN_RENDER_TEST_H
 
+#include "test_application.h"
+
 #include <vclib/bgfx/context.h>
 #include <vclib/render/drawable/drawable_mesh.h>
 #include <vclib/render/headless_mesh_viewer.h>
@@ -28,6 +30,9 @@ void runRenderTest(
     float                                         failPercentage = 0.005f,
     std::function<void(vcl::HeadlessMeshViewer&)> postSetup      = nullptr)
 {
+    // the render context is shut down when the test run ends
+    testApplication();
+
     vcl::HeadlessMeshViewer mv("Headless Mesh Viewer", 1920, 1080);
 
     // run custom setup

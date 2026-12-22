@@ -139,8 +139,10 @@ public:
     {
         destroy();
 
-        if (vertNum != 0)
+        if (vertNum != 0) {
+            Context::instance(); // creates the context, if not done yet
             mHandle = bgfx::createDynamicVertexBuffer(vertNum, layout, flags);
+        }
     }
 
     /**
@@ -168,6 +170,7 @@ public:
         bgfx::ReleaseFn releaseFn  = nullptr)
     {
         if (vertNum != 0) {
+            Context::instance(); // creates the context, if not done yet
             const bgfx::Memory* data = bgfx::makeRef(
                 bufferData,
                 vertNum * attribNumPerVertex * sizeOf(attribType),

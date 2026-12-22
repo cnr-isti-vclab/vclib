@@ -19,8 +19,10 @@
 
 #ifdef VCLIB_WITH_QT
 #include <vclib/qt/mesh_viewer.h>
+#include <vclib/qt/widget_manager.h>
 #endif
-#if VCLIB_WITH_GLFW && VCLIB_WITH_IMGUI
+#if defined(VCLIB_WITH_IMGUI) && \
+    (defined(VCLIB_WITH_GLFW) || defined(VCLIB_WITH_QT))
 #include <vclib/imgui/mesh_viewer.h>
 #endif
 
@@ -30,7 +32,7 @@
 
 namespace vcl {
 
-enum class MeshViewerType { QT, IMGUI_GLFW, HEADLESS, DEFAULT };
+enum class MeshViewerType { QT, IMGUI_GLFW, IMGUI_QT, HEADLESS, DEFAULT };
 
 namespace detail {
 
@@ -47,12 +49,22 @@ consteval auto meshViewerType()
 #endif
     }
     else if constexpr (VwrType == MeshViewerType::IMGUI_GLFW) {
-#if VCLIB_WITH_GLFW && VCLIB_WITH_IMGUI
+#if defined(VCLIB_WITH_GLFW) && defined(VCLIB_WITH_IMGUI)
         return std::type_identity<imgui::MeshViewer> {};
 #else
         static_assert(
             false,
             "GLFW+ImGui is not available. Please enable GLFW and ImGui support "
+            "to use MeshViewer.");
+#endif
+    }
+    else if constexpr (VwrType == MeshViewerType::IMGUI_QT) {
+#if defined(VCLIB_WITH_QT) && defined(VCLIB_WITH_IMGUI)
+        return std::type_identity<imgui::MeshViewerT<qt::WidgetManager>> {};
+#else
+        static_assert(
+            false,
+            "Qt+ImGui is not available. Please enable Qt and ImGui support "
             "to use MeshViewer.");
 #endif
     }
@@ -62,7 +74,7 @@ consteval auto meshViewerType()
     else if constexpr (VwrType == MeshViewerType::DEFAULT) {
 #ifdef VCLIB_WITH_QT
         return std::type_identity<qt::MeshViewer> {};
-#elif VCLIB_WITH_GLFW && VCLIB_WITH_IMGUI
+#elif defined(VCLIB_WITH_GLFW) && defined(VCLIB_WITH_IMGUI)
         return std::type_identity<imgui::MeshViewer> {};
 #else
         return std::type_identity<HeadlessMeshViewer> {};
@@ -76,6 +88,7 @@ constexpr ApplicationType toApplicationType(MeshViewerType vwr)
     switch (vwr) {
     case MeshViewerType::QT: return ApplicationType::QT;
     case MeshViewerType::IMGUI_GLFW: return ApplicationType::GLFW;
+    case MeshViewerType::IMGUI_QT: return ApplicationType::QT;
     case MeshViewerType::HEADLESS: return ApplicationType::HEADLESS;
     case MeshViewerType::DEFAULT: return ApplicationType::DEFAULT;
     }
@@ -83,6 +96,13 @@ constexpr ApplicationType toApplicationType(MeshViewerType vwr)
 
 } // namespace detail
 
+/**
+ * @brief Selects a mesh viewer and its window system.
+ *
+ * Use `MeshViewerT<MeshViewerType::IMGUI_QT>` with `qt::Application` to
+ * display the ImGui mesh controls in a Qt widget. `MeshViewerType::QT`
+ * selects the native Qt controls.
+ */
 template<MeshViewerType VwrType = MeshViewerType::DEFAULT>
 using MeshViewerT = typename decltype(detail::meshViewerType<VwrType>())::type;
 
@@ -103,8 +123,9 @@ using MeshViewer = MeshViewerT<MeshViewerType::DEFAULT>;
 
 inline void pushDefaultEditors(MeshViewerConcept auto& viewer)
 {
-    viewer.template pushEditor<MeshSelectorEditor>(true);
+    viewer.template pushEditor<ObjectSelectorEditor>(true);
     viewer.template pushEditor<BoundingBoxEditor>();
+    viewer.template pushEditor<InfoEditor>();
     viewer.template pushEditor<SelectionEditor>();
     viewer.template pushEditor<ShowNormalsEditor>();
 }

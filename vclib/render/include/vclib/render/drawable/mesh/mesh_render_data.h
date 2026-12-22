@@ -472,40 +472,93 @@ protected:
         replaceTriangulatedFaceVertexIndicesByVertexDuplicationToBuffer(
             mesh, mVertsToDuplicate, mFacesToReassign, mIndexMap, buffer);
 
-        // comparator of faces
-        // ordering first by per-vertex material index (if available),
-        // then by per-face material index (if available)
-        auto faceComp = [&](FaceType f1, FaceType f2) {
-            if constexpr (HasVertexMaterialIndex<MeshType>) {
-                if (mesh.isVertexMaterialIndexAvailable()) {
-                    uint id1 = f1.vertex(0).materialIndex();
-                    uint id2 = f2.vertex(0).materialIndex();
-                    if (id1 != id2) { // do not return true if equal
-                        return id1 < id2;
-                    }
-                }
-            }
-            if constexpr (HasFaceMaterialIndex<MeshType>) {
-                if (mesh.isFaceMaterialIndexAvailable()) {
-                    uint id1 = f1.materialIndex();
-                    uint id2 = f2.materialIndex();
-                    if (id1 != id2) { // do not return true if equal
-                        return id1 < id2;
-                    }
-                }
-            }
+        if (mNumTris == 0) {
+            mMaterialChunks.clear();
+            return;
+        }
 
-            // if both per-vertex and per-face material indices are equal, sort
-            // by face index to have a stable sorting
-            return f1.index() < f2.index();
+        bool hasVertMat = false;
+        if constexpr (HasVertexMaterialIndex<MeshType>) {
+            hasVertMat = mesh.isVertexMaterialIndexAvailable();
+        }
+        bool hasFaceMat = false;
+        if constexpr (HasFaceMaterialIndex<MeshType>) {
+            hasFaceMat = mesh.isFaceMaterialIndexAvailable();
+        }
+
+        if (!hasVertMat && !hasFaceMat) {
+            mMaterialChunks.clear();
+            mMaterialChunks.push_back({0, mNumTris, USHORT_NULL, USHORT_NULL});
+            return;
+        }
+
+        auto faceMatIds = [&]([[maybe_unused]] FaceType f) {
+            ushort vMatId = USHORT_NULL;
+            if constexpr (HasVertexMaterialIndex<MeshType>) {
+                if (hasVertMat) {
+                    vMatId = f.vertex(0).materialIndex();
+                }
+            }
+            ushort fMatId = USHORT_NULL;
+            if constexpr (HasFaceMaterialIndex<MeshType>) {
+                if (hasFaceMat) {
+                    fMatId = f.materialIndex();
+                }
+            }
+            return std::pair<ushort, ushort>(vMatId, fMatId);
         };
 
-        // permute the triangulated face vertex indices according to the face
-        // sorting by material ID (the function also edits the index map from
-        // polygonal faces (which still refers to the mesh ones) to the
-        // triangulated faces (which refers to the sorted triangles))
-        permuteFaceVertexIndicesByFunctionToBuffer(
-            mesh, buffer, faceComp, mIndexMap);
+        bool                      isSorted = true;
+        bool                      allSame  = true;
+        bool                      hasFirst = false;
+        std::pair<ushort, ushort> prevIds  = {USHORT_NULL, USHORT_NULL};
+
+        for (const auto& f : mesh.faces()) {
+            auto curIds = faceMatIds(f);
+            if (!hasFirst) {
+                prevIds  = curIds;
+                hasFirst = true;
+            }
+            else if (curIds != prevIds) {
+                allSame = false;
+                if (curIds < prevIds) {
+                    isSorted = false;
+                    break;
+                }
+                prevIds = curIds;
+            }
+        }
+
+        if (allSame) {
+            mMaterialChunks.clear();
+            mMaterialChunks.push_back(
+                {0, mNumTris, prevIds.first, prevIds.second});
+            return;
+        }
+
+        if (!isSorted) {
+            // comparator of faces
+            // ordering first by per-vertex material index (if available),
+            // then by per-face material index (if available)
+            auto faceComp = [&](FaceType f1, FaceType f2) {
+                auto ids1 = faceMatIds(f1);
+                auto ids2 = faceMatIds(f2);
+                if (ids1 != ids2) {
+                    return ids1 < ids2;
+                }
+
+                // if both per-vertex and per-face material indices are equal,
+                // sort by face index to have a stable sorting
+                return f1.index() < f2.index();
+            };
+
+            // permute the triangulated face vertex indices according to the
+            // face sorting by material ID (the function also edits the index
+            // map from polygonal faces (which still refers to the mesh ones) to
+            // the triangulated faces (which refers to the sorted triangles))
+            permuteFaceVertexIndicesByFunctionToBuffer(
+                mesh, buffer, faceComp, mIndexMap);
+        }
 
         fillChunks(mesh);
     }
@@ -1258,6 +1311,15 @@ private:
         if (mIndexMap.triangleCount() == 0)
             return;
 
+        bool hasVertMat = false;
+        if constexpr (HasVertexMaterialIndex<MeshType>) {
+            hasVertMat = mesh.isVertexMaterialIndexAvailable();
+        }
+        bool hasFaceMat = false;
+        if constexpr (HasFaceMaterialIndex<MeshType>) {
+            hasFaceMat = mesh.isFaceMaterialIndexAvailable();
+        }
+
         uint first = 0;
         uint n     = 0;
 
@@ -1269,14 +1331,14 @@ private:
 
             ushort vMatId = USHORT_NULL;
             if constexpr (HasVertexMaterialIndex<MeshType>) {
-                if (mesh.isVertexMaterialIndexAvailable()) {
+                if (hasVertMat) {
                     vMatId = mesh.face(fIndex).vertex(0).materialIndex();
                 }
             }
 
             ushort fMatId = USHORT_NULL;
             if constexpr (HasFaceMaterialIndex<MeshType>) {
-                if (mesh.isFaceMaterialIndexAvailable()) {
+                if (hasFaceMat) {
                     fMatId = mesh.face(fIndex).materialIndex();
                 }
             }

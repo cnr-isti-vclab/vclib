@@ -78,6 +78,17 @@ inline void initXcb()
 inline QApplication qAppl(int& argc, char** argv)
 {
     initXcb();
+#ifdef VCLIB_RENDER_BACKEND_OPENGL2
+    // Put every Qt OpenGL context in one share group, so that GPU resources
+    // (e.g. textures) can be used by several viewers and stay valid when a
+    // QOpenGLWidget is moved to another top-level window (without a common
+    // group, Qt gives it a new context that does not see them). Must be set
+    // before the QApplication is created: applications that create their own
+    // QApplication must set it themselves (see ImGuiDrawer::onInit).
+    // Not set with bgfx, which does not use Qt OpenGL contexts: Qt would
+    // create an unused global share context at startup.
+    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+#endif
 #if defined(Q_OS_MACOS) && defined(VCLIB_RENDER_BACKEND_BGFX)
     // Qt propagates this color space to Metal layers when attaching them and
     // when the window's backing properties change. VCLib outputs encoded sRGB.
@@ -135,6 +146,9 @@ inline void* getDisplayId()
  * This class encapsulates QApplication and ensures proper initialization and
  * teardown. It correctly shuts down the rendering context (if BGFX is used)
  * during destruction, avoiding crashes caused by late static resource cleanup.
+ * Render windows must be destroyed before the application. With bgfx, Qt
+ * initializes a hidden default surface, so Qt windows require swap-chain
+ * support and cannot attach to a context initialized with another window.
  */
 class Application
 {

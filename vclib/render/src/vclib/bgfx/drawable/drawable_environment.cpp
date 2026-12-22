@@ -24,10 +24,11 @@ constexpr uint ceilDiv(uint x, uint d)
 
 static const float VERTICES[9] {-3, -1, 1, 1, -1, 1, 1, 3, 1};
 
-DrawableEnvironment::DrawableEnvironment(const Panorama& panorama, uint viewId)
+DrawableEnvironment::DrawableEnvironment(const Panorama& panorama) :
+        mPanoramaPath(panorama.imagePath())
 {
     if (panorama.isValid()) {
-        setAndGenerateTextures(panorama, viewId);
+        setAndGenerateTextures(panorama);
     }
 }
 
@@ -94,11 +95,8 @@ void DrawableEnvironment::bindTexture(
  * This function is called in the constructor after verifying validity.
  *
  * @param[in] panorama: The panorama object containing image data.
- * @param[in] viewId: The view ID to use for dispatching computes.
  */
-void DrawableEnvironment::setAndGenerateTextures(
-    const Panorama& panorama,
-    uint            viewId)
+void DrawableEnvironment::setAndGenerateTextures(const Panorama& panorama)
 {
     const bimg::ImageContainer& image = *panorama.image();
 
@@ -179,7 +177,7 @@ void DrawableEnvironment::setAndGenerateTextures(
         BGFX_TEXTURE_COMPUTE_WRITE | BGFX_TEXTURE_RT,
         bgfx::TextureFormat::RGBA32F);
 
-    generateTextures(image, cubeSide, cubeMips, viewId);
+    generateTextures(image, cubeSide, cubeMips);
 }
 
 /**
@@ -187,24 +185,18 @@ void DrawableEnvironment::setAndGenerateTextures(
  * map, specular map, BRDF LUT).
  *
  * This function is called by setAndGenerateTextures after setting up the
- * initial textures.
+ * initial textures. The computes are dispatched in the view reserved for
+ * resource generation, the first one of the frame.
  */
 void DrawableEnvironment::generateTextures(
     const bimg::ImageContainer& image,
     uint                        cubeSide,
-    uint8_t                     cubeMips,
-    uint                        viewId)
+    uint8_t                     cubeMips)
 {
     using enum ComputeProgram;
     ProgramManager& pm = Context::instance().programManager();
 
-    // if it's not a cubemap it's equirectangular
-
-    bool shouldReleaseViewId = false;
-    if (viewId == UINT_NULL) {
-        viewId              = Context::instance().requestViewId();
-        shouldReleaseViewId = true;
-    }
+    const bgfx::ViewId viewId = Context::RESOURCE_VIEW_ID;
 
     if (!image.m_cubeMap) {
         // convert hdr equirectangular to cubemap
@@ -316,9 +308,6 @@ void DrawableEnvironment::generateTextures(
         pm.getComputeProgram<IBL_LOOKUP_TEXTURE_GEN>(),
         ceilDiv(BRDF_LU_TEXTURE_SIZE, 8),
         ceilDiv(BRDF_LU_TEXTURE_SIZE, 8));
-
-    if (shouldReleaseViewId)
-        Context::instance().releaseViewId(viewId);
 }
 
 /**

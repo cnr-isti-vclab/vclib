@@ -14,8 +14,12 @@ if [ -f "$VENV_ACTIVATE" ]; then
         source "$VENV_ACTIVATE"
 
         FAILED=()
-        for f in examples/bindings/core/*.py; do
+        for f in examples/bindings/core/*.py examples/bindings/render/*.py; do
             [ -e "$f" ] || continue
+            if [ "$f" = "examples/bindings/render/999-misc.py" ]; then
+                printf "=== Skipping GUI example %s ===\n\n" "$f"
+                continue
+            fi
             printf "=== Running %s ===\n" "$f"
             if ! python "$f"; then
                 FAILED+=("$f")
@@ -23,9 +27,19 @@ if [ -f "$VENV_ACTIVATE" ]; then
             printf "\n"
         done
 
+        printf "=== Running pytest tests/bindings ===\n"
+        TESTS_FAILED=0
+        if ! python -m pytest --verbose tests/bindings; then
+            TESTS_FAILED=1
+        fi
+        printf "\n"
+
         if [ ${#FAILED[@]} -gt 0 ]; then
             echo -e "\e[31mFailed examples:\e[0m" >&2
             printf "  %s\n" "${FAILED[@]}" >&2
+        fi
+
+        if [ ${#FAILED[@]} -gt 0 ] || [ $TESTS_FAILED -ne 0 ]; then
             exit 1
         fi
     )

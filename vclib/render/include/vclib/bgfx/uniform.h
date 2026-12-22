@@ -9,6 +9,7 @@
 #define VCL_BGFX_UNIFORM_H
 
 #include <vclib/base.h>
+#include <vclib/bgfx/context.h>
 
 #include <bgfx/bgfx.h>
 
@@ -51,6 +52,7 @@ public:
         uint16_t                size = 1) :
             mUniformName(name), mUniformType(type), mArraySize(size)
     {
+        Context::instance(); // creates the context, if not done yet
         mUniformHandle = bgfx::createUniform(name.c_str(), type, size);
     }
 
@@ -66,11 +68,7 @@ public:
     /**
      * @brief Destructor. Destroys the underlying bgfx::UniformHandle.
      */
-    ~Uniform()
-    {
-        if (bgfx::isValid(mUniformHandle))
-            bgfx::destroy(mUniformHandle);
-    }
+    ~Uniform() { destroy(); }
 
     /**
      * @brief Destroys the underlying bgfx::UniformHandle and invalidates it.
@@ -79,7 +77,9 @@ public:
     void destroy()
     {
         if (bgfx::isValid(mUniformHandle)) {
-            bgfx::destroy(mUniformHandle);
+            // after the context shutdown, bgfx has already freed it
+            if (Context::isInitialized())
+                bgfx::destroy(mUniformHandle);
             mUniformHandle = BGFX_INVALID_HANDLE;
         }
     }

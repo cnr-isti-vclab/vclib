@@ -11,6 +11,11 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
 std::istringstream objPolyCube()
 {
     // string containing a cube in OBJ format
@@ -278,6 +283,228 @@ TEMPLATE_TEST_CASE(
         REQUIRE(tm.face(0).materialIndex() == vcl::USHORT_NULL);
         REQUIRE(tm.face(1).materialIndex() == 0);
     }
+}
+
+TEST_CASE("OBJ materials defined in several material files", "[io][obj]")
+{
+    const std::string objStr =
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+        "usemtl mat1\n"
+        "f 1 2 3\n"
+        "usemtl mat2\n"
+        "f 3 2 1\n";
+    const std::string mtl1 = "newmtl mat1\nKd 1 0 0\n";
+    const std::string mtl2 = "newmtl mat2\nKd 0 1 0\n";
+
+    vcl::TriMesh  tm;
+    vcl::MeshInfo info;
+
+    auto load = [&](const std::vector<std::string>& mtls) {
+        std::istringstream              objStream(objStr);
+        std::vector<std::istringstream> streams;
+        std::vector<std::istream*>      mtlStreams;
+        for (const std::string& mtl : mtls)
+            streams.emplace_back(mtl);
+        for (std::istringstream& stream : streams)
+            mtlStreams.push_back(&stream);
+        vcl::loadObj(tm, objStream, mtlStreams, info);
+    };
+
+    SECTION("Different materials")
+    {
+        load({mtl1, mtl2});
+        REQUIRE(tm.materialCount() == 2);
+        REQUIRE(tm.face(0).materialIndex() == 0);
+        REQUIRE(tm.face(1).materialIndex() == 1);
+    }
+
+    SECTION("The same file twice")
+    {
+        load({mtl1 + mtl2, mtl1 + mtl2});
+        REQUIRE(tm.materialCount() == 2);
+        REQUIRE(tm.face(0).materialIndex() == 0);
+        REQUIRE(tm.face(1).materialIndex() == 1);
+    }
+
+    SECTION("A material defined again with other values")
+    {
+        // the last definition is used
+        load({mtl1 + mtl2, "newmtl mat1\nKd 0 0 1\n"});
+        REQUIRE(tm.materialCount() == 3);
+        REQUIRE(tm.face(0).materialIndex() == 2);
+        REQUIRE(tm.material(2).baseColor() == vcl::Color(0, 0, 255));
+        REQUIRE(tm.face(1).materialIndex() == 1);
+    }
+
+    SECTION("A mtllib with the name of the obj file")
+    {
+        // the material file with the name of the obj file is always loaded
+        const std::string name =
+            VCLIB_CORE_RESULTS_PATH "/006-obj-same-name-material";
+        std::ofstream(name + ".mtl") << mtl1 << mtl2;
+        std::ofstream(name + ".obj")
+            << "mtllib 006-obj-same-name-material.mtl\n"
+            << objStr;
+
+        vcl::loadObj(tm, name + ".obj", info);
+        REQUIRE(tm.materialCount() == 2);
+        REQUIRE(tm.face(0).materialIndex() == 0);
+        REQUIRE(tm.face(1).materialIndex() == 1);
+    }
+}
+
+TEST_CASE("OBJ textures of a material file in another folder", "[io][obj]")
+{
+    namespace fs = std::filesystem;
+
+    const fs::path dir = VCLIB_CORE_RESULTS_PATH "/006-obj-mtl-folder";
+    fs::create_directories(dir / "sub");
+
+    const std::string mtl = "newmtl mat1\nmap_Kd tex.png\nmap_Ke " +
+                            (dir / "abs.png").generic_string() + "\n";
+    std::ofstream(dir / "same.mtl") << mtl;
+    std::ofstream(dir / "sub" / "other.mtl") << mtl;
+
+    auto load = [&](const std::string& mtllib) {
+        std::ofstream(dir / "mesh.obj")
+            << "mtllib " << mtllib
+            << "\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl mat1\nf 1 2 3\n";
+
+        vcl::TriMesh  tm;
+        vcl::MeshInfo info;
+        vcl::loadObj(tm, (dir / "mesh.obj").string(), info);
+        REQUIRE(tm.materialCount() == 1);
+        // absolute paths are never changed
+        REQUIRE(
+            tm.material(0)
+                .textureDescriptor(vcl::Material::TextureType::EMISSIVE)
+                .path() == (dir / "abs.png").generic_string());
+        return tm.material(0).baseColorTextureDescriptor().path();
+    };
+
+    // the paths in the mesh are relative to the folder of the obj file
+    REQUIRE(load("same.mtl") == "tex.png");
+    REQUIRE(load("./same.mtl") == "tex.png");
+    REQUIRE(load("sub/other.mtl") == "sub/tex.png");
+    REQUIRE(
+        load((dir / "sub" / "other.mtl").generic_string()) ==
+        (dir / "sub" / "tex.png").generic_string());
+}
+
+TEST_CASE("Save OBJ materials with the same name", "[io][obj]")
+{
+    vcl::TriMesh tm;
+    tm.addVertices(
+        vcl::Point3d(0, 0, 0), vcl::Point3d(1, 0, 0), vcl::Point3d(0, 1, 0));
+    tm.enableFaceMaterialIndex();
+
+    const std::vector<std::string> names = {"mat", "mat", "mat_1", "", "mat"};
+    for (vcl::uint i = 0; i < names.size(); ++i) {
+        vcl::Material mat;
+        mat.name()      = names[i];
+        mat.baseColor() = vcl::Color(i * 50, 0, 0);
+        tm.pushMaterial(mat);
+        tm.addFace(0, 1, 2);
+        tm.face(i).materialIndex() = i;
+    }
+
+    const std::string filename =
+        VCLIB_CORE_RESULTS_PATH "/006-obj-same-material-names.obj";
+    vcl::saveMesh(tm, filename);
+
+    vcl::TriMesh  loaded;
+    vcl::MeshInfo info;
+    vcl::loadObj(loaded, filename, info);
+    REQUIRE(loaded.materialCount() == names.size());
+    for (vcl::uint i = 0; i < names.size(); ++i) {
+        const vcl::Material& mat =
+            loaded.material(loaded.face(i).materialIndex());
+        // the colors are saved as floats
+        REQUIRE(std::abs(int(mat.baseColor().red()) - int(i * 50)) <= 1);
+    }
+    REQUIRE(loaded.material(loaded.face(0).materialIndex()).name() == "mat");
+}
+
+TEST_CASE("OBJ names with spaces", "[io][obj]")
+{
+    namespace fs = std::filesystem;
+
+    const fs::path dir = VCLIB_CORE_RESULTS_PATH "/006-obj-spaces";
+    fs::create_directories(dir);
+    std::ofstream(dir / "my mat.mtl")
+        << "newmtl wood light\nmap_Kd -s 1 1 1 light wood.png\n"
+        << "newmtl wood dark\nmap_Kd dark wood.png\nmap_Ke glow map.png\n";
+    std::ofstream(dir / "a.mtl") << "newmtl wood light\nmap_Kd a.png\n";
+    std::ofstream(dir / "b.mtl") << "newmtl wood dark\nmap_Kd b.png\n";
+
+    vcl::TriMesh  tm;
+    vcl::MeshInfo info;
+
+    auto load = [&](const std::string& mtllib) {
+        std::ofstream(dir / "mesh.obj")
+            << "mtllib " << mtllib << "\nv 0 0 0\nv 1 0 0\nv 0 1 0\n"
+            << "usemtl wood light\nf 1 2 3\nusemtl wood dark\nf 3 2 1\n";
+        vcl::loadObj(tm, (dir / "mesh.obj").string(), info);
+    };
+
+    auto requireFaceMaterial = [&](vcl::uint          face,
+                                   const std::string& name,
+                                   const std::string& texture) {
+        const vcl::Material& mat = tm.material(tm.face(face).materialIndex());
+        REQUIRE(mat.name() == name);
+        REQUIRE(mat.baseColorTextureDescriptor().path() == texture);
+    };
+
+    SECTION("One material file")
+    {
+        load("my mat.mtl");
+        REQUIRE(tm.materialCount() == 2);
+        requireFaceMaterial(0, "wood light", "light wood.png");
+        requireFaceMaterial(1, "wood dark", "dark wood.png");
+        REQUIRE(
+            tm.material(tm.face(1).materialIndex())
+                .textureDescriptor(vcl::Material::TextureType::EMISSIVE)
+                .path() == "glow map.png");
+    }
+
+    SECTION("Several material files in a mtllib")
+    {
+        load("a.mtl b.mtl");
+        REQUIRE(tm.materialCount() == 2);
+        requireFaceMaterial(0, "wood light", "a.png");
+        requireFaceMaterial(1, "wood dark", "b.png");
+    }
+}
+
+TEST_CASE("OBJ texture options", "[io][obj]")
+{
+    // the name of the texture after the options of a map_Kd
+    auto textureName = [](const std::string& map) {
+        std::istringstream obj("v 0 0 0\n");
+        std::istringstream mtl("newmtl mat\nmap_Kd " + map + "\n");
+
+        vcl::TriMesh  tm;
+        vcl::MeshInfo info;
+        vcl::loadObj(tm, obj, {&mtl}, info);
+        REQUIRE(tm.materialCount() == 1);
+        return tm.material(0).baseColorTextureDescriptor().path();
+    };
+
+    REQUIRE(textureName("tex.png") == "tex.png");
+    // options with one value, also when they are not known
+    REQUIRE(textureName("-bm 0.5 tex.png") == "tex.png");
+    REQUIRE(textureName("-imfchan r -clamp on tex.png") == "tex.png");
+    REQUIRE(textureName("-unknown 1 tex.png") == "tex.png");
+    // two values
+    REQUIRE(textureName("-mm 0 1 tex.png") == "tex.png");
+    // from one to three values
+    REQUIRE(textureName("-s 2 tex.png") == "tex.png");
+    REQUIRE(textureName("-s 2 2 tex.png") == "tex.png");
+    REQUIRE(
+        textureName("-o -0.5 -.5 1e-3 -t 0 0 0 my tex.png") == "my tex.png");
+    // no name
+    REQUIRE(textureName("").empty());
+    REQUIRE(textureName("-bm").empty());
 }
 
 TEST_CASE("ObjMaterial serialization with map_Ke", "[io][obj]")

@@ -12,6 +12,16 @@
 
 namespace vcl {
 
+/**
+ * @brief The DrawerConcept is satisfied by the classes that can be drawers of a
+ * RenderApp (its template parameters after the canvas).
+ *
+ * The RenderApp calls `onInit` once, when the rendering context is ready, and
+ * `onClose` once, if `onInit` has returned (when the window is destroyed,
+ * or when the RenderApp is destroyed). The other member functions are called
+ * only between them. See PlainDrawer for the full contract, and derive the
+ * drawers from it.
+ */
 template<typename T>
 concept DrawerConcept = requires (T&& obj) {
     // constructors
@@ -26,6 +36,7 @@ concept DrawerConcept = requires (T&& obj) {
         { obj.onDrawId(uint()) } -> std::same_as<void>;
         { obj.onDrawContent(uint()) } -> std::same_as<void>;
         { obj.onPostDraw() } -> std::same_as<void>;
+        { obj.onClose() } -> std::same_as<void>;
     };
 };
 

@@ -1,0 +1,394 @@
+// VCLib - Visual Computing Library
+// Copyright (C) 2021-2026 Visual Computing Lab, ISTI - CNR.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public License,
+// v. 2.0. If a copy of the MPL was not distributed with this file, You can
+// obtain one at https://mozilla.org/MPL/2.0/.
+
+#include "opengl2_textures.h"
+#include "window_test.h"
+
+#include <vclib/glfw/application.h>
+#include <vclib/glfw/window_manager.h>
+#include <vclib/imgui/imgui_drawer.h>
+#include <vclib/opengl2/shared_context.h>
+#include <vclib/render/canvas.h>
+#include <vclib/render/drawers/plain_drawer.h>
+#include <vclib/render/render_app.h>
+
+#include <imgui/imgui.h>
+
+#include <GLFW/glfw3.h>
+
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+// written by the viewers when they are closed, read after their destruction
+unsigned closes         = 0;
+bool     contextCurrent = true; // the context of the window was current
+
+// GLFW errors, e.g. a destroyed window made current
+unsigned glfwErrors = 0;
+
+// records the ImGui font texture of a viewer, and its close
+template<typename App>
+class FontProbe : public vcl::imgui::ImGuiDrawer<App>
+{
+    using Base = vcl::imgui::ImGuiDrawer<App>;
+
+protected:
+    using Base::derived;
+
+public:
+    using Base::Base;
+
+    GLuint fontTexture = 0;
+
+    void onPostDraw() override
+    {
+        // renders the frame, which uploads the font texture
+        Base::onPostDraw();
+        fontTexture = GLuint(ImGui::GetIO().Fonts->TexRef.GetTexID());
+    }
+
+    void onClose() override
+    {
+        ++closes;
+        contextCurrent &= glfwGetCurrentContext() == derived()->glfwWindow();
+        Base::onClose();
+    }
+};
+
+using Viewer = vcl::RenderApp<vcl::glfw::WindowManager, vcl::Canvas, FontProbe>;
+
+// owns another window, destroyed when this one is closed
+template<typename App>
+class PreviewOwner : public vcl::PlainDrawer<App>
+{
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+    std::unique_ptr<App> preview;
+
+    void onClose() override { preview.reset(); }
+};
+
+// textures with unusual sizes, so that they are not mistaken for other ones
+constexpr TextureSize TEST_TEXTURE_SIZE  = {3, 5};
+constexpr TextureSize MESH_TEXTURE_SIZE  = {7, 11};
+constexpr TextureSize OTHER_TEXTURE_SIZE = {13, 3};
+
+GLuint createTestTexture()
+{
+    const auto [w, h] = TEST_TEXTURE_SIZE;
+    const std::vector<unsigned char> pixels(w * h * 4, 255);
+    GLuint                           texture = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(
+        GL_TEXTURE_2D,
+        0,
+        GL_RGBA,
+        w,
+        h,
+        0,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        pixels.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return texture;
+}
+
+// The GLFW windows share their OpenGL resources, also after the windows that
+// created them are destroyed; destroyed viewers and meshes release their own
+// textures, whatever OpenGL context is current; a destroyed viewer is closed
+// with its context current; the window hints set before creating the first
+// viewer are kept.
+int checkSharedResources(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+
+    glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+    auto first = std::make_unique<Viewer>("First", 200, 150);
+    if (glfwGetWindowAttrib(first->glfwWindow(), GLFW_DECORATED)) {
+        std::cerr << "The window hints set before creating the first viewer "
+                     "were discarded\n";
+        return 1;
+    }
+    glfwDefaultWindowHints();
+    auto second = std::make_unique<Viewer>("Second", 200, 150);
+    first->show();
+    second->show();
+    glfwPollEvents();
+    first->paint();
+    second->paint();
+    if (first->fontTexture == 0 || second->fontTexture == 0) {
+        std::cerr << "The ImGui font textures were not created\n";
+        return 1;
+    }
+
+    // a texture created in the context of a window is valid in the others
+    glfwMakeContextCurrent(first->glfwWindow());
+    const GLuint texture = createTestTexture();
+    glfwMakeContextCurrent(second->glfwWindow());
+    if (textureSize(texture) != TEST_TEXTURE_SIZE) {
+        std::cerr << "The GLFW windows do not share their OpenGL resources\n";
+        return 1;
+    }
+
+    // the texture of a mesh, uploaded when it is drawn, too
+    auto mesh = std::make_unique<vcl::DrawableMesh<vcl::TriMesh>>(
+        texturedTriangle(MESH_TEXTURE_SIZE));
+    glfwMakeContextCurrent(first->glfwWindow());
+    mesh->draw();
+    const GLuint meshTexture = textureOf(*mesh);
+    glfwMakeContextCurrent(second->glfwWindow());
+    if (meshTexture == 0 || textureSize(meshTexture) != MESH_TEXTURE_SIZE) {
+        std::cerr << "The texture of a mesh drawn in a window is not valid in "
+                     "the others\n";
+        return 1;
+    }
+
+    // destroying a viewer while the context of another window is current
+    // releases its own font texture, and not the one of the other viewer
+    const GLuint firstFont      = first->fontTexture;
+    const GLuint secondFont     = second->fontTexture;
+    const auto   secondFontSize = textureSize(secondFont);
+    first.reset();
+    if (closes != 1 || !contextCurrent ||
+        glfwGetCurrentContext() != second->glfwWindow()) {
+        std::cerr << "A destroyed viewer was not closed once with its context "
+                     "current, or the previous context was not restored\n";
+        return 1;
+    }
+    if (glIsTexture(firstFont) || textureSize(secondFont) != secondFontSize) {
+        std::cerr << "Destroying a viewer did not release exactly its own "
+                     "ImGui textures\n";
+        return 1;
+    }
+
+    // same, while no context is current
+    glfwMakeContextCurrent(nullptr);
+    second.reset();
+    if (closes != 2 || !contextCurrent || glfwGetCurrentContext()) {
+        std::cerr << "A destroyed viewer was not closed once with its context "
+                     "current, or the previous context was not restored\n";
+        return 1;
+    }
+
+    // a mesh destroyed when no window is left releases its textures
+    mesh.reset();
+
+    // the resources outlive the windows that used them: a new window sees them
+    Viewer third("Third", 200, 150);
+    glfwMakeContextCurrent(third.glfwWindow());
+    if (glIsTexture(secondFont)) {
+        std::cerr << "A viewer destroyed while no OpenGL context was current "
+                     "did not release its ImGui textures\n";
+        return 1;
+    }
+    if (glIsTexture(meshTexture)) {
+        std::cerr << "A mesh destroyed when no window was left did not release "
+                     "its textures\n";
+        return 1;
+    }
+    if (textureSize(texture) != TEST_TEXTURE_SIZE) {
+        std::cerr << "OpenGL resources were lost when the windows that used "
+                     "them were destroyed\n";
+        return 1;
+    }
+    glDeleteTextures(1, &texture);
+    return 0;
+}
+
+// A mesh that outlives its application neither deletes the textures of the
+// next application, that may have the same names, nor draws them: it uploads
+// its own textures again.
+int checkSuccessiveApplications(int& argc, char** argv)
+{
+    using Mesh = vcl::DrawableMesh<vcl::TriMesh>;
+
+    auto app = std::make_unique<vcl::glfw::Application>(argc, argv);
+    glfwMakeContextCurrent(app->openGLShareWindow());
+    auto destroyed =
+        std::make_unique<Mesh>(texturedTriangle(MESH_TEXTURE_SIZE));
+    auto drawn = std::make_unique<Mesh>(texturedTriangle(TEST_TEXTURE_SIZE));
+    destroyed->draw();
+    drawn->draw();
+    const GLuint lostTexture = textureOf(*destroyed);
+    if (lostTexture == 0) {
+        std::cerr << "A drawn mesh did not upload its texture\n";
+        return 1;
+    }
+    app.reset();
+
+    // a texture of the next application with the name of the lost one
+    vcl::glfw::Application next(argc, argv);
+    glfwMakeContextCurrent(next.openGLShareWindow());
+    createTexture(lostTexture, OTHER_TEXTURE_SIZE);
+    if (textureSize(lostTexture) != OTHER_TEXTURE_SIZE) {
+        std::cerr << "Could not create a texture with a given name\n";
+        return 1;
+    }
+
+    destroyed.reset();
+    if (textureSize(lostTexture) != OTHER_TEXTURE_SIZE) {
+        std::cerr << "A mesh destroyed after another application was created "
+                     "deleted a texture of that application\n";
+        return 1;
+    }
+
+    drawn->draw();
+    const GLuint drawnTexture = textureOf(*drawn);
+    if (textureSize(drawnTexture) != TEST_TEXTURE_SIZE ||
+        textureSize(lostTexture) != OTHER_TEXTURE_SIZE) {
+        std::cerr << "A mesh drawn with another application did not upload "
+                     "its textures again\n";
+        return 1;
+    }
+    drawn.reset();
+    if (glIsTexture(drawnTexture)) {
+        std::cerr << "A mesh did not release the textures uploaded with "
+                     "another application\n";
+        return 1;
+    }
+    glDeleteTextures(1, &lostTexture);
+    return 0;
+}
+
+// A textured mesh without material indices (per vertex or per face) has no
+// material: it is drawn untextured, as with bgfx (it crashed, RND-16).
+int checkTexturesWithoutMaterialIndices(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+    for (TexCoordsIn texCoords : {TexCoordsIn::VERTICES, TexCoordsIn::WEDGES})
+        texturedTriangle(MESH_TEXTURE_SIZE, texCoords, false).draw();
+    return 0;
+}
+
+// A material without a texture is drawn untextured; the checkerboard is only
+// for the textures that cannot be loaded.
+int checkMaterialsWithoutTexture(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    auto          mesh = texturedTriangle(MESH_TEXTURE_SIZE);
+    vcl::Material material;
+    mesh.pushMaterial(material);
+    material.baseColorTextureDescriptor().path() = "missing.png";
+    mesh.pushMaterial(material);
+    mesh.draw();
+
+    const std::vector<vcl::uint> names = mesh.textureNames();
+    if (names.size() != 3 || textureSize(names[0]) != MESH_TEXTURE_SIZE ||
+        names[1] != 0 || textureSize(names[2]) != TextureSize(512, 512)) {
+        std::cerr << "Wrong textures for the materials of a mesh with a "
+                     "texture, without it, and with a missing one\n";
+        return 1;
+    }
+    return 0;
+}
+
+// A function that throws in the shared context leaves the previous context
+// current.
+int checkThrowingFunction(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    Viewer                 viewer("Throwing", 200, 150);
+
+    GLFWwindow* const previousContexts[] = {
+        viewer.glfwWindow(), app.openGLShareWindow(), nullptr};
+    for (GLFWwindow* previous : previousContexts) {
+        glfwMakeContextCurrent(previous);
+        try {
+            vcl::runInSharedOpenGLContext(
+                [] { throw std::runtime_error("shared context"); });
+        }
+        catch (const std::runtime_error&) {
+        }
+        if (glfwGetCurrentContext() != previous) {
+            std::cerr << "A function that threw in the shared context did not "
+                         "restore the previous context\n";
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// A previous context whose window was destroyed meanwhile (by a close, or by
+// the function called in the shared context) is not made current again, nor is
+// the context of a window that is not a VCLib one: no context is left current.
+int checkDestroyedPreviousContext(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    glfwSetErrorCallback([](int error, const char* description) {
+        ++glfwErrors;
+        std::cerr << "GLFW error " << error << ": " << description << '\n';
+    });
+    using Window =
+        vcl::RenderApp<vcl::glfw::WindowManager, vcl::Canvas, PreviewOwner>;
+    auto owner     = std::make_unique<Window>();
+    owner->preview = std::make_unique<Window>();
+    glfwMakeContextCurrent(owner->preview->glfwWindow());
+    owner.reset();
+    if (glfwErrors || glfwGetCurrentContext()) {
+        std::cerr << "Closing the owner restored its destroyed preview\n";
+        return 1;
+    }
+
+    auto viewer = std::make_unique<Window>();
+    glfwMakeContextCurrent(viewer->glfwWindow());
+    try {
+        vcl::runInSharedOpenGLContext([&] {
+            viewer.reset();
+            // GLFW may reuse the old window address for the replacement.
+            viewer = std::make_unique<Window>();
+            throw std::runtime_error("shared context");
+        });
+        return 1;
+    }
+    catch (const std::runtime_error&) {
+        if (!viewer || glfwErrors || glfwGetCurrentContext()) {
+            std::cerr << "Unwinding restored a destroyed GLFW context\n";
+            return 1;
+        }
+    }
+
+    GLFWwindow* external =
+        glfwCreateWindow(64, 64, "External", nullptr, nullptr);
+    if (!external)
+        return 1;
+    glfwMakeContextCurrent(external);
+    vcl::runInSharedOpenGLContext([&] { glfwDestroyWindow(external); });
+    if (glfwErrors || glfwGetCurrentContext()) {
+        std::cerr << "Restored an untracked GLFW context\n";
+        return 1;
+    }
+    return 0;
+}
+
+/**
+ * @brief Test the OpenGL 2 resources shared by the GLFW windows, the ones of
+ * meshes that outlive their application, and that a function that throws in
+ * the shared context restores the previous context, unless it was destroyed.
+ */
+int main(int argc, char** argv)
+{
+    if (shouldSkipGlfwWindowTest())
+        return WINDOW_TEST_SKIP_CODE;
+
+    if (int result = checkSharedResources(argc, argv))
+        return result;
+    if (int result = checkSuccessiveApplications(argc, argv))
+        return result;
+    if (int result = checkTexturesWithoutMaterialIndices(argc, argv))
+        return result;
+    if (int result = checkMaterialsWithoutTexture(argc, argv))
+        return result;
+    if (int result = checkThrowingFunction(argc, argv))
+        return result;
+    return checkDestroyedPreviousContext(argc, argv);
+}

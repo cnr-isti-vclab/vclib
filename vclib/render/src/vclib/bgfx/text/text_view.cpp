@@ -19,8 +19,7 @@ TextView::TextView()
 
 TextView::~TextView()
 {
-    if (isTextEnabled())
-        Context::instance().releaseViewId(mView);
+    destroy();
 }
 
 void TextView::init(uint width, uint height)
@@ -40,26 +39,31 @@ void TextView::init(uint width, uint height)
 
 void TextView::enableText(bool b)
 {
-    auto& ctx = Context::instance();
-    if (ctx.isValidViewId(mView)) {
-        if (!b) {
-            ctx.releaseViewId(mView);
-            mView = BGFX_INVALID_VIEW;
+    if (mTextEnabled == b)
+        return;
+
+    mTextEnabled = b;
+    if (!b) {
+        // after the context shutdown, the view ids are already gone
+        if (Context::isInitialized()) {
+            auto& ctx = Context::instance();
+            for (auto& pair : mViews) {
+                ctx.releaseViewId(pair.second);
+            }
         }
+        mViews.clear();
     }
-    else {
-        if (b) {
-            mView = ctx.requestViewId();
-            updateProjMatrix();
-            bgfx::setViewRect(mView, 0, 0, mWidth, mHeight);
-            bgfx::touch(mView);
-        }
-    }
+}
+
+void TextView::destroy()
+{
+    enableText(false);
+    mTextManager.destroy();
 }
 
 bool TextView::isTextEnabled() const
 {
-    return Context::instance().isValidViewId(mView);
+    return mTextEnabled;
 }
 
 void TextView::setTextFont(VclFont::Enum font, uint fontSize)
@@ -93,16 +97,31 @@ void TextView::appendTransientText(
     mTextManager.appendTransientText(pos, text, color);
 }
 
-void TextView::frame(bgfx::FrameBufferHandle fbh)
+void TextView::frame(bgfx::ViewId parentViewId, bgfx::FrameBufferHandle fbh)
 {
-    static uint cnt = 0;
     if (isTextEnabled()) {
-        bgfx::setViewFrameBuffer(mView, fbh);
-        bgfx::touch(mView);
+        auto&        ctx = Context::instance();
+        bgfx::ViewId myView;
 
-        bgfx::setViewTransform(mView, mTextViewMatrix, mTextProjMatrix);
+        auto it = mViews.find(parentViewId);
+        if (it == mViews.end()) {
+            myView               = ctx.requestViewId();
+            mViews[parentViewId] = myView;
+            bgfx::setViewRect(myView, 0, 0, mWidth, mHeight);
+        }
+        else {
+            myView = it->second;
+        }
 
-        mTextManager.submit(mView);
+        bgfx::setViewFrameBuffer(myView, fbh);
+        bgfx::touch(myView);
+
+        // computed at each frame from the current size: the text may be
+        // enabled after the last resize
+        updateProjMatrix();
+        bgfx::setViewTransform(myView, mTextViewMatrix, mTextProjMatrix);
+
+        mTextManager.submit(myView);
     }
 }
 
@@ -112,9 +131,10 @@ void TextView::resize(uint width, uint height)
     mHeight = height;
 
     if (isTextEnabled()) {
-        updateProjMatrix();
-        bgfx::setViewRect(mView, 0, 0, mWidth, mHeight);
-        bgfx::touch(mView);
+        for (auto& pair : mViews) {
+            bgfx::setViewRect(pair.second, 0, 0, mWidth, mHeight);
+            bgfx::touch(pair.second);
+        }
     }
 }
 

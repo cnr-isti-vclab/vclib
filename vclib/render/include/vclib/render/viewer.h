@@ -48,7 +48,7 @@ consteval auto viewerType()
 #endif
     }
     else if constexpr (VwrType == ViewerType::GLFW_WINDOW) {
-#if VCLIB_WITH_GLFW
+#ifdef VCLIB_WITH_GLFW
         return std::type_identity<glfw::ViewerWindow> {};
 #else
         static_assert(
@@ -63,7 +63,7 @@ consteval auto viewerType()
     else if constexpr (VwrType == ViewerType::DEFAULT) {
 #ifdef VCLIB_WITH_QT
         return std::type_identity<qt::ViewerWindow> {};
-#elif VCLIB_WITH_GLFW
+#elif defined(VCLIB_WITH_GLFW)
         return std::type_identity<glfw::ViewerWindow> {};
 #else
         return std::type_identity<HeadlessViewer> {};

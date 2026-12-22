@@ -12,7 +12,7 @@
 #include "3mf/load.h"
 #endif
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include "gltf/load.h"
 #endif
 
@@ -44,7 +44,7 @@ inline std::set<FileFormat> loadMeshesFormats()
     ff.insert(_3mfFileFormat());
 #endif
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     ff.insert(gltfFileFormat());
 #endif
 
@@ -91,8 +91,8 @@ std::vector<MeshInfo> loadMeshesWithInfo(
     }
     else
 #endif
-#ifdef VCLIB_WITH_TINYGLTF
-        if (ff == gltfFileFormat()) {
+#ifdef VCLIB_WITH_FASTGLTF
+    if (ff == gltfFileFormat()) {
         loadGltf(meshes, filename, loadedInfo, settings, log);
     }
     else

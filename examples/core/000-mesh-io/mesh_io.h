@@ -51,7 +51,7 @@ inline auto loadMeshes()
     // load texture images or not.
 
     vcl::LoadSettings loadSettings;
-    loadSettings.loadTextureImages = true;
+    loadSettings.loadTextureImages = vcl::LoadSettings::TextureLoadingMode::ALL;
     vcl::loadMesh(
         mesh1, VCLIB_EXAMPLE_MESHES_PATH "/bunny_textured.ply", loadSettings);
 

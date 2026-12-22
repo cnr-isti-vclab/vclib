@@ -12,7 +12,7 @@
 #include "3mf/save.h"
 #endif
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include "gltf/save.h"
 #endif
 
@@ -39,7 +39,7 @@ inline std::set<FileFormat> saveMeshesFormats()
     ff.insert(_3mfFileFormat());
 #endif
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     ff.insert(gltfFileFormat());
 #endif
 
@@ -80,8 +80,8 @@ void saveMeshes(
     }
     else
 #endif
-#ifdef VCLIB_WITH_TINYGLTF
-        if (ff == gltfFileFormat()) {
+#ifdef VCLIB_WITH_FASTGLTF
+    if (ff == gltfFileFormat()) {
         saveGltf(meshes, filename, settings, log);
     }
     else

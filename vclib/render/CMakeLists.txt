@@ -234,6 +234,31 @@ if(VCLIB_RENDER_BACKEND STREQUAL "opengl2")
         ${PROJECT_NAME}
         PUBLIC VCLIB_RENDER_BACKEND_OPENGL2
     )
+
+    if(TARGET vclib-3rd-imgui)
+        # OpenGL 2 builds do not have bgfx's bin2c to embed the ImGui fonts.
+        set(FONT_HEADER_DIR
+            "${CMAKE_CURRENT_BINARY_DIR}/include/vclib/assets/fonts"
+        )
+        foreach(FONT codicon roboto_regular)
+            set(FONT_FILE
+                "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/${FONT}.ttf"
+            )
+            set_property(
+                DIRECTORY
+                APPEND
+                PROPERTY CMAKE_CONFIGURE_DEPENDS "${FONT_FILE}"
+            )
+            file(READ "${FONT_FILE}" FONT_DATA HEX)
+            string(REGEX REPLACE "(..)" "0x\\1," FONT_DATA "${FONT_DATA}")
+            file(
+                CONFIGURE
+                OUTPUT "${FONT_HEADER_DIR}/${FONT}.ttf.bin.h"
+                CONTENT "static const uint8_t ${FONT}[] = {${FONT_DATA}};\n"
+            )
+            unset(FONT_DATA)
+        endforeach()
+    endif()
 endif()
 
 if(TARGET vclib-3rd-qt)

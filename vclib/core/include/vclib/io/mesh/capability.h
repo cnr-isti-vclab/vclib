@@ -17,7 +17,7 @@
 #include "3mf/capability.h"
 #endif
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include "gltf/capability.h"
 #endif
 
@@ -45,7 +45,7 @@ inline MeshInfo formatCapability(const std::string& format)
         return _3mfFormatCapability();
     }
 #endif
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     else if (ext == "gltf" || ext == "glb") {
         return gltfFormatCapability();
     }

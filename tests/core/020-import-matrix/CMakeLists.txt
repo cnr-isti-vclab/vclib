@@ -12,6 +12,7 @@ set(HEADERS helpers.h)
 
 set(SOURCES
     import_attributes.cpp
+    import_buffer_fast_paths.cpp
     import_colors.cpp
     import_errors_sentinels.cpp
     import_geometry.cpp

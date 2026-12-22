@@ -17,6 +17,7 @@
 #include <vclib/bgfx/drawable/uniforms/directional_light_uniforms.h>
 
 #include <array>
+#include <memory>
 
 namespace vcl {
 
@@ -34,7 +35,12 @@ class ViewerDrawerBGFX : public AbstractViewerDrawer<DerivedRenderApp>
 
     bool mStatsEnabled = false;
 
-    DrawableEnvironment mEnvironment;
+    // the environment of the PBR rendering, possibly shared with other
+    // viewers; null when there is no panorama
+    std::shared_ptr<const DrawableEnvironment> mEnvironment;
+
+protected:
+    using Base::derived;
 
 public:
     ViewerDrawerBGFX(uint width = 1024, uint height = 768) : Base(width, height)
@@ -60,10 +66,46 @@ public:
             Base::viewerSettings().panoramaPath);
     }
 
+    /**
+     * @brief Loads the panorama at the given path and uses it as the
+     * environment of the viewer (see setEnvironment()).
+     * @param[in] panorama: The path of the panorama; empty for no environment.
+     */
     void setPanorama(const std::string& panorama)
     {
-        Panorama p(panorama);
-        mEnvironment = DrawableEnvironment(p, Base::canvasViewId());
+        if (panorama.empty())
+            setEnvironment(nullptr);
+        else
+            setEnvironment(
+                std::make_shared<const DrawableEnvironment>(
+                    Panorama(panorama)));
+    }
+
+    /**
+     * @brief Returns the environment of the viewer, null if there is none.
+     */
+    const std::shared_ptr<const DrawableEnvironment>& environment() const
+    {
+        return mEnvironment;
+    }
+
+    /**
+     * @brief Sets the environment of the viewer, used from the next frame.
+     *
+     * The environment can be shared with other viewers, and swapped at any
+     * time without loading it again. The panorama path of the viewer settings
+     * becomes the one of the environment (empty if `env` is null).
+     *
+     * @param[in] env: The environment; null for no environment.
+     */
+    void setEnvironment(std::shared_ptr<const DrawableEnvironment> env)
+    {
+        mEnvironment = std::move(env);
+
+        ViewerSettings settings = Base::viewerSettings();
+        settings.panoramaPath =
+            mEnvironment ? mEnvironment->panoramaPath() : std::string();
+        Base::setViewerSettings(settings);
     }
 
     void onResize(uint width, uint height) override
@@ -81,7 +123,7 @@ public:
         settings.renderMode         = Base::viewerSettings().renderMode;
         settings.imageBasedLighting = Base::viewerSettings().imageBasedLighting;
 
-        settings.environment = &mEnvironment;
+        settings.environment = mEnvironment.get();
 
         setViewTransform(viewId);
 
@@ -92,13 +134,16 @@ public:
         ViewerDrawerUniforms::setToneMapping(
             Base::viewerSettings().toneMapping);
         ViewerDrawerUniforms::setSpecularMipsLevels(
-            mEnvironment.specularMipLevels());
+            mEnvironment ? mEnvironment->specularMipLevels() : 0);
         ViewerDrawerUniforms::setImageBasedLighting(
-            settings.imageBasedLighting && mEnvironment.canDraw());
+            settings.imageBasedLighting && mEnvironment &&
+            mEnvironment->canDraw());
         ViewerDrawerUniforms::bind();
 
         // background will be drawn only if settings allow it
-        mEnvironment.drawBackground(settings.viewId, Base::viewerSettings());
+        if (mEnvironment)
+            mEnvironment->drawBackground(
+                settings.viewId, Base::viewerSettings());
 
         Base::drawableObjectVector().draw(settings);
 
@@ -108,7 +153,7 @@ public:
     void onDrawId(uint viewId) override
     {
         DrawObjectSettings settings;
-        settings.objectId = Base::id();
+        settings.objectId = 0;
         settings.viewId   = viewId;
 
         setViewTransform(viewId);
@@ -155,10 +200,6 @@ private:
 
         bgfx::setViewTransform(viewId, vm.data(), pm.data());
     }
-
-    auto* derived() { return static_cast<DRA*>(this); }
-
-    const auto* derived() const { return static_cast<const DRA*>(this); }
 };
 
 } // namespace vcl

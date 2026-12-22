@@ -88,6 +88,7 @@ void initTextureDescriptor(pybind11::module& m)
             t.wrapV() = wm;
         },
         "wrap_v"_a);
+    c.def("embedded", [](const TextureDescriptor& t) { return t.embedded(); });
 }
 
 } // namespace vcl::bind

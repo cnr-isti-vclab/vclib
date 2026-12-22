@@ -27,7 +27,7 @@ if [ -f "$ACTIVATE_SCRIPT" ]; then
     
     PYTHON_EXE="$VENV_NAME/bin/python"
     "$PYTHON_EXE" -m pip install --upgrade pip
-    "$PYTHON_EXE" -m pip install build wheel setuptools
+    "$PYTHON_EXE" -m pip install build wheel setuptools pytest
     
     echo -e "\n\e[32mDone! The virtual environment is ready and the packages are installed.\e[0m"
     echo -e "\e[33mNOTE: A bash script cannot activate a venv for you permanently unless sourced.\e[0m"

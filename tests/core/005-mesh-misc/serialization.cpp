@@ -405,6 +405,10 @@ TEST_CASE("Serialization - Mesh Serialization")
     {
         MaterialMeshWithMaterials mm = createSampleMaterialMesh();
         mm.meshBasePath()            = "/path/to/mesh";
+        mm.material(0).baseColorTextureDescriptor().path() =
+            "embedded:texture_0";
+        mm.material(1).baseColorTextureDescriptor().path() =
+            "textures/wood.png";
         mm.pushTextureImage("textures/wood.png", Image());
 
         std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
@@ -418,6 +422,15 @@ TEST_CASE("Serialization - Mesh Serialization")
         REQUIRE(mmRead.materialCount() == 2);
         REQUIRE(mmRead.material(0).name() == "Material_0");
         REQUIRE(mmRead.material(1).name() == "Material_1");
+        REQUIRE(
+            mmRead.material(0).baseColorTextureDescriptor().path() ==
+            "embedded:texture_0");
+        REQUIRE(mmRead.material(0).baseColorTextureDescriptor().embedded());
+        REQUIRE(
+            mmRead.material(1).baseColorTextureDescriptor().path() ==
+            "textures/wood.png");
+        REQUIRE_FALSE(
+            mmRead.material(1).baseColorTextureDescriptor().embedded());
         REQUIRE(mmRead.meshBasePath() == "/path/to/mesh");
         REQUIRE(mmRead.textureImageCount() == 1);
         REQUIRE(mmRead.face(0).materialIndex() == 0);

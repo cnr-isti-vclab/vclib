@@ -137,6 +137,18 @@ public:
     virtual void onViewerSet() {}
 
     /**
+     * @brief Called by the viewer when it is closed (see PlainDrawer::onClose).
+     *
+     * Subclasses that own rendering resources create them when they draw (in
+     * `draw()` or `drawContent()`), not in the constructor, and release them
+     * here, not in the destructor: the editor may outlive the viewer (e.g.
+     * when a GUI frame holds it), and be destroyed after the shutdown of the
+     * rendering context. Drawable objects owned by an editor release their
+     * resources themselves.
+     */
+    virtual void onClose() {}
+
+    /**
      * @brief Draws the editor content for the given view.
      *
      * This function is called at every frame by the viewer when the editor is
@@ -361,23 +373,26 @@ protected:
     }
 
     /**
-     * @brief Requests the viewer to read the ID of the object at the given
-     * screen coordinates.
+     * @brief Requests the viewer to read the Object ID, custom ID, and
+     * Element ID of the object at the given screen coordinates.
      *
      * The result is delivered asynchronously via the provided callback.
      *
      * @param[in] x: the x coordinate of the point, in window pixels.
      * @param[in] y: the y coordinate of the point, in window pixels.
-     * @param[in] idCallback: callback invoked with the ID of the object at the
-     * given coordinates once the read is complete.
+     * @param[in] idCallback: callback invoked with the objectId, customId,
+     * and elementId
+     * @param[in] radius: the radius of the pixel neighborhood to consider when
+     * reading the ID. If radius is 0, only the pixel at (x, y) is considered.
      */
-    void viewerReadIdRequest(
-        double                    x,
-        double                    y,
-        std::function<void(uint)> idCallback)
+    void viewerReadElementIdRequest(
+        double                                    x,
+        double                                    y,
+        std::function<void(ushort, ushort, uint)> idCallback,
+        uint                                      radius = 0)
     {
         assert(mViewer);
-        mViewer->readIdRequest(x, y, std::move(idCallback));
+        mViewer->readElementIdRequest(x, y, std::move(idCallback), radius);
     }
 
     /**

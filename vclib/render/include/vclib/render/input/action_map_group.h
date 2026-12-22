@@ -27,7 +27,7 @@ class AbstractInputActionMap;
 struct ActionMapGroup
 {
     /**
-     * @brief The name of the group (e.g., "Viewer", "Mesh Selector Editor").
+     * @brief The name of the group (e.g., "Viewer", "Object Selector Editor").
      * This is used as the category title in the UI.
      */
     std::string name;

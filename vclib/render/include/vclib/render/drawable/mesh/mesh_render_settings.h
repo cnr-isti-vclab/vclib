@@ -721,6 +721,13 @@ public:
 
         // Points
         setPoints(MRI::Points::VISIBLE, other.isPoints(MRI::Points::VISIBLE));
+        if (!canSurface(MRI::Surface::VISIBLE) &&
+            other.isSurface(MRI::Surface::VISIBLE)) {
+            // Keep points visible on surface-less meshes (e.g. point clouds)
+            // when applying settings where surface is used as the primary
+            // representation.
+            setPoints(MRI::Points::VISIBLE, true);
+        }
         for (uint i = toUnderlying(MRI::Points::SHAPE_PIXEL);
              i < toUnderlying(MRI::Points::COUNT);
              ++i) {

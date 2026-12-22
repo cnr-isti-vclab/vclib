@@ -10,6 +10,7 @@ project(vclib-core-test-${TEST_NAME})
 
 set(HEADERS
     const_correctness.h
+    import_export.h
     loggers.h
     iterators.h
     mesh.h

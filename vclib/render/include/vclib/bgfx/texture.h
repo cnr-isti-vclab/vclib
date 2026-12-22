@@ -63,11 +63,7 @@ public:
      * Destroys the managed BGFX texture if it is valid, releasing the
      * associated GPU resource.
      */
-    ~Texture()
-    {
-        if (bgfx::isValid(mTextureHandle))
-            bgfx::destroy(mTextureHandle);
-    }
+    ~Texture() { destroy(); }
 
     /**
      * @brief Deleted copy assignment operator.
@@ -117,6 +113,16 @@ public:
      */
     bool isValid() const { return bgfx::isValid(mTextureHandle); }
 
+    void destroy()
+    {
+        if (bgfx::isValid(mTextureHandle)) {
+            // after the context shutdown, bgfx has already freed it
+            if (Context::isInitialized())
+                bgfx::destroy(mTextureHandle);
+            mTextureHandle = BGFX_INVALID_HANDLE;
+        }
+    }
+
     /**
      * @brief Creates a texture from a bgfx::ImageContainer.
      *
@@ -133,8 +139,8 @@ public:
         const bool passDataDirectly =
             !hasMips || (hasMips && imageHasAlreadyMips);
 
-        if (bgfx::isValid(mTextureHandle))
-            bgfx::destroy(mTextureHandle);
+        destroy();
+        Context::instance(); // creates the context, if not done yet
 
         if (passDataDirectly) {
             const uint8_t* imageData = (uint8_t*) image.m_data;
@@ -226,6 +232,7 @@ public:
 
         const bgfx::Memory* mem = nullptr;
         if (data != nullptr) {
+            Context::instance(); // creates the context, if not done yet
             mem = bgfx::makeRef(data, sz, releaseFn);
         }
 
@@ -258,9 +265,9 @@ public:
         bool                      isCubemap = false,
         uint64_t                  flags = BGFX_TEXTURE_NONE | BGFX_SAMPLER_NONE)
     {
-        if (bgfx::isValid(mTextureHandle))
-            bgfx::destroy(mTextureHandle);
+        destroy();
 
+        Context::instance(); // creates the context, if not done yet
         if (isCubemap)
             mTextureHandle = bgfx::createTextureCube(
                 size.x(), hasMips, nLayers, format, flags, texture);

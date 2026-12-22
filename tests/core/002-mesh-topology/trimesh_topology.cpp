@@ -5,6 +5,8 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
+#include <vclib/algorithms/mesh/face_topology.h>
+#include <vclib/algorithms/mesh/update/normal.h>
 #include <vclib/algorithms/mesh/update/topology.h>
 #include <vclib/io/mesh/load_mesh.h>
 #include <vclib/meshes/tri_mesh.h>
@@ -330,4 +332,62 @@ SCENARIO("Test updateFaceAdjacentFaces on mesh with boundary edges")
         REQUIRE(tm.face(1).adjFaceIndex(1) == vcl::TriMesh::NULL_INDEX);
         REQUIRE(tm.face(1).adjFaceIndex(2) == vcl::TriMesh::NULL_INDEX);
     }
+}
+
+TEST_CASE("floodFacePatch returns mutable/const vector and visits once")
+{
+    vcl::TriMesh tm =
+        vcl::loadMesh<vcl::TriMesh>(VCLIB_EXAMPLE_MESHES_PATH "/cube_tri.ply");
+
+    // Missing adjacent faces throws
+    REQUIRE_THROWS_AS(
+        vcl::floodFacePatch(tm.face(0), [](const auto&) { return true; }),
+        vcl::MissingComponentException);
+
+    tm.enableFaceAdjacentFaces();
+    tm.enableFaceColor();
+    vcl::updateFaceAdjacentFaces(tm);
+    vcl::updateFaceNormals(tm);
+
+    // Flood all faces on the same cube side (matching face 0 normal)
+    const auto       refNormal = tm.face(0).normal();
+    std::vector<int> evalCounts(tm.faceCount(), 0);
+    auto             selector = [&](const auto& f) {
+        evalCounts[f.index()]++;
+        return f.normal().dot(refNormal) > 0.99;
+    };
+
+    auto patch = vcl::floodFacePatch(tm.face(0), selector);
+    static_assert(std::is_same_v<
+                  decltype(patch),
+                  std::vector<vcl::FaceType<vcl::TriMesh>>>);
+    REQUIRE(patch.size() == 2);
+
+    // Every face tested at most once (including rejected boundary neighbors)
+    for (int count : evalCounts) {
+        REQUIRE(count <= 1);
+    }
+
+    // Direct mutation through returned proxies works
+    for (auto ff : patch) {
+        ff.color() = vcl::Color::Green;
+    }
+    for (auto ff : patch) {
+        REQUIRE(tm.face(ff.index()).color() == vcl::Color::Green);
+    }
+
+    // Const face preserves constness
+    const vcl::TriMesh& ctm = tm;
+    auto constPatch = vcl::floodFacePatch(ctm.face(0), [&](const auto& f) {
+        return f.normal().dot(refNormal) > 0.99;
+    });
+    static_assert(std::is_same_v<
+                  decltype(constPatch),
+                  std::vector<vcl::ConstFaceType<vcl::TriMesh>>>);
+    REQUIRE(constPatch.size() == 2);
+
+    // Rejected seed returns empty vector
+    auto emptyPatch =
+        vcl::floodFacePatch(tm.face(0), [](const auto&) { return false; });
+    REQUIRE(emptyPatch.empty());
 }
