@@ -343,19 +343,18 @@ int checkShadings(int& argc, char** argv)
     return 0;
 }
 
-vcl::DrawableMesh<vcl::TriMesh> triangleMesh(
-    const vcl::Point3d& p0,
-    const vcl::Point3d& p1,
-    const vcl::Point3d& p2)
+// a mesh with a single face
+template<vcl::FaceMeshConcept MeshType>
+vcl::DrawableMesh<MeshType> faceMesh(const std::vector<vcl::Point3d>& points)
 {
-    vcl::TriMesh mesh;
-    mesh.addVertex(p0);
-    mesh.addVertex(p1);
-    mesh.addVertex(p2);
-    mesh.addFace(0, 1, 2);
+    MeshType               mesh;
+    std::vector<vcl::uint> ids;
+    for (const vcl::Point3d& p : points)
+        ids.push_back(mesh.addVertex(p));
+    mesh.addFace(ids);
     vcl::updateFaceNormals(mesh);
     vcl::updateVertexNormalsFromFaceNormals(mesh);
-    return vcl::DrawableMesh<vcl::TriMesh>(mesh);
+    return vcl::DrawableMesh<MeshType>(mesh);
 }
 
 // the colors of the points, lines and triangles drawn by a mesh, one for each
@@ -365,7 +364,7 @@ struct DrawnColors
     std::vector<vcl::Point4f> points, lines, triangles;
 };
 
-DrawnColors drawnColors(vcl::DrawableMesh<vcl::TriMesh>& mesh)
+DrawnColors drawnColors(vcl::DrawableObject& mesh)
 {
     std::vector<GLfloat> buffer(1024);
     glFeedbackBuffer(GLsizei(buffer.size()), GL_3D_COLOR, buffer.data());
@@ -409,7 +408,11 @@ int checkPrimitives(int& argc, char** argv)
     glEnable(GL_LIGHT0);
     glEnable(GL_COLOR_MATERIAL);
 
-    auto mesh = triangleMesh({0, 0, 0}, {0, 1, 0}, {1, 0, 0});
+    auto mesh = faceMesh<vcl::TriMesh>({
+        {0, 0, 0},
+        {0, 1, 0},
+        {1, 0, 0}
+    });
 
     // each primitive has as many colors as expected, all black only if it is
     // lit
@@ -455,6 +458,35 @@ int checkPrimitives(int& argc, char** argv)
         }
     }
     return ok ? 0 : 1;
+}
+
+// The wireframe has the edges of the polygons, and not the ones of the triangles
+// that their surface is made of.
+int checkWireframe(int& argc, char** argv)
+{
+    using MRI = vcl::MeshRenderInfo;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    auto mesh = faceMesh<vcl::PolyMesh>({
+        {0,  0,  0},
+        {.5, 0,  0},
+        {.5, .5, 0},
+        {0,  .5, 0}
+    });
+
+    auto settings = mesh.renderSettings();
+    settings.setSurface(MRI::Surface::VISIBLE, false);
+    settings.setWireframe(MRI::Wireframe::VISIBLE);
+    mesh.setRenderSettings(settings);
+
+    const std::size_t lines = drawnColors(mesh).lines.size();
+    if (lines != 4) {
+        std::cerr << "The wireframe of a quad has " << lines << " lines\n";
+        return 1;
+    }
+    return 0;
 }
 
 // The points and the wireframe are not hidden by the surface they lie on, that
@@ -517,7 +549,11 @@ int checkDepths(int& argc, char** argv)
     bool ok = true;
 
     // the depth changes along the triangle
-    auto tilted = triangleMesh({-.5, -.5, -.5}, {.5, -.5, .5}, {0, .5, 0});
+    auto       tilted = faceMesh<vcl::TriMesh>({
+        {-.5, -.5, -.5},
+        {.5,  -.5, .5 },
+        {0,   .5,  0  }
+    });
     const auto points = draw(tilted, true, false, false).points;
     const auto lines  = draw(tilted, false, false, true).lines;
     if (points == 0 || lines == 0) {
@@ -533,7 +569,11 @@ int checkDepths(int& argc, char** argv)
         ok = false;
     }
 
-    auto        flat  = triangleMesh({-.5, -.5, 0}, {.5, -.5, 0}, {0, .5, 0});
+    auto        flat  = faceMesh<vcl::TriMesh>({
+        {-.5, -.5, 0},
+        {.5,  -.5, 0},
+        {0,   .5,  0}
+    });
     const float depth = draw(flat, false, true, false).depth;
     if (std::abs(draw(flat, true, true, true).depth - depth) > 1e-5f) {
         std::cerr << "The surface is moved back more than needed\n";
@@ -641,6 +681,8 @@ int main(int argc, char** argv)
     if (int result = checkShadings(argc, argv))
         return result;
     if (int result = checkPrimitives(argc, argv))
+        return result;
+    if (int result = checkWireframe(argc, argv))
         return result;
     if (int result = checkDepths(argc, argv))
         return result;

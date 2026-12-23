@@ -391,15 +391,13 @@ private:
         else
             glColor4fv(mMRS.wireframeUserColorData());
 
-        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         enableVertexArrays(lit, false);
         glDrawElements(
-            GL_TRIANGLES,
-            mMRD.triangleCount() * 3,
+            GL_LINES,
+            mMRD.wireframeBufferSize(),
             GL_UNSIGNED_INT,
-            mMRD.triangleBufferData());
+            mMRD.wireframeBufferData());
         disableVertexArrays();
-        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     }
 
     // Mesh construction and buffer updates can happen before a window is shown.
