@@ -26,7 +26,9 @@
 
 #include <QAbstractEventDispatcher>
 #include <QGuiApplication>
+#include <QMetaObject>
 #include <QMouseEvent>
+#include <QThread>
 
 namespace vcl::qt {
 
@@ -116,6 +118,17 @@ public:
     }
 
     QPaintEngine* paintEngine() const override { return nullptr; }
+
+    void update()
+    {
+        if (QThread::currentThread() == this->thread()) {
+            Base::update();
+        }
+        else {
+            QMetaObject::invokeMethod(
+                this, [this]() { Base::update(); }, Qt::QueuedConnection);
+        }
+    }
 
     /**
      * @brief Enables or disables continuous (as-fast-as-possible) redrawing.

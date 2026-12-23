@@ -47,7 +47,7 @@ class LoggerPanel : public vcl::Logger
 
     size_t            mMaxEntries   = DEFAULT_MAX_ENTRIES;
     std::atomic<uint> mProgressPerc = 0;
-    bool              mDebugEnabled = false;
+    std::atomic<bool> mDebugEnabled {false};
     bool              mAutoScroll   = true;
 
     std::function<void()> mOnUpdated;
@@ -59,7 +59,10 @@ public:
     {
         disablePrintPercentage();
         disablePrintMessageDuringProgress();
-        setPrintLevel(LogLevel::MESSAGE_LOG);
+        // Keep the base print level fixed at DEBUG_LOG so enableDebugLogging()
+        // never mutates AbstractLogger::mPrintLevel concurrently with worker
+        // threads; DEBUG_LOG filtering is handled atomically via mDebugEnabled.
+        setPrintLevel(LogLevel::DEBUG_LOG);
     }
 
     ~LoggerPanel() override = default;
@@ -68,18 +71,18 @@ public:
     LoggerPanel& operator=(const LoggerPanel&) = delete;
 
     /**
-     * @brief Enables or disables `DEBUG_LOG` messages in the panel and updates
-     * the underlying `vcl::Logger` print level accordingly.
+     * @brief Enables or disables `DEBUG_LOG` messages in the panel.
      */
     void enableDebugLogging(bool enable)
     {
-        mDebugEnabled = enable;
-        setPrintLevel(
-            enable ? LogLevel::DEBUG_LOG : LogLevel::MESSAGE_LOG);
+        mDebugEnabled.store(enable, std::memory_order_relaxed);
     }
 
     /// Returns true if debug-level log entries are currently enabled.
-    bool isDebugLoggingEnabled() const { return mDebugEnabled; }
+    bool isDebugLoggingEnabled() const
+    {
+        return mDebugEnabled.load(std::memory_order_relaxed);
+    }
 
     /**
      * @brief Sets the maximum number of log entries retained in the ring
@@ -100,9 +103,14 @@ public:
     /**
      * @brief Sets a callback invoked whenever new log output or progress
      * updates arrive (e.g. to request a host repaint).
+     *
+     * @note The callback may be invoked from worker threads; it must be
+     * thread-safe (e.g. `qt::WidgetManager::update()` dispatches across
+     * threads via a queued invocation).
      */
     void setOnUpdatedCallback(std::function<void()> callback)
     {
+        std::lock_guard<std::mutex> lock(mMutex);
         mOnUpdated = std::move(callback);
     }
 
@@ -124,8 +132,7 @@ public:
     {
         vcl::Logger::setPercentage(newPerc);
         mProgressPerc.store(percentage());
-        if (mOnUpdated)
-            mOnUpdated();
+        notifyUpdated();
     }
 
     /**
@@ -141,8 +148,9 @@ public:
         ImGui::SameLine();
         ImGui::Checkbox("Auto-scroll", &mAutoScroll);
         ImGui::SameLine();
-        if (ImGui::Checkbox("Debug", &mDebugEnabled)) {
-            enableDebugLogging(mDebugEnabled);
+        bool debugEnabled = mDebugEnabled.load(std::memory_order_relaxed);
+        if (ImGui::Checkbox("Debug", &debugEnabled)) {
+            enableDebugLogging(debugEnabled);
         }
 
         const float progress =
@@ -165,7 +173,7 @@ public:
             std::lock_guard<std::mutex> lock(mMutex);
 
             for (const auto& entry : mEntries) {
-                if (entry.level == LogLevel::DEBUG_LOG && !mDebugEnabled)
+                if (entry.level == LogLevel::DEBUG_LOG && !debugEnabled)
                     continue;
 
                 const bool colored = pushLevelColor(entry.level);
@@ -193,10 +201,12 @@ protected:
      */
     void write(std::string_view line, LogLevel lvl) const override
     {
-        if (lvl == LogLevel::DEBUG_LOG && !mDebugEnabled) {
+        if (lvl == LogLevel::DEBUG_LOG &&
+            !mDebugEnabled.load(std::memory_order_relaxed)) {
             return;
         }
 
+        std::function<void()> onUpdated;
         {
             // Keep the mutex scope strictly around buffer mutation so
             // mOnUpdated is never invoked while holding mMutex.
@@ -208,13 +218,24 @@ protected:
                 mEntries.push_back(Entry {std::string(line), lvl});
                 mScrollToBottom = true;
             }
+            onUpdated = mOnUpdated;
         }
 
-        if (mOnUpdated)
-            mOnUpdated();
+        if (onUpdated)
+            onUpdated();
     }
 
 private:
+    void notifyUpdated() const
+    {
+        std::function<void()> onUpdated;
+        {
+            std::lock_guard<std::mutex> lock(mMutex);
+            onUpdated = mOnUpdated;
+        }
+        if (onUpdated)
+            onUpdated();
+    }
     static bool pushLevelColor(LogLevel lvl)
     {
         switch (lvl) {
