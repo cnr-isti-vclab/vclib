@@ -555,7 +555,7 @@ public:
 
     bool onKeyPress(Key::Enum key, const KeyModifiers& modifiers) override
     {
-        if (wantsTextInput())
+        if (imguiCapturesKeyboard())
             return true;
 
         if (WidgetBase* target = activeKeyboardWidget()) {
@@ -567,7 +567,7 @@ public:
 
     bool onKeyRelease(Key::Enum key, const KeyModifiers& modifiers) override
     {
-        if (wantsTextInput())
+        if (imguiCapturesKeyboard())
             return true;
 
         if (WidgetBase* target = activeKeyboardWidget()) {
@@ -705,13 +705,47 @@ private:
         }
     }
 
-    bool wantsTextInput() const
+    bool isViewportMoveId(ImGuiID id) const
+    {
+        if (id == 0)
+            return false;
+        for (const WidgetBase* w : mWidgets) {
+            if (w->viewportMoveId() == id)
+                return true;
+        }
+        return false;
+    }
+
+    // Returns true when Dear ImGui currently owns keyboard input and key events
+    // must not be forwarded to embedded 3D viewports.
+    // Note: io.WantCaptureKeyboard cannot be used directly here because in a
+    // fullscreen DockSpace with ImGuiConfigFlags_NavEnableKeyboard, any focused
+    // docked window (including the 3D viewport itself) sets io.NavActive=true,
+    // which forces io.WantCaptureKeyboard=true at all times.
+    bool imguiCapturesKeyboard() const
     {
         ImGuiContext* ctx = imguiContext();
         if (!ctx)
             return false;
         ImGui::SetCurrentContext(ctx);
-        return ImGui::GetIO().WantTextInput;
+
+        const ImGuiIO& io = ImGui::GetIO();
+        if (io.WantTextInput)
+            return true;
+
+        if (ctx->OpenPopupStack.Size > 0)
+            return true;
+
+        if (io.NavVisible)
+            return true;
+
+        if (ctx->ActiveId != 0 &&
+            (ctx->MovingWindow != nullptr ||
+             !isViewportMoveId(ctx->ActiveId))) {
+            return true;
+        }
+
+        return false;
     }
 
     WidgetBase* findHoveredWidget() const
