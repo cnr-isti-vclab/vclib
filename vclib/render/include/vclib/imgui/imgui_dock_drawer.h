@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <exception>
 #include <functional>
 #include <string>
 #include <vector>
@@ -307,25 +308,64 @@ public:
             io.IniFilename = mIniFilename.c_str();
         }
 
-        mInitialized = true;
-        for (WidgetBase* widget : mWidgets) {
-            widget->onHostInit();
+        size_t initializedCount = 0;
+        try {
+            for (; initializedCount < mWidgets.size(); ++initializedCount) {
+                mWidgets[initializedCount]->onHostInit();
+            }
         }
+        catch (...) {
+            // Roll back already-initialized widgets and ImGui backend/context,
+            // because RenderApp::wmInit() will not call onClose() on a drawer
+            // whose onInit() threw.
+            for (size_t i = initializedCount; i > 0; --i) {
+                try {
+                    mWidgets[i - 1]->onHostClose();
+                }
+                catch (...) {
+                }
+            }
+            mInitialized = false;
+            try {
+                Base::onClose();
+            }
+            catch (...) {
+            }
+            throw;
+        }
+        mInitialized = true;
     }
 
     void onClose() override
     {
         // Close embedded 3D widgets in reverse order while the host window,
-        // rendering context, and ImGui context are still alive.
+        // rendering context, and ImGui context are still alive, preserving the
+        // first exception so full teardown always completes.
+        std::exception_ptr error;
         for (auto it = mWidgets.rbegin(); it != mWidgets.rend(); ++it) {
-            (*it)->onHostClose();
+            try {
+                (*it)->onHostClose();
+            }
+            catch (...) {
+                if (!error)
+                    error = std::current_exception();
+            }
         }
         mCapturedWidget      = nullptr;
         mFocusedWidget       = nullptr;
         mCapturedButtonsMask = 0;
         mInitialized         = false;
 
-        Base::onClose();
+        try {
+            Base::onClose();
+        }
+        catch (...) {
+            if (!error)
+                error = std::current_exception();
+        }
+
+        if (error)
+            std::rethrow_exception(error);
     }
 
     void onDrawContent(uint /*viewId*/) override
