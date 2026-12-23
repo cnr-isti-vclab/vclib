@@ -18,6 +18,10 @@
 #include <vclib/io.h>
 #include <vclib/space/core.h>
 
+#include <functional>
+#include <iostream>
+#include <utility>
+
 #ifdef __APPLE__
 #include <OpenGL/gl.h>
 #else
@@ -55,6 +59,9 @@ private:
 
     CallbackReadBuffer mReadBufferCallback = nullptr;
     Point2i            mReadDepthPoint     = Point2i(-1, -1);
+
+    std::function<void(const std::vector<std::uint8_t>&, uint, uint)>
+        mScreenshotCallback = nullptr;
 
     // Offscreen framebuffer used only when !DerivedRenderApp::OWNS_FRAME
     detail::OffscreenFramebuffer mOffscreenFb;
@@ -101,8 +108,12 @@ public:
 
     /**
      * @brief Request a screenshot of the canvas.
+     *
+     * The screenshot will be saved asynchronously during the next paint.
+     *
      * @param[in] filename: The filename where the screenshot will be saved.
-     * @param[in] multiplier: The multiplier applied to the canvas image.
+     * @param[in] multiplier: The multiplier applied to the canvas image
+     * (currently ignored on OpenGL2).
      * @return true if the screenshot is requested, false otherwise.
      */
     bool screenshot(const std::string& filename, uint multiplier = 1)
@@ -112,8 +123,12 @@ public:
 
     /**
      * @brief Request a screenshot of the canvas in memory.
+     *
+     * The screenshot will be populated asynchronously during the next paint.
+     *
      * @param[in] image: The image where the screenshot will be saved.
-     * @param[in] multiplier: The multiplier applied to the canvas image.
+     * @param[in] multiplier: The multiplier applied to the canvas image
+     * (currently ignored on OpenGL2).
      * @return true if the screenshot is requested, false otherwise.
      */
     bool screenshot(vcl::Image& image, uint multiplier = 1)
@@ -143,6 +158,8 @@ public:
      */
     void onClose()
     {
+        mReadBufferCallback = nullptr;
+        mScreenshotCallback = nullptr;
         if constexpr (!DerivedRenderApp::OWNS_FRAME) {
             mOffscreenFb.destroy();
         }
@@ -196,10 +213,14 @@ public:
             mDefaultClearColor.alphaF());
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        // if depth requested, read it
-        if (mReadBufferCallback) {
+        // if depth or screenshot requested, draw content without decorators and
+        // read back while the canvas context and framebuffer are active
+        if (mReadBufferCallback || mScreenshotCallback) {
             DerivedRenderApp::CNV::drawContent(derived());
-            readDepthData();
+            if (mScreenshotCallback)
+                readScreenshotData();
+            if (mReadBufferCallback)
+                readDepthData();
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         }
         DerivedRenderApp::CNV::draw(derived());
@@ -225,7 +246,8 @@ public:
     /**
      * @brief Called after a backend frame has been submitted.
      *
-     * No-op for OpenGL2 because depth and screenshot readbacks are synchronous.
+     * No-op for OpenGL2 because depth and screenshot readbacks complete during
+     * onPaint().
      *
      * @param[in] frame: Frame counter forwarded by the host (unused).
      */
@@ -255,63 +277,41 @@ public:
 
     /**
      * @brief Automatically called by the DerivedRenderApp when a drawer asks
-     * for a screenshot.
+     * for a screenshot. Also called by the public member function screenshot().
      *
-     * @param filename
-     * @param width
-     * @param height
-     * @return
+     * Queues the readback for the next onPaint() so it always executes with the
+     * canvas OpenGL context current and its framebuffer bound.
+     *
+     * @param[in] filename: The filename where the screenshot will be saved.
+     * @param[in] multiplier: The multiplier applied to the canvas image
+     * (currently ignored on OpenGL2).
+     * @return true if the screenshot is requested, false otherwise.
+     * @note this function is asynchronous, the screenshot will be saved on the
+     * next paint.
      */
     bool onScreenshot(const std::string& filename, uint multiplier = 1)
     {
         (void) multiplier; // not used
 
-        uint readW = mSize.x();
-        uint readH = mSize.y();
-
-        int prevFbo = 0;
-        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
-            if (!mOffscreenFb.isValid())
-                return false;
-            readW   = mOffscreenFb.width();
-            readH   = mOffscreenFb.height();
-            prevFbo = mOffscreenFb.bind();
-        }
-
-        if (readW == 0 || readH == 0) {
-            if constexpr (!DerivedRenderApp::OWNS_FRAME) {
-                detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
-            }
+        if (mScreenshotCallback)
             return false;
-        }
 
-        std::vector<std::uint8_t> buffer(readW * readH * 4);
-        // read pixels
-        glReadPixels(
-            0,
-            0,
-            GLsizei(readW),
-            GLsizei(readH),
-            GL_RGBA,
-            GL_UNSIGNED_BYTE,
-            buffer.data());
+        mScreenshotCallback =
+            [filename](
+                const std::vector<std::uint8_t>& buffer, uint w, uint h) {
+                stbi_flip_vertically_on_write(1);
+                try {
+                    saveImageData(filename, w, h, buffer.data());
+                }
+                catch (const std::exception& e) {
+                    std::cerr << "Error saving image: " << e.what()
+                              << std::endl;
+                }
+                stbi_flip_vertically_on_write(0);
+            };
 
-        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
-            detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
-        }
-
-        // write image using stb
-        bool ret = true;
-        stbi_flip_vertically_on_write(1);
-        try {
-            saveImageData(filename, readW, readH, buffer.data());
-        }
-        catch (const std::exception& e) {
-            ret = false;
-        }
-        stbi_flip_vertically_on_write(0);
-
-        return ret;
+        derived()->update();
+        return true;
     }
 
     /**
@@ -319,55 +319,35 @@ public:
      * for a screenshot in memory. Also called by the public member function
      * screenshot().
      *
-     * @param image
-     * @param multiplier multiplier applied to the canvas image.
+     * Queues the readback for the next onPaint() so it always executes with the
+     * canvas OpenGL context current and its framebuffer bound.
+     *
+     * @param[out] image: The image where the screenshot will be saved.
+     * @param[in] multiplier: The multiplier applied to the canvas image
+     * (currently ignored on OpenGL2).
      * @return true if the screenshot is requested, false otherwise.
+     * @note this function is asynchronous, the screenshot will be populated on
+     * the next paint.
      */
     bool onScreenshot(vcl::Image& image, uint multiplier = 1)
     {
         (void) multiplier; // not used
 
-        uint readW = mSize.x();
-        uint readH = mSize.y();
-
-        int prevFbo = 0;
-        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
-            if (!mOffscreenFb.isValid())
-                return false;
-            readW   = mOffscreenFb.width();
-            readH   = mOffscreenFb.height();
-            prevFbo = mOffscreenFb.bind();
-        }
-
-        if (readW == 0 || readH == 0) {
-            if constexpr (!DerivedRenderApp::OWNS_FRAME) {
-                detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
-            }
+        if (mScreenshotCallback)
             return false;
-        }
 
-        std::vector<std::uint8_t> buffer(readW * readH * 4);
-        // read pixels
-        glReadPixels(
-            0,
-            0,
-            GLsizei(readW),
-            GLsizei(readH),
-            GL_RGBA,
-            GL_UNSIGNED_BYTE,
-            buffer.data());
+        mScreenshotCallback =
+            [&image](
+                const std::vector<std::uint8_t>& buffer, uint w, uint h) {
+                image = vcl::Image(
+                    buffer.data(),
+                    w,
+                    h,
+                    true, // flip vertically since opengl origin is bottom-left
+                    vcl::Color::Format::ABGR);
+            };
 
-        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
-            detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
-        }
-
-        image = vcl::Image(
-            buffer.data(),
-            readW,
-            readH,
-            true, // flip vertically since opengl origin is bottom-left
-            vcl::Color::Format::ABGR);
-
+        derived()->update();
         return true;
     }
 
@@ -392,6 +372,24 @@ public:
     }
 
 private:
+    void readScreenshotData()
+    {
+        auto callback = std::exchange(mScreenshotCallback, nullptr);
+
+        std::vector<std::uint8_t> buffer(
+            static_cast<std::size_t>(mSize.x()) * mSize.y() * 4);
+        glReadPixels(
+            0,
+            0,
+            GLsizei(mSize.x()),
+            GLsizei(mSize.y()),
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            buffer.data());
+
+        callback(buffer, mSize.x(), mSize.y());
+    }
+
     void readDepthData()
     {
         // get depth range

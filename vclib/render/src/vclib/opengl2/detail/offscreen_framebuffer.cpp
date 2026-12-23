@@ -314,6 +314,9 @@ bool OffscreenFramebuffer::ensureCreated(uint width, uint height)
 
 int OffscreenFramebuffer::bind() const
 {
+    if (!currentOpenGLContext())
+        return 0;
+
     GLint prevFbo = 0;
     glGetIntegerv(VCL_GL_FRAMEBUFFER_BINDING, &prevFbo);
 
