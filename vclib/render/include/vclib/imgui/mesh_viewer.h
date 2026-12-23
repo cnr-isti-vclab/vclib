@@ -102,12 +102,6 @@ private:
 
     LayoutPreset mLayoutPreset = LayoutPreset::VSCODE;
 
-    size_t mToolbarPanelIdx        = 0;
-    size_t mMeshesPanelIdx         = 0;
-    size_t mMeshSettingsPanelIdx   = 0;
-    size_t mLoggerPanelIdx         = 0;
-    size_t mViewerSettingsPanelIdx = 0;
-
 public:
     /**
      * @brief Constructs a dockable ImGui mesh viewer with default panels,
@@ -183,9 +177,12 @@ public:
      */
     void setRightAreaVisible(bool visible)
     {
-        auto& panels                         = mWindow.dockPanels();
-        panels[mMeshesPanelIdx].visible      = visible;
-        panels[mMeshSettingsPanelIdx].visible = visible;
+        if (DockPanel* meshes = mWindow.findDockPanel(MESHES_TITLE)) {
+            meshes->visible = visible;
+        }
+        if (DockPanel* settings = mWindow.findDockPanel(MESH_SETTINGS_TITLE)) {
+            settings->visible = visible;
+        }
         mWindow.requestLayoutSettle(2);
     }
 
@@ -193,9 +190,9 @@ public:
     /// currently visible.
     bool isRightAreaVisible() const
     {
-        const auto& panels = mWindow.dockPanels();
-        return panels[mMeshesPanelIdx].visible ||
-               panels[mMeshSettingsPanelIdx].visible;
+        const DockPanel* meshes   = mWindow.findDockPanel(MESHES_TITLE);
+        const DockPanel* settings = mWindow.findDockPanel(MESH_SETTINGS_TITLE);
+        return (meshes && meshes->visible) || (settings && settings->visible);
     }
 
     /**
@@ -498,7 +495,7 @@ private:
         toolbarPanel.windowFlags =
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
         toolbarPanel.drawCallback = [this]() { mToolbarPanel.draw(mViewer); };
-        mToolbarPanelIdx = mWindow.addDockPanel(std::move(toolbarPanel));
+        mWindow.addDockPanel(std::move(toolbarPanel));
 
         // Meshes list
         DockPanel meshesPanel;
@@ -508,7 +505,7 @@ private:
         meshesPanel.visible      = true;
         meshesPanel.closable     = true;
         meshesPanel.drawCallback = [this]() { mMeshListPanel.draw(); };
-        mMeshesPanelIdx          = mWindow.addDockPanel(std::move(meshesPanel));
+        mWindow.addDockPanel(std::move(meshesPanel));
 
         // Mesh Render Settings
         DockPanel meshSettingsPanel;
@@ -520,8 +517,7 @@ private:
         meshSettingsPanel.drawCallback = [this]() {
             mMeshRenderSettingsPanel.draw();
         };
-        mMeshSettingsPanelIdx =
-            mWindow.addDockPanel(std::move(meshSettingsPanel));
+        mWindow.addDockPanel(std::move(meshSettingsPanel));
 
         // Logger
         DockPanel loggerPanel;
@@ -531,7 +527,7 @@ private:
         loggerPanel.visible      = true;
         loggerPanel.closable     = true;
         loggerPanel.drawCallback = [this]() { mLoggerPanel.draw(); };
-        mLoggerPanelIdx          = mWindow.addDockPanel(std::move(loggerPanel));
+        mWindow.addDockPanel(std::move(loggerPanel));
 
         // Viewer Settings (floating / hidden by default, matching qt::MeshViewer)
         DockPanel viewerSettingsPanel;
@@ -547,8 +543,7 @@ private:
                 mWindow.update();
             }
         };
-        mViewerSettingsPanelIdx =
-            mWindow.addDockPanel(std::move(viewerSettingsPanel));
+        mWindow.addDockPanel(std::move(viewerSettingsPanel));
     }
 
     void setupMenuBar()
@@ -596,13 +591,14 @@ private:
                     ImGui::EndMenu();
                 }
 
-                auto& viewerSettingsPanel =
-                    mWindow.dockPanels()[mViewerSettingsPanelIdx];
-                if (ImGui::MenuItem(
-                        ICON_CI_SETTINGS_GEAR " Viewer Settings",
-                        nullptr,
-                        &viewerSettingsPanel.visible)) {
-                    mWindow.requestLayoutSettle(2);
+                if (DockPanel* viewerSettingsPanel =
+                        mWindow.findDockPanel(VIEWER_SETTINGS_TITLE)) {
+                    if (ImGui::MenuItem(
+                            ICON_CI_SETTINGS_GEAR " Viewer Settings",
+                            nullptr,
+                            &viewerSettingsPanel->visible)) {
+                        mWindow.requestLayoutSettle(2);
+                    }
                 }
 
                 ImGui::Separator();

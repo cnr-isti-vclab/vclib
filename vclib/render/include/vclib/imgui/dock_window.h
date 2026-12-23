@@ -183,6 +183,11 @@ public:
         return mApp.findDockPanel(title);
     }
 
+    const DockPanel* findDockPanel(const std::string& title) const
+    {
+        return mApp.findDockPanel(title);
+    }
+
     /**
      * @brief Draws toggle menu items for registered panels plus "Reset Layout".
      * Must be called inside an open `ImGui::BeginMenu()` block.

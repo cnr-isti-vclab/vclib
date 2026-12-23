@@ -218,6 +218,15 @@ public:
         return nullptr;
     }
 
+    const DockPanel* findDockPanel(const std::string& title) const
+    {
+        for (const auto& panel : mPanels) {
+            if (panel.title == title || panel.menuLabel == title)
+                return &panel;
+        }
+        return nullptr;
+    }
+
     /**
      * @brief Draws standard View menu items (toggle per panel + Reset Layout).
      * Must be called inside an open `ImGui::BeginMenu("View")` block.
