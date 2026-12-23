@@ -196,39 +196,21 @@ public:
 
     void draw(const DrawObjectSettings& settings = {}) override
     {
-        if (mMRS.isVisible()) {
-            const bool surface = mMRS.isSurface(MRI::Surface::VISIBLE);
+        if (!mMRS.isVisible())
+            return;
 
-            if (mMRS.isWireframe(MRI::Wireframe::VISIBLE)) {
-                if (mMRS.isPoints(MRI::Points::VISIBLE)) {
-                    glDisable(GL_LIGHTING);
-                    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-                    glDepthRange(0.0, 1.0);
-                    renderPass();
-                    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-                }
-                if (surface) {
-                    glDepthRange(0.01, 1.0);
-                    renderSurfacePass();
-                }
+        const bool wireframe = mMRS.isWireframe(MRI::Wireframe::VISIBLE);
 
-                glDisable(GL_LIGHTING);
-                glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-                glDepthRange(0.0, 1.0);
-                glDepthFunc(GL_LEQUAL);
-                renderPass();
-                glDepthFunc(GL_LESS);
-                glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-            }
-            else { // no wireframe
-                if (mMRS.isPoints(MRI::Points::VISIBLE)) {
-                    glDisable(GL_LIGHTING);
-                    renderPass();
-                }
-                if (surface)
-                    renderSurfacePass();
-            }
+        if (mMRS.isPoints(MRI::Points::VISIBLE))
+            drawPoints();
+        if (mMRS.isSurface(MRI::Surface::VISIBLE)) {
+            // with the wireframe, the surface is behind it and the points
+            glDepthRange(wireframe ? 0.01 : 0.0, 1.0);
+            drawSurface();
+            glDepthRange(0.0, 1.0);
         }
+        if (wireframe)
+            drawWireframe();
     }
 
     std::string& name() override { return MeshType::name(); }
@@ -236,20 +218,48 @@ public:
     const std::string& name() const override { return MeshType::name(); }
 
 private:
-    // Renders the mesh, lit if its surface has a shading.
-    void renderSurfacePass()
+    // Enables the arrays of the vertices: positions and, if needed, normals and
+    // colors.
+    void enableVertexArrays(bool normals, bool colors) const
     {
-        if (mMRS.isSurface(MRI::Surface::SHADING_NONE))
-            glDisable(GL_LIGHTING);
-        else
-            glEnable(GL_LIGHTING);
-        renderPass();
+        glEnableClientState(GL_VERTEX_ARRAY);
+        glVertexPointer(3, GL_FLOAT, 0, mMRD.vertexBufferData());
+        if (normals) {
+            glEnableClientState(GL_NORMAL_ARRAY);
+            glNormalPointer(GL_FLOAT, 0, mMRD.vertexNormalBufferData());
+        }
+        if (colors) {
+            glEnableClientState(GL_COLOR_ARRAY);
+            glColorPointer(
+                4, GL_UNSIGNED_BYTE, 0, mMRD.vertexColorBufferData());
+        }
     }
 
-    void renderPass()
+    void disableVertexArrays() const
     {
-        uint nv = mMRD.vertexCount();
-        uint nt = mMRD.triangleCount();
+        glDisableClientState(GL_COLOR_ARRAY);
+        glDisableClientState(GL_NORMAL_ARRAY);
+        glDisableClientState(GL_VERTEX_ARRAY);
+    }
+
+    void drawPoints() const
+    {
+        glDisable(GL_LIGHTING);
+        glPointSize(mMRS.pointWidth());
+
+        if (mMRS.isPoints(MRI::Points::COLOR_MESH))
+            glColor4fv(mMRD.meshColorBufferData());
+        else if (mMRS.isPoints(MRI::Points::COLOR_USER))
+            glColor4fv(mMRS.pointUserColorData());
+
+        enableVertexArrays(false, mMRS.isPoints(MRI::Points::COLOR_VERTEX));
+        glDrawArrays(GL_POINTS, 0, mMRD.vertexCount());
+        disableVertexArrays();
+    }
+
+    void drawSurface()
+    {
+        const uint nt = mMRD.triangleCount();
 
         const float*    positions       = mMRD.vertexBufferData();
         const uint32_t* triangles       = mMRD.triangleBufferData();
@@ -260,45 +270,23 @@ private:
         const float*    vertTexCoords   = mMRD.vertexTexCoordsBufferData();
         const float*    wedgTexCoords   = mMRD.wedgeTexCoordsBufferData();
 
-        if (mMRS.isPoints(MRI::Points::VISIBLE)) {
-            glEnableClientState(GL_VERTEX_ARRAY);
-            glVertexPointer(3, GL_FLOAT, 0, positions);
+        if (mMRS.isSurface(MRI::Surface::SHADING_NONE))
+            glDisable(GL_LIGHTING);
+        else
+            glEnable(GL_LIGHTING);
 
-            if (mMRS.isPoints(MRI::Points::COLOR_VERTEX)) {
-                glEnableClientState(GL_COLOR_ARRAY);
-                glColorPointer(4, GL_UNSIGNED_BYTE, 0, vertexColors);
-            }
-            else if (mMRS.isPoints(MRI::Points::COLOR_MESH)) {
-                glColor4fv(mMRD.meshColorBufferData());
-            }
-            else if (mMRS.isPoints(MRI::Points::COLOR_USER)) {
-                glColor4fv(mMRS.pointUserColorData());
-            }
+        const bool flat = mMRS.isSurface(MRI::Surface::SHADING_FLAT);
+        // the normal maps are not supported: drawn as the smooth shading
+        const bool smooth = mMRS.isSurface(MRI::Surface::SHADING_SMOOTH) ||
+                            mMRS.isSurface(MRI::Surface::SHADING_NORMAL_MAP);
 
-            glPointSize(mMRS.pointWidth());
-
-            glDrawArrays(GL_POINTS, 0, nv);
-
-            glDisableClientState(GL_COLOR_ARRAY);
-            glDisableClientState(GL_VERTEX_ARRAY);
-        }
-
-        if (mMRS.isSurface(MRI::Surface::VISIBLE)) {
-            const bool flat = mMRS.isSurface(MRI::Surface::SHADING_FLAT);
-            // the normal maps are not supported: drawn as the smooth shading
-            const bool smooth =
-                mMRS.isSurface(MRI::Surface::SHADING_SMOOTH) ||
-                mMRS.isSurface(MRI::Surface::SHADING_NORMAL_MAP);
-
-            // Old fashioned rendering, for the attributes that are not per
-            // vertex: sets the attributes of each triangle and of each of its
-            // vertices, with the normals that the shading needs (the mesh may
-            // not have the others). A single glBegin() for all the triangles is
-            // much faster than one for each of them.
-            auto drawTriangles = [&](uint   first,
-                                     uint   count,
-                                     auto&& setTriangle,
-                                     auto&& setVertex) {
+        // Old fashioned rendering, for the attributes that are not per
+        // vertex: sets the attributes of each triangle and of each of its
+        // vertices, with the normals that the shading needs (the mesh may
+        // not have the others). A single glBegin() for all the triangles is
+        // much faster than one for each of them.
+        auto drawTriangles =
+            [&](uint first, uint count, auto&& setTriangle, auto&& setVertex) {
                 glBegin(GL_TRIANGLES);
                 for (uint tid = first; tid < first + count; ++tid) {
                     setTriangle(tid);
@@ -314,97 +302,86 @@ private:
                 }
                 glEnd();
             };
-            auto nothing = [](uint) {};
+        auto nothing = [](uint) {};
 
-            // the colors of the vertices are interpolated also with the flat
-            // shading, whose normals are constant in each triangle
-            glShadeModel(GL_SMOOTH);
+        // the colors of the vertices are interpolated also with the flat
+        // shading, whose normals are constant in each triangle
+        glShadeModel(GL_SMOOTH);
 
-            if (mMRS.isSurface(MRI::Surface::COLOR_FACE)) {
+        if (mMRS.isSurface(MRI::Surface::COLOR_FACE)) {
+            drawTriangles(
+                0,
+                nt,
+                [&](uint tid) {
+                    glColor4ubv((const GLubyte*) (triangleColors + tid));
+                },
+                nothing);
+        }
+        else if (
+            mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX) ||
+            mMRS.isSurface(MRI::Surface::COLOR_WEDGE_TEX)) {
+            const float* texCoords =
+                mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX) ? vertTexCoords :
+                                                                 wedgTexCoords;
+
+            bindTextures();
+            glEnable(GL_TEXTURE_2D);
+            // the triangles are sorted by material
+            for (uint i = 0; i < mMRD.triangleChunksNumber(); ++i) {
+                const auto chunk = mMRD.triangleChunk(i);
+                bindMaterial(mMRD.materialIndex(mMRS, i));
                 drawTriangles(
-                    0,
-                    nt,
-                    [&](uint tid) {
-                        glColor4ubv((const GLubyte*) (triangleColors + tid));
-                    },
-                    nothing);
-            }
-            else if (
-                mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX) ||
-                mMRS.isSurface(MRI::Surface::COLOR_WEDGE_TEX)) {
-                const float* texCoords =
-                    mMRS.isSurface(MRI::Surface::COLOR_VERTEX_TEX) ?
-                        vertTexCoords :
-                        wedgTexCoords;
-
-                bindTextures();
-                glEnable(GL_TEXTURE_2D);
-                // the triangles are sorted by material
-                for (uint i = 0; i < mMRD.triangleChunksNumber(); ++i) {
-                    const auto chunk = mMRD.triangleChunk(i);
-                    bindMaterial(mMRD.materialIndex(mMRS, i));
-                    drawTriangles(
-                        chunk.startIndex,
-                        chunk.indexCount,
-                        nothing,
-                        [&](uint vid) { glTexCoord2fv(texCoords + vid * 2); });
-                }
-                glBindTexture(GL_TEXTURE_2D, 0);
-                glDisable(GL_TEXTURE_2D);
-            }
-            else {
-                const bool perVertex =
-                    mMRS.isSurface(MRI::Surface::COLOR_VERTEX);
-                if (mMRS.isSurface(MRI::Surface::COLOR_MESH))
-                    glColor4fv(mMRD.meshColorBufferData());
-                else if (mMRS.isSurface(MRI::Surface::COLOR_USER))
-                    glColor4ubv((const GLubyte*) mMRS.surfaceUserColorData());
-
-                if (flat) {
-                    drawTriangles(0, nt, nothing, [&](uint vid) {
-                        if (perVertex)
-                            glColor4ubv((const GLubyte*) (vertexColors + vid));
+                    chunk.startIndex, chunk.indexCount, nothing, [&](uint vid) {
+                        glTexCoord2fv(texCoords + vid * 2);
                     });
-                }
-                else {
-                    glEnableClientState(GL_VERTEX_ARRAY);
-                    glVertexPointer(3, GL_FLOAT, 0, positions);
-                    if (smooth) {
-                        glEnableClientState(GL_NORMAL_ARRAY);
-                        glNormalPointer(GL_FLOAT, 0, vertexNormals);
-                    }
-                    if (perVertex) {
-                        glEnableClientState(GL_COLOR_ARRAY);
-                        glColorPointer(4, GL_UNSIGNED_BYTE, 0, vertexColors);
-                    }
-
-                    glDrawElements(
-                        GL_TRIANGLES, nt * 3, GL_UNSIGNED_INT, triangles);
-
-                    glDisableClientState(GL_COLOR_ARRAY);
-                    glDisableClientState(GL_NORMAL_ARRAY);
-                    glDisableClientState(GL_VERTEX_ARRAY);
-                }
             }
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glDisable(GL_TEXTURE_2D);
         }
-
-        if (mMRS.isWireframe(MRI::Wireframe::VISIBLE)) {
-            glEnableClientState(GL_VERTEX_ARRAY);
-            glVertexPointer(3, GL_FLOAT, 0, positions);
-
-            glLineWidth(mMRS.wireframeWidth());
-
-            if (mMRS.isWireframe(MRI::Wireframe::COLOR_MESH)) {
+        else {
+            const bool perVertex = mMRS.isSurface(MRI::Surface::COLOR_VERTEX);
+            if (mMRS.isSurface(MRI::Surface::COLOR_MESH))
                 glColor4fv(mMRD.meshColorBufferData());
+            else if (mMRS.isSurface(MRI::Surface::COLOR_USER))
+                glColor4ubv((const GLubyte*) mMRS.surfaceUserColorData());
+
+            if (flat) {
+                drawTriangles(0, nt, nothing, [&](uint vid) {
+                    if (perVertex)
+                        glColor4ubv((const GLubyte*) (vertexColors + vid));
+                });
             }
             else {
-                glColor4fv(mMRS.wireframeUserColorData());
+                enableVertexArrays(smooth, perVertex);
+                glDrawElements(
+                    GL_TRIANGLES, nt * 3, GL_UNSIGNED_INT, triangles);
+                disableVertexArrays();
             }
-
-            glDrawElements(GL_TRIANGLES, nt * 3, GL_UNSIGNED_INT, triangles);
-
-            glDisableClientState(GL_VERTEX_ARRAY);
         }
+    }
+
+    void drawWireframe() const
+    {
+        glDisable(GL_LIGHTING);
+        glLineWidth(mMRS.wireframeWidth());
+
+        if (mMRS.isWireframe(MRI::Wireframe::COLOR_MESH))
+            glColor4fv(mMRD.meshColorBufferData());
+        else
+            glColor4fv(mMRS.wireframeUserColorData());
+
+        // also where the lines are at the depth of the points
+        glDepthFunc(GL_LEQUAL);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+        enableVertexArrays(false, false);
+        glDrawElements(
+            GL_TRIANGLES,
+            mMRD.triangleCount() * 3,
+            GL_UNSIGNED_INT,
+            mMRD.triangleBufferData());
+        disableVertexArrays();
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glDepthFunc(GL_LESS);
     }
 
     // Mesh construction and buffer updates can happen before a window is shown.

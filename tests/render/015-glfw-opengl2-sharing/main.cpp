@@ -341,6 +341,109 @@ int checkShadings(int& argc, char** argv)
     return 0;
 }
 
+// the colors of the points, lines and triangles drawn by a mesh, one for each
+// of them, read with the feedback mode of OpenGL
+struct DrawnColors
+{
+    std::vector<vcl::Point4f> points, lines, triangles;
+};
+
+DrawnColors drawnColors(vcl::DrawableMesh<vcl::TriMesh>& mesh)
+{
+    std::vector<GLfloat> buffer(1024);
+    glFeedbackBuffer(GLsizei(buffer.size()), GL_3D_COLOR, buffer.data());
+    glRenderMode(GL_FEEDBACK);
+    mesh.draw();
+    const GLint size = glRenderMode(GL_RENDER);
+
+    DrawnColors drawn;
+    // a token, then the position and the color of each vertex
+    for (GLint i = 0; i < size;) {
+        const auto token    = GLenum(buffer[i++]);
+        uint32_t   vertices = 2;
+        auto*      colors   = &drawn.lines;
+        if (token == GL_POINT_TOKEN) {
+            vertices = 1;
+            colors   = &drawn.points;
+        }
+        else if (token == GL_POLYGON_TOKEN) {
+            vertices = uint32_t(buffer[i++]);
+            colors   = &drawn.triangles;
+        }
+        colors->emplace_back(
+            buffer[i + 3], buffer[i + 4], buffer[i + 5], buffer[i + 6]);
+        i += vertices * 7;
+    }
+    return drawn;
+}
+
+// The points, the surface and the wireframe are drawn once, whichever of them
+// are visible, and the surface is lit only if it has a shading.
+int checkPrimitives(int& argc, char** argv)
+{
+    using MRI = vcl::MeshRenderInfo;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    // the light is behind the triangle: what is lit is black
+    const GLfloat black[] = {0, 0, 0, 1};
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, black);
+    glEnable(GL_LIGHT0);
+    glEnable(GL_COLOR_MATERIAL);
+
+    vcl::TriMesh triangle;
+    triangle.addVertex(vcl::Point3d(0, 0, 0));
+    triangle.addVertex(vcl::Point3d(0, 1, 0));
+    triangle.addVertex(vcl::Point3d(1, 0, 0));
+    triangle.addFace(0, 1, 2);
+    vcl::updateFaceNormals(triangle);
+    vcl::updateVertexNormalsFromFaceNormals(triangle);
+    vcl::DrawableMesh<vcl::TriMesh> mesh(triangle);
+
+    // each primitive has as many colors as expected, all black only if it is
+    // lit
+    auto check = [](const char*                      primitive,
+                    const std::vector<vcl::Point4f>& colors,
+                    std::size_t                      expectedCount,
+                    bool                             lit) {
+        bool ok = colors.size() == expectedCount;
+        for (const vcl::Point4f& c : colors)
+            ok &= (c.x() + c.y() + c.z() == 0) == lit;
+        if (!ok) {
+            std::cerr << "The " << primitive << " are not drawn once and "
+                      << (lit ? "lit" : "unlit") << '\n';
+        }
+        return ok;
+    };
+
+    bool ok = true;
+    for (unsigned visible = 1; visible < 8; ++visible) {
+        const bool points    = visible & 1;
+        const bool surface   = visible & 2;
+        const bool wireframe = visible & 4;
+        for (bool lit : {false, true}) {
+            auto settings = mesh.renderSettings();
+            settings.setPoints(MRI::Points::VISIBLE, points);
+            settings.setSurface(MRI::Surface::VISIBLE, surface);
+            settings.setWireframe(MRI::Wireframe::VISIBLE, wireframe);
+            settings.setPoints(MRI::Points::SHADING_NONE);
+            settings.setSurface(
+                lit ? MRI::Surface::SHADING_SMOOTH :
+                      MRI::Surface::SHADING_NONE);
+            settings.setWireframe(MRI::Wireframe::SHADING_NONE);
+            settings.setWireframeUserColor(vcl::Color::White);
+            mesh.setRenderSettings(settings);
+
+            const DrawnColors drawn = drawnColors(mesh);
+            ok &= check("points", drawn.points, points ? 3 : 0, false);
+            ok &= check("triangles", drawn.triangles, surface ? 1 : 0, lit);
+            ok &= check("lines", drawn.lines, wireframe ? 3 : 0, false);
+        }
+    }
+    return ok ? 0 : 1;
+}
+
 // A function that throws in the shared context leaves the previous context
 // current.
 int checkThrowingFunction(int& argc, char** argv)
@@ -438,6 +541,8 @@ int main(int argc, char** argv)
     if (int result = checkMaterialsWithoutTexture(argc, argv))
         return result;
     if (int result = checkShadings(argc, argv))
+        return result;
+    if (int result = checkPrimitives(argc, argv))
         return result;
     if (int result = checkThrowingFunction(argc, argv))
         return result;
