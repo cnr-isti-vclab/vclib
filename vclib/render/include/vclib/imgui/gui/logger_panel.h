@@ -45,10 +45,9 @@ class LoggerPanel : public vcl::Logger
     mutable std::deque<Entry> mEntries;
     mutable bool              mScrollToBottom = false;
 
-    size_t            mMaxEntries   = DEFAULT_MAX_ENTRIES;
-    std::atomic<uint> mProgressPerc = 0;
+    size_t            mMaxEntries = DEFAULT_MAX_ENTRIES;
     std::atomic<bool> mDebugEnabled {false};
-    bool              mAutoScroll   = true;
+    bool              mAutoScroll = true;
 
     std::function<void()> mOnUpdated;
 
@@ -131,7 +130,6 @@ public:
     void setPercentage(uint newPerc) override
     {
         vcl::Logger::setPercentage(newPerc);
-        mProgressPerc.store(percentage());
         notifyUpdated();
     }
 
@@ -153,8 +151,7 @@ public:
             enableDebugLogging(debugEnabled);
         }
 
-        const float progress =
-            static_cast<float>(mProgressPerc.load()) / 100.0f;
+        const float progress = static_cast<float>(percentage()) / 100.0f;
         if (progress > 0.0f && progress < 1.0f) {
             ImGui::SameLine();
             ImGui::ProgressBar(progress, ImVec2(-1.0f, 0.0f));
