@@ -507,6 +507,67 @@ int checkWireframe(int& argc, char** argv)
     return ok ? 0 : 1;
 }
 
+// The edges of a mesh are drawn with each color, and lit only with a shading.
+int checkEdges(int& argc, char** argv)
+{
+    using enum vcl::MeshRenderInfo::Edges;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    // the light is behind the edges: what is lit is black
+    const GLfloat black[] = {0, 0, 0, 1};
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, black);
+    glEnable(GL_LIGHT0);
+    glEnable(GL_COLOR_MATERIAL);
+
+    vcl::EdgeMesh edges;
+    edges.enableVertexColor();
+    edges.enableEdgeColor();
+    edges.enableEdgeNormal();
+    edges.addVertices(
+        vcl::Point3d(0, 0, 0), vcl::Point3d(.5, 0, 0), vcl::Point3d(.5, .5, 0));
+    edges.addEdge(0, 1);
+    edges.addEdge(1, 2);
+    edges.color() = vcl::Color::Magenta;
+    for (auto v : edges.vertices()) {
+        v.color()  = vcl::Color::Green;
+        v.normal() = vcl::Point3d(0, 0, -1);
+    }
+    for (auto e : edges.edges()) {
+        e.color()  = vcl::Color::Blue;
+        e.normal() = vcl::Point3d(0, 0, -1);
+    }
+    vcl::DrawableMesh<vcl::EdgeMesh> mesh(edges);
+
+    bool ok    = true;
+    auto check = [&](auto shading, auto color, const vcl::Color& expected) {
+        auto settings = mesh.renderSettings();
+        settings.setPoints(vcl::MeshRenderInfo::Points::VISIBLE, false);
+        ok &= settings.setEdges(VISIBLE);
+        ok &= settings.setEdges(shading);
+        ok &= settings.setEdges(color);
+        settings.setEdgesUserColor(vcl::Color::Red);
+        mesh.setRenderSettings(settings);
+
+        const auto         lines = drawnColors(mesh).lines;
+        const vcl::Point4f c(
+            expected.redF(), expected.greenF(), expected.blueF(), 1);
+        if (lines.size() != 2 || lines[0] != c || lines[1] != c) {
+            std::cerr << "Wrong edges with the shading " << int(shading)
+                      << " and the color " << int(color) << '\n';
+            ok = false;
+        }
+    };
+    check(SHADING_NONE, COLOR_USER, vcl::Color::Red);
+    check(SHADING_NONE, COLOR_MESH, vcl::Color::Magenta);
+    check(SHADING_NONE, COLOR_VERTEX, vcl::Color::Green);
+    check(SHADING_NONE, COLOR_EDGE, vcl::Color::Blue);
+    check(SHADING_SMOOTH, COLOR_USER, vcl::Color::Black);
+    check(SHADING_FLAT, COLOR_VERTEX, vcl::Color::Black);
+    return ok ? 0 : 1;
+}
+
 // Drawing a mesh does not change the OpenGL settings, used by what is drawn
 // next (e.g. the width of the lines of the trackball).
 int checkRestoredSettings(int& argc, char** argv)
@@ -815,6 +876,8 @@ int main(int argc, char** argv)
     if (int result = checkPrimitives(argc, argv))
         return result;
     if (int result = checkWireframe(argc, argv))
+        return result;
+    if (int result = checkEdges(argc, argv))
         return result;
     if (int result = checkRestoredSettings(argc, argv))
         return result;

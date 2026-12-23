@@ -201,13 +201,15 @@ public:
             return;
 
         const bool wireframe = mMRS.isWireframe(MRI::Wireframe::VISIBLE);
+        const bool edges     = mMRS.isEdges(MRI::Edges::VISIBLE);
         const bool points    = mMRS.isPoints(MRI::Points::VISIBLE);
 
-        // the wireframe and the points are at the depth of the surface, that is
+        // the lines and the points are at the depth of the surface, that is
         // moved back to not hide them: the more, the wider they are
         const float width = std::max(
-            wireframe ? mMRS.wireframeWidth() : 0.0f,
-            points ? mMRS.pointWidth() : 0.0f);
+            {wireframe ? mMRS.wireframeWidth() : 0.0f,
+             edges ? mMRS.edgesWidth() : 0.0f,
+             points ? mMRS.pointWidth() : 0.0f});
 
         // the settings changed here are restored after drawing
         glPushAttrib(
@@ -224,6 +226,8 @@ public:
             drawSurface();
         if (wireframe)
             drawWireframe();
+        if (edges)
+            drawEdges();
         if (points)
             drawPoints();
 
@@ -403,6 +407,55 @@ private:
             GL_UNSIGNED_INT,
             mMRD.wireframeBufferData());
         disableVertexArrays();
+    }
+
+    void drawEdges() const
+    {
+        const bool smooth    = mMRS.isEdges(MRI::Edges::SHADING_SMOOTH);
+        const bool flat      = mMRS.isEdges(MRI::Edges::SHADING_FLAT);
+        const bool perVertex = mMRS.isEdges(MRI::Edges::COLOR_VERTEX);
+        const bool perEdge   = mMRS.isEdges(MRI::Edges::COLOR_EDGE);
+
+        const uint32_t* edges = mMRD.edgeBufferData();
+
+        setLighting(smooth || flat);
+        glLineWidth(mMRS.edgesWidth());
+
+        if (mMRS.isEdges(MRI::Edges::COLOR_MESH))
+            glColor4fv(mMRD.meshColorBufferData());
+        else if (mMRS.isEdges(MRI::Edges::COLOR_USER))
+            glColor4ubv((const GLubyte*) mMRS.edgesUserColorData());
+
+        if (flat || perEdge) {
+            // the arrays of OpenGL have only values of the vertices
+            const float*    positions     = mMRD.vertexBufferData();
+            const float*    vertexNormals = mMRD.vertexNormalBufferData();
+            const uint32_t* vertexColors  = mMRD.vertexColorBufferData();
+            const float*    edgeNormals   = mMRD.edgeNormalBufferData();
+            const uint32_t* edgeColors    = mMRD.edgeColorBufferData();
+
+            glBegin(GL_LINES);
+            for (uint i = 0; i < mMRD.edgeBufferSize(); ++i) {
+                const uint eid = i / 2;
+                const uint vid = edges[i];
+                if (flat)
+                    glNormal3fv(edgeNormals + eid * 3);
+                else if (smooth)
+                    glNormal3fv(vertexNormals + vid * 3);
+                if (perEdge)
+                    glColor4ubv((const GLubyte*) (edgeColors + eid));
+                else if (perVertex)
+                    glColor4ubv((const GLubyte*) (vertexColors + vid));
+                glVertex3fv(positions + vid * 3);
+            }
+            glEnd();
+        }
+        else {
+            enableVertexArrays(smooth, perVertex);
+            glDrawElements(
+                GL_LINES, mMRD.edgeBufferSize(), GL_UNSIGNED_INT, edges);
+            disableVertexArrays();
+        }
     }
 
     // Mesh construction and buffer updates can happen before a window is shown.
