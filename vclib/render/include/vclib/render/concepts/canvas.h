@@ -131,6 +131,8 @@ namespace vcl {
  * specified filename.
  * - `onScreenshot(vcl::Image& image, uint multiplier = 1) -> bool`:
  * Called when a Drawer object asks for a screenshot of the canvas in memory.
+ * The canvas may write `image` after the function returns (both the bgfx and
+ * the opengl2 canvases do), therefore the caller must keep it alive until then.
  *
  * With the bgfx backend, the class must also have:
  * - `frameBuffer() -> bgfx::FrameBufferHandle`: Returns the frame buffer of

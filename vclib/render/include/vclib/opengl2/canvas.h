@@ -124,9 +124,13 @@ public:
     /**
      * @brief Request a screenshot of the canvas in memory.
      *
-     * The screenshot will be populated asynchronously during the next paint.
+     * The screenshot will be populated asynchronously during the next paint:
+     * @p image is not yet written when this function returns.
      *
-     * @param[in] image: The image where the screenshot will be saved.
+     * @param[out] image: The image where the screenshot will be saved. The
+     * canvas keeps a reference to it, therefore it must stay alive until it has
+     * been written or the canvas has been closed (e.g. do not pass a local
+     * variable of a function that returns before the next paint).
      * @param[in] multiplier: The multiplier applied to the canvas image
      * (currently ignored on OpenGL2).
      * @return true if the screenshot is requested, false otherwise.
