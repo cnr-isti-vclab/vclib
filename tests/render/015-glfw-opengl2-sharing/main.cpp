@@ -460,8 +460,9 @@ int checkPrimitives(int& argc, char** argv)
     return ok ? 0 : 1;
 }
 
-// The wireframe has the edges of the polygons, and not the ones of the triangles
-// that their surface is made of.
+// The wireframe has the edges of the polygons, and not the ones of the
+// triangles that their surface is made of; it can have the colors of the
+// vertices.
 int checkWireframe(int& argc, char** argv)
 {
     using MRI = vcl::MeshRenderInfo;
@@ -475,18 +476,33 @@ int checkWireframe(int& argc, char** argv)
         {.5, .5, 0},
         {0,  .5, 0}
     });
+    mesh.enableVertexColor();
+    for (auto v : mesh.vertices())
+        v.color() = vcl::Color::Green;
+    mesh.updateBuffers();
 
     auto settings = mesh.renderSettings();
     settings.setSurface(MRI::Surface::VISIBLE, false);
     settings.setWireframe(MRI::Wireframe::VISIBLE);
+    settings.setWireframe(MRI::Wireframe::SHADING_NONE);
+    settings.setWireframe(MRI::Wireframe::COLOR_VERTEX);
     mesh.setRenderSettings(settings);
 
-    const std::size_t lines = drawnColors(mesh).lines.size();
-    if (lines != 4) {
-        std::cerr << "The wireframe of a quad has " << lines << " lines\n";
-        return 1;
+    bool              ok    = true;
+    const DrawnColors drawn = drawnColors(mesh);
+    if (drawn.lines.size() != 4) {
+        std::cerr << "The wireframe of a quad has " << drawn.lines.size()
+                  << " lines\n";
+        ok = false;
     }
-    return 0;
+    const auto isGreen = [](const vcl::Point4f& c) {
+        return c == vcl::Point4f(0, 1, 0, 1);
+    };
+    if (!std::ranges::all_of(drawn.lines, isGreen)) {
+        std::cerr << "The wireframe does not have the colors of the vertices\n";
+        ok = false;
+    }
+    return ok ? 0 : 1;
 }
 
 // The points and the wireframe are not hidden by the surface they lie on, that

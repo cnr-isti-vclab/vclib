@@ -391,7 +391,7 @@ private:
         else
             glColor4fv(mMRS.wireframeUserColorData());
 
-        enableVertexArrays(lit, false);
+        enableVertexArrays(lit, mMRS.isWireframe(MRI::Wireframe::COLOR_VERTEX));
         glDrawElements(
             GL_LINES,
             mMRD.wireframeBufferSize(),
