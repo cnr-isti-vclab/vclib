@@ -17,6 +17,7 @@
 
 #include <imgui/imgui_internal.h>
 
+#include <cstdio>
 #include <iostream>
 
 using Window = vcl::RenderApp<
@@ -57,6 +58,25 @@ bool testScreenshot()
     return true;
 }
 
+// runs the viewer until its fifth frame, calls check there and closes it
+void runViewer(
+    vcl::glfw::Application& app,
+    vcl::imgui::MeshViewer& viewer,
+    auto&&                  check)
+{
+    unsigned frames = 0;
+    viewer.dockWindow().setStatusBarCallback([&] {
+        if (++frames != 5)
+            return;
+        check();
+        glfwSetWindowShouldClose(
+            static_cast<GLFWwindow*>(
+                ImGui::GetMainViewport()->PlatformHandle),
+            GLFW_TRUE);
+    });
+    app.exec();
+}
+
 bool testMeshViewerLayout(
     vcl::glfw::Application&               app,
     vcl::imgui::MeshViewer::LayoutPreset preset)
@@ -86,11 +106,9 @@ bool testMeshViewerLayout(
         return false;
     }
 
-    unsigned frames = 0;
-    bool     docked = true;
-    viewer.dockWindow().setStatusBarCallback([&] {
-        if (++frames != 5)
-            return;
+    bool docked = false;
+    runViewer(app, viewer, [&] {
+        docked = true;
         for (const std::string& title :
              {std::string("Left"),
               std::string("Right"),
@@ -103,19 +121,57 @@ bool testMeshViewerLayout(
                 docked = false;
             }
         }
-        glfwSetWindowShouldClose(
-            static_cast<GLFWwindow*>(
-                ImGui::GetMainViewport()->PlatformHandle),
-            GLFW_TRUE);
     });
-    app.exec();
-    return docked && frames >= 5;
+    return docked;
+}
+
+bool testSavedLayout(vcl::glfw::Application& app)
+{
+    using Preset = vcl::imgui::MeshViewer::LayoutPreset;
+
+    const char* ini = "018_layout.ini";
+    std::remove(ini);
+
+    struct Run
+    {
+        Preset preset;
+        bool   reset;
+        bool   loggerOnRight; // expected
+    };
+
+    for (const Run& run :
+         {Run {Preset::VSCODE, false, false}, // saves its layout
+          Run {Preset::QT_LIKE, false, false},
+          Run {Preset::QT_LIKE, true, true}}) {
+        vcl::imgui::MeshViewer viewer;
+        viewer.dockWindow().setIniFilename(ini);
+        viewer.setLayoutPreset(run.preset);
+        if (run.reset)
+            viewer.resetLayout();
+
+        bool ok = false;
+        runViewer(app, viewer, [&] {
+            // the logger is below the viewport in VSCODE, beside it in QT_LIKE
+            const auto* logger   = ImGui::FindWindowByName("###Logger");
+            const auto* viewport = ImGui::FindWindowByName("###Viewport");
+            ok = logger && viewport &&
+                 (logger->Pos.x > viewport->Pos.x) == run.loggerOnRight;
+        });
+        if (!ok) {
+            std::cerr << "Unexpected layout with preset " << int(run.preset)
+                      << (run.reset ? " and reset" : "") << "\n";
+            return false;
+        }
+    }
+    std::remove(ini);
+    return true;
 }
 
 /**
  * @brief Test that the ImGuiDockDrawer draws its UI only in the ImGui frames,
- * not when the canvas draws the scene content (e.g. for a screenshot), and that
- * the layouts of the MeshViewer dock the panels and viewports added to it.
+ * not when the canvas draws the scene content (e.g. for a screenshot), that the
+ * layouts of the MeshViewer dock the panels and viewports added to it, and that
+ * a saved layout wins over the preset selected at startup.
  */
 int main(int argc, char** argv)
 {
@@ -128,7 +184,7 @@ int main(int argc, char** argv)
     using Preset = vcl::imgui::MeshViewer::LayoutPreset;
 
     if (!testScreenshot() || !testMeshViewerLayout(app, Preset::VSCODE) ||
-        !testMeshViewerLayout(app, Preset::QT_LIKE))
+        !testMeshViewerLayout(app, Preset::QT_LIKE) || !testSavedLayout(app))
         return 1;
     return 0;
 }

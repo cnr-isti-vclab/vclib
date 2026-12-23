@@ -153,13 +153,16 @@ public:
     LoggerPanel& logger() { return mLoggerPanel; }
 
     /**
-     * @brief Selects a built-in default layout preset and resets the layout.
+     * @brief Selects a built-in default layout preset.
+     *
+     * The default layout is used when there is no saved one: a layout saved by
+     * a previous run wins over the preset. Call resetLayout() to apply the
+     * preset in any case (e.g. to switch preset while the viewer is running).
      */
     void setLayoutPreset(LayoutPreset preset)
     {
         mLayoutPreset = preset;
         applyPresetLayoutBuilder();
-        mWindow.resetLayout();
     }
 
     /// Returns the currently selected default `LayoutPreset`.
