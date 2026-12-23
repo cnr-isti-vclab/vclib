@@ -164,15 +164,15 @@ inline Tokenizer readAndTokenizeNextNonEmptyLineNoThrow(
  * @brief Reads and returns the next non-empty, non-comment line from a txt
  * stream, tokenized with the given separator.
  *
- * Comment lines are those starting with the specified comment prefix. This
- * function skips both empty lines and comment lines.
+ * A comment starts with the specified comment prefix, anywhere in the line, and
+ * ends with the line. This function skips both empty lines and lines with only
+ * a comment, and removes the comment at the end of the returned line.
  *
  * @throws MalformedFileException if the stream ends before a non-empty,
  * non-comment line is found.
  *
  * @param[in] file: the stream to read from.
- * @param[in] commentPrefix: the string that identifies a comment line when it
- * appears at the beginning of the line (default: "#").
+ * @param[in] commentPrefix: the string that starts a comment (default: "#").
  * @param[in] separators: the separators to use for tokenization.
  * @return the next non-empty, non-comment line read from the stream, tokenized
  * with the given separator.
@@ -187,11 +187,7 @@ inline Tokenizer readAndTokenizeNextNonCommentLine(
 
     do {
         line = readNextNonEmptyLine(file);
-        // Skip comment lines (lines starting with commentPrefix)
-        if (!line.empty() && line.size() >= commentPrefix.size() &&
-            line.substr(0, commentPrefix.size()) == commentPrefix) {
-            continue;
-        }
+        line      = line.substr(0, line.find(commentPrefix));
         tokenizer = Tokenizer(line, separators);
     } while (tokenizer.begin() == tokenizer.end());
 
@@ -202,12 +198,12 @@ inline Tokenizer readAndTokenizeNextNonCommentLine(
  * @brief Reads and returns the next non-empty, non-comment line from a txt
  * stream, tokenized with the given separator.
  *
- * Comment lines are those starting with the specified comment prefix. This
- * function skips both empty lines and comment lines.
+ * A comment starts with the specified comment prefix, anywhere in the line, and
+ * ends with the line. This function skips both empty lines and lines with only
+ * a comment, and removes the comment at the end of the returned line.
  *
  * @param[in] file: the stream to read from.
- * @param[in] commentPrefix: the string that identifies a comment line when it
- * appears at the beginning of the line (default: "#").
+ * @param[in] commentPrefix: the string that starts a comment (default: "#").
  * @param[in] separators: the separators to use for tokenization.
  * @return the next non-empty, non-comment line read from the stream, tokenized
  * with the given separator. If the stream ends before a non-empty, non-comment
@@ -223,11 +219,7 @@ inline Tokenizer readAndTokenizeNextNonCommentLineNoThrow(
 
     do {
         line = readNextNonEmptyLineNoThrow(file);
-        // Skip comment lines (lines starting with commentPrefix)
-        if (file && !line.empty() && line.size() >= commentPrefix.size() &&
-            line.substr(0, commentPrefix.size()) == commentPrefix) {
-            continue;
-        }
+        line      = line.substr(0, line.find(commentPrefix));
         tokenizer = Tokenizer(line, separators);
     } while (file && tokenizer.begin() == tokenizer.end());
 
