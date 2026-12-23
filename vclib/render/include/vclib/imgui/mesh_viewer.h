@@ -140,10 +140,8 @@ public:
     const DockWindowT<WindowManagerT>& dockWindow() const { return mWindow; }
 
     /**
-     * @brief Returns the embedded 3D ViewerWidget.
+     * @brief Returns a const reference to the embedded 3D ViewerWidget.
      */
-    ViewerWidget& viewer() { return mViewer; }
-
     const ViewerWidget& viewer() const { return mViewer; }
 
     /**
@@ -239,6 +237,27 @@ public:
     const vcl::DrawableObjectVector& drawableObjects() const
     {
         return *mDrawableObjectVector;
+    }
+
+    /**
+     * @brief Replaces the shared `DrawableObjectVector` displayed by the
+     * viewer and rebinds all panels and editors to it.
+     *
+     * Passing a null pointer binds a fresh empty `DrawableObjectVector` so
+     * scene queries remain valid.
+     *
+     * @param[in] v: Shared drawable object vector to bind.
+     */
+    void setDrawableObjectVector(
+        const std::shared_ptr<vcl::DrawableObjectVector>& v)
+    {
+        mDrawableObjectVector =
+            v ? v : std::make_shared<vcl::DrawableObjectVector>();
+        mViewer.setDrawableObjectVector(mDrawableObjectVector);
+        mMeshListPanel.setDrawableObjectVector(mDrawableObjectVector);
+        mMeshRenderSettingsPanel.setDrawableObjectVector(mDrawableObjectVector);
+        mViewer.refreshEditors();
+        updateGUI();
     }
 
     /**
@@ -448,6 +467,13 @@ public:
      * @param[in] angleRad: Rotation angle in radians.
      */
     void trackballRoll(float angleRad) { mViewer.trackballRoll(angleRad); }
+
+protected:
+    /**
+     * @brief Returns a mutable reference to the embedded 3D ViewerWidget for
+     * subclasses.
+     */
+    ViewerWidget& viewer() { return mViewer; }
 
 private:
     void setupIniPersistence()
