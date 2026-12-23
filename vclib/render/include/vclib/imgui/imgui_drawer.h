@@ -265,6 +265,8 @@ public:
 protected:
     bool isWindowMinimized() const { return derived()->isMinimized(); }
 
+    ImGuiContext* imguiContext() const { return mContext; }
+
 private:
     bool wantCapture(bool mouse = true)
     {
