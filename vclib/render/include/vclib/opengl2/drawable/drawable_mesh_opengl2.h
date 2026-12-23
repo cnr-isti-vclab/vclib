@@ -33,6 +33,7 @@
 #include <GL/gl.h>
 #endif
 
+#include <algorithm>
 #include <iostream>
 
 namespace vcl {
@@ -200,17 +201,28 @@ public:
             return;
 
         const bool wireframe = mMRS.isWireframe(MRI::Wireframe::VISIBLE);
+        const bool points    = mMRS.isPoints(MRI::Points::VISIBLE);
 
-        if (mMRS.isPoints(MRI::Points::VISIBLE))
-            drawPoints();
+        // the wireframe and the points are at the depth of the surface, that is
+        // moved back to not hide them: the more, the wider they are
+        const float width = std::max(
+            wireframe ? mMRS.wireframeWidth() : 0.0f,
+            points ? mMRS.pointWidth() : 0.0f);
+
+        glDepthFunc(GL_LEQUAL);
         if (mMRS.isSurface(MRI::Surface::VISIBLE)) {
-            // with the wireframe, the surface is behind it and the points
-            glDepthRange(wireframe ? 0.01 : 0.0, 1.0);
+            if (width > 0) {
+                glEnable(GL_POLYGON_OFFSET_FILL);
+                glPolygonOffset(width, 1.0f);
+            }
             drawSurface();
-            glDepthRange(0.0, 1.0);
+            glDisable(GL_POLYGON_OFFSET_FILL);
         }
         if (wireframe)
             drawWireframe();
+        if (points)
+            drawPoints();
+        glDepthFunc(GL_LESS);
     }
 
     std::string& name() override { return MeshType::name(); }
@@ -379,8 +391,6 @@ private:
         else
             glColor4fv(mMRS.wireframeUserColorData());
 
-        // also where the lines are at the depth of the points
-        glDepthFunc(GL_LEQUAL);
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         enableVertexArrays(lit, false);
         glDrawElements(
@@ -390,7 +400,6 @@ private:
             mMRD.triangleBufferData());
         disableVertexArrays();
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-        glDepthFunc(GL_LESS);
     }
 
     // Mesh construction and buffer updates can happen before a window is shown.

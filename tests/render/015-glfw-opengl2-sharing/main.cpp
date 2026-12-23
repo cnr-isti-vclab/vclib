@@ -20,6 +20,8 @@
 
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -341,6 +343,21 @@ int checkShadings(int& argc, char** argv)
     return 0;
 }
 
+vcl::DrawableMesh<vcl::TriMesh> triangleMesh(
+    const vcl::Point3d& p0,
+    const vcl::Point3d& p1,
+    const vcl::Point3d& p2)
+{
+    vcl::TriMesh mesh;
+    mesh.addVertex(p0);
+    mesh.addVertex(p1);
+    mesh.addVertex(p2);
+    mesh.addFace(0, 1, 2);
+    vcl::updateFaceNormals(mesh);
+    vcl::updateVertexNormalsFromFaceNormals(mesh);
+    return vcl::DrawableMesh<vcl::TriMesh>(mesh);
+}
+
 // the colors of the points, lines and triangles drawn by a mesh, one for each
 // of them, read with the feedback mode of OpenGL
 struct DrawnColors
@@ -392,14 +409,7 @@ int checkPrimitives(int& argc, char** argv)
     glEnable(GL_LIGHT0);
     glEnable(GL_COLOR_MATERIAL);
 
-    vcl::TriMesh triangle;
-    triangle.addVertex(vcl::Point3d(0, 0, 0));
-    triangle.addVertex(vcl::Point3d(0, 1, 0));
-    triangle.addVertex(vcl::Point3d(1, 0, 0));
-    triangle.addFace(0, 1, 2);
-    vcl::updateFaceNormals(triangle);
-    vcl::updateVertexNormalsFromFaceNormals(triangle);
-    vcl::DrawableMesh<vcl::TriMesh> mesh(triangle);
+    auto mesh = triangleMesh({0, 0, 0}, {0, 1, 0}, {1, 0, 0});
 
     // each primitive has as many colors as expected, all black only if it is
     // lit
@@ -443,6 +453,91 @@ int checkPrimitives(int& argc, char** argv)
             ok &= check("triangles", drawn.triangles, surface ? 1 : 0, lit);
             ok &= check("lines", drawn.lines, wireframe ? 3 : 0, lit);
         }
+    }
+    return ok ? 0 : 1;
+}
+
+// The points and the wireframe are not hidden by the surface they lie on, that
+// is moved back only as much as needed.
+int checkDepths(int& argc, char** argv)
+{
+    using MRI = vcl::MeshRenderInfo;
+
+    vcl::glfw::Application app(argc, argv);
+    Viewer                 viewer("Depths", 200, 150);
+    viewer.show();
+    glfwPollEvents();
+    glfwMakeContextCurrent(viewer.glfwWindow());
+    int width = 0, height = 0;
+    glfwGetFramebufferSize(viewer.glfwWindow(), &width, &height);
+    glViewport(0, 0, width, height);
+    glEnable(GL_DEPTH_TEST);
+
+    struct Frame
+    {
+        std::ptrdiff_t points, lines; // number of pixels
+        float          depth;         // of the center
+    };
+
+    auto draw = [&](auto& mesh, bool points, bool surface, bool wireframe) {
+        const vcl::Color pointColor = vcl::Color::Yellow;
+        const vcl::Color lineColor  = vcl::Color::Red;
+
+        auto settings = mesh.renderSettings();
+        settings.setPoints(MRI::Points::VISIBLE, points);
+        settings.setPoints(MRI::Points::SHADING_NONE);
+        settings.setPointsUserColor(pointColor);
+        settings.setPointsWidth(10);
+        settings.setSurface(MRI::Surface::VISIBLE, surface);
+        settings.setWireframe(MRI::Wireframe::VISIBLE, wireframe);
+        settings.setWireframe(MRI::Wireframe::SHADING_NONE);
+        settings.setWireframeUserColor(lineColor);
+        mesh.setRenderSettings(settings);
+
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        mesh.draw();
+
+        std::vector<uint32_t> pixels(width * height);
+        glReadPixels(
+            0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        Frame frame;
+        frame.points = std::ranges::count(pixels, pointColor.abgr());
+        frame.lines  = std::ranges::count(pixels, lineColor.abgr());
+        glReadPixels(
+            width / 2,
+            height / 2,
+            1,
+            1,
+            GL_DEPTH_COMPONENT,
+            GL_FLOAT,
+            &frame.depth);
+        return frame;
+    };
+
+    bool ok = true;
+
+    // the depth changes along the triangle
+    auto tilted = triangleMesh({-.5, -.5, -.5}, {.5, -.5, .5}, {0, .5, 0});
+    const auto points = draw(tilted, true, false, false).points;
+    const auto lines  = draw(tilted, false, false, true).lines;
+    if (points == 0 || lines == 0) {
+        std::cerr << "The points or the wireframe are not drawn\n";
+        ok = false;
+    }
+    if (draw(tilted, true, true, false).points != points) {
+        std::cerr << "The surface hides its points\n";
+        ok = false;
+    }
+    if (draw(tilted, false, true, true).lines != lines) {
+        std::cerr << "The surface hides its wireframe\n";
+        ok = false;
+    }
+
+    auto        flat  = triangleMesh({-.5, -.5, 0}, {.5, -.5, 0}, {0, .5, 0});
+    const float depth = draw(flat, false, true, false).depth;
+    if (std::abs(draw(flat, true, true, true).depth - depth) > 1e-5f) {
+        std::cerr << "The surface is moved back more than needed\n";
+        ok = false;
     }
     return ok ? 0 : 1;
 }
@@ -546,6 +641,8 @@ int main(int argc, char** argv)
     if (int result = checkShadings(argc, argv))
         return result;
     if (int result = checkPrimitives(argc, argv))
+        return result;
+    if (int result = checkDepths(argc, argv))
         return result;
     if (int result = checkThrowingFunction(argc, argv))
         return result;
