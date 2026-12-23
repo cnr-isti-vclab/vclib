@@ -408,7 +408,8 @@ public:
 
         mDockSpaceId = ImGui::GetID(mDockSpaceName.c_str());
 
-        if (!mLayoutInitialized || mResetLayoutRequested) {
+        if ((!mLayoutInitialized || mResetLayoutRequested) &&
+            dockSize.x > 1.0f && dockSize.y > 1.0f) {
             const ImGuiDockNode* existingNode =
                 ImGui::DockBuilderGetNode(mDockSpaceId);
             const bool hasSavedLayout =
