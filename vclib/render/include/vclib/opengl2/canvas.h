@@ -79,6 +79,13 @@ public:
 
     uint viewId() const { return 0; }
 
+    /**
+     * @brief Returns the OpenGL color texture ID when rendering into an
+     * offscreen framebuffer (`OWNS_FRAME == false`), or 0 for standalone
+     * surfaces.
+     *
+     * @return The OpenGL 2D texture name, or 0 if not applicable/not created.
+     */
     uint colorTexture() const
     {
         if constexpr (!DerivedRenderApp::OWNS_FRAME) {
@@ -173,6 +180,8 @@ public:
         int   prevFbo         = 0;
         GLint prevViewport[4] = {0, 0, 0, 0};
         if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            // Save the host's FBO and viewport (QOpenGLWidget uses a non-zero
+            // default FBO) before redirecting rendering to the offscreen FBO.
             if (!mOffscreenFb.ensureCreated(mSize.x(), mSize.y()))
                 return;
             glGetIntegerv(GL_VIEWPORT, prevViewport);
@@ -197,6 +206,8 @@ public:
         DerivedRenderApp::CNV::postDraw(derived());
 
         if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            // Restore host FBO and viewport so subsequent ImGui rendering
+            // targets the host surface.
             detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
             glViewport(
                 prevViewport[0],
@@ -205,14 +216,18 @@ public:
                 prevViewport[3]);
         }
         else {
+            // Notify drawers (e.g. ImGuiDockDrawer) that the frame completed.
             DerivedRenderApp::CNV::postFrame(derived(), 0);
             onPostFrame(0);
         }
     }
 
     /**
-     * @brief Called after a backend frame has been submitted (no-op for
-     * OpenGL2, where readbacks are synchronous).
+     * @brief Called after a backend frame has been submitted.
+     *
+     * No-op for OpenGL2 because depth and screenshot readbacks are synchronous.
+     *
+     * @param[in] frame: Frame counter forwarded by the host (unused).
      */
     void onPostFrame(uint /*frame*/) {}
 

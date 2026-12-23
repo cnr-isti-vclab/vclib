@@ -89,6 +89,15 @@ public:
 
     bgfx::FrameBufferHandle frameBuffer() const { return mFbh; }
 
+    /**
+     * @brief Returns the color attachment texture of the canvas framebuffer.
+     *
+     * When the canvas renders into an offscreen framebuffer (e.g. embedded
+     * inside an ImGui viewport), returns attachment 0. Returns an invalid
+     * handle when drawing to the default backbuffer.
+     *
+     * @return The color attachment texture handle, or `BGFX_INVALID_HANDLE`.
+     */
     bgfx::TextureHandle colorTexture() const
     {
         return bgfx::isValid(mFbh) ? bgfx::getTexture(mFbh, 0) :
@@ -193,6 +202,7 @@ public:
      */
     void onResize(uint width, uint height)
     {
+        // Skip redundant offscreen FB recreation when size is unchanged.
         if (!mSurfaceSuspended && !mWinId && bgfx::isValid(mFbh) &&
             mSize.x() == width && mSize.y() == height) {
             return;
@@ -261,6 +271,8 @@ public:
         DerivedRenderApp::CNV::postDraw(derived());
 
         if constexpr (DerivedRenderApp::OWNS_FRAME) {
+            // Standalone surface: submit the bgfx frame, then notify drawers
+            // (e.g. ImGuiDockDrawer) and advance this canvas's readbacks.
             mCurrFrame = bgfx::frame();
             DerivedRenderApp::CNV::postFrame(derived(), mCurrFrame);
 
@@ -272,6 +284,8 @@ public:
             onPostFrame(mCurrFrame);
         }
         else {
+            // Embedded surface: the host submits bgfx::frame() and will call
+            // onPostFrame() once the frame number is known.
             if (solicit) {
                 // solicit new frame
                 derived()->update();
@@ -282,6 +296,11 @@ public:
     /**
      * @brief Advances pending GPU readbacks after a backend frame has been
      * submitted.
+     *
+     * Called directly from `onPaint()` when `OWNS_FRAME == true`, or forwarded
+     * by the host via `RenderApp::WM::postFrame()` for embedded surfaces.
+     *
+     * @param[in] frame: The frame number returned by `bgfx::frame()`.
      */
     void onPostFrame(uint frame)
     {

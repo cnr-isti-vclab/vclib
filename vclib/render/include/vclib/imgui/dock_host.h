@@ -23,12 +23,12 @@ namespace vcl::imgui {
  * DockHost.
  */
 enum class DockArea {
-    CENTER,
-    LEFT,
-    RIGHT,
-    TOP,
-    BOTTOM,
-    FLOATING,
+    CENTER,   ///< Central DockSpace region (typically 3D viewports).
+    LEFT,     ///< Left split sidebar.
+    RIGHT,    ///< Right split sidebar.
+    TOP,      ///< Top strip (typically a toolbar).
+    BOTTOM,   ///< Bottom strip (typically a logger or console).
+    FLOATING, ///< Undocked floating window.
 };
 
 /**
@@ -63,6 +63,9 @@ struct DockPanel
     /// Callback invoked between ImGui::Begin() and ImGui::End().
     std::function<void()> drawCallback;
 
+    /**
+     * @brief Returns `menuLabel` if non-empty, otherwise falls back to `title`.
+     */
     const std::string& displayMenuLabel() const
     {
         return menuLabel.empty() ? title : menuLabel;
@@ -78,29 +81,61 @@ class WidgetBase
 public:
     virtual ~WidgetBase() = default;
 
+    /// Returns the ImGui window title / docking identifier of this widget.
     virtual const std::string& widgetTitle() const = 0;
 
+    /// Returns the default DockArea used when building the initial layout.
     virtual DockArea defaultDockArea() const { return DockArea::CENTER; }
 
-    /// Lifecycle hooks driven by the host RenderApp.
-    virtual void onHostInit()  = 0;
+    /**
+     * @brief Lifecycle hook invoked once when the host rendering context is
+     * ready.
+     */
+    virtual void onHostInit() = 0;
+
+    /**
+     * @brief Lifecycle hook invoked before the host window and rendering
+     * context are torn down.
+     */
     virtual void onHostClose() = 0;
 
-    /// Invoked during the host's ImGui frame while the host's ImGui context
-    /// is current. Opens the widget's dockable window, resizes/paints its
-    /// offscreen canvas, draws the ImGui::Image, and updates hover/focus/rect.
+    /**
+     * @brief Renders this embedded widget during the host's ImGui frame.
+     *
+     * Invoked while the host's ImGui context is current. Opens the widget's
+     * dockable window, resizes and paints its offscreen canvas, displays the
+     * color attachment via `ImGui::Image()`, and updates hover/focus/rect
+     * state for input routing.
+     */
     virtual void onHostDrawInImGui() = 0;
 
-    /// Invoked after the host submits its backend frame (e.g. bgfx::frame()).
+    /**
+     * @brief Invoked after the host submits its backend frame (e.g.
+     * `bgfx::frame()`), allowing deferred GPU readbacks to advance.
+     *
+     * @param[in] frame: Frame counter submitted by the host backend.
+     */
     virtual void onHostPostFrame(uint frame) = 0;
 
-    /// Viewport state in physical framebuffer pixels (updated each frame).
-    virtual bool    isViewportHovered() const = 0;
-    virtual bool    isViewportFocused() const = 0;
-    virtual bool    isViewportVisible() const = 0;
-    virtual ImGuiID viewportMoveId() const    = 0;
-    virtual Point2d viewportOriginPx() const  = 0;
-    virtual Point2d viewportSizePx() const    = 0;
+    /// Returns true if the cursor is over the 3D viewport image with no other
+    /// ImGui item hovered or active.
+    virtual bool isViewportHovered() const = 0;
+
+    /// Returns true if this widget's ImGui window currently has focus.
+    virtual bool isViewportFocused() const = 0;
+
+    /// Returns true if the viewport window is open and not collapsed/clipped.
+    virtual bool isViewportVisible() const = 0;
+
+    /// Returns the ImGui window MoveId used to distinguish viewport drags from
+    /// dock splitter/resize drags.
+    virtual ImGuiID viewportMoveId() const = 0;
+
+    /// Returns the top-left origin of the 3D image in host physical pixels.
+    virtual Point2d viewportOriginPx() const = 0;
+
+    /// Returns the size of the 3D image in physical framebuffer pixels.
+    virtual Point2d viewportSizePx() const = 0;
 
     /// Event forwarding from the host (mouse coordinates already translated to
     /// local viewport physical pixels).
@@ -133,7 +168,10 @@ class DockHost
 public:
     virtual ~DockHost() = default;
 
-    virtual void registerWidget(WidgetBase* widget)   = 0;
+    /// Registers an embedded 3D widget with this host (non-owning).
+    virtual void registerWidget(WidgetBase* widget) = 0;
+
+    /// Unregisters a previously registered embedded 3D widget.
     virtual void unregisterWidget(WidgetBase* widget) = 0;
 
     /// Returns true once the host rendering context has been initialized.

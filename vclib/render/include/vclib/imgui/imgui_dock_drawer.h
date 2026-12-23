@@ -24,14 +24,20 @@ namespace vcl::imgui {
 
 /**
  * @brief ImGui drawer that hosts a fullscreen DockSpace, dockable GUI panels,
- * and one or more embedded 3D widgets (WidgetBase / imgui::WidgetManager).
+ * and one or more embedded 3D widgets (`WidgetBase` / `imgui::WidgetManager`).
  *
- * Extends ImGuiDrawer without altering its overlay behavior for existing
- * examples. Enables ImGuiConfigFlags_DockingEnable and
- * ConfigWindowsMoveFromTitleBarOnly, builds or restores the dock layout,
+ * Extends `ImGuiDrawer` without altering its overlay behavior for existing
+ * examples. Enables `ImGuiConfigFlags_DockingEnable` and
+ * `ConfigWindowsMoveFromTitleBarOnly`, builds or restores the dock layout,
  * renders registered panels and embedded 3D viewports, and routes input events
  * (with physical-pixel local coordinates, drag capture, and smart keyboard
  * focus) to the embedded widgets.
+ *
+ * Because the fullscreen DockSpace owns the entire host window surface, all
+ * input event handlers return `true` to block further propagation to any
+ * drawers placed after `ImGuiDockDrawer` on the host `RenderApp`.
+ *
+ * @tparam DerivedRenderApp The CRTP host `RenderApp` type.
  */
 template<typename DerivedRenderApp>
 class ImGuiDockDrawer : public ImGuiDrawer<DerivedRenderApp>
@@ -39,6 +45,7 @@ class ImGuiDockDrawer : public ImGuiDrawer<DerivedRenderApp>
     using Base = ImGuiDrawer<DerivedRenderApp>;
 
 public:
+    /// Signature for custom DockBuilder layout callbacks.
     using LayoutBuilderFn =
         std::function<void(ImGuiID dockSpaceId, const ImVec2& dockSpaceSize)>;
 
@@ -91,13 +98,20 @@ public:
 
     ImGuiDockDrawer(uint width, uint height) : Base(width, height) {}
 
+    /// Returns true once `onInit()` has initialized the ImGui context and
+    /// docking configuration, and before `onClose()`.
     bool isDockInitialized() const { return mInitialized; }
 
     // --- Configuration ---
 
     /**
-     * @brief Sets the path to the ImGui .ini layout file. Passing an empty
-     * string disables automatic .ini persistence.
+     * @brief Sets the path to the ImGui `.ini` layout file.
+     *
+     * Passing an empty string disables automatic `.ini` persistence. Should be
+     * called before the first rendered frame so ImGui loads or skips the file
+     * on its initial `ImGui::NewFrame()`.
+     *
+     * @param[in] filename: Path to the `.ini` file, or empty to disable.
      */
     void setIniFilename(const std::string& filename)
     {
@@ -113,13 +127,20 @@ public:
         }
     }
 
+    /// Returns the configured `.ini` filename (empty if disabled or default).
     const std::string& iniFilename() const { return mIniFilename; }
 
+    /**
+     * @brief Sets the callback invoked inside `ImGui::BeginMainMenuBar()`.
+     */
     void setMenuBarCallback(std::function<void()> callback)
     {
         mMenuBarCallback = std::move(callback);
     }
 
+    /**
+     * @brief Sets the callback invoked inside the bottom status bar strip.
+     */
     void setStatusBarCallback(std::function<void()> callback)
     {
         mStatusBarCallback = std::move(callback);
@@ -151,6 +172,12 @@ public:
         requestLayoutSettle(2);
     }
 
+    /**
+     * @brief Schedules @p frames extra host repaint frames so event-driven
+     * hosts (Qt) settle multi-frame ImGui dock layout transitions immediately.
+     *
+     * @param[in] frames: Minimum number of extra repaint frames to schedule.
+     */
     void requestLayoutSettle(uint frames = 2)
     {
         mLayoutSettleFrames = std::max(mLayoutSettleFrames, frames);
@@ -159,16 +186,28 @@ public:
 
     // --- Panels ---
 
+    /**
+     * @brief Appends a dockable GUI panel and returns its index in
+     * `dockPanels()`.
+     */
     size_t addDockPanel(DockPanel panel)
     {
         mPanels.push_back(std::move(panel));
         return mPanels.size() - 1;
     }
 
+    /// Returns a mutable reference to the registered dock panels.
     std::vector<DockPanel>& dockPanels() { return mPanels; }
 
+    /// Returns a const reference to the registered dock panels.
     const std::vector<DockPanel>& dockPanels() const { return mPanels; }
 
+    /**
+     * @brief Finds a registered dock panel matching @p title against either
+     * `DockPanel::title` or `DockPanel::menuLabel`.
+     *
+     * @return Pointer to the panel, or `nullptr` if not found.
+     */
     DockPanel* findDockPanel(const std::string& title)
     {
         for (auto& panel : mPanels) {
@@ -180,7 +219,7 @@ public:
 
     /**
      * @brief Draws standard View menu items (toggle per panel + Reset Layout).
-     * Must be called inside an open ImGui::BeginMenu("View") block.
+     * Must be called inside an open `ImGui::BeginMenu("View")` block.
      */
     void drawViewMenuItems()
     {
@@ -204,6 +243,12 @@ public:
 
     // --- Embedded 3D Widgets ---
 
+    /**
+     * @brief Registers a non-owning pointer to an embedded 3D widget.
+     *
+     * Duplicate registrations are ignored. The first registered widget becomes
+     * the initial keyboard focus target.
+     */
     void registerDockWidget(WidgetBase* widget)
     {
         if (!widget)
@@ -219,6 +264,10 @@ public:
         }
     }
 
+    /**
+     * @brief Unregisters an embedded 3D widget and clears any active
+     * capture/focus references pointing to it.
+     */
     void unregisterDockWidget(WidgetBase* widget)
     {
         if (!widget)
@@ -236,6 +285,7 @@ public:
         }
     }
 
+    /// Returns the registered embedded 3D widgets in registration order.
     const std::vector<WidgetBase*>& dockWidgets() const { return mWidgets; }
 
     // --- Drawer lifecycle ---
@@ -248,6 +298,7 @@ public:
         ImGui::SetCurrentContext(ctx);
         ImGuiIO& io = ImGui::GetIO();
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        // Prevent dragging the 3D canvas area from moving floating viewports.
         io.ConfigWindowsMoveFromTitleBarOnly = true;
         if (mDisableIni) {
             io.IniFilename = nullptr;
@@ -366,7 +417,8 @@ public:
             ImGui::PopStyleVar(3);
         }
 
-        // 4. Dockable GUI panels
+        // 4. Dockable GUI panels (drawn before 3D viewports so setting changes
+        // made in panels are reflected in the 3D scene on the very same frame)
         for (auto& panel : mPanels) {
             if (!panel.visible)
                 continue;
@@ -563,6 +615,8 @@ private:
         return idx < 32 ? (1u << idx) : 0u;
     }
 
+    // Synthesizes zero-delta button releases on the captured widget when ImGui
+    // claims an ongoing drag (e.g. dock splitter or window move).
     void cancelCapturedWidget()
     {
         if (!mCapturedWidget)
@@ -602,6 +656,9 @@ private:
         return nullptr;
     }
 
+    // Two-stage hit test: requires ImGui's z-ordered hover flag (excluding
+    // overlapping popups/panels) plus a physical-pixel AABB check to reject
+    // fast cursor moves that left the viewport before the next ImGui NewFrame.
     WidgetBase* findHoveredWidget(double x, double y) const
     {
         for (WidgetBase* w : mWidgets) {
@@ -617,6 +674,8 @@ private:
         return nullptr;
     }
 
+    // Keyboard routing fallback: last focused viewport -> any currently
+    // focused/hovered viewport -> first visible viewport.
     WidgetBase* activeKeyboardWidget() const
     {
         if (mFocusedWidget && mFocusedWidget->isViewportVisible())

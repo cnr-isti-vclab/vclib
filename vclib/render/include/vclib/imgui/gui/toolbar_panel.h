@@ -33,6 +33,10 @@ class ToolbarPanel
 public:
     ToolbarPanel() = default;
 
+    /**
+     * @brief Appends an editor toolbar frame to be rendered after the built-in
+     * viewer toggles. Null pointers are ignored.
+     */
     void addEditorFrame(std::shared_ptr<EditorFrameImgui> frame)
     {
         if (frame) {
@@ -40,8 +44,10 @@ public:
         }
     }
 
+    /// Removes all registered editor toolbar frames.
     void clearEditorFrames() { mEditorFrames.clear(); }
 
+    /// Returns the registered editor toolbar frames in display order.
     const std::vector<std::shared_ptr<EditorFrameImgui>>& editorFrames() const
     {
         return mEditorFrames;
@@ -51,11 +57,15 @@ public:
      * @brief Draws the toolbar inside the current ImGui window.
      *
      * @tparam ViewerAppT A viewer/widget exposing axis, trackball, and editor
-     * event toggles (e.g. vcl::imgui::ViewerWidget).
+     * event toggles (e.g. `vcl::imgui::ViewerWidget`).
+     * @param[in,out] viewer: Target viewer whose visibility/editor flags are
+     * toggled.
      */
     template<typename ViewerAppT>
     void draw(ViewerAppT& viewer)
     {
+        // Choose horizontal layout for wide strips (top/bottom) and vertical
+        // layout for tall sidebars (left/right).
         const ImVec2 avail      = ImGui::GetContentRegionAvail();
         const bool   horizontal = (avail.x >= avail.y);
 
@@ -97,7 +107,9 @@ public:
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Not Editing Mode");
 
-        // Registered editor frames
+        // Registered editor frames: wrap each in BeginGroup/EndGroup so its
+        // internal SameLine() controls (e.g. toggle + settings chevron) stay
+        // together in both horizontal and vertical toolbar orientations.
         for (auto& frame : mEditorFrames) {
             nextItem(6.0f);
             ImGui::BeginGroup();

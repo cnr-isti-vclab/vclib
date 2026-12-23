@@ -130,6 +130,8 @@ void* getGLProcAddress(const char* name)
     return nullptr;
 }
 
+// Resolves an FBO entry point, preferring ARB/core names and falling back to
+// EXT_framebuffer_object for older OpenGL 2.1 drivers.
 template<typename Fn>
 Fn loadFboProc(const char* coreName, const char* extName)
 {
@@ -223,6 +225,8 @@ bool OffscreenFramebuffer::ensureCreated(uint width, uint height)
 
     destroy();
 
+    // Save caller's bindings (e.g. QOpenGLWidget's backing FBO and ImGui's
+    // bound texture) so they can be restored after setup.
     GLint prevFbo = 0;
     GLint prevRbo = 0;
     GLint prevTex = 0;

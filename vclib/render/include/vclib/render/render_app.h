@@ -550,6 +550,8 @@ private:
 
     void cnvPostFrame(uint frame)
     {
+        // Forward onPostFrame only to drawers that implement it (not required
+        // by DrawerConcept).
         auto call = [frame]<typename D>(D* d) {
             if constexpr (requires { d->onPostFrame(frame); }) {
                 d->onPostFrame(frame);
@@ -689,6 +691,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * @brief An embedded WindowManagerType (`OWNS_FRAME == false`) calls this
      * member function after the host has submitted its backend frame, so that
      * the canvas can advance pending GPU readbacks.
+     *
+     * @param[in] r: Pointer to the RenderApp instance.
+     * @param[in] frame: Frame number submitted by the host backend.
      */
     static void postFrame(RenderApp* r, uint frame)
     {
@@ -698,6 +703,10 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     /**
      * @brief Returns the color attachment texture of the canvas when it
      * renders to an offscreen framebuffer.
+     *
+     * @param[in] r: Pointer to the RenderApp instance.
+     * @return Backend-specific texture handle (`bgfx::TextureHandle` for bgfx,
+     * `uint` OpenGL texture ID for OpenGL2).
      */
     static auto canvasColorTexture(const RenderApp* r)
     {
@@ -927,6 +936,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::CNV
      * @brief The CanvasType has submitted the frame to the backend, and asks
      * the RenderApp to call `onPostFrame(frame)` on any Drawer object that
      * implements it.
+     *
+     * @param[in] r: Pointer to the RenderApp instance.
+     * @param[in] frame: Frame number submitted to the backend.
      */
     static void postFrame(RenderApp* r, uint frame)
     {

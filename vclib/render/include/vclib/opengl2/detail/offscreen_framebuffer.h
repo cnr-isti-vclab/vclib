@@ -40,12 +40,26 @@ public:
     OffscreenFramebuffer(OffscreenFramebuffer&& other) noexcept;
     OffscreenFramebuffer& operator=(OffscreenFramebuffer&& other) noexcept;
 
+    /**
+     * @brief Returns true if both the FBO and its color texture have been
+     * created.
+     */
     bool isValid() const { return mFbo != 0 && mColorTex != 0; }
 
+    /**
+     * @brief Returns the OpenGL 2D texture ID of the RGBA8 color attachment
+     * (0 if not created).
+     */
     uint colorTexture() const { return mColorTex; }
 
+    /**
+     * @brief Returns the allocated framebuffer width in pixels (0 if invalid).
+     */
     uint width() const { return mWidth; }
 
+    /**
+     * @brief Returns the allocated framebuffer height in pixels (0 if invalid).
+     */
     uint height() const { return mHeight; }
 
     /**
@@ -54,6 +68,8 @@ public:
      *
      * Preserves the caller's framebuffer, renderbuffer and 2D texture bindings.
      *
+     * @param[in] width: Requested width in pixels.
+     * @param[in] height: Requested height in pixels.
      * @return true if the framebuffer is complete and ready to bind, false
      * otherwise (e.g. zero size or unsupported FBO extension).
      */
@@ -77,6 +93,8 @@ public:
     /**
      * @brief Binds the given framebuffer ID (e.g. the value returned by bind())
      * in the current OpenGL context.
+     *
+     * @param[in] fbo: OpenGL framebuffer name to bind (0 for default backbuffer).
      */
     static void bindFramebuffer(int fbo);
 };

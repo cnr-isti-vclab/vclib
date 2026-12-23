@@ -38,10 +38,13 @@ public:
      * @brief Draws the viewer settings controls inside the current ImGui
      * window and updates @p settings in place.
      *
+     * @param[in,out] settings: ViewerSettings struct to inspect and edit.
      * @return true if any setting changed.
      */
     bool draw(vcl::ViewerSettings& settings)
     {
+        // Sync the InputText buffer only when settings.panoramaPath changed
+        // externally, avoiding overwriting uncommitted user edits each frame.
         if (mLastSyncedPanoramaPath != settings.panoramaPath) {
             mLastSyncedPanoramaPath = settings.panoramaPath;
             std::strncpy(

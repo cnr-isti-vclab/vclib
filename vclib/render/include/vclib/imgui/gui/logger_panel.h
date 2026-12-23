@@ -67,6 +67,10 @@ public:
     LoggerPanel(const LoggerPanel&)            = delete;
     LoggerPanel& operator=(const LoggerPanel&) = delete;
 
+    /**
+     * @brief Enables or disables `DEBUG_LOG` messages in the panel and updates
+     * the underlying `vcl::Logger` print level accordingly.
+     */
     void enableDebugLogging(bool enable)
     {
         mDebugEnabled = enable;
@@ -74,8 +78,16 @@ public:
             enable ? LogLevel::DEBUG_LOG : LogLevel::MESSAGE_LOG);
     }
 
+    /// Returns true if debug-level log entries are currently enabled.
     bool isDebugLoggingEnabled() const { return mDebugEnabled; }
 
+    /**
+     * @brief Sets the maximum number of log entries retained in the ring
+     * buffer, evicting oldest entries immediately if exceeded.
+     *
+     * @param[in] maxEntries: Maximum number of retained lines (0 disables
+     * storage).
+     */
     void setMaxEntries(size_t maxEntries)
     {
         std::lock_guard<std::mutex> lock(mMutex);
@@ -85,11 +97,16 @@ public:
         }
     }
 
+    /**
+     * @brief Sets a callback invoked whenever new log output or progress
+     * updates arrive (e.g. to request a host repaint).
+     */
     void setOnUpdatedCallback(std::function<void()> callback)
     {
         mOnUpdated = std::move(callback);
     }
 
+    /// Removes all stored log entries from the panel.
     void clear()
     {
         std::lock_guard<std::mutex> lock(mMutex);
@@ -97,6 +114,12 @@ public:
         mScrollToBottom = false;
     }
 
+    /**
+     * @brief Updates the logger progress percentage and notifies the update
+     * callback.
+     *
+     * @param[in] newPerc: Task progress percentage in `[0, 100]`.
+     */
     void setPercentage(uint newPerc) override
     {
         vcl::Logger::setPercentage(newPerc);
@@ -163,6 +186,11 @@ public:
     }
 
 protected:
+    /**
+     * @brief Appends a formatted log line to the bounded entry buffer.
+     *
+     * Invoked by `vcl::Logger` when a message passes the active log level.
+     */
     void write(std::string_view line, LogLevel lvl) const override
     {
         if (lvl == LogLevel::DEBUG_LOG && !mDebugEnabled) {
@@ -170,6 +198,8 @@ protected:
         }
 
         {
+            // Keep the mutex scope strictly around buffer mutation so
+            // mOnUpdated is never invoked while holding mMutex.
             std::lock_guard<std::mutex> lock(mMutex);
             if (mMaxEntries > 0) {
                 while (mEntries.size() >= mMaxEntries) {

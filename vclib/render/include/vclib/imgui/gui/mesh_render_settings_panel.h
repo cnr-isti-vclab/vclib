@@ -41,25 +41,38 @@ class MeshRenderSettingsPanel
 public:
     MeshRenderSettingsPanel() = default;
 
+    /**
+     * @brief Constructs a panel bound to the given `DrawableObjectVector`.
+     * @param[in] drawList: Shared drawable object list whose selected mesh is
+     * edited.
+     */
     explicit MeshRenderSettingsPanel(
         std::shared_ptr<vcl::DrawableObjectVector> drawList) :
             mDrawList(std::move(drawList))
     {
     }
 
+    /**
+     * @brief Binds the panel to a `DrawableObjectVector`.
+     */
     void setDrawableObjectVector(
         std::shared_ptr<vcl::DrawableObjectVector> drawList)
     {
         mDrawList = std::move(drawList);
     }
 
+    /**
+     * @brief Sets a callback invoked whenever render settings are modified.
+     */
     void setOnSettingsUpdatedCallback(std::function<void()> callback)
     {
         mOnSettingsUpdated = std::move(callback);
     }
 
+    /// Returns true if edits are propagated to all meshes in the bound list.
     bool applyToAll() const { return mApplyToAll; }
 
+    /// Enables or disables propagating setting changes to all meshes.
     void setApplyToAll(bool applyToAll) { mApplyToAll = applyToAll; }
 
     /**
@@ -94,6 +107,9 @@ public:
 
         const bool changed = draw(*drawable);
 
+        // Propagate settings to every other mesh using updateIfCapable() so
+        // modes unsupported by a target mesh (e.g. missing colors/UVs) are
+        // safely skipped.
         if ((changed || (applyToggled && mApplyToAll)) && mApplyToAll) {
             const auto& targetSettings = drawable->renderSettings();
             for (uint i = 0; i < mDrawList->size(); ++i) {

@@ -70,8 +70,15 @@ class WidgetManager : public WidgetBase
     ImGuiWindowFlags mExtraWindowFlags = ImGuiWindowFlags_None;
 
 public:
+    /**
+     * @brief Parent type required by `WindowManagerConcept`. Points to the
+     * non-template `DockHost` managing this embedded widget.
+     */
     using ParentType = DockHost;
 
+    /**
+     * @brief Identifier for the embedded ImGui widget window manager.
+     */
     static const uint WINDOW_MANAGER_ID = WindowManagerId::IMGUI_WIDGET;
 
     // Initialization runs when the host's rendering context is ready (either
@@ -81,11 +88,26 @@ public:
     // The host owns and submits the backend frame (e.g. bgfx::frame()).
     static constexpr bool OWNS_FRAME = false;
 
+    /**
+     * @brief Constructs an embedded widget with default title and size.
+     *
+     * @param[in] parent: Host `DockHost` with which to register (may be null).
+     */
     WidgetManager(ParentType* parent = nullptr) :
             WidgetManager("Viewport", 1024, 768, parent)
     {
     }
 
+    /**
+     * @brief Constructs an embedded widget and registers it with @p parent.
+     *
+     * @param[in] windowTitle: ImGui window title / docking identifier.
+     * @param[in] width: Initial logical width (updated from ImGui layout each
+     * frame).
+     * @param[in] height: Initial logical height (updated from ImGui layout each
+     * frame).
+     * @param[in] parent: Host `DockHost` that outlives this widget.
+     */
     WidgetManager(
         const std::string& windowTitle,
         uint               width  = 1024,
@@ -169,14 +191,23 @@ public:
 
     // --- ImGui dockable widget configuration ---
 
+    /// Sets the initial dock region used when building or resetting the layout.
     void setDefaultDockArea(DockArea area) { mDefaultDockArea = area; }
 
+    /// Returns the configured initial dock region.
     DockArea defaultDockArea() const override { return mDefaultDockArea; }
 
+    /// Controls whether the viewport's ImGui tab/window displays a close ('X')
+    /// button.
     void setClosable(bool closable) { mClosable = closable; }
 
+    /// Returns true if the viewport can be closed by the user.
     bool isClosable() const { return mClosable; }
 
+    /**
+     * @brief Opens or closes a closable viewport and requests settle frames on
+     * event-driven hosts.
+     */
     void setOpen(bool open)
     {
         mOpen = open;
@@ -185,8 +216,10 @@ public:
         }
     }
 
+    /// Returns true if the viewport is currently open.
     bool isOpen() const { return mOpen; }
 
+    /// Sets extra `ImGuiWindowFlags` appended when opening the viewport window.
     void setExtraWindowFlags(ImGuiWindowFlags flags)
     {
         mExtraWindowFlags = flags;
@@ -208,6 +241,9 @@ public:
 
     void onHostDrawInImGui() override
     {
+        // Lazy initialization handles widgets constructed after the host's
+        // onInit() already ran (e.g. GLFW or Qt+bgfx where DEFER_RENDER_INIT
+        // is false).
         if (!mRenderInitialized) {
             mRenderInitialized = true;
             DerivedRenderApp::WM::init(derived());
@@ -240,6 +276,8 @@ public:
             const ImVec2 cursorPos = ImGui::GetCursorScreenPos();
             const ImVec2 avail     = ImGui::GetContentRegionAvail();
 
+            // Convert ImGui logical content rect to physical framebuffer pixels
+            // to match the offscreen render target and host mouse coordinates.
             const float scaleX = io.DisplayFramebufferScale.x > 0.0f ?
                                      io.DisplayFramebufferScale.x :
                                      1.0f;
@@ -273,6 +311,8 @@ public:
                     DerivedRenderApp::WM::resize(derived(), pxW, pxH);
                 }
 
+                // Render the 3D scene into the offscreen target before
+                // referencing its color texture in ImGui::Image().
                 DerivedRenderApp::WM::paint(derived());
 
                 drawCanvasTexture(avail);
@@ -381,6 +421,8 @@ private:
 #elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
         const uint tex = DerivedRenderApp::WM::canvasColorTexture(derived());
         if (tex != 0) {
+            // Flip V coordinates because OpenGL textures have bottom-left
+            // origin while ImGui expects top-left.
             ImGui::Image(
                 static_cast<ImTextureID>(static_cast<uintptr_t>(tex)),
                 avail,

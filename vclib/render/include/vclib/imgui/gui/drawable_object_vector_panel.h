@@ -35,29 +35,46 @@ class DrawableObjectVectorPanel
 public:
     DrawableObjectVectorPanel() = default;
 
+    /**
+     * @brief Constructs a panel bound to the given `DrawableObjectVector`.
+     * @param[in] drawList: Shared drawable object list to display and edit.
+     */
     explicit DrawableObjectVectorPanel(
         std::shared_ptr<vcl::DrawableObjectVector> drawList) :
             mDrawList(std::move(drawList))
     {
     }
 
+    /**
+     * @brief Binds the panel to a `DrawableObjectVector`.
+     */
     void setDrawableObjectVector(
         std::shared_ptr<vcl::DrawableObjectVector> drawList)
     {
         mDrawList = std::move(drawList);
     }
 
+    /// Returns the currently bound `DrawableObjectVector`.
     const std::shared_ptr<vcl::DrawableObjectVector>& drawableObjectVector()
         const
     {
         return mDrawList;
     }
 
+    /**
+     * @brief Sets a callback invoked whenever an object's visibility checkbox
+     * is toggled.
+     */
     void setOnVisibilityChangedCallback(std::function<void()> callback)
     {
         mOnVisibilityChanged = std::move(callback);
     }
 
+    /**
+     * @brief Sets a callback invoked when the user selects an object row.
+     *
+     * The callback receives the newly selected object's index.
+     */
     void setOnSelectionChangedCallback(std::function<void(uint)> callback)
     {
         mOnSelectionChanged = std::move(callback);

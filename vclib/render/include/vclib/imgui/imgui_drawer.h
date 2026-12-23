@@ -265,6 +265,10 @@ public:
 protected:
     bool isWindowMinimized() const { return derived()->isMinimized(); }
 
+    /**
+     * @brief Returns the ImGui context owned by this drawer (`nullptr` before
+     * `onInit()` or after `onClose()`).
+     */
     ImGuiContext* imguiContext() const { return mContext; }
 
 private:

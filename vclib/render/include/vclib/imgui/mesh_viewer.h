@@ -57,6 +57,9 @@ template<template<typename> typename WindowManagerT>
 class MeshViewerT
 {
 public:
+    /**
+     * @brief Built-in default docking arrangements for `MeshViewerT`.
+     */
     enum class LayoutPreset {
         /// Viewport center, Toolbar top, Meshes + Render Settings right,
         /// Logger bottom (VS Code style).
@@ -66,7 +69,10 @@ public:
         QT_LIKE,
     };
 
-    using ViewerType      = ViewerWidget::ViewerType;
+    /// Underlying viewer drawer type (required by `MeshViewerConcept`).
+    using ViewerType = ViewerWidget::ViewerType;
+
+    /// Signature for custom DockBuilder layout callbacks.
     using LayoutBuilderFn = typename DockWindowT<WindowManagerT>::LayoutBuilderFn;
 
 private:
@@ -102,6 +108,12 @@ private:
     size_t mViewerSettingsPanelIdx = 0;
 
 public:
+    /**
+     * @brief Constructs a dockable ImGui mesh viewer with default panels,
+     * menu bar, and VS Code layout preset.
+     *
+     * @param[in] title: Title of the host OS window.
+     */
     explicit MeshViewerT(const std::string& title = "VCLib Mesh Viewer") :
             mWindow(title, 1280, 800),
             mDrawableObjectVector(
@@ -147,6 +159,7 @@ public:
         mWindow.resetLayout();
     }
 
+    /// Returns the currently selected default `LayoutPreset`.
     LayoutPreset layoutPreset() const { return mLayoutPreset; }
 
     /**
@@ -175,6 +188,8 @@ public:
         mWindow.requestLayoutSettle(2);
     }
 
+    /// Returns true if either the Meshes or Mesh Render Settings panel is
+    /// currently visible.
     bool isRightAreaVisible() const
     {
         const auto& panels = mWindow.dockPanels();
@@ -316,6 +331,14 @@ public:
         updateGUI();
     }
 
+    /**
+     * @brief Attaches an editor of type @p EditorT to the embedded 3D viewer
+     * and registers its matching ImGui toolbar frame (if any).
+     *
+     * @tparam EditorT Editor template class (e.g. `vcl::SelectionEditor`).
+     * @param[in] active: Whether the editor starts active.
+     * @return Shared pointer to the newly created editor.
+     */
     template<template<typename> typename EditorT>
     auto pushEditor(bool active = false)
     {
@@ -331,40 +354,50 @@ public:
         return editor;
     }
 
+    /// Requests a repaint of the host window and its ImGui panels.
     void updateGUI() { mWindow.update(); }
 
+    /// Notifies all attached editors to synchronize with the current scene.
     void refreshEditors() { mViewer.refreshEditors(); }
 
+    /// Returns a copy of the embedded 3D viewer's current camera.
     Camera<float> camera() const { return mViewer.camera(); }
 
+    /// Sets the embedded 3D viewer's camera and requests a repaint.
     void setCamera(const Camera<float>& c)
     {
         mViewer.setCamera(c);
         updateGUI();
     }
 
+    /// Fits the camera to the bounding box of all visible objects in the scene.
     void fitScene()
     {
         mViewer.fitScene();
         updateGUI();
     }
 
+    /// Fits the camera view to the currently selected/active scene bounds.
     void fitView()
     {
         mViewer.fitView();
         updateGUI();
     }
 
+    /// Shows the host OS window.
     void show() { mWindow.show(); }
 
+    /// Shows the host OS window maximized.
     void showMaximized() { mWindow.showMaximized(); }
 
+    /// Updates the embedded 3D viewer's render/environment settings.
     void setViewerSettings(const ViewerSettings& settings)
     {
         mViewer.setViewerSettings(settings);
         updateGUI();
     }
 
+    /// Returns the embedded 3D viewer's current `ViewerSettings`.
     const ViewerSettings& viewerSettings() const
     {
         return mViewer.viewerSettings();
@@ -648,6 +681,9 @@ private:
 };
 
 #ifdef VCLIB_WITH_GLFW
+/**
+ * @brief Convenience alias for a GLFW-backed dockable ImGui mesh viewer.
+ */
 using MeshViewer = MeshViewerT<glfw::WindowManager>;
 #endif
 

@@ -16,8 +16,12 @@
 namespace vcl::imgui {
 
 /**
- * @brief Dockable 3D viewer widget hosted inside an ImGui DockHost (such as
- * vcl::imgui::DockWindowT), analogous to vcl::qt::ViewerWidget.
+ * @brief Dockable 3D viewer widget hosted inside an ImGui `DockHost` (such as
+ * `vcl::imgui::DockWindowT`), analogous to `vcl::qt::ViewerWidget`.
+ *
+ * Composes `vcl::imgui::WidgetManager`, `vcl::Canvas`, and `vcl::ViewerDrawer`
+ * into an embedded `vcl::RenderApp` that renders into an offscreen target and
+ * displays its color attachment inside a dockable ImGui window.
  */
 using ViewerWidget =
     vcl::RenderApp<vcl::imgui::WidgetManager, vcl::Canvas, vcl::ViewerDrawer>;
