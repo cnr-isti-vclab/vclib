@@ -505,6 +505,7 @@ public:
             const ImGuiContext* ctx      = imguiContext();
             const ImGuiID       activeId = ImGui::GetActiveID();
             const bool          imguiTookDrag =
+                !mCapturedWidget->isViewportVisible() ||
                 (ctx && ctx->MovingWindow != nullptr) ||
                 (activeId != 0 &&
                  activeId != mCapturedWidget->viewportMoveId());
