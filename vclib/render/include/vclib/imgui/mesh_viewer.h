@@ -124,6 +124,13 @@ public:
         applyPresetLayoutBuilder();
     }
 
+    ~MeshViewerT() = default;
+
+    MeshViewerT(const MeshViewerT&)            = delete;
+    MeshViewerT& operator=(const MeshViewerT&) = delete;
+    MeshViewerT(MeshViewerT&&)                 = delete;
+    MeshViewerT& operator=(MeshViewerT&&)      = delete;
+
     /**
      * @brief Returns the underlying DockWindowT host for custom panels, menus,
      * status bar, or layout customization.

@@ -134,6 +134,11 @@ public:
         }
     }
 
+    WidgetManager(const WidgetManager&)            = delete;
+    WidgetManager& operator=(const WidgetManager&) = delete;
+    WidgetManager(WidgetManager&&)                 = delete;
+    WidgetManager& operator=(WidgetManager&&)      = delete;
+
     // --- WindowManagerConcept interface ---
 
     const std::string& windowTitle() const { return mTitle; }

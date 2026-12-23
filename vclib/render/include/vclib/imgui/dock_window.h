@@ -69,6 +69,11 @@ public:
 
     ~DockWindowT() override = default;
 
+    DockWindowT(const DockWindowT&)            = delete;
+    DockWindowT& operator=(const DockWindowT&) = delete;
+    DockWindowT(DockWindowT&&)                 = delete;
+    DockWindowT& operator=(DockWindowT&&)      = delete;
+
     // --- Window operations ---
 
     /// Shows the host OS window.
