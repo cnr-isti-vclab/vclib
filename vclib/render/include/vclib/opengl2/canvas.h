@@ -231,6 +231,13 @@ public:
         DerivedRenderApp::CNV::postDraw(derived());
 
         if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            // The host blends the color texture: make it opaque, since blending
+            // (e.g. of the trackball) and translucent colors leave alpha < 1.
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_TRUE);
+            glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
             // Restore host FBO and viewport so subsequent ImGui rendering
             // targets the host surface.
             detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
