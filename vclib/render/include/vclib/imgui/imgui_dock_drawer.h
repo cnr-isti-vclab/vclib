@@ -468,30 +468,41 @@ public:
         }
 
         // 4. Dockable GUI panels (drawn before 3D viewports so setting changes
-        // made in panels are reflected in the 3D scene on the very same frame)
-        for (auto& panel : mPanels) {
-            if (!panel.visible)
+        // made in panels are reflected in the 3D scene on the very same frame).
+        // Iterate by index and avoid holding references across drawCallback()
+        // so callbacks may safely call addDockPanel().
+        const size_t panelCount = mPanels.size();
+        for (size_t i = 0; i < panelCount && i < mPanels.size(); ++i) {
+            if (!mPanels[i].visible)
                 continue;
 
-            const bool customPadding = (panel.windowPadding.x() >= 0.0f &&
-                                        panel.windowPadding.y() >= 0.0f);
+            const bool customPadding =
+                (mPanels[i].windowPadding.x() >= 0.0f &&
+                 mPanels[i].windowPadding.y() >= 0.0f);
             if (customPadding) {
                 ImGui::PushStyleVar(
                     ImGuiStyleVar_WindowPadding,
-                    ImVec2(panel.windowPadding.x(), panel.windowPadding.y()));
+                    ImVec2(
+                        mPanels[i].windowPadding.x(),
+                        mPanels[i].windowPadding.y()));
             }
 
-            const bool wasVisible = panel.visible;
-            bool*      pOpen      = panel.closable ? &panel.visible : nullptr;
-            if (ImGui::Begin(panel.title.c_str(), pOpen, panel.windowFlags)) {
-                if (panel.drawCallback)
-                    panel.drawCallback();
-            }
-            ImGui::End();
+            bool       open  = mPanels[i].visible;
+            bool*      pOpen = mPanels[i].closable ? &open : nullptr;
+            const bool shown = ImGui::Begin(
+                mPanels[i].title.c_str(), pOpen, mPanels[i].windowFlags);
 
-            if (wasVisible && !panel.visible) {
+            if (mPanels[i].closable && !open) {
+                mPanels[i].visible  = false;
                 mLayoutSettleFrames = std::max(mLayoutSettleFrames, 2u);
             }
+
+            if (shown) {
+                auto drawCb = mPanels[i].drawCallback;
+                if (drawCb)
+                    drawCb();
+            }
+            ImGui::End();
 
             if (customPadding) {
                 ImGui::PopStyleVar();
