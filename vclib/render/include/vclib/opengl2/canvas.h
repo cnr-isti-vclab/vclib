@@ -74,6 +74,8 @@ public:
 
     uint viewId() const { return 0; }
 
+    uint colorTexture() const { return 0; }
+
     void setDefaultClearColor(const Color& color)
     {
         mDefaultClearColor = color;
@@ -149,6 +151,9 @@ public:
      */
     void onPaint()
     {
+        if (mSize.x() == 0 || mSize.y() == 0)
+            return;
+
         glViewport(0, 0, mSize.x(), mSize.y());
         glClearColor(
             mDefaultClearColor.redF(),
@@ -165,7 +170,18 @@ public:
         }
         DerivedRenderApp::CNV::draw(derived());
         DerivedRenderApp::CNV::postDraw(derived());
+
+        if constexpr (DerivedRenderApp::OWNS_FRAME) {
+            DerivedRenderApp::CNV::postFrame(derived(), 0);
+            onPostFrame(0);
+        }
     }
+
+    /**
+     * @brief Called after a backend frame has been submitted (no-op for
+     * OpenGL2, where readbacks are synchronous).
+     */
+    void onPostFrame(uint /*frame*/) {}
 
     /**
      * @brief Automatically called by the DerivedRenderApp when a drawer asks

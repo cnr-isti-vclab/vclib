@@ -65,6 +65,8 @@ public:
     static constexpr bool DEFER_RENDER_INIT = false;
 #endif
 
+    static constexpr bool OWNS_FRAME = true;
+
     WidgetManager(QWidget* parent = nullptr) : Base(parent) { construct(); }
 
     explicit WidgetManager(

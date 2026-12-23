@@ -103,6 +103,10 @@ public:
 
     virtual void onPostDraw() {}
 
+    // called after a frame has been submitted to the backend (when the window
+    // manager owns the frame)
+    virtual void onPostFrame(uint frame) {}
+
     // called once, if onInit has returned, while the window is still
     // alive: release what onInit acquired
     virtual void onClose() {}

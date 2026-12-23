@@ -89,6 +89,12 @@ public:
 
     bgfx::FrameBufferHandle frameBuffer() const { return mFbh; }
 
+    bgfx::TextureHandle colorTexture() const
+    {
+        return bgfx::isValid(mFbh) ? bgfx::getTexture(mFbh, 0) :
+                                     bgfx::TextureHandle(BGFX_INVALID_HANDLE);
+    }
+
     void setDefaultClearColor(const Color& color)
     {
         mDefaultClearColor = color;
@@ -187,8 +193,13 @@ public:
      */
     void onResize(uint width, uint height)
     {
+        if (!mSurfaceSuspended && !mWinId && bgfx::isValid(mFbh) &&
+            mSize.x() == width && mSize.y() == height) {
+            return;
+        }
+
         mSize = {width, height};
-        if (mSurfaceSuspended)
+        if (mSurfaceSuspended || width == 0 || height == 0)
             return;
 
         auto& ctx = Context::instance();
@@ -226,7 +237,7 @@ public:
      */
     void onPaint()
     {
-        if (mSurfaceSuspended)
+        if (mSurfaceSuspended || mSize.x() == 0 || mSize.y() == 0)
             return;
 
         const bool newReadRequested =
@@ -249,15 +260,34 @@ public:
         DerivedRenderApp::CNV::draw(derived());
         DerivedRenderApp::CNV::postDraw(derived());
 
-        mCurrFrame = bgfx::frame();
+        if constexpr (DerivedRenderApp::OWNS_FRAME) {
+            mCurrFrame = bgfx::frame();
+            DerivedRenderApp::CNV::postFrame(derived(), mCurrFrame);
 
-        if (solicit) {
-            // solicit new frame
-            derived()->update();
+            if (solicit) {
+                // solicit new frame
+                derived()->update();
+            }
+
+            onPostFrame(mCurrFrame);
         }
+        else {
+            if (solicit) {
+                // solicit new frame
+                derived()->update();
+            }
+        }
+    }
 
+    /**
+     * @brief Advances pending GPU readbacks after a backend frame has been
+     * submitted.
+     */
+    void onPostFrame(uint frame)
+    {
+        mCurrFrame = frame;
         if (mReadRequest != std::nullopt) {
-            // read depth data if available
+            // read depth/id/color data if available
             const bool done = mReadRequest->performRead(mCurrFrame);
             if (done)
                 mReadRequest = std::nullopt;

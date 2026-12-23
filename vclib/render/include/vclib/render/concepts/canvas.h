@@ -113,6 +113,10 @@ namespace vcl {
  * vcl::RenderApp is repainted. The function should draw the content of the
  * canvas, by calling the vcl::RenderApp::CNV::draw() member function of the
  * RenderApp class.
+ * - `onPostFrame(uint frame) -> void`: Called after a frame has been submitted
+ * to the rendering backend (either directly by `onPaint` when the window
+ * manager owns the frame, or by the host via `RenderApp::WM::postFrame` for
+ * embedded surfaces), allowing deferred GPU readbacks to progress.
  * - `onReadDepth(const vcl::Point2i& point, CallbackReadBuffer callback) ->
  * bool`: Called when a Drawer object asks to read the depth value at the
  * specified point on the canvas. The function should read the depth value at
@@ -132,6 +136,13 @@ namespace vcl {
  * - `frameBuffer() -> bgfx::FrameBufferHandle`: Returns the frame buffer of
  * the canvas, where the Drawer objects draw (an invalid handle when the
  * canvas draws to the default backbuffer of the context).
+ * - `colorTexture() -> bgfx::TextureHandle`: Returns the color attachment
+ * texture handle when the canvas renders into an offscreen frame buffer (an
+ * invalid handle otherwise).
+ *
+ * With the opengl2 backend, the class must also have:
+ * - `colorTexture() -> uint`: Returns the OpenGL color texture ID when the
+ * canvas renders into an offscreen frame buffer (0 otherwise).
  */
 template<typename T>
 concept CanvasConcept = requires (
@@ -153,6 +164,9 @@ concept CanvasConcept = requires (
     { obj.viewId() } -> std::convertible_to<uint>;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     { obj.frameBuffer() } -> std::same_as<bgfx::FrameBufferHandle>;
+    { obj.colorTexture() } -> std::same_as<bgfx::TextureHandle>;
+#elif defined(VCLIB_RENDER_BACKEND_OPENGL2)
+    { obj.colorTexture() } -> std::same_as<uint>;
 #endif
 
     // non const requirements
@@ -165,6 +179,7 @@ concept CanvasConcept = requires (
         { obj.onSurfaceHidden() } -> std::same_as<void>;
         { obj.onSurfaceShown(vPtr) } -> std::same_as<void>;
         { obj.onPaint() } -> std::same_as<void>;
+        { obj.onPostFrame(u) } -> std::same_as<void>;
 
         { obj.onReadDepth(p, cbrb) } -> std::same_as<bool>;
         { obj.onReadId(p, cbrb, u) } -> std::same_as<bool>;

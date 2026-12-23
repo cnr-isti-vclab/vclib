@@ -49,6 +49,8 @@ public:
     static constexpr bool DEFER_RENDER_INIT = false;
 #endif
 
+    static constexpr bool OWNS_FRAME = true;
+
     explicit WindowManager(QWindow* parent = nullptr) :
             WindowManager("", 1024, 768, parent)
     {
