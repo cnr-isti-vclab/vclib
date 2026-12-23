@@ -47,7 +47,6 @@ class DockWindowT : public DockHost
     HostApp mApp;
 
 public:
-    using ParentType      = typename HostApp::ParentType;
     using LayoutBuilderFn = typename ImGuiDockDrawer<HostApp>::LayoutBuilderFn;
 
     /**
@@ -56,14 +55,12 @@ public:
      * @param[in] title: Window title.
      * @param[in] width: Initial logical window width.
      * @param[in] height: Initial logical window height.
-     * @param[in] parent: Optional parent object (used by Qt widget hosts).
      */
     explicit DockWindowT(
         const std::string& title  = "VCLib",
         uint               width  = 1280,
-        uint               height = 800,
-        ParentType*        parent = nullptr) :
-            mApp(title, width, height, parent)
+        uint               height = 800) :
+            mApp(title, width, height, nullptr)
     {
     }
 
