@@ -119,6 +119,8 @@ public:
 
     QPaintEngine* paintEngine() const override { return nullptr; }
 
+    using Base::update;
+
     void update()
     {
         if (QThread::currentThread() == this->thread()) {

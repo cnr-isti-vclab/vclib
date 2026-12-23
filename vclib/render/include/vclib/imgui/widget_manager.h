@@ -234,6 +234,8 @@ public:
 
     const std::string& widgetTitle() const override { return mTitle; }
 
+    void setWidgetTitle(const std::string& title) override { mTitle = title; }
+
     void onHostInit() override
     {
         if (!mRenderInitialized) {

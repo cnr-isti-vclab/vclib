@@ -77,17 +77,27 @@ bool testMeshViewerLayout(
         panel.defaultArea = area;
         viewer.dockWindow().addDockPanel(std::move(panel));
     }
-    vcl::imgui::ViewerWidget second(
-        "Second Viewport", 200, 150, &viewer.dockWindow());
+    // same default title: the host must tell them apart
+    vcl::imgui::ViewerWidget second(&viewer.dockWindow());
+    vcl::imgui::ViewerWidget third(&viewer.dockWindow());
+    if (second.windowTitle() == third.windowTitle()) {
+        std::cerr << "Two viewports share the title " << second.windowTitle()
+                  << "\n";
+        return false;
+    }
 
     unsigned frames = 0;
     bool     docked = true;
     viewer.dockWindow().setStatusBarCallback([&] {
         if (++frames != 5)
             return;
-        for (const char* title :
-             {"Left", "Right", "Bottom", "Second Viewport"}) {
-            const ImGuiWindow* window = ImGui::FindWindowByName(title);
+        for (const std::string& title :
+             {std::string("Left"),
+              std::string("Right"),
+              std::string("Bottom"),
+              second.windowTitle(),
+              third.windowTitle()}) {
+            const ImGuiWindow* window = ImGui::FindWindowByName(title.c_str());
             if (!window || window->DockId == 0) {
                 std::cerr << title << " was not docked\n";
                 docked = false;

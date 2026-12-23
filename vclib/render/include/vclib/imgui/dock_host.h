@@ -84,6 +84,9 @@ public:
     /// Returns the ImGui window title / docking identifier of this widget.
     virtual const std::string& widgetTitle() const = 0;
 
+    /// Changes the ImGui window title / docking identifier of this widget.
+    virtual void setWidgetTitle(const std::string& title) = 0;
+
     /// Returns the default DockArea used when building the initial layout.
     virtual DockArea defaultDockArea() const { return DockArea::CENTER; }
 

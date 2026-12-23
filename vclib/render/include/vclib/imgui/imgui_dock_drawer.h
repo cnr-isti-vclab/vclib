@@ -268,7 +268,9 @@ public:
      * @brief Registers a non-owning pointer to an embedded 3D widget.
      *
      * Duplicate registrations are ignored. The first registered widget becomes
-     * the initial keyboard focus target.
+     * the initial keyboard focus target. A widget whose title is already in use
+     * gets a "##N" suffix, which is not displayed: ImGui identifies the
+     * windows by their title.
      */
     void registerDockWidget(WidgetBase* widget)
     {
@@ -276,6 +278,13 @@ public:
             return;
         if (std::find(mWidgets.begin(), mWidgets.end(), widget) ==
             mWidgets.end()) {
+            const std::string title  = widget->widgetTitle();
+            std::string       unique = title;
+            for (uint i = 2; hasWidgetTitled(unique); ++i) {
+                unique = title + "##" + std::to_string(i);
+            }
+            widget->setWidgetTitle(unique);
+
             mWidgets.push_back(widget);
             if (!mFocusedWidget)
                 mFocusedWidget = widget;
@@ -510,7 +519,8 @@ public:
 
             if (shown && mPanels[i].drawCallback) {
                 auto* wrapped =
-                    mPanels[i].drawCallback.target<SharedDrawCallback>();
+                    mPanels[i]
+                        .drawCallback.template target<SharedDrawCallback>();
                 std::shared_ptr<std::function<void()>> cb;
                 if (wrapped) {
                     cb = wrapped->fn;
@@ -700,6 +710,13 @@ private:
     {
         const uint idx = static_cast<uint>(button);
         return idx < 32 ? (1u << idx) : 0u;
+    }
+
+    bool hasWidgetTitled(const std::string& title) const
+    {
+        return std::ranges::any_of(mWidgets, [&](const WidgetBase* w) {
+            return w->widgetTitle() == title;
+        });
     }
 
     // Synthesizes zero-delta button releases on the captured widget when ImGui
