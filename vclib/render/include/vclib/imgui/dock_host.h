@@ -98,6 +98,7 @@ public:
     virtual bool    isViewportHovered() const = 0;
     virtual bool    isViewportFocused() const = 0;
     virtual bool    isViewportVisible() const = 0;
+    virtual ImGuiID viewportMoveId() const    = 0;
     virtual Point2d viewportOriginPx() const  = 0;
     virtual Point2d viewportSizePx() const    = 0;
 

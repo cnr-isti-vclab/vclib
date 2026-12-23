@@ -71,9 +71,11 @@ private:
     std::vector<WidgetBase*> mWidgets;
 
     // Event routing state
-    WidgetBase* mCapturedWidget      = nullptr;
-    WidgetBase* mFocusedWidget       = nullptr;
-    uint32_t    mCapturedButtonsMask = 0;
+    WidgetBase*  mCapturedWidget       = nullptr;
+    WidgetBase*  mFocusedWidget        = nullptr;
+    uint32_t     mCapturedButtonsMask  = 0;
+    Point2d      mCapturePressLocalPos = {0.0, 0.0};
+    KeyModifiers mLastModifiers        = {KeyModifier::NO_MODIFIER};
 
     // Extra repaint frames requested on event-driven hosts (Qt) after layout
     // transitions
@@ -212,7 +214,6 @@ public:
             if (!mFocusedWidget)
                 mFocusedWidget = widget;
             if (mInitialized) {
-                widget->onHostInit();
                 requestLayoutSettle(2);
             }
         }
@@ -398,6 +399,22 @@ public:
             }
         }
 
+        // If a fast mouse move + click onto a dock splitter or window border
+        // happened in the same OS poll batch before NewFrame(), ImGui has now
+        // activated that splitter/resize/move item: cancel the speculative
+        // viewport capture immediately with zero drag delta.
+        if (mCapturedWidget) {
+            const ImGuiContext* ctx      = imguiContext();
+            const ImGuiID       activeId = ImGui::GetActiveID();
+            const bool          imguiTookDrag =
+                (ctx && ctx->MovingWindow != nullptr) ||
+                (activeId != 0 &&
+                 activeId != mCapturedWidget->viewportMoveId());
+            if (imguiTookDrag) {
+                cancelCapturedWidget();
+            }
+        }
+
         // 6. Optional modal/popup overlays
         if (mOverlayCallback) {
             mOverlayCallback();
@@ -459,16 +476,22 @@ public:
         double              y,
         const KeyModifiers& modifiers) override
     {
+        mLastModifiers = modifiers;
         WidgetBase* target =
             mCapturedWidget ? mCapturedWidget : findHoveredWidget(x, y);
         if (target) {
+            const Point2d origin = target->viewportOriginPx();
+            const double  localX = x - origin.x();
+            const double  localY = y - origin.y();
+            if (!mCapturedWidget) {
+                mCapturePressLocalPos = {localX, localY};
+            }
             mCapturedWidget = target;
             mFocusedWidget  = target;
             mCapturedButtonsMask |= buttonBit(button);
 
-            const Point2d origin = target->viewportOriginPx();
             target->onHostSetModifiers(modifiers);
-            target->onHostMousePress(button, x - origin.x(), y - origin.y());
+            target->onHostMousePress(button, localX, localY);
         }
         return true;
     }
@@ -501,17 +524,22 @@ public:
         double              y,
         const KeyModifiers& modifiers) override
     {
+        mLastModifiers = modifiers;
         WidgetBase* target =
             mCapturedWidget ? mCapturedWidget : findHoveredWidget(x, y);
         if (target) {
+            const Point2d origin = target->viewportOriginPx();
+            const double  localX = x - origin.x();
+            const double  localY = y - origin.y();
+            if (!mCapturedWidget) {
+                mCapturePressLocalPos = {localX, localY};
+            }
             mCapturedWidget = target;
             mFocusedWidget  = target;
             mCapturedButtonsMask |= buttonBit(button);
 
-            const Point2d origin = target->viewportOriginPx();
             target->onHostSetModifiers(modifiers);
-            target->onHostMouseDoubleClick(
-                button, x - origin.x(), y - origin.y());
+            target->onHostMouseDoubleClick(button, localX, localY);
         }
         return true;
     }
@@ -533,6 +561,27 @@ private:
     {
         const uint idx = static_cast<uint>(button);
         return idx < 32 ? (1u << idx) : 0u;
+    }
+
+    void cancelCapturedWidget()
+    {
+        if (!mCapturedWidget)
+            return;
+
+        WidgetBase*    widget = mCapturedWidget;
+        const uint32_t mask   = mCapturedButtonsMask;
+        mCapturedWidget       = nullptr;
+        mCapturedButtonsMask  = 0;
+
+        widget->onHostSetModifiers(mLastModifiers);
+        for (uint i = 0; i < 32; ++i) {
+            if (mask & (1u << i)) {
+                widget->onHostMouseRelease(
+                    static_cast<MouseButton::Enum>(i),
+                    mCapturePressLocalPos.x(),
+                    mCapturePressLocalPos.y());
+            }
+        }
     }
 
     bool wantsTextInput() const
