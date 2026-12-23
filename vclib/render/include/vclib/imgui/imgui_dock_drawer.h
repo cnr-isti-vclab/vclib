@@ -18,7 +18,9 @@
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vcl::imgui {
@@ -77,6 +79,15 @@ private:
 
     std::vector<DockPanel>   mPanels;
     std::vector<WidgetBase*> mWidgets;
+
+    // Keeps panel callbacks alive across mPanels reallocations/mutations
+    // without copying stateful callable objects on each frame.
+    struct SharedDrawCallback
+    {
+        std::shared_ptr<std::function<void()>> fn;
+
+        void operator()() const { (*fn)(); }
+    };
 
     // Event routing state
     WidgetBase*  mCapturedWidget       = nullptr;
@@ -497,10 +508,19 @@ public:
                 mLayoutSettleFrames = std::max(mLayoutSettleFrames, 2u);
             }
 
-            if (shown) {
-                auto drawCb = mPanels[i].drawCallback;
-                if (drawCb)
-                    drawCb();
+            if (shown && mPanels[i].drawCallback) {
+                auto* wrapped =
+                    mPanels[i].drawCallback.target<SharedDrawCallback>();
+                std::shared_ptr<std::function<void()>> cb;
+                if (wrapped) {
+                    cb = wrapped->fn;
+                }
+                else {
+                    cb = std::make_shared<std::function<void()>>(
+                        std::move(mPanels[i].drawCallback));
+                    mPanels[i].drawCallback = SharedDrawCallback {cb};
+                }
+                (*cb)();
             }
             ImGui::End();
 
