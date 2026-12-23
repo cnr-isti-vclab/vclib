@@ -388,9 +388,9 @@ public:
             std::rethrow_exception(error);
     }
 
-    void onDrawContent(uint /*viewId*/) override
+    void onDraw(uint viewId) override
     {
-        ImGui::SetCurrentContext(imguiContext());
+        Base::onDraw(viewId); // starts the ImGui frame
 
         // 1. Optional main menu bar
         if (mMenuBarCallback && ImGui::BeginMainMenuBar()) {
