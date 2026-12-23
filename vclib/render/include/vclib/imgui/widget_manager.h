@@ -262,8 +262,13 @@ public:
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
             mExtraWindowFlags;
 
-        bool*      pOpen = mClosable ? &mOpen : nullptr;
-        const bool shown = ImGui::Begin(mTitle.c_str(), pOpen, flags);
+        const bool wasOpen = mOpen;
+        bool*      pOpen   = mClosable ? &mOpen : nullptr;
+        const bool shown   = ImGui::Begin(mTitle.c_str(), pOpen, flags);
+
+        if (wasOpen && !mOpen && mHost) {
+            mHost->requestLayoutSettle(2);
+        }
 
         mVisible = shown && (!mClosable || mOpen);
         mHovered = false;

@@ -472,12 +472,17 @@ public:
                     ImVec2(panel.windowPadding.x(), panel.windowPadding.y()));
             }
 
-            bool* pOpen = panel.closable ? &panel.visible : nullptr;
+            const bool wasVisible = panel.visible;
+            bool*      pOpen      = panel.closable ? &panel.visible : nullptr;
             if (ImGui::Begin(panel.title.c_str(), pOpen, panel.windowFlags)) {
                 if (panel.drawCallback)
                     panel.drawCallback();
             }
             ImGui::End();
+
+            if (wasVisible && !panel.visible) {
+                mLayoutSettleFrames = std::max(mLayoutSettleFrames, 2u);
+            }
 
             if (customPadding) {
                 ImGui::PopStyleVar();
