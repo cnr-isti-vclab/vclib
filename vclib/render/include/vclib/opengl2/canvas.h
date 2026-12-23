@@ -266,23 +266,32 @@ public:
     {
         (void) multiplier; // not used
 
-        if (mSize.x() == 0 || mSize.y() == 0)
-            return false;
+        uint readW = mSize.x();
+        uint readH = mSize.y();
 
         int prevFbo = 0;
         if constexpr (!DerivedRenderApp::OWNS_FRAME) {
             if (!mOffscreenFb.isValid())
                 return false;
+            readW   = mOffscreenFb.width();
+            readH   = mOffscreenFb.height();
             prevFbo = mOffscreenFb.bind();
         }
 
-        std::vector<std::uint8_t> buffer(mSize.x() * mSize.y() * 4);
+        if (readW == 0 || readH == 0) {
+            if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+                detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
+            }
+            return false;
+        }
+
+        std::vector<std::uint8_t> buffer(readW * readH * 4);
         // read pixels
         glReadPixels(
             0,
             0,
-            GLsizei(mSize.x()),
-            GLsizei(mSize.y()),
+            GLsizei(readW),
+            GLsizei(readH),
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             buffer.data());
@@ -295,7 +304,7 @@ public:
         bool ret = true;
         stbi_flip_vertically_on_write(1);
         try {
-            saveImageData(filename, mSize.x(), mSize.y(), buffer.data());
+            saveImageData(filename, readW, readH, buffer.data());
         }
         catch (const std::exception& e) {
             ret = false;
@@ -318,23 +327,32 @@ public:
     {
         (void) multiplier; // not used
 
-        if (mSize.x() == 0 || mSize.y() == 0)
-            return false;
+        uint readW = mSize.x();
+        uint readH = mSize.y();
 
         int prevFbo = 0;
         if constexpr (!DerivedRenderApp::OWNS_FRAME) {
             if (!mOffscreenFb.isValid())
                 return false;
+            readW   = mOffscreenFb.width();
+            readH   = mOffscreenFb.height();
             prevFbo = mOffscreenFb.bind();
         }
 
-        std::vector<std::uint8_t> buffer(mSize.x() * mSize.y() * 4);
+        if (readW == 0 || readH == 0) {
+            if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+                detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
+            }
+            return false;
+        }
+
+        std::vector<std::uint8_t> buffer(readW * readH * 4);
         // read pixels
         glReadPixels(
             0,
             0,
-            GLsizei(mSize.x()),
-            GLsizei(mSize.y()),
+            GLsizei(readW),
+            GLsizei(readH),
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             buffer.data());
@@ -345,8 +363,8 @@ public:
 
         image = vcl::Image(
             buffer.data(),
-            mSize.x(),
-            mSize.y(),
+            readW,
+            readH,
             true, // flip vertically since opengl origin is bottom-left
             vcl::Color::Format::ABGR);
 
