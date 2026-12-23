@@ -8,6 +8,8 @@
 #ifndef VCL_OPENGL2_CANVAS_H
 #define VCL_OPENGL2_CANVAS_H
 
+#include "detail/offscreen_framebuffer.h"
+
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/read_buffer_types.h>
 #include <vclib/render/window_managers.h>
@@ -54,6 +56,9 @@ private:
     CallbackReadBuffer mReadBufferCallback = nullptr;
     Point2i            mReadDepthPoint     = Point2i(-1, -1);
 
+    // Offscreen framebuffer used only when !DerivedRenderApp::OWNS_FRAME
+    detail::OffscreenFramebuffer mOffscreenFb;
+
 public:
     CanvasOpenGL2(
         void*,
@@ -74,7 +79,13 @@ public:
 
     uint viewId() const { return 0; }
 
-    uint colorTexture() const { return 0; }
+    uint colorTexture() const
+    {
+        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            return mOffscreenFb.colorTexture();
+        }
+        return 0;
+    }
 
     void setDefaultClearColor(const Color& color)
     {
@@ -120,10 +131,15 @@ public:
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window is
-     * closed, before the native window is destroyed. The canvas does not own
-     * any OpenGL resource, therefore there is nothing to release.
+     * closed, before the native window is destroyed. Releases the offscreen
+     * framebuffer if this canvas owns one (embedded mode).
      */
-    void onClose() {}
+    void onClose()
+    {
+        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            mOffscreenFb.destroy();
+        }
+    }
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window's
@@ -154,6 +170,15 @@ public:
         if (mSize.x() == 0 || mSize.y() == 0)
             return;
 
+        int   prevFbo         = 0;
+        GLint prevViewport[4] = {0, 0, 0, 0};
+        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            if (!mOffscreenFb.ensureCreated(mSize.x(), mSize.y()))
+                return;
+            glGetIntegerv(GL_VIEWPORT, prevViewport);
+            prevFbo = mOffscreenFb.bind();
+        }
+
         glViewport(0, 0, mSize.x(), mSize.y());
         glClearColor(
             mDefaultClearColor.redF(),
@@ -171,7 +196,15 @@ public:
         DerivedRenderApp::CNV::draw(derived());
         DerivedRenderApp::CNV::postDraw(derived());
 
-        if constexpr (DerivedRenderApp::OWNS_FRAME) {
+        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
+            glViewport(
+                prevViewport[0],
+                prevViewport[1],
+                prevViewport[2],
+                prevViewport[3]);
+        }
+        else {
             DerivedRenderApp::CNV::postFrame(derived(), 0);
             onPostFrame(0);
         }
@@ -218,6 +251,16 @@ public:
     {
         (void) multiplier; // not used
 
+        if (mSize.x() == 0 || mSize.y() == 0)
+            return false;
+
+        int prevFbo = 0;
+        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            if (!mOffscreenFb.isValid())
+                return false;
+            prevFbo = mOffscreenFb.bind();
+        }
+
         std::vector<std::uint8_t> buffer(mSize.x() * mSize.y() * 4);
         // read pixels
         glReadPixels(
@@ -228,6 +271,10 @@ public:
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             buffer.data());
+
+        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
+        }
 
         // write image using stb
         bool ret = true;
@@ -256,6 +303,16 @@ public:
     {
         (void) multiplier; // not used
 
+        if (mSize.x() == 0 || mSize.y() == 0)
+            return false;
+
+        int prevFbo = 0;
+        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            if (!mOffscreenFb.isValid())
+                return false;
+            prevFbo = mOffscreenFb.bind();
+        }
+
         std::vector<std::uint8_t> buffer(mSize.x() * mSize.y() * 4);
         // read pixels
         glReadPixels(
@@ -266,6 +323,10 @@ public:
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             buffer.data());
+
+        if constexpr (!DerivedRenderApp::OWNS_FRAME) {
+            detail::OffscreenFramebuffer::bindFramebuffer(prevFbo);
+        }
 
         image = vcl::Image(
             buffer.data(),
