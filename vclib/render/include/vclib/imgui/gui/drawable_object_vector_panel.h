@@ -97,7 +97,6 @@ public:
             ImGuiTableFlags_ScrollY;
 
         if (ImGui::BeginTable("##DrawableObjectTable", 2, TABLE_FLAGS)) {
-            ImGui::TableSetupScrollFreeze(0, 1);
             ImGui::TableSetupColumn(
                 "Visible", ImGuiTableColumnFlags_WidthFixed);
             ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
