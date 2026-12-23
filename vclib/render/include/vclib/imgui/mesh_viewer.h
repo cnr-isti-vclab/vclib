@@ -473,7 +473,7 @@ protected:
      * @brief Returns a mutable reference to the embedded 3D ViewerWidget for
      * subclasses.
      */
-    ViewerWidget& viewer() { return mViewer; }
+    ViewerWidget& mutableViewer() { return mViewer; }
 
 private:
     void setupIniPersistence()

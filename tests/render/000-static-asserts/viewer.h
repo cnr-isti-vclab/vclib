@@ -24,6 +24,9 @@
 #include <vclib/glfw/viewer_window.h>
 #endif
 
+template<typename T>
+concept HasAccessibleViewer = requires (T& v) { v.viewer(); };
+
 void viewerStaticAsserts()
 {
     using namespace vcl;
@@ -155,6 +158,9 @@ void viewerStaticAsserts()
     static_assert(
         MeshViewerConcept<imgui::MeshViewer&&>,
         "imgui::MeshViewer&& does not satisfy the MeshViewerConcept");
+    static_assert(
+        HasAccessibleViewer<imgui::MeshViewer>,
+        "viewer() is not accessible on a non-const imgui::MeshViewer");
 #endif
 #endif
 }
