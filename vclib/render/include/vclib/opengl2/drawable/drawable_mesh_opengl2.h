@@ -242,9 +242,19 @@ private:
         glDisableClientState(GL_VERTEX_ARRAY);
     }
 
+    void setLighting(bool lit) const
+    {
+        if (lit)
+            glEnable(GL_LIGHTING);
+        else
+            glDisable(GL_LIGHTING);
+    }
+
     void drawPoints() const
     {
-        glDisable(GL_LIGHTING);
+        const bool lit = mMRS.isPoints(MRI::Points::SHADING_VERT);
+
+        setLighting(lit);
         glPointSize(mMRS.pointWidth());
 
         if (mMRS.isPoints(MRI::Points::COLOR_MESH))
@@ -252,7 +262,7 @@ private:
         else if (mMRS.isPoints(MRI::Points::COLOR_USER))
             glColor4fv(mMRS.pointUserColorData());
 
-        enableVertexArrays(false, mMRS.isPoints(MRI::Points::COLOR_VERTEX));
+        enableVertexArrays(lit, mMRS.isPoints(MRI::Points::COLOR_VERTEX));
         glDrawArrays(GL_POINTS, 0, mMRD.vertexCount());
         disableVertexArrays();
     }
@@ -270,10 +280,7 @@ private:
         const float*    vertTexCoords   = mMRD.vertexTexCoordsBufferData();
         const float*    wedgTexCoords   = mMRD.wedgeTexCoordsBufferData();
 
-        if (mMRS.isSurface(MRI::Surface::SHADING_NONE))
-            glDisable(GL_LIGHTING);
-        else
-            glEnable(GL_LIGHTING);
+        setLighting(!mMRS.isSurface(MRI::Surface::SHADING_NONE));
 
         const bool flat = mMRS.isSurface(MRI::Surface::SHADING_FLAT);
         // the normal maps are not supported: drawn as the smooth shading
@@ -362,7 +369,9 @@ private:
 
     void drawWireframe() const
     {
-        glDisable(GL_LIGHTING);
+        const bool lit = mMRS.isWireframe(MRI::Wireframe::SHADING_VERT);
+
+        setLighting(lit);
         glLineWidth(mMRS.wireframeWidth());
 
         if (mMRS.isWireframe(MRI::Wireframe::COLOR_MESH))
@@ -373,7 +382,7 @@ private:
         // also where the lines are at the depth of the points
         glDepthFunc(GL_LEQUAL);
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-        enableVertexArrays(false, false);
+        enableVertexArrays(lit, false);
         glDrawElements(
             GL_TRIANGLES,
             mMRD.triangleCount() * 3,

@@ -378,7 +378,7 @@ DrawnColors drawnColors(vcl::DrawableMesh<vcl::TriMesh>& mesh)
 }
 
 // The points, the surface and the wireframe are drawn once, whichever of them
-// are visible, and the surface is lit only if it has a shading.
+// are visible, and each one is lit only if it has a shading.
 int checkPrimitives(int& argc, char** argv)
 {
     using MRI = vcl::MeshRenderInfo;
@@ -427,18 +427,21 @@ int checkPrimitives(int& argc, char** argv)
             settings.setPoints(MRI::Points::VISIBLE, points);
             settings.setSurface(MRI::Surface::VISIBLE, surface);
             settings.setWireframe(MRI::Wireframe::VISIBLE, wireframe);
-            settings.setPoints(MRI::Points::SHADING_NONE);
+            settings.setPoints(
+                lit ? MRI::Points::SHADING_VERT : MRI::Points::SHADING_NONE);
             settings.setSurface(
                 lit ? MRI::Surface::SHADING_SMOOTH :
                       MRI::Surface::SHADING_NONE);
-            settings.setWireframe(MRI::Wireframe::SHADING_NONE);
+            settings.setWireframe(
+                lit ? MRI::Wireframe::SHADING_VERT :
+                      MRI::Wireframe::SHADING_NONE);
             settings.setWireframeUserColor(vcl::Color::White);
             mesh.setRenderSettings(settings);
 
             const DrawnColors drawn = drawnColors(mesh);
-            ok &= check("points", drawn.points, points ? 3 : 0, false);
+            ok &= check("points", drawn.points, points ? 3 : 0, lit);
             ok &= check("triangles", drawn.triangles, surface ? 1 : 0, lit);
-            ok &= check("lines", drawn.lines, wireframe ? 3 : 0, false);
+            ok &= check("lines", drawn.lines, wireframe ? 3 : 0, lit);
         }
     }
     return ok ? 0 : 1;
