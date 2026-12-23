@@ -134,6 +134,9 @@ public:
     /**
      * @brief Returns the underlying DockWindowT host for custom panels, menus,
      * status bar, or layout customization.
+     *
+     * The layout presets dock the panels and viewports added to the host
+     * according to their default DockArea.
      */
     DockWindowT<WindowManagerT>& dockWindow() { return mWindow; }
 
@@ -675,17 +678,33 @@ private:
         ImGui::DockBuilderSplitNode(
             centerId, ImGuiDir_Right, 0.26f, &rightId, &centerId);
 
+        // Left sidebar, only for user windows (no built-in one goes there)
+        ImGuiID leftId = 0;
+        if (hasUserWindowIn(DockArea::LEFT)) {
+            ImGui::DockBuilderSplitNode(
+                centerId, ImGuiDir_Left, 0.22f, &leftId, &centerId);
+        }
+
+        // Bottom strip: in the QT_LIKE preset only for user windows
+        ImGuiID bottomId = 0;
+        if (mLayoutPreset == LayoutPreset::VSCODE ||
+            hasUserWindowIn(DockArea::BOTTOM)) {
+            ImGui::DockBuilderSplitNode(
+                centerId, ImGuiDir_Down, 0.20f, &bottomId, &centerId);
+        }
+
+        // the node of the right sidebar that receives the user windows
+        ImGuiID userRightId = 0;
+
         if (mLayoutPreset == LayoutPreset::VSCODE) {
             // VS Code style: Logger at bottom under the viewport, Meshes +
             // Render Settings stacked on the right.
-            ImGuiID bottomId      = 0;
             ImGuiID rightTopId    = 0;
             ImGuiID rightBottomId = 0;
 
             ImGui::DockBuilderSplitNode(
-                centerId, ImGuiDir_Down, 0.20f, &bottomId, &centerId);
-            ImGui::DockBuilderSplitNode(
                 rightId, ImGuiDir_Down, 0.62f, &rightBottomId, &rightTopId);
+            userRightId = rightBottomId;
 
             ImGui::DockBuilderDockWindow(TOOLBAR_TITLE, topId);
             ImGui::DockBuilderDockWindow(VIEWPORT_TITLE, centerId);
@@ -704,6 +723,7 @@ private:
                 rightId, ImGuiDir_Down, 0.70f, &rightMidId, &rightTopId);
             ImGui::DockBuilderSplitNode(
                 rightMidId, ImGuiDir_Down, 0.30f, &rightBottomId, &rightMidId);
+            userRightId = rightMidId;
 
             ImGui::DockBuilderDockWindow(TOOLBAR_TITLE, topId);
             ImGui::DockBuilderDockWindow(VIEWPORT_TITLE, centerId);
@@ -712,11 +732,53 @@ private:
             ImGui::DockBuilderDockWindow(LOGGER_TITLE, rightBottomId);
         }
 
+        forEachUserWindow([&](const std::string& title, DockArea area) {
+            ImGuiID nodeId = 0;
+            switch (area) {
+            case DockArea::CENTER: nodeId = centerId; break;
+            case DockArea::LEFT: nodeId = leftId; break;
+            case DockArea::RIGHT: nodeId = userRightId; break;
+            case DockArea::TOP: nodeId = topId; break;
+            case DockArea::BOTTOM: nodeId = bottomId; break;
+            case DockArea::FLOATING: break;
+            }
+            if (nodeId != 0) {
+                ImGui::DockBuilderDockWindow(title.c_str(), nodeId);
+            }
+        });
+
         if (ImGuiDockNode* centerNode = ImGui::DockBuilderGetNode(centerId)) {
             centerNode->LocalFlags |= ImGuiDockNodeFlags_AutoHideTabBar;
         }
 
         ImGui::DockBuilderFinish(dockSpaceId);
+    }
+
+    // calls fn(title, area) for the panels and viewports added by the user
+    void forEachUserWindow(auto&& fn) const
+    {
+        for (const DockPanel& panel : mWindow.dockPanels()) {
+            const std::string& title = panel.title;
+            if (title != TOOLBAR_TITLE && title != MESHES_TITLE &&
+                title != MESH_SETTINGS_TITLE && title != LOGGER_TITLE &&
+                title != VIEWER_SETTINGS_TITLE) {
+                fn(title, panel.defaultArea);
+            }
+        }
+        for (const WidgetBase* widget : mWindow.dockWidgets()) {
+            if (widget->widgetTitle() != VIEWPORT_TITLE) {
+                fn(widget->widgetTitle(), widget->defaultDockArea());
+            }
+        }
+    }
+
+    bool hasUserWindowIn(DockArea area) const
+    {
+        bool found = false;
+        forEachUserWindow([&](const std::string&, DockArea a) {
+            found = found || a == area;
+        });
+        return found;
     }
 };
 

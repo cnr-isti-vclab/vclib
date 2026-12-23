@@ -8,12 +8,14 @@
 #include "window_test.h"
 
 // include imgui BEFORE glfw (on linux/x11)
-#include <vclib/imgui/imgui_dock_drawer.h>
+#include <vclib/imgui/mesh_viewer.h>
 
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/render_app.h>
+
+#include <imgui/imgui_internal.h>
 
 #include <iostream>
 
@@ -22,17 +24,8 @@ using Window = vcl::RenderApp<
     vcl::Canvas,
     vcl::imgui::ImGuiDockDrawer>;
 
-/**
- * @brief Test that the ImGuiDockDrawer draws its UI only in the ImGui frames,
- * not when the canvas draws the scene content (e.g. for a screenshot).
- */
-int main(int argc, char** argv)
+bool testScreenshot()
 {
-    if (shouldSkipGlfwWindowTest())
-        return WINDOW_TEST_SKIP_CODE;
-
-    vcl::glfw::Application app(argc, argv);
-    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     Window window("Dock", 400, 300);
     window.setIniFilename("");
 
@@ -54,12 +47,78 @@ int main(int argc, char** argv)
 
     if (screenshot.isNull()) {
         std::cerr << "The screenshot was not taken\n";
-        return 1;
+        return false;
     }
     if (panelDraws != paints) {
         std::cerr << "The panel was drawn " << panelDraws << " times in "
                   << paints << " paints\n";
-        return 1;
+        return false;
     }
+    return true;
+}
+
+bool testMeshViewerLayout(
+    vcl::glfw::Application&               app,
+    vcl::imgui::MeshViewer::LayoutPreset preset)
+{
+    using vcl::imgui::DockArea;
+
+    vcl::imgui::MeshViewer viewer;
+    // do not read nor write the layout saved by the user
+    viewer.dockWindow().setIniFilename("");
+    viewer.setLayoutPreset(preset);
+
+    for (auto [title, area] :
+         {std::pair {"Left", DockArea::LEFT},
+          std::pair {"Right", DockArea::RIGHT},
+          std::pair {"Bottom", DockArea::BOTTOM}}) {
+        vcl::imgui::DockPanel panel;
+        panel.title       = title;
+        panel.defaultArea = area;
+        viewer.dockWindow().addDockPanel(std::move(panel));
+    }
+    vcl::imgui::ViewerWidget second(
+        "Second Viewport", 200, 150, &viewer.dockWindow());
+
+    unsigned frames = 0;
+    bool     docked = true;
+    viewer.dockWindow().setStatusBarCallback([&] {
+        if (++frames != 5)
+            return;
+        for (const char* title :
+             {"Left", "Right", "Bottom", "Second Viewport"}) {
+            const ImGuiWindow* window = ImGui::FindWindowByName(title);
+            if (!window || window->DockId == 0) {
+                std::cerr << title << " was not docked\n";
+                docked = false;
+            }
+        }
+        glfwSetWindowShouldClose(
+            static_cast<GLFWwindow*>(
+                ImGui::GetMainViewport()->PlatformHandle),
+            GLFW_TRUE);
+    });
+    app.exec();
+    return docked && frames >= 5;
+}
+
+/**
+ * @brief Test that the ImGuiDockDrawer draws its UI only in the ImGui frames,
+ * not when the canvas draws the scene content (e.g. for a screenshot), and that
+ * the layouts of the MeshViewer dock the panels and viewports added to it.
+ */
+int main(int argc, char** argv)
+{
+    if (shouldSkipGlfwWindowTest())
+        return WINDOW_TEST_SKIP_CODE;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+
+    using Preset = vcl::imgui::MeshViewer::LayoutPreset;
+
+    if (!testScreenshot() || !testMeshViewerLayout(app, Preset::VSCODE) ||
+        !testMeshViewerLayout(app, Preset::QT_LIKE))
+        return 1;
     return 0;
 }
