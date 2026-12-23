@@ -1,0 +1,210 @@
+// VCLib - Visual Computing Library
+// Copyright (C) 2021-2026 Visual Computing Lab, ISTI - CNR.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public License,
+// v. 2.0. If a copy of the MPL was not distributed with this file, You can
+// obtain one at https://mozilla.org/MPL/2.0/.
+
+#ifndef VCL_IMGUI_GUI_LOGGER_PANEL_H
+#define VCL_IMGUI_GUI_LOGGER_PANEL_H
+
+#include "../icons_codicons.h"
+
+#include <vclib/base.h>
+
+#include <imgui/imgui.h>
+
+#include <atomic>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <string_view>
+
+namespace vcl::imgui {
+
+/**
+ * @brief Dockable ImGui logger panel implementing vcl::Logger.
+ *
+ * This is the ImGui counterpart of vcl::qt::TextEditLogger: it collects
+ * log messages across threads in a bounded buffer, displays them with
+ * level-dependent colors and auto-scroll, and shows a progress bar updated via
+ * setPercentage().
+ */
+class LoggerPanel : public vcl::Logger
+{
+    struct Entry
+    {
+        std::string text;
+        LogLevel    level = LogLevel::MESSAGE_LOG;
+    };
+
+    static constexpr size_t DEFAULT_MAX_ENTRIES = 2000;
+
+    mutable std::mutex        mMutex;
+    mutable std::deque<Entry> mEntries;
+    mutable bool              mScrollToBottom = false;
+
+    size_t            mMaxEntries   = DEFAULT_MAX_ENTRIES;
+    std::atomic<uint> mProgressPerc = 0;
+    bool              mDebugEnabled = false;
+    bool              mAutoScroll   = true;
+
+    std::function<void()> mOnUpdated;
+
+public:
+    using Logger::startTimer;
+
+    LoggerPanel()
+    {
+        disablePrintPercentage();
+        disablePrintMessageDuringProgress();
+        setPrintLevel(LogLevel::MESSAGE_LOG);
+    }
+
+    ~LoggerPanel() override = default;
+
+    LoggerPanel(const LoggerPanel&)            = delete;
+    LoggerPanel& operator=(const LoggerPanel&) = delete;
+
+    void enableDebugLogging(bool enable)
+    {
+        mDebugEnabled = enable;
+        setPrintLevel(
+            enable ? LogLevel::DEBUG_LOG : LogLevel::MESSAGE_LOG);
+    }
+
+    bool isDebugLoggingEnabled() const { return mDebugEnabled; }
+
+    void setMaxEntries(size_t maxEntries)
+    {
+        std::lock_guard<std::mutex> lock(mMutex);
+        mMaxEntries = maxEntries;
+        while (mEntries.size() > mMaxEntries) {
+            mEntries.pop_front();
+        }
+    }
+
+    void setOnUpdatedCallback(std::function<void()> callback)
+    {
+        mOnUpdated = std::move(callback);
+    }
+
+    void clear()
+    {
+        std::lock_guard<std::mutex> lock(mMutex);
+        mEntries.clear();
+        mScrollToBottom = false;
+    }
+
+    void setPercentage(uint newPerc) override
+    {
+        vcl::Logger::setPercentage(newPerc);
+        mProgressPerc.store(percentage());
+        if (mOnUpdated)
+            mOnUpdated();
+    }
+
+    /**
+     * @brief Draws the logger controls, progress bar, and scrollable log view
+     * inside the current ImGui window.
+     */
+    void draw()
+    {
+        // Compact top bar: Clear, Auto-scroll, Debug toggle, Progress bar
+        if (ImGui::SmallButton(ICON_CI_TRASH " Clear")) {
+            clear();
+        }
+        ImGui::SameLine();
+        ImGui::Checkbox("Auto-scroll", &mAutoScroll);
+        ImGui::SameLine();
+        if (ImGui::Checkbox("Debug", &mDebugEnabled)) {
+            enableDebugLogging(mDebugEnabled);
+        }
+
+        const float progress =
+            static_cast<float>(mProgressPerc.load()) / 100.0f;
+        if (progress > 0.0f && progress < 1.0f) {
+            ImGui::SameLine();
+            ImGui::ProgressBar(progress, ImVec2(-1.0f, 0.0f));
+        }
+
+        ImGui::Separator();
+
+        // Scrollable log output
+        const ImGuiWindowFlags childFlags =
+            ImGuiWindowFlags_HorizontalScrollbar;
+        if (ImGui::BeginChild(
+                "##LoggerScrollRegion",
+                ImVec2(0.0f, 0.0f),
+                ImGuiChildFlags_None,
+                childFlags)) {
+            std::lock_guard<std::mutex> lock(mMutex);
+
+            for (const auto& entry : mEntries) {
+                if (entry.level == LogLevel::DEBUG_LOG && !mDebugEnabled)
+                    continue;
+
+                const bool colored = pushLevelColor(entry.level);
+                ImGui::TextUnformatted(
+                    entry.text.data(), entry.text.data() + entry.text.size());
+                if (colored)
+                    ImGui::PopStyleColor();
+            }
+
+            if (mAutoScroll &&
+                (mScrollToBottom ||
+                 ImGui::GetScrollY() >= ImGui::GetScrollMaxY())) {
+                ImGui::SetScrollHereY(1.0f);
+            }
+            mScrollToBottom = false;
+        }
+        ImGui::EndChild();
+    }
+
+protected:
+    void write(std::string_view line, LogLevel lvl) const override
+    {
+        if (lvl == LogLevel::DEBUG_LOG && !mDebugEnabled) {
+            return;
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(mMutex);
+            if (mMaxEntries > 0) {
+                while (mEntries.size() >= mMaxEntries) {
+                    mEntries.pop_front();
+                }
+                mEntries.push_back(Entry {std::string(line), lvl});
+                mScrollToBottom = true;
+            }
+        }
+
+        if (mOnUpdated)
+            mOnUpdated();
+    }
+
+private:
+    static bool pushLevelColor(LogLevel lvl)
+    {
+        switch (lvl) {
+        case LogLevel::ERROR_LOG:
+            ImGui::PushStyleColor(
+                ImGuiCol_Text, ImVec4(0.95f, 0.38f, 0.38f, 1.0f));
+            return true;
+        case LogLevel::WARNING_LOG:
+            ImGui::PushStyleColor(
+                ImGuiCol_Text, ImVec4(0.95f, 0.78f, 0.30f, 1.0f));
+            return true;
+        case LogLevel::DEBUG_LOG:
+            ImGui::PushStyleColor(
+                ImGuiCol_Text, ImVec4(0.45f, 0.75f, 1.0f, 1.0f));
+            return true;
+        default: return false;
+        }
+    }
+};
+
+} // namespace vcl::imgui
+
+#endif // VCL_IMGUI_GUI_LOGGER_PANEL_H
