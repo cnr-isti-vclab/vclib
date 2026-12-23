@@ -38,25 +38,12 @@ void main()
     uint indicesBaseIndex = 3 * faceIndex;
     uvec3 idcs = uvec3(indices[indicesBaseIndex], indices[indicesBaseIndex + 1], indices[indicesBaseIndex + 2]);
 
-    float minX = u_selectionBox[0];
-    float minY = u_selectionBox[1];
-    float maxX = u_selectionBox[2];
-    float maxY = u_selectionBox[3];
+    vec3 minNDC = vec3(u_selectionBox.xy, 0.0);
+    vec3 maxNDC = vec3(u_selectionBox.zw, 1.0);
 
-    vec3 maxNDC = vec3(
-        (maxX - u_viewRect.x) / max(1, u_viewRect.z) * 2 - 1,
-        1 - ((minY - u_viewRect.y) / max(1, u_viewRect.w)) * 2,
-        1
-    );
-    vec3 minNDC = vec3(
-        (minX - u_viewRect.x) / max(1, u_viewRect.z) * 2 - 1,
-        1 - ((maxY - u_viewRect.y) / max(1, u_viewRect.w) * 2),
-        0
-    );
-
-    vec4 p0Clip = mul(u_modelViewProj, vec4(fetchPosition(idcs[0]), 1));
-    vec4 p1Clip = mul(u_modelViewProj, vec4(fetchPosition(idcs[1]), 1));
-    vec4 p2Clip = mul(u_modelViewProj, vec4(fetchPosition(idcs[2]), 1));
+    vec4 p0Clip = mul(u_selectionModelViewProj, vec4(fetchPosition(idcs[0]), 1.0));
+    vec4 p1Clip = mul(u_selectionModelViewProj, vec4(fetchPosition(idcs[1]), 1.0));
+    vec4 p2Clip = mul(u_selectionModelViewProj, vec4(fetchPosition(idcs[2]), 1.0));
 
     // Conservative reject for fully out-of-frustum triangles before NDC divide
     if (!pointInClipSpace(p0Clip) && !pointInClipSpace(p1Clip) && !pointInClipSpace(p2Clip)) {

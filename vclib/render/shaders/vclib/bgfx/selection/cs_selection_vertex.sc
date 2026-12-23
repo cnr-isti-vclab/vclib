@@ -14,8 +14,9 @@ DECLARE_FETCH_VEC3(fetchPosition, positions)
 
 BUFFER_RW(vertex_selected, uint, 4);   // is vertex selected? 1 bit per vertex...
 
-// THE SELECTION IS CHECKED IN NDC SPACE. I decided for this because this way i only need the viewRect and the modelViewProj uniforms.
-// Possibility: uniform containing selection box passed already in NDC space? It's probably doable
+// Selection is checked in NDC space using explicit uniforms, as bgfx does not
+// update predefined view uniforms (u_viewRect, u_modelViewProj) for compute
+// dispatches.
 
 NUM_THREADS(VCL_COMPUTE_THREAD_COUNT_X, VCL_COMPUTE_THREAD_COUNT_Y, VCL_COMPUTE_THREAD_COUNT_Z)
 // 1 'thread' per point
@@ -26,23 +27,10 @@ void main()
         return;
     }
 
-    float minX = u_selectionBox[0];
-    float minY = u_selectionBox[1];
-    float maxX = u_selectionBox[2];
-    float maxY = u_selectionBox[3];
+    vec3 minNDC = vec3(u_selectionBox.xy, 0.0);
+    vec3 maxNDC = vec3(u_selectionBox.zw, 1.0);
 
-    vec3 maxNDC = vec3(
-        (maxX - u_viewRect.x) / u_viewRect.z * 2 - 1,
-        1 - ((minY - u_viewRect.y) / u_viewRect.w * 2),
-        1
-    );
-    vec3 minNDC = vec3(
-        (minX - u_viewRect.x) / u_viewRect.z * 2 - 1,
-        1 - ((maxY - u_viewRect.y) / u_viewRect.w * 2),
-        0
-    );
-
-    vec4 pNDC = mul(u_modelViewProj, vec4(fetchPosition(pointId), 1));
+    vec4 pNDC = mul(u_selectionModelViewProj, vec4(fetchPosition(pointId), 1.0));
     pNDC = pNDC / pNDC.w;
 
     if (pointInAABB(pNDC.xyz, minNDC, maxNDC)) {
