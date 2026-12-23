@@ -12,41 +12,174 @@
 #include <vclib/glfw/window_manager.h>
 #endif
 
+#include <vclib/imgui/dock_window.h>
+#include <vclib/imgui/gui/drawable_object_vector_panel.h>
 #include <vclib/imgui/gui/editor_frame.h>
-#include <vclib/imgui/imgui_drawer.h>
-#include <vclib/imgui/mesh_viewer_imgui_drawer.h>
-#include <vclib/render/canvas.h>
+#include <vclib/imgui/gui/logger_panel.h>
+#include <vclib/imgui/gui/mesh_render_settings_panel.h>
+#include <vclib/imgui/gui/toolbar_frames/bounding_box_editor_frame.h>
+#include <vclib/imgui/gui/toolbar_frames/info_editor_frame.h>
+#include <vclib/imgui/gui/toolbar_frames/selection_editor_frame.h>
+#include <vclib/imgui/gui/toolbar_frames/show_normals_editor_frame.h>
+#include <vclib/imgui/gui/toolbar_panel.h>
+#include <vclib/imgui/gui/viewer_settings_panel.h>
+#include <vclib/imgui/icons_codicons.h>
+#include <vclib/imgui/viewer_widget.h>
 #include <vclib/render/concepts/drawable_object.h>
 #include <vclib/render/drawable/drawable_object_vector.h>
-#include <vclib/render/render_app.h>
+#include <vclib/render/settings/render_mode.h>
 #include <vclib/render/settings/viewer_settings.h>
 
+#include <vclib/base/system.h>
+
+#include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <memory>
 #include <ranges>
+#include <string>
 
 namespace vcl::imgui {
 
 /**
- * @brief An ImGui mesh viewer hosted in a GLFW window or a Qt widget.
+ * @brief A dockable ImGui mesh viewer hosted in a GLFW window or a Qt widget.
  *
- * @tparam WindowManagerT The window manager used by the internal RenderApp.
+ * Mirrors vcl::qt::MeshViewer by hosting an embedded vcl::imgui::ViewerWidget
+ * inside a vcl::imgui::DockWindowT together with dockable panels (Toolbar,
+ * Meshes, Mesh Render Settings, Logger, Viewer Settings).
+ *
+ * @tparam WindowManagerT The OS window manager used by the host DockWindowT
+ * (e.g. vcl::glfw::WindowManager or vcl::qt::WidgetManager).
  */
 template<template<typename> typename WindowManagerT>
 class MeshViewerT
 {
-    using ViewerApp = vcl::RenderApp<
-        WindowManagerT,
-        vcl::Canvas,
-        vcl::imgui::ImGuiDrawer,
-        vcl::imgui::MeshViewerDrawerImgui>;
+public:
+    enum class LayoutPreset {
+        /// Viewport center, Toolbar top, Meshes + Render Settings right,
+        /// Logger bottom (VS Code style).
+        VSCODE,
+        /// Viewport center, Toolbar top, Meshes + Render Settings + Logger
+        /// stacked on the right (Qt MeshViewer style).
+        QT_LIKE,
+    };
 
-    ViewerApp mApp;
+    using ViewerType      = ViewerWidget::ViewerType;
+    using LayoutBuilderFn = typename DockWindowT<WindowManagerT>::LayoutBuilderFn;
+
+private:
+    static constexpr const char* VIEWPORT_TITLE = "Viewport###Viewport";
+    static constexpr const char* TOOLBAR_TITLE =
+        ICON_CI_TOOLS " Toolbar###Toolbar";
+    static constexpr const char* MESHES_TITLE =
+        ICON_CI_LAYERS " Meshes###Meshes";
+    static constexpr const char* MESH_SETTINGS_TITLE =
+        ICON_CI_SYMBOL_COLOR " Mesh Render Settings###MeshRenderSettings";
+    static constexpr const char* LOGGER_TITLE =
+        ICON_CI_INFO " Logger###Logger";
+    static constexpr const char* VIEWER_SETTINGS_TITLE =
+        ICON_CI_SETTINGS_GEAR " Viewer Settings###ViewerSettings";
+
+    // Declaration order guarantees mWindow outlives mViewer and all panels.
+    DockWindowT<WindowManagerT>                mWindow;
+    std::shared_ptr<vcl::DrawableObjectVector> mDrawableObjectVector;
+    ViewerWidget                               mViewer;
+
+    DrawableObjectVectorPanel mMeshListPanel;
+    MeshRenderSettingsPanel   mMeshRenderSettingsPanel;
+    ViewerSettingsPanel       mViewerSettingsPanel;
+    ToolbarPanel              mToolbarPanel;
+    LoggerPanel               mLoggerPanel;
+
+    LayoutPreset mLayoutPreset = LayoutPreset::VSCODE;
+
+    size_t mToolbarPanelIdx        = 0;
+    size_t mMeshesPanelIdx         = 0;
+    size_t mMeshSettingsPanelIdx   = 0;
+    size_t mLoggerPanelIdx         = 0;
+    size_t mViewerSettingsPanelIdx = 0;
 
 public:
-    using ViewerType = ViewerApp::ViewerType;
-
     explicit MeshViewerT(const std::string& title = "VCLib Mesh Viewer") :
-            mApp(title)
+            mWindow(title, 1280, 800),
+            mDrawableObjectVector(
+                std::make_shared<vcl::DrawableObjectVector>()),
+            mViewer(VIEWPORT_TITLE, 800, 600, &mWindow),
+            mMeshListPanel(mDrawableObjectVector),
+            mMeshRenderSettingsPanel(mDrawableObjectVector)
     {
+        setupIniPersistence();
+        setupViewer();
+        setupPanels();
+        setupMenuBar();
+        applyPresetLayoutBuilder();
+    }
+
+    /**
+     * @brief Returns the underlying DockWindowT host for custom panels, menus,
+     * status bar, or layout customization.
+     */
+    DockWindowT<WindowManagerT>& dockWindow() { return mWindow; }
+
+    const DockWindowT<WindowManagerT>& dockWindow() const { return mWindow; }
+
+    /**
+     * @brief Returns the embedded 3D ViewerWidget.
+     */
+    ViewerWidget& viewer() { return mViewer; }
+
+    const ViewerWidget& viewer() const { return mViewer; }
+
+    /**
+     * @brief Returns the embedded vcl::Logger panel.
+     */
+    LoggerPanel& logger() { return mLoggerPanel; }
+
+    /**
+     * @brief Selects a built-in default layout preset and resets the layout.
+     */
+    void setLayoutPreset(LayoutPreset preset)
+    {
+        mLayoutPreset = preset;
+        applyPresetLayoutBuilder();
+        mWindow.resetLayout();
+    }
+
+    LayoutPreset layoutPreset() const { return mLayoutPreset; }
+
+    /**
+     * @brief Overrides the default DockBuilder layout routine with a custom
+     * builder.
+     */
+    void setDefaultLayoutBuilder(LayoutBuilderFn builder)
+    {
+        mWindow.setDefaultLayoutBuilder(std::move(builder));
+    }
+
+    /**
+     * @brief Rebuilds the active default layout on the next frame.
+     */
+    void resetLayout() { mWindow.resetLayout(); }
+
+    /**
+     * @brief Shows or hides the right-side mesh panels (Meshes + Mesh Render
+     * Settings).
+     */
+    void setRightAreaVisible(bool visible)
+    {
+        auto& panels                         = mWindow.dockPanels();
+        panels[mMeshesPanelIdx].visible      = visible;
+        panels[mMeshSettingsPanelIdx].visible = visible;
+        mWindow.requestLayoutSettle(2);
+    }
+
+    bool isRightAreaVisible() const
+    {
+        const auto& panels = mWindow.dockPanels();
+        return panels[mMeshesPanelIdx].visible ||
+               panels[mMeshSettingsPanelIdx].visible;
     }
 
     /**
@@ -54,7 +187,7 @@ public:
      */
     uint selectedDrawableObject() const
     {
-        return mApp.drawableObjectVector().selectedObjectId();
+        return mDrawableObjectVector->selectedObjectId();
     }
 
     /**
@@ -63,7 +196,7 @@ public:
      */
     std::shared_ptr<vcl::DrawableObject> drawableObject(uint i)
     {
-        return mApp.drawableObjectVector().at(i);
+        return mDrawableObjectVector->at(i);
     }
 
     /**
@@ -72,23 +205,20 @@ public:
      */
     std::shared_ptr<const vcl::DrawableObject> drawableObject(uint i) const
     {
-        return mApp.drawableObjectVector().at(i);
+        return mDrawableObjectVector->at(i);
     }
 
     /**
      * @brief Returns the number of drawable objects currently in the scene.
      */
-    uint drawableObjectsCount() const
-    {
-        return mApp.drawableObjectVector().size();
-    }
+    uint drawableObjectsCount() const { return mDrawableObjectVector->size(); }
 
     /**
      * @brief Returns a const reference to the underlying DrawableObjectVector.
      */
     const vcl::DrawableObjectVector& drawableObjects() const
     {
-        return mApp.drawableObjectVector();
+        return *mDrawableObjectVector;
     }
 
     /**
@@ -99,7 +229,9 @@ public:
     template<vcl::DrawableObjectConcept ObjType>
     uint pushDrawableObject(ObjType&& obj)
     {
-        return mApp.pushDrawableObject(std::forward<ObjType>(obj));
+        const uint id = mViewer.pushDrawableObject(std::forward<ObjType>(obj));
+        updateGUI();
+        return id;
     }
 
     /**
@@ -109,7 +241,9 @@ public:
      */
     uint pushDrawableObject(std::shared_ptr<vcl::DrawableObject> obj)
     {
-        return mApp.pushDrawableObject(std::move(obj));
+        const uint id = mViewer.pushDrawableObject(std::move(obj));
+        updateGUI();
+        return id;
     }
 
     /**
@@ -122,7 +256,9 @@ public:
     requires std::ranges::input_range<R>
     uint pushDrawableObjects(R&& objs)
     {
-        return mApp.pushDrawableObjects(std::forward<R>(objs));
+        const uint id = mViewer.pushDrawableObjects(std::forward<R>(objs));
+        updateGUI();
+        return id;
     }
 
     /**
@@ -130,7 +266,13 @@ public:
      * @param id The ID of the object to remove.
      * @return True if the object was successfully removed, false otherwise.
      */
-    bool removeDrawableObject(uint id) { return mApp.removeDrawableObject(id); }
+    bool removeDrawableObject(uint id)
+    {
+        const bool ok = mViewer.removeDrawableObject(id);
+        if (ok)
+            updateGUI();
+        return ok;
+    }
 
     /**
      * @brief Inserts a drawable object at a specific position in the scene.
@@ -141,7 +283,11 @@ public:
     template<vcl::DrawableObjectConcept ObjType>
     bool insertDrawableObject(uint pos, ObjType&& obj)
     {
-        return mApp.insertDrawableObject(pos, std::forward<ObjType>(obj));
+        const bool ok =
+            mViewer.insertDrawableObject(pos, std::forward<ObjType>(obj));
+        if (ok)
+            updateGUI();
+        return ok;
     }
 
     /**
@@ -155,61 +301,80 @@ public:
         uint                                 pos,
         std::shared_ptr<vcl::DrawableObject> obj)
     {
-        return mApp.insertDrawableObject(pos, std::move(obj));
+        const bool ok = mViewer.insertDrawableObject(pos, std::move(obj));
+        if (ok)
+            updateGUI();
+        return ok;
     }
 
     /**
      * @brief Clears all drawable objects from the scene.
      */
-    void clearDrawableObjects() { mApp.clearDrawableObjects(); }
+    void clearDrawableObjects()
+    {
+        mViewer.clearDrawableObjects();
+        updateGUI();
+    }
 
     template<template<typename> typename EditorT>
     auto pushEditor(bool active = false)
     {
-        auto editor = mApp.template pushEditor<EditorT>(active);
+        auto editor = mViewer.template pushEditor<EditorT>(active);
 
         using ToolbarFrameType =
             typename EditorFrameTraits<EditorT, ViewerType>::ToolbarFrameType;
         if constexpr (!std::is_same_v<ToolbarFrameType, void>) {
-            mApp.addEditorFrame(std::make_shared<ToolbarFrameType>(editor));
+            mToolbarPanel.addEditorFrame(
+                std::make_shared<ToolbarFrameType>(editor));
         }
 
         return editor;
     }
 
-    // automatic update... member function here to satisfy the interface, but
-    // does nothing for ImGui backend
-    void updateGUI() {}
+    void updateGUI() { mWindow.update(); }
 
-    void refreshEditors() { mApp.refreshEditors(); }
+    void refreshEditors() { mViewer.refreshEditors(); }
 
-    Camera<float> camera() const { return mApp.camera(); }
+    Camera<float> camera() const { return mViewer.camera(); }
 
-    void setCamera(const Camera<float>& c) { mApp.setCamera(c); }
+    void setCamera(const Camera<float>& c)
+    {
+        mViewer.setCamera(c);
+        updateGUI();
+    }
 
-    void fitScene() { mApp.fitScene(); }
+    void fitScene()
+    {
+        mViewer.fitScene();
+        updateGUI();
+    }
 
-    void fitView() { mApp.fitView(); }
+    void fitView()
+    {
+        mViewer.fitView();
+        updateGUI();
+    }
 
-    void show() { mApp.show(); }
+    void show() { mWindow.show(); }
 
-    void showMaximized() { mApp.showMaximized(); }
+    void showMaximized() { mWindow.showMaximized(); }
 
     void setViewerSettings(const ViewerSettings& settings)
     {
-        mApp.setViewerSettings(settings);
+        mViewer.setViewerSettings(settings);
+        updateGUI();
     }
 
     const ViewerSettings& viewerSettings() const
     {
-        return mApp.viewerSettings();
+        return mViewer.viewerSettings();
     }
 
     /**
      * @brief Changes the current zoom (scale) of the trackball.
      * @param[in] factor: Positive value to zoom in, negative to zoom out.
      */
-    void trackballZoom(float factor) { mApp.trackballZoom(factor); }
+    void trackballZoom(float factor) { mViewer.trackballZoom(factor); }
 
     /**
      * @brief Pans the current view in the camera coordinate system.
@@ -217,7 +382,7 @@ public:
      */
     void trackballPan(const Point3f& translation)
     {
-        mApp.trackballPan(translation);
+        mViewer.trackballPan(translation);
     }
 
     /**
@@ -227,14 +392,259 @@ public:
      */
     void trackballRotate(const Point3f& axis, float angleRad)
     {
-        mApp.trackballRotate(axis, angleRad);
+        mViewer.trackballRotate(axis, angleRad);
     }
 
     /**
      * @brief Rolls the trackball around the camera view axis.
      * @param[in] angleRad: Rotation angle in radians.
      */
-    void trackballRoll(float angleRad) { mApp.trackballRoll(angleRad); }
+    void trackballRoll(float angleRad) { mViewer.trackballRoll(angleRad); }
+
+private:
+    void setupIniPersistence()
+    {
+        try {
+            const std::filesystem::path configDir =
+                vcl::appConfigDirectory("vclib");
+            std::filesystem::create_directories(configDir);
+            mWindow.setIniFilename(
+                (configDir / "imgui_mesh_viewer.ini").string());
+        }
+        catch (...) {
+            // Fall back to disabled persistence if config dir is unavailable.
+            mWindow.setIniFilename("");
+        }
+    }
+
+    void setupViewer()
+    {
+        mViewer.setDefaultDockArea(DockArea::CENTER);
+        mViewer.setClosable(false);
+        mViewer.setDrawableObjectVector(mDrawableObjectVector);
+
+        mViewer.registerGlobalAction(
+            "Toggle Sidebar",
+            {Key::B, {KeyModifier::CONTROL}},
+            [this]() { setRightAreaVisible(!isRightAreaVisible()); });
+    }
+
+    void setupPanels()
+    {
+        mMeshListPanel.setOnVisibilityChangedCallback([this]() {
+            mViewer.refreshEditors();
+            mWindow.update();
+        });
+        mMeshListPanel.setOnSelectionChangedCallback([this](uint) {
+            mViewer.refreshEditors();
+            mWindow.update();
+        });
+        mMeshRenderSettingsPanel.setOnSettingsUpdatedCallback(
+            [this]() { mWindow.update(); });
+        mLoggerPanel.setOnUpdatedCallback([this]() { mWindow.update(); });
+
+        // Toolbar (dockable, top by default)
+        DockPanel toolbarPanel;
+        toolbarPanel.title         = TOOLBAR_TITLE;
+        toolbarPanel.menuLabel     = "Toolbar";
+        toolbarPanel.defaultArea   = DockArea::TOP;
+        toolbarPanel.visible       = true;
+        toolbarPanel.closable      = true;
+        toolbarPanel.windowPadding = {6.0f, 4.0f};
+        toolbarPanel.windowFlags =
+            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+        toolbarPanel.drawCallback = [this]() { mToolbarPanel.draw(mViewer); };
+        mToolbarPanelIdx = mWindow.addDockPanel(std::move(toolbarPanel));
+
+        // Meshes list
+        DockPanel meshesPanel;
+        meshesPanel.title        = MESHES_TITLE;
+        meshesPanel.menuLabel    = "Meshes";
+        meshesPanel.defaultArea  = DockArea::RIGHT;
+        meshesPanel.visible      = true;
+        meshesPanel.closable     = true;
+        meshesPanel.drawCallback = [this]() { mMeshListPanel.draw(); };
+        mMeshesPanelIdx          = mWindow.addDockPanel(std::move(meshesPanel));
+
+        // Mesh Render Settings
+        DockPanel meshSettingsPanel;
+        meshSettingsPanel.title        = MESH_SETTINGS_TITLE;
+        meshSettingsPanel.menuLabel    = "Mesh Render Settings";
+        meshSettingsPanel.defaultArea  = DockArea::RIGHT;
+        meshSettingsPanel.visible      = true;
+        meshSettingsPanel.closable     = true;
+        meshSettingsPanel.drawCallback = [this]() {
+            mMeshRenderSettingsPanel.draw();
+        };
+        mMeshSettingsPanelIdx =
+            mWindow.addDockPanel(std::move(meshSettingsPanel));
+
+        // Logger
+        DockPanel loggerPanel;
+        loggerPanel.title        = LOGGER_TITLE;
+        loggerPanel.menuLabel    = "Logger";
+        loggerPanel.defaultArea  = DockArea::BOTTOM;
+        loggerPanel.visible      = true;
+        loggerPanel.closable     = true;
+        loggerPanel.drawCallback = [this]() { mLoggerPanel.draw(); };
+        mLoggerPanelIdx          = mWindow.addDockPanel(std::move(loggerPanel));
+
+        // Viewer Settings (floating / hidden by default, matching qt::MeshViewer)
+        DockPanel viewerSettingsPanel;
+        viewerSettingsPanel.title        = VIEWER_SETTINGS_TITLE;
+        viewerSettingsPanel.menuLabel    = "Viewer Settings";
+        viewerSettingsPanel.defaultArea  = DockArea::FLOATING;
+        viewerSettingsPanel.visible      = false;
+        viewerSettingsPanel.closable     = true;
+        viewerSettingsPanel.drawCallback = [this]() {
+            ViewerSettings settings = mViewer.viewerSettings();
+            if (mViewerSettingsPanel.draw(settings)) {
+                mViewer.setViewerSettings(settings);
+                mWindow.update();
+            }
+        };
+        mViewerSettingsPanelIdx =
+            mWindow.addDockPanel(std::move(viewerSettingsPanel));
+    }
+
+    void setupMenuBar()
+    {
+        mWindow.setMenuBarCallback([this]() {
+            if (ImGui::BeginMenu("Edit")) {
+                if (ImGui::MenuItem("Undo", "Ctrl+Z")) {
+                    mViewer.undo();
+                }
+                if (ImGui::MenuItem("Redo", "Ctrl+Y")) {
+                    mViewer.redo();
+                }
+                ImGui::EndMenu();
+            }
+
+            if (ImGui::BeginMenu("View")) {
+                bool rightVisible = isRightAreaVisible();
+                if (ImGui::MenuItem(
+                        "Show Right Sidebar", "Ctrl+B", &rightVisible)) {
+                    setRightAreaVisible(rightVisible);
+                }
+                ImGui::Separator();
+                mWindow.drawViewMenuItems();
+                ImGui::EndMenu();
+            }
+
+            if (ImGui::BeginMenu("Render")) {
+                ViewerSettings viewerSettings = mViewer.viewerSettings();
+
+                if (ImGui::BeginMenu("Render Mode")) {
+                    bool classicChecked =
+                        (viewerSettings.renderMode == RenderMode::CLASSIC);
+                    if (ImGui::MenuItem("Classic", nullptr, &classicChecked)) {
+                        viewerSettings.renderMode = RenderMode::CLASSIC;
+                        mViewer.setViewerSettings(viewerSettings);
+                        mWindow.update();
+                    }
+                    bool pbrChecked =
+                        (viewerSettings.renderMode == RenderMode::PBR);
+                    if (ImGui::MenuItem("PBR", nullptr, &pbrChecked)) {
+                        viewerSettings.renderMode = RenderMode::PBR;
+                        mViewer.setViewerSettings(viewerSettings);
+                        mWindow.update();
+                    }
+                    ImGui::EndMenu();
+                }
+
+                auto& viewerSettingsPanel =
+                    mWindow.dockPanels()[mViewerSettingsPanelIdx];
+                if (ImGui::MenuItem(
+                        ICON_CI_SETTINGS_GEAR " Viewer Settings",
+                        nullptr,
+                        &viewerSettingsPanel.visible)) {
+                    mWindow.requestLayoutSettle(2);
+                }
+
+                ImGui::Separator();
+                if (ImGui::MenuItem("Fit Scene", "R")) {
+                    fitScene();
+                }
+
+                ImGui::EndMenu();
+            }
+        });
+    }
+
+    void applyPresetLayoutBuilder()
+    {
+        mWindow.setDefaultLayoutBuilder(
+            [this](ImGuiID dockSpaceId, const ImVec2& dockSpaceSize) {
+                buildPresetLayout(dockSpaceId, dockSpaceSize);
+            });
+    }
+
+    void buildPresetLayout(ImGuiID dockSpaceId, const ImVec2& dockSpaceSize)
+    {
+        ImGui::DockBuilderRemoveNode(dockSpaceId);
+        ImGui::DockBuilderAddNode(dockSpaceId, ImGuiDockNodeFlags_DockSpace);
+        ImGui::DockBuilderSetNodeSize(dockSpaceId, dockSpaceSize);
+
+        ImGuiID centerId = dockSpaceId;
+        ImGuiID topId    = 0;
+        ImGuiID rightId  = 0;
+
+        // Top dockable toolbar right below the menu bar
+        const float topRatio = std::clamp(
+            42.0f / std::max(1.0f, dockSpaceSize.y), 0.04f, 0.16f);
+        ImGui::DockBuilderSplitNode(
+            centerId, ImGuiDir_Up, topRatio, &topId, &centerId);
+        if (ImGuiDockNode* topNode = ImGui::DockBuilderGetNode(topId)) {
+            topNode->LocalFlags |= ImGuiDockNodeFlags_AutoHideTabBar;
+        }
+
+        // Right sidebar
+        ImGui::DockBuilderSplitNode(
+            centerId, ImGuiDir_Right, 0.26f, &rightId, &centerId);
+
+        if (mLayoutPreset == LayoutPreset::VSCODE) {
+            // VS Code style: Logger at bottom under the viewport, Meshes +
+            // Render Settings stacked on the right.
+            ImGuiID bottomId      = 0;
+            ImGuiID rightTopId    = 0;
+            ImGuiID rightBottomId = 0;
+
+            ImGui::DockBuilderSplitNode(
+                centerId, ImGuiDir_Down, 0.20f, &bottomId, &centerId);
+            ImGui::DockBuilderSplitNode(
+                rightId, ImGuiDir_Down, 0.62f, &rightBottomId, &rightTopId);
+
+            ImGui::DockBuilderDockWindow(TOOLBAR_TITLE, topId);
+            ImGui::DockBuilderDockWindow(VIEWPORT_TITLE, centerId);
+            ImGui::DockBuilderDockWindow(MESHES_TITLE, rightTopId);
+            ImGui::DockBuilderDockWindow(MESH_SETTINGS_TITLE, rightBottomId);
+            ImGui::DockBuilderDockWindow(LOGGER_TITLE, bottomId);
+        }
+        else {
+            // Qt MeshViewer style: Meshes, Mesh Render Settings, and Logger
+            // all stacked vertically on the right.
+            ImGuiID rightTopId    = 0;
+            ImGuiID rightMidId    = 0;
+            ImGuiID rightBottomId = 0;
+
+            ImGui::DockBuilderSplitNode(
+                rightId, ImGuiDir_Down, 0.70f, &rightMidId, &rightTopId);
+            ImGui::DockBuilderSplitNode(
+                rightMidId, ImGuiDir_Down, 0.30f, &rightBottomId, &rightMidId);
+
+            ImGui::DockBuilderDockWindow(TOOLBAR_TITLE, topId);
+            ImGui::DockBuilderDockWindow(VIEWPORT_TITLE, centerId);
+            ImGui::DockBuilderDockWindow(MESHES_TITLE, rightTopId);
+            ImGui::DockBuilderDockWindow(MESH_SETTINGS_TITLE, rightMidId);
+            ImGui::DockBuilderDockWindow(LOGGER_TITLE, rightBottomId);
+        }
+
+        if (ImGuiDockNode* centerNode = ImGui::DockBuilderGetNode(centerId)) {
+            centerNode->LocalFlags |= ImGuiDockNodeFlags_AutoHideTabBar;
+        }
+
+        ImGui::DockBuilderFinish(dockSpaceId);
+    }
 };
 
 #ifdef VCLIB_WITH_GLFW
