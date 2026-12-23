@@ -11,11 +11,13 @@
 #include <vclib/bgfx/shaders_common.sh>
 #include <vclib/bgfx/drawable/mesh/mesh_render_buffers_macros.h>
 
-uniform vec4 u_selectionBox; // screen space
+uniform vec4 u_selectionBox; // NDC space (minX, minY, maxX, maxY)
 
 uniform vec4 u_workgroupSizeAndCount;
 
 uniform vec4 u_meshIdSelectionActionData;
+
+uniform mat4 u_selectionModelViewProj;
 
 #define u_workgroupSizeX floatBitsToUint(u_workgroupSizeAndCount.x)
 #define u_workgroupSizeY floatBitsToUint(u_workgroupSizeAndCount.y)

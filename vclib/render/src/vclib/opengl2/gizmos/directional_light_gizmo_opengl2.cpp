@@ -64,6 +64,7 @@ void DirectionalLightGizmoOpenGL2::draw(uint /*viewId*/)
     glDisable(GL_LIGHTING);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
+    glLineWidth(1);
 
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();

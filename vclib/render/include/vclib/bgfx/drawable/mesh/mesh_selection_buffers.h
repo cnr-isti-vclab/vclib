@@ -619,6 +619,7 @@ private:
             Context::instance().programManager(), params.mode);
 
         SelectionUniforms::setSelectionBox(params.box);
+        SelectionUniforms::setModelViewProj(params.viewProjMatrix * model);
         SelectionUniforms::setSelectionWorkgroupSize(
             mVertexSelectionWorkgroupSize);
         SelectionUniforms::setNumPrimitivesForSelection(
@@ -626,7 +627,6 @@ private:
         SelectionUniforms::bind();
         mVertexSelection.bind(4, bgfx::Access::ReadWrite);
         vertPosBuf.bindCompute(0, bgfx::Access::Read);
-        bgfx::setTransform(model.data());
         dispatchVertexSelection(params.drawViewId, prog);
         return true;
     }
@@ -686,6 +686,7 @@ private:
             Context::instance().programManager(), params.mode);
 
         SelectionUniforms::setSelectionBox(params.box);
+        SelectionUniforms::setModelViewProj(params.viewProjMatrix * model);
         SelectionUniforms::setSelectionWorkgroupSize(
             mFaceSelectionWorkgroupSize);
         SelectionUniforms::setNumPrimitivesForSelection(mFaceSelection.size());
@@ -697,7 +698,6 @@ private:
         polyMapping.bindTriToPolyBuffer();
         polyMapping.bindPolyToTriBeginBuffer();
         polyMapping.bindPolyToTriCountBuffer();
-        bgfx::setTransform(model.data());
         dispatchFaceSelection(params.drawViewId, prog);
         return true;
     }

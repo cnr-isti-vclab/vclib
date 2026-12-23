@@ -233,3 +233,28 @@ TEMPLATE_TEST_CASE(
         REQUIRE(line == "4 2 3 1 0 ");
     }
 }
+
+TEST_CASE("OFF comments at the end of the lines", "[io][off]")
+{
+    std::istringstream off(
+        "OFF # a comment\n"
+        "  #an indented comment\n"
+        "3 3 0 # a comment\n"
+        "1 2 3 # a comment\n"
+        "1 0 0\n"
+        "0 1 0\n"
+        "3 0 1 2 # a comment\n"
+        "3 0 1 2 #a comment\n"
+        "3 0 1 2#a comment\n");
+
+    vcl::PolyMesh pm;
+    vcl::MeshInfo info;
+    vcl::loadOff(pm, off, info);
+
+    REQUIRE(pm.vertexCount() == 3);
+    CHECK(pm.vertex(0).position() == vcl::Point3d(1, 2, 3));
+    REQUIRE(pm.faceCount() == 3);
+    for (const auto& f : pm.faces())
+        CHECK(f.vertexCount() == 3);
+    CHECK_FALSE(info.hasFaceColor());
+}
