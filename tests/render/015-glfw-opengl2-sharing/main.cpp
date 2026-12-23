@@ -11,6 +11,8 @@
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
 #include <vclib/imgui/imgui_drawer.h>
+#include <vclib/opengl2/gizmos/directional_light_gizmo_opengl2.h>
+#include <vclib/opengl2/gizmos/trackball_gizmo_opengl2.h>
 #include <vclib/opengl2/shared_context.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/drawers/plain_drawer.h>
@@ -565,6 +567,60 @@ int checkRestoredSettings(int& argc, char** argv)
     return ok ? 0 : 1;
 }
 
+// The lines of the gizmos do not depend on the width set by what was drawn
+// before them.
+int checkGizmoLines(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    Viewer                 viewer("Gizmos", 200, 150);
+    viewer.show();
+    glfwPollEvents();
+    glfwMakeContextCurrent(viewer.glfwWindow());
+    int width = 0, height = 0;
+    glfwGetFramebufferSize(viewer.glfwWindow(), &width, &height);
+    glViewport(0, 0, width, height);
+    glClearColor(0, 0, 0, 1);
+
+    auto draw = [&](vcl::AbstractGizmo& gizmo, float lineWidth) {
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glLineWidth(lineWidth);
+        gizmo.draw(0);
+        std::vector<uint32_t> pixels(width * height);
+        glReadPixels(
+            0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        return pixels;
+    };
+
+    vcl::TrackballGizmoOpenGL2        trackball;
+    vcl::DirectionalLightGizmoOpenGL2 light;
+
+    // its lines are along the view direction
+    vcl::Matrix44f rotation = vcl::Matrix44f::Identity();
+    vcl::setTransformMatrixRotationDeg(rotation, vcl::Point3f(0, 1, 0), 90.f);
+    light.updateRotation(rotation);
+
+    const std::pair<vcl::AbstractGizmo*, const char*> gizmos[] = {
+        {&trackball, "trackball"},
+        {&light,     "light"    }
+    };
+
+    bool ok = true;
+    for (const auto& [gizmo, name] : gizmos) {
+        gizmo->setVisibility(true);
+        const auto pixels = draw(*gizmo, 1);
+        if (std::ranges::count(pixels, pixels[0]) == width * height) {
+            std::cerr << "The " << name << " gizmo is not drawn\n";
+            ok = false;
+        }
+        if (draw(*gizmo, 6) != pixels) {
+            std::cerr << "The lines of the " << name
+                      << " gizmo have the width set before them\n";
+            ok = false;
+        }
+    }
+    return ok ? 0 : 1;
+}
+
 // The points and the wireframe are not hidden by the surface they lie on, that
 // is moved back only as much as needed.
 int checkDepths(int& argc, char** argv)
@@ -761,6 +817,8 @@ int main(int argc, char** argv)
     if (int result = checkWireframe(argc, argv))
         return result;
     if (int result = checkRestoredSettings(argc, argv))
+        return result;
+    if (int result = checkGizmoLines(argc, argv))
         return result;
     if (int result = checkDepths(argc, argv))
         return result;
