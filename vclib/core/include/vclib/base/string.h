@@ -176,18 +176,16 @@ inline constexpr bool containsCaseInsensitive(
 inline constexpr std::string toLower(std::string_view s)
 {
     std::string ret(s.size(), '\0');
-    std::transform(s.begin(), s.end(), ret.begin(), [](char c) {
-        return toLower(c);
-    });
+    std::transform(
+        s.begin(), s.end(), ret.begin(), [](char c) { return toLower(c); });
     return ret;
 }
 
 inline constexpr std::string toUpper(std::string_view s)
 {
     std::string ret(s.size(), '\0');
-    std::transform(s.begin(), s.end(), ret.begin(), [](char c) {
-        return toUpper(c);
-    });
+    std::transform(
+        s.begin(), s.end(), ret.begin(), [](char c) { return toUpper(c); });
     return ret;
 }
 
@@ -252,8 +250,8 @@ inline constexpr std::string_view nextToken(
  * @return `true` if parsing succeeded, `false` otherwise.
  */
 template<typename T>
-    requires ((std::integral<T> && !std::same_as<T, bool>) ||
-              std::floating_point<T>)
+requires (
+    (std::integral<T> && !std::same_as<T, bool>) || std::floating_point<T>)
 inline bool parseNumber(std::string_view sv, T& out)
 {
     if (sv.empty())
@@ -265,8 +263,7 @@ inline bool parseNumber(std::string_view sv, T& out)
 
     if constexpr (std::integral<T>) {
         T          val = 0;
-        const auto res =
-            std::from_chars(sv.data(), sv.data() + sv.size(), val);
+        const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), val);
         if (res.ec != std::errc() || res.ptr != sv.data() + sv.size())
             return false;
         out = val;
@@ -275,8 +272,7 @@ inline bool parseNumber(std::string_view sv, T& out)
     else {
 #if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
         T          val = 0;
-        const auto res =
-            std::from_chars(sv.data(), sv.data() + sv.size(), val);
+        const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), val);
         if (res.ec != std::errc() || res.ptr != sv.data() + sv.size())
             return false;
         out = val;
