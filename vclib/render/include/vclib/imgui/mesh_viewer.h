@@ -27,6 +27,7 @@
 #include <vclib/imgui/viewer_widget.h>
 #include <vclib/render/concepts/drawable_object.h>
 #include <vclib/render/drawable/drawable_object_vector.h>
+#include <vclib/render/editors/object_selector_editor.h>
 #include <vclib/render/settings/render_mode.h>
 #include <vclib/render/settings/viewer_settings.h>
 
@@ -343,6 +344,16 @@ public:
     auto pushEditor(bool active = false)
     {
         auto editor = mViewer.template pushEditor<EditorT>(active);
+
+        if constexpr (std::is_same_v<
+                          EditorT<ViewerType>,
+                          vcl::ObjectSelectorEditor<ViewerType>>) {
+            editor->setOnObjectSelectedFunction([this](uint id) {
+                mDrawableObjectVector->setSelectedObjectId(id);
+                mViewer.refreshEditors();
+                mWindow.update();
+            });
+        }
 
         using ToolbarFrameType =
             typename EditorFrameTraits<EditorT, ViewerType>::ToolbarFrameType;
