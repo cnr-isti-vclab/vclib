@@ -305,7 +305,7 @@ public:
     void onPostFrame(uint frame)
     {
         mCurrFrame = frame;
-        if (mReadRequest != std::nullopt) {
+        if (mReadRequest != std::nullopt && mReadRequest->isSubmitted()) {
             // read depth/id/color data if available
             const bool done = mReadRequest->performRead(mCurrFrame);
             if (done)
