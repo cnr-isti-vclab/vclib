@@ -270,6 +270,42 @@ int checkTexturesWithoutMaterialIndices(int& argc, char** argv)
     return 0;
 }
 
+// the colors of the points, lines and triangles drawn by a mesh, one for each
+// of them, read with the feedback mode of OpenGL
+struct DrawnColors
+{
+    std::vector<vcl::Point4f> points, lines, triangles;
+};
+
+DrawnColors drawnColors(vcl::DrawableObject& mesh)
+{
+    std::vector<GLfloat> buffer(1024);
+    glFeedbackBuffer(GLsizei(buffer.size()), GL_3D_COLOR, buffer.data());
+    glRenderMode(GL_FEEDBACK);
+    mesh.draw();
+    const GLint size = glRenderMode(GL_RENDER);
+
+    DrawnColors drawn;
+    // a token, then the position and the color of each vertex
+    for (GLint i = 0; i < size;) {
+        const auto token    = GLenum(buffer[i++]);
+        uint32_t   vertices = 2;
+        auto*      colors   = &drawn.lines;
+        if (token == GL_POINT_TOKEN) {
+            vertices = 1;
+            colors   = &drawn.points;
+        }
+        else if (token == GL_POLYGON_TOKEN) {
+            vertices = uint32_t(buffer[i++]);
+            colors   = &drawn.triangles;
+        }
+        colors->emplace_back(
+            buffer[i + 3], buffer[i + 4], buffer[i + 5], buffer[i + 6]);
+        i += vertices * 7;
+    }
+    return drawn;
+}
+
 // A material without a texture is drawn with its base color; the checkerboard
 // is only for the textures that cannot be loaded.
 int checkMaterialsWithoutTexture(int& argc, char** argv)
@@ -292,20 +328,20 @@ int checkMaterialsWithoutTexture(int& argc, char** argv)
         return 1;
     }
 
-    // the color set for the last triangle drawn
     const vcl::Color baseColor(255, 128, 0);
     mesh.material(0).baseColorTextureDescriptor() = vcl::TextureDescriptor();
     mesh.material(0).baseColor()                  = baseColor;
     mesh.updateBuffers({vcl::MeshRenderInfo::Buffers::TEXTURES});
-    mesh.draw();
-    vcl::Point4f drawn;
-    glGetFloatv(GL_CURRENT_COLOR, drawn.data());
+    auto settings = mesh.renderSettings();
+    settings.setSurface(vcl::MeshRenderInfo::Surface::SHADING_NONE);
+    mesh.setRenderSettings(settings);
+    const std::vector<vcl::Point4f> drawn = drawnColors(mesh).triangles;
     const vcl::Point4f expected(
         baseColor.redF(),
         baseColor.greenF(),
         baseColor.blueF(),
         baseColor.alphaF());
-    if ((drawn - expected).norm() > 0.01f) {
+    if (drawn.size() != 1 || (drawn[0] - expected).norm() > 0.01f) {
         std::cerr << "A material without a texture was not drawn with its base "
                      "color\n";
         return 1;
@@ -355,42 +391,6 @@ vcl::DrawableMesh<MeshType> faceMesh(const std::vector<vcl::Point3d>& points)
     vcl::updateFaceNormals(mesh);
     vcl::updateVertexNormalsFromFaceNormals(mesh);
     return vcl::DrawableMesh<MeshType>(mesh);
-}
-
-// the colors of the points, lines and triangles drawn by a mesh, one for each
-// of them, read with the feedback mode of OpenGL
-struct DrawnColors
-{
-    std::vector<vcl::Point4f> points, lines, triangles;
-};
-
-DrawnColors drawnColors(vcl::DrawableObject& mesh)
-{
-    std::vector<GLfloat> buffer(1024);
-    glFeedbackBuffer(GLsizei(buffer.size()), GL_3D_COLOR, buffer.data());
-    glRenderMode(GL_FEEDBACK);
-    mesh.draw();
-    const GLint size = glRenderMode(GL_RENDER);
-
-    DrawnColors drawn;
-    // a token, then the position and the color of each vertex
-    for (GLint i = 0; i < size;) {
-        const auto token    = GLenum(buffer[i++]);
-        uint32_t   vertices = 2;
-        auto*      colors   = &drawn.lines;
-        if (token == GL_POINT_TOKEN) {
-            vertices = 1;
-            colors   = &drawn.points;
-        }
-        else if (token == GL_POLYGON_TOKEN) {
-            vertices = uint32_t(buffer[i++]);
-            colors   = &drawn.triangles;
-        }
-        colors->emplace_back(
-            buffer[i + 3], buffer[i + 4], buffer[i + 5], buffer[i + 6]);
-        i += vertices * 7;
-    }
-    return drawn;
 }
 
 // The points, the surface and the wireframe are drawn once, whichever of them
@@ -501,6 +501,66 @@ int checkWireframe(int& argc, char** argv)
     if (!std::ranges::all_of(drawn.lines, isGreen)) {
         std::cerr << "The wireframe does not have the colors of the vertices\n";
         ok = false;
+    }
+    return ok ? 0 : 1;
+}
+
+// Drawing a mesh does not change the OpenGL settings, used by what is drawn
+// next (e.g. the width of the lines of the trackball).
+int checkRestoredSettings(int& argc, char** argv)
+{
+    using MRI = vcl::MeshRenderInfo;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    // values that the mesh changes
+    glEnable(GL_LIGHTING);
+    glShadeModel(GL_FLAT);
+    glColor4f(.25f, .5f, .75f, 1);
+
+    auto mesh     = faceMesh<vcl::TriMesh>({
+        {0, 0, 0},
+        {1, 0, 0},
+        {0, 1, 0}
+    });
+    auto settings = mesh.renderSettings();
+    settings.setPoints(MRI::Points::VISIBLE);
+    settings.setPoints(MRI::Points::SHADING_NONE);
+    settings.setPointsWidth(5);
+    settings.setWireframe(MRI::Wireframe::VISIBLE);
+    settings.setWireframe(MRI::Wireframe::SHADING_NONE);
+    settings.setWireframeWidth(4);
+    mesh.setRenderSettings(settings);
+
+    const std::pair<GLenum, const char*> names[] = {
+        {GL_LINE_WIDTH,            "line width"                },
+        {GL_POINT_SIZE,            "point size"                },
+        {GL_CURRENT_COLOR,         "color"                     },
+        {GL_LIGHTING,              "lighting"                  },
+        {GL_SHADE_MODEL,           "shade model"               },
+        {GL_DEPTH_FUNC,            "depth test"                },
+        {GL_POLYGON_OFFSET_FILL,   "polygon offset"            },
+        {GL_POLYGON_OFFSET_FACTOR, "size of the polygon offset"}
+    };
+    auto values = [&] {
+        std::vector<vcl::Point4f> values;
+        for (const auto& [name, _] : names)
+            glGetFloatv(name, values.emplace_back(0, 0, 0, 0).data());
+        return values;
+    };
+
+    const auto before = values();
+    mesh.draw();
+    const auto after = values();
+
+    bool ok = true;
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        if (before[i] != after[i]) {
+            std::cerr << "Drawing a mesh changes the " << names[i].second
+                      << '\n';
+            ok = false;
+        }
     }
     return ok ? 0 : 1;
 }
@@ -699,6 +759,8 @@ int main(int argc, char** argv)
     if (int result = checkPrimitives(argc, argv))
         return result;
     if (int result = checkWireframe(argc, argv))
+        return result;
+    if (int result = checkRestoredSettings(argc, argv))
         return result;
     if (int result = checkDepths(argc, argv))
         return result;

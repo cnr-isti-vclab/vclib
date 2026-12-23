@@ -209,20 +209,25 @@ public:
             wireframe ? mMRS.wireframeWidth() : 0.0f,
             points ? mMRS.pointWidth() : 0.0f);
 
+        // the settings changed here are restored after drawing
+        glPushAttrib(
+            GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT | GL_POINT_BIT |
+            GL_POLYGON_BIT | GL_DEPTH_BUFFER_BIT | GL_LIGHTING_BIT);
+
         glDepthFunc(GL_LEQUAL);
-        if (mMRS.isSurface(MRI::Surface::VISIBLE)) {
-            if (width > 0) {
-                glEnable(GL_POLYGON_OFFSET_FILL);
-                glPolygonOffset(width, 1.0f);
-            }
-            drawSurface();
-            glDisable(GL_POLYGON_OFFSET_FILL);
+        if (width > 0) {
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(width, 1.0f);
         }
+
+        if (mMRS.isSurface(MRI::Surface::VISIBLE))
+            drawSurface();
         if (wireframe)
             drawWireframe();
         if (points)
             drawPoints();
-        glDepthFunc(GL_LESS);
+
+        glPopAttrib();
     }
 
     std::string& name() override { return MeshType::name(); }
