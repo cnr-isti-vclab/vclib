@@ -24,11 +24,13 @@ namespace vcl::detail {
  */
 class OffscreenFramebuffer
 {
-    uint mFbo      = 0;
-    uint mColorTex = 0;
-    uint mDepthRbo = 0;
-    uint mWidth    = 0;
-    uint mHeight   = 0;
+    uint        mFbo             = 0;
+    uint        mColorTex        = 0;
+    uint        mDepthRbo        = 0;
+    uint        mWidth           = 0;
+    uint        mHeight          = 0;
+    const void* mOwnerContext    = nullptr;
+    uint        mOwnerGeneration = 0;
 
 public:
     OffscreenFramebuffer() = default;

@@ -7,6 +7,8 @@
 
 #include <vclib/opengl2/detail/offscreen_framebuffer.h>
 
+#include <vclib/opengl2/shared_context.h>
+
 #ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/application.h>
 
@@ -100,17 +102,19 @@ struct FboFunctions
     }
 };
 
-bool hasCurrentOpenGLContext()
+const void* currentOpenGLContext()
 {
 #ifdef VCLIB_WITH_QT
-    if (QOpenGLContext::currentContext() != nullptr)
-        return true;
+    if (const QOpenGLContext* ctx = QOpenGLContext::currentContext())
+        return ctx;
 #endif
 #ifdef VCLIB_WITH_GLFW
-    if (glfw::Application::instance() && glfwGetCurrentContext() != nullptr)
-        return true;
+    if (glfw::Application::instance()) {
+        if (const GLFWwindow* win = glfwGetCurrentContext())
+            return win;
+    }
 #endif
-    return false;
+    return nullptr;
 }
 
 void* getGLProcAddress(const char* name)
@@ -145,7 +149,7 @@ const FboFunctions& loadFboFunctions()
 {
     // Function pointers are resolved lazily once an OpenGL context is current.
     static FboFunctions fns;
-    if (!fns.isComplete() && hasCurrentOpenGLContext()) {
+    if (!fns.isComplete() && currentOpenGLContext() != nullptr) {
         fns.genFramebuffers = loadFboProc<GlGenFramebuffersFn>(
             "glGenFramebuffers", "glGenFramebuffersEXT");
         fns.deleteFramebuffers = loadFboProc<GlDeleteFramebuffersFn>(
@@ -176,9 +180,7 @@ const FboFunctions& loadFboFunctions()
 
 OffscreenFramebuffer::~OffscreenFramebuffer()
 {
-    if (hasCurrentOpenGLContext()) {
-        destroy();
-    }
+    destroy();
 }
 
 OffscreenFramebuffer::OffscreenFramebuffer(
@@ -187,7 +189,9 @@ OffscreenFramebuffer::OffscreenFramebuffer(
         mColorTex(std::exchange(other.mColorTex, 0u)),
         mDepthRbo(std::exchange(other.mDepthRbo, 0u)),
         mWidth(std::exchange(other.mWidth, 0u)),
-        mHeight(std::exchange(other.mHeight, 0u))
+        mHeight(std::exchange(other.mHeight, 0u)),
+        mOwnerContext(std::exchange(other.mOwnerContext, nullptr)),
+        mOwnerGeneration(std::exchange(other.mOwnerGeneration, 0u))
 {
 }
 
@@ -195,14 +199,14 @@ OffscreenFramebuffer& OffscreenFramebuffer::operator=(
     OffscreenFramebuffer&& other) noexcept
 {
     if (this != &other) {
-        if (hasCurrentOpenGLContext()) {
-            destroy();
-        }
-        mFbo      = std::exchange(other.mFbo, 0u);
-        mColorTex = std::exchange(other.mColorTex, 0u);
-        mDepthRbo = std::exchange(other.mDepthRbo, 0u);
-        mWidth    = std::exchange(other.mWidth, 0u);
-        mHeight   = std::exchange(other.mHeight, 0u);
+        destroy();
+        mFbo             = std::exchange(other.mFbo, 0u);
+        mColorTex        = std::exchange(other.mColorTex, 0u);
+        mDepthRbo        = std::exchange(other.mDepthRbo, 0u);
+        mWidth           = std::exchange(other.mWidth, 0u);
+        mHeight          = std::exchange(other.mHeight, 0u);
+        mOwnerContext    = std::exchange(other.mOwnerContext, nullptr);
+        mOwnerGeneration = std::exchange(other.mOwnerGeneration, 0u);
     }
     return *this;
 }
@@ -212,13 +216,21 @@ bool OffscreenFramebuffer::ensureCreated(uint width, uint height)
     if (width == 0 || height == 0)
         return false;
 
+    const void* currCtx = currentOpenGLContext();
+    if (!currCtx)
+        return false;
+
     const FboFunctions& fns = loadFboFunctions();
     if (!fns.isComplete())
         return false;
 
-    // FBOs are not shared across OpenGL contexts (e.g. when Qt gives a widget
-    // a new context): verify that mFbo is still valid in the current context.
+    const uint currGen = sharedOpenGLContextGeneration();
+
+    // FBOs are per-context objects (not shared across OpenGL contexts).
+    // Only reuse mFbo when the current context and share-group generation
+    // match the owning context that created it.
     if (mFbo != 0 && mColorTex != 0 && mWidth == width && mHeight == height &&
+        mOwnerContext == currCtx && mOwnerGeneration == currGen &&
         fns.isFramebuffer(mFbo)) {
         return true;
     }
@@ -290,11 +302,13 @@ bool OffscreenFramebuffer::ensureCreated(uint width, uint height)
         return false;
     }
 
-    mFbo      = fbo;
-    mColorTex = tex;
-    mDepthRbo = rbo;
-    mWidth    = width;
-    mHeight   = height;
+    mFbo             = fbo;
+    mColorTex        = tex;
+    mDepthRbo        = rbo;
+    mWidth           = width;
+    mHeight          = height;
+    mOwnerContext    = currCtx;
+    mOwnerGeneration = currGen;
     return true;
 }
 
@@ -304,7 +318,9 @@ int OffscreenFramebuffer::bind() const
     glGetIntegerv(VCL_GL_FRAMEBUFFER_BINDING, &prevFbo);
 
     const FboFunctions& fns = loadFboFunctions();
-    if (fns.isComplete() && mFbo != 0) {
+    if (fns.isComplete() && mFbo != 0 &&
+        currentOpenGLContext() == mOwnerContext &&
+        sharedOpenGLContextGeneration() == mOwnerGeneration) {
         fns.bindFramebuffer(VCL_GL_FRAMEBUFFER, mFbo);
     }
     return int(prevFbo);
@@ -312,12 +328,18 @@ int OffscreenFramebuffer::bind() const
 
 void OffscreenFramebuffer::destroy()
 {
-    if (!hasCurrentOpenGLContext()) {
-        mFbo      = 0;
-        mColorTex = 0;
-        mDepthRbo = 0;
-        mWidth    = 0;
-        mHeight   = 0;
+    const void* currCtx = currentOpenGLContext();
+    const uint  currGen = sharedOpenGLContextGeneration();
+    if (!currCtx || currCtx != mOwnerContext || currGen != mOwnerGeneration) {
+        // Never call glDelete* against a different OpenGL context (whose FBO
+        // and attachment IDs may collide with ours).
+        mFbo             = 0;
+        mColorTex        = 0;
+        mDepthRbo        = 0;
+        mWidth           = 0;
+        mHeight          = 0;
+        mOwnerContext    = nullptr;
+        mOwnerGeneration = 0;
         return;
     }
 
@@ -341,8 +363,10 @@ void OffscreenFramebuffer::destroy()
         glDeleteTextures(1, &tex);
         mColorTex = 0;
     }
-    mWidth  = 0;
-    mHeight = 0;
+    mWidth           = 0;
+    mHeight          = 0;
+    mOwnerContext    = nullptr;
+    mOwnerGeneration = 0;
 }
 
 void OffscreenFramebuffer::bindFramebuffer(int fbo)
