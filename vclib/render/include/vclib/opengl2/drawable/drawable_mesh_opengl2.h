@@ -263,6 +263,40 @@ private:
         glDisableClientState(GL_VERTEX_ARRAY);
     }
 
+    // Old fashioned rendering, for the attributes that are not per vertex (the
+    // arrays of OpenGL have only values of the vertices): sets the attributes
+    // of each line or triangle and of each of its vertices, with their normals
+    // if they are given. A single glBegin() for all the primitives is much
+    // faster than one for each of them.
+    void drawPrimitives(
+        GLenum          mode, // GL_LINES or GL_TRIANGLES
+        const uint32_t* indices,
+        uint            first,
+        uint            count,
+        const float*    primitiveNormals,
+        const float*    vertexNormals,
+        auto&&          setPrimitive,
+        auto&&          setVertex) const
+    {
+        const uint   n         = mode == GL_LINES ? 2 : 3;
+        const float* positions = mMRD.vertexBufferData();
+
+        glBegin(mode);
+        for (uint pid = first; pid < first + count; ++pid) {
+            setPrimitive(pid);
+            if (primitiveNormals)
+                glNormal3fv(primitiveNormals + pid * 3);
+            for (uint i = 0; i < n; ++i) {
+                const uint vid = indices[pid * n + i];
+                setVertex(vid);
+                if (vertexNormals)
+                    glNormal3fv(vertexNormals + vid * 3);
+                glVertex3fv(positions + vid * 3);
+            }
+        }
+        glEnd();
+    }
+
     void setLighting(bool lit) const
     {
         if (lit)
@@ -292,14 +326,11 @@ private:
     {
         const uint nt = mMRD.triangleCount();
 
-        const float*    positions       = mMRD.vertexBufferData();
-        const uint32_t* triangles       = mMRD.triangleBufferData();
-        const float*    vertexNormals   = mMRD.vertexNormalBufferData();
-        const uint32_t* vertexColors    = mMRD.vertexColorBufferData();
-        const float*    triangleNormals = mMRD.triangleNormalBufferData();
-        const uint32_t* triangleColors  = mMRD.triangleColorBufferData();
-        const float*    vertTexCoords   = mMRD.vertexTexCoordsBufferData();
-        const float*    wedgTexCoords   = mMRD.wedgeTexCoordsBufferData();
+        const uint32_t* triangles      = mMRD.triangleBufferData();
+        const uint32_t* vertexColors   = mMRD.vertexColorBufferData();
+        const uint32_t* triangleColors = mMRD.triangleColorBufferData();
+        const float*    vertTexCoords  = mMRD.vertexTexCoordsBufferData();
+        const float*    wedgTexCoords  = mMRD.wedgeTexCoordsBufferData();
 
         setLighting(!mMRS.isSurface(MRI::Surface::SHADING_NONE));
 
@@ -308,27 +339,19 @@ private:
         const bool smooth = mMRS.isSurface(MRI::Surface::SHADING_SMOOTH) ||
                             mMRS.isSurface(MRI::Surface::SHADING_NORMAL_MAP);
 
-        // Old fashioned rendering, for the attributes that are not per
-        // vertex: sets the attributes of each triangle and of each of its
-        // vertices, with the normals that the shading needs (the mesh may
-        // not have the others). A single glBegin() for all the triangles is
-        // much faster than one for each of them.
+        // with the normals that the shading needs: the mesh may not have the
+        // others
         auto drawTriangles =
             [&](uint first, uint count, auto&& setTriangle, auto&& setVertex) {
-                glBegin(GL_TRIANGLES);
-                for (uint tid = first; tid < first + count; ++tid) {
-                    setTriangle(tid);
-                    for (uint i = 0; i < 3; ++i) {
-                        const uint vid = triangles[tid * 3 + i];
-                        setVertex(vid);
-                        if (flat)
-                            glNormal3fv(triangleNormals + tid * 3);
-                        else if (smooth)
-                            glNormal3fv(vertexNormals + vid * 3);
-                        glVertex3fv(positions + vid * 3);
-                    }
-                }
-                glEnd();
+                drawPrimitives(
+                    GL_TRIANGLES,
+                    triangles,
+                    first,
+                    count,
+                    flat ? mMRD.triangleNormalBufferData() : nullptr,
+                    smooth ? mMRD.vertexNormalBufferData() : nullptr,
+                    setTriangle,
+                    setVertex);
             };
         auto nothing = [](uint) {};
 
@@ -427,28 +450,24 @@ private:
             glColor4ubv((const GLubyte*) mMRS.edgesUserColorData());
 
         if (flat || perEdge) {
-            // the arrays of OpenGL have only values of the vertices
-            const float*    positions     = mMRD.vertexBufferData();
-            const float*    vertexNormals = mMRD.vertexNormalBufferData();
-            const uint32_t* vertexColors  = mMRD.vertexColorBufferData();
-            const float*    edgeNormals   = mMRD.edgeNormalBufferData();
-            const uint32_t* edgeColors    = mMRD.edgeColorBufferData();
+            const uint32_t* vertexColors = mMRD.vertexColorBufferData();
+            const uint32_t* edgeColors   = mMRD.edgeColorBufferData();
 
-            glBegin(GL_LINES);
-            for (uint i = 0; i < mMRD.edgeBufferSize(); ++i) {
-                const uint eid = i / 2;
-                const uint vid = edges[i];
-                if (flat)
-                    glNormal3fv(edgeNormals + eid * 3);
-                else if (smooth)
-                    glNormal3fv(vertexNormals + vid * 3);
-                if (perEdge)
-                    glColor4ubv((const GLubyte*) (edgeColors + eid));
-                else if (perVertex)
-                    glColor4ubv((const GLubyte*) (vertexColors + vid));
-                glVertex3fv(positions + vid * 3);
-            }
-            glEnd();
+            drawPrimitives(
+                GL_LINES,
+                edges,
+                0,
+                mMRD.edgeCount(),
+                flat ? mMRD.edgeNormalBufferData() : nullptr,
+                smooth ? mMRD.vertexNormalBufferData() : nullptr,
+                [&](uint eid) {
+                    if (perEdge)
+                        glColor4ubv((const GLubyte*) (edgeColors + eid));
+                },
+                [&](uint vid) {
+                    if (perVertex)
+                        glColor4ubv((const GLubyte*) (vertexColors + vid));
+                });
         }
         else {
             enableVertexArrays(smooth, perVertex);
