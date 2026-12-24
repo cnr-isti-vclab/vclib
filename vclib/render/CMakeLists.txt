@@ -14,6 +14,7 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS "include/vclib/render/*.h")
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "src/vclib/render/*.cpp")
 
 file(GLOB_RECURSE ASSETS CONFIGURE_DEPENDS "assets/*")
+list(FILTER ASSETS EXCLUDE REGEX "\\.qrc$")
 
 if(TARGET vclib-3rd-qt)
     file(GLOB_RECURSE RESOURCES CONFIGURE_DEPENDS "assets/*.qrc")
@@ -186,11 +187,51 @@ set_target_properties(
         VCLIB_RENDER_SHADER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
 )
 
+# Embed binary assets (fonts, icons, ...) into C headers in a backend-agnostic
+# way so both bgfx and opengl2 builds generate identical headers at build time.
+if(ASSETS)
+    source_group(
+        TREE ${CMAKE_CURRENT_SOURCE_DIR}
+        PREFIX "Asset Files"
+        FILES ${ASSETS}
+    )
+    target_sources(${PROJECT_NAME} PRIVATE ${ASSETS})
+
+    set(VCLIB_BIN2H_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/bin2h.cmake")
+    set(VCLIB_ASSETS_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/include/vclib")
+    set(GENERATED_ASSET_HEADERS "")
+
+    foreach(ASSET ${ASSETS})
+        file(RELATIVE_PATH ASSET_REL "${CMAKE_CURRENT_SOURCE_DIR}" "${ASSET}")
+        get_filename_component(DIR_PATH "${ASSET_REL}" DIRECTORY)
+        get_filename_component(FILENAME "${ASSET}" NAME)
+        get_filename_component(FILENAME_WE "${ASSET}" NAME_WE)
+
+        set(OUT_HEADER
+            "${VCLIB_ASSETS_OUTPUT_DIR}/${DIR_PATH}/${FILENAME}.bin.h"
+        )
+        add_custom_command(
+            OUTPUT "${OUT_HEADER}"
+            COMMAND
+                ${CMAKE_COMMAND}
+                -DINPUT_FILE=${ASSET}
+                -DOUTPUT_FILE=${OUT_HEADER}
+                -DARRAY_NAME=${FILENAME_WE}
+                -P "${VCLIB_BIN2H_SCRIPT}"
+            DEPENDS "${ASSET}" "${VCLIB_BIN2H_SCRIPT}"
+            COMMENT "Embedding asset ${ASSET_REL}"
+            VERBATIM
+        )
+        list(APPEND GENERATED_ASSET_HEADERS "${OUT_HEADER}")
+    endforeach()
+
+    target_sources(${PROJECT_NAME} PRIVATE ${GENERATED_ASSET_HEADERS})
+endif()
+
 if(VCLIB_RENDER_BACKEND STREQUAL "bgfx")
     target_compile_definitions(${PROJECT_NAME} PUBLIC VCLIB_RENDER_BACKEND_BGFX)
 
     vclib_build_shaders_to_headers(${SHADERS})
-    vclib_build_assets_to_headers(${ASSETS})
 
     # Add embedded programs from config files
     vclib_add_embedded_programs_from_file(
@@ -234,31 +275,6 @@ if(VCLIB_RENDER_BACKEND STREQUAL "opengl2")
         ${PROJECT_NAME}
         PUBLIC VCLIB_RENDER_BACKEND_OPENGL2
     )
-
-    if(TARGET vclib-3rd-imgui)
-        # OpenGL 2 builds do not have bgfx's bin2c to embed the ImGui fonts.
-        set(FONT_HEADER_DIR
-            "${CMAKE_CURRENT_BINARY_DIR}/include/vclib/assets/fonts"
-        )
-        foreach(FONT codicon roboto_regular)
-            set(FONT_FILE
-                "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/${FONT}.ttf"
-            )
-            set_property(
-                DIRECTORY
-                APPEND
-                PROPERTY CMAKE_CONFIGURE_DEPENDS "${FONT_FILE}"
-            )
-            file(READ "${FONT_FILE}" FONT_DATA HEX)
-            string(REGEX REPLACE "(..)" "0x\\1," FONT_DATA "${FONT_DATA}")
-            file(
-                CONFIGURE
-                OUTPUT "${FONT_HEADER_DIR}/${FONT}.ttf.bin.h"
-                CONTENT "static const uint8_t ${FONT}[] = {${FONT_DATA}};\n"
-            )
-            unset(FONT_DATA)
-        endforeach()
-    endif()
 endif()
 
 if(TARGET vclib-3rd-qt)
