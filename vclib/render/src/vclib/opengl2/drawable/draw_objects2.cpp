@@ -32,6 +32,8 @@ namespace vcl {
  */
 void drawPoint2(const Point2d& p, const Color& c, int size)
 {
+    glPushAttrib(GL_CURRENT_BIT | GL_POINT_BIT);
+
     glEnable(GL_POINT_SMOOTH);
     glPointSize(size);
     glBegin(GL_POINTS);
@@ -41,6 +43,8 @@ void drawPoint2(const Point2d& p, const Color& c, int size)
     glVertex2d(p.x(), p.y());
 
     glEnd();
+
+    glPopAttrib();
 }
 
 /**
@@ -56,6 +60,8 @@ void drawPoint2(const Point2d& p, const Color& c, int size)
  */
 void drawLine2(const Point2d& a, const Point2d& b, const Color& c, int width)
 {
+    glPushAttrib(GL_CURRENT_BIT | GL_LINE_BIT);
+
     glLineWidth(width);
 
     glBegin(GL_LINES);
@@ -66,6 +72,8 @@ void drawLine2(const Point2d& a, const Point2d& b, const Color& c, int width)
     glVertex2d(b.x(), b.y());
 
     glEnd();
+
+    glPopAttrib();
 }
 
 void drawTriangle2(
@@ -82,11 +90,14 @@ void drawTriangle2(
         drawLine2(p3, p1, c, width);
     }
     if (fill) {
+        glPushAttrib(GL_CURRENT_BIT);
+        glColor3f(c.redF(), c.greenF(), c.blueF());
         glBegin(GL_TRIANGLES); // Begin triangle coordinates
         glVertex2f(p1.x(), p1.y());
         glVertex2f(p2.x(), p2.y());
         glVertex2f(p3.x(), p3.y());
         glEnd(); // End triangle coordinates
+        glPopAttrib();
     }
 }
 
