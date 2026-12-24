@@ -186,7 +186,7 @@ inline Tokenizer readAndTokenizeNextNonCommentLine(
     Tokenizer   tokenizer;
 
     do {
-        line = readNextNonEmptyLine(file);
+        line      = readNextNonEmptyLine(file);
         line      = line.substr(0, line.find(commentPrefix));
         tokenizer = Tokenizer(line, separators);
     } while (tokenizer.begin() == tokenizer.end());
@@ -218,7 +218,7 @@ inline Tokenizer readAndTokenizeNextNonCommentLineNoThrow(
     Tokenizer   tokenizer;
 
     do {
-        line = readNextNonEmptyLineNoThrow(file);
+        line      = readNextNonEmptyLineNoThrow(file);
         line      = line.substr(0, line.find(commentPrefix));
         tokenizer = Tokenizer(line, separators);
     } while (file && tokenizer.begin() == tokenizer.end());

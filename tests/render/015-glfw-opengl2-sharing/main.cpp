@@ -338,7 +338,7 @@ int checkMaterialsWithoutTexture(int& argc, char** argv)
     settings.setSurface(vcl::MeshRenderInfo::Surface::SHADING_NONE);
     mesh.setRenderSettings(settings);
     const std::vector<vcl::Point4f> drawn = drawnColors(mesh).triangles;
-    const vcl::Point4f expected(
+    const vcl::Point4f              expected(
         baseColor.redF(),
         baseColor.greenF(),
         baseColor.blueF(),
