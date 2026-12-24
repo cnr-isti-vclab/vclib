@@ -129,7 +129,7 @@ public:
      *
      * @param[in] vertexCount: Number of vertices.
      * @param[in] verts: VertexBuffer containing vertex positions, with the
-     * layout described in setVertices(uint, const VertexBuffer&).
+     * layout described in setVertices(uint, OwnedOrRefBuffer<VertexBuffer>).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
@@ -269,7 +269,7 @@ public:
     }
 
     /**
-     * @brief Sets vertex positions by referencing an existing VertexBuffer.
+     * @brief Sets vertex positions from an existing VertexBuffer.
      *
      * @param[in] vertexCount: Number of vertices in the VertexBuffer.
      * @param[in] verts: VertexBuffer containing vertex positions.
@@ -277,19 +277,10 @@ public:
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
      * yn-1, zn-1].
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertices(uint vertexCount, const VertexBuffer& verts);
-
-    /**
-     * @brief Sets vertex positions by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vertexCount: Number of vertices in the VertexBuffer.
-     * @param[in] verts: VertexBuffer to move into this object, with the layout
-     * described in setVertices(uint, const VertexBuffer&).
-     */
-    void setVertices(uint vertexCount, VertexBuffer&& verts);
+    void setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts);
 
     /**
      * @brief Sets line indices from a range of unsigned integers.
@@ -306,7 +297,7 @@ public:
     }
 
     /**
-     * @brief Sets line indices by referencing an existing IndexBuffer.
+     * @brief Sets line indices from an existing IndexBuffer.
      *
      * @param[in] indexCount: Number of indices in the IndexBuffer.
      * @param[in] indices: IndexBuffer to use for lines.
@@ -317,17 +308,10 @@ public:
      * - For VECTORS topology, each pair of indices defines an origin and a
      *   direction vector.
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setIndices(uint indexCount, const IndexBuffer& indices);
-
-    /**
-     * @brief Sets line indices by taking ownership of an existing IndexBuffer.
-     *
-     * @param[in] indexCount: Number of indices in the IndexBuffer.
-     * @param[in] indices: IndexBuffer to move into this object.
-     */
-    void setIndices(uint indexCount, IndexBuffer&& indices);
+    void setIndices(uint indexCount, OwnedOrRefBuffer<IndexBuffer> indices);
 
     /**
      * @brief Sets per-vertex colors from a range of Color elements.
@@ -345,26 +329,19 @@ public:
     }
 
     /**
-     * @brief Sets per-vertex colors by referencing an existing VertexBuffer.
+     * @brief Sets per-vertex colors from an existing VertexBuffer.
      *
      * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
      * @param[in] vertexColors: VertexBuffer containing per-vertex colors.
      * Expected layout: an array of `uint` with 4 channels per color in
      * ABGR order (A, B, G, R packed as a single 32-bit integer).
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexColors(uint vColsCount, const VertexBuffer& vertexColors);
-
-    /**
-     * @brief Sets per-vertex colors by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
-     * @param[in] vertexColors: VertexBuffer to move into this object, with the
-     * layout described in setVertexColors(uint, const VertexBuffer&).
-     */
-    void setVertexColors(uint vColsCount, VertexBuffer&& vertexColors);
+    void setVertexColors(
+        uint                           vColsCount,
+        OwnedOrRefBuffer<VertexBuffer> vertexColors);
 
     /**
      * @brief Sets per-line colors from a range of Color elements.
@@ -381,25 +358,19 @@ public:
     }
 
     /**
-     * @brief Sets per-line colors by referencing an existing IndexBuffer.
+     * @brief Sets per-line colors from an existing IndexBuffer.
      *
      * @param[in] lColorCount: Number of line colors in the IndexBuffer.
      * @param[in] lineColors: IndexBuffer containing per-line colors.
      * Expected layout: an array of `uint` with 4 channels per color in
      * ABGR order (A, B, G, R packed as a single 32-bit integer).
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setLineColors(uint lColorCount, const IndexBuffer& lineColors);
-
-    /**
-     * @brief Sets per-line colors by taking ownership of an existing
-     * IndexBuffer.
-     *
-     * @param[in] lColorCount: Number of line colors in the IndexBuffer.
-     * @param[in] lineColors: IndexBuffer to move into this object.
-     */
-    void setLineColors(uint lColorCount, IndexBuffer&& lineColors);
+    void setLineColors(
+        uint                          lColorCount,
+        OwnedOrRefBuffer<IndexBuffer> lineColors);
 
     /**
      * @brief Sets per-vertex normals from a range of 3D points.
@@ -417,7 +388,7 @@ public:
     }
 
     /**
-     * @brief Sets vertex normals by referencing an existing VertexBuffer.
+     * @brief Sets vertex normals from an existing VertexBuffer.
      *
      * @param[in] vNorCount: Number of vertex normals in the VertexBuffer.
      * @param[in] vertexNormals: VertexBuffer containing vertex normals.
@@ -425,19 +396,12 @@ public:
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
      * yn-1, zn-1].
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexNormals(uint vNorCount, const VertexBuffer& vertexNormals);
-
-    /**
-     * @brief Sets vertex normals by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vNorCount: Number of vertex normals in the VertexBuffer.
-     * @param[in] vertexNormals: VertexBuffer to move into this object, with the
-     * layout described in setVertexNormals(uint, const VertexBuffer&).
-     */
-    void setVertexNormals(uint vNorCount, VertexBuffer&& vertexNormals);
+    void setVertexNormals(
+        uint                           vNorCount,
+        OwnedOrRefBuffer<VertexBuffer> vertexNormals);
 
     /**
      * @brief Sets per-line normals from a range of 3D points.
@@ -455,7 +419,7 @@ public:
     }
 
     /**
-     * @brief Sets per-line normals by referencing an existing VertexBuffer.
+     * @brief Sets per-line normals from an existing VertexBuffer.
      *
      * @param[in] lNorCount: Number of line normals in the VertexBuffer.
      * @param[in] lineNormals: VertexBuffer containing per-line normals.
@@ -463,19 +427,12 @@ public:
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
      * yn-1, zn-1].
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setLineNormals(uint lNorCount, const VertexBuffer& lineNormals);
-
-    /**
-     * @brief Sets per-line normals by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] lNorCount: Number of line normals in the VertexBuffer.
-     * @param[in] lineNormals: VertexBuffer to move into this object, with the
-     * layout described in setLineNormals(uint, const VertexBuffer&).
-     */
-    void setLineNormals(uint lNorCount, VertexBuffer&& lineNormals);
+    void setLineNormals(
+        uint                           lNorCount,
+        OwnedOrRefBuffer<VertexBuffer> lineNormals);
 
     /**
      * @brief Sets per-line selection state from a range of booleans.
@@ -492,24 +449,17 @@ public:
     }
 
     /**
-     * @brief Sets per-line selection state by referencing an existing
-     * BooleanBuffer.
+     * @brief Sets per-line selection state from an existing BooleanBuffer.
      *
      * @param[in] lSelCount: Number of selection states in the BooleanBuffer.
      * @param[in] lineSels: The BooleanBuffer containing selection state.
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setLineSelections(uint lSelCount, const BooleanBuffer& lineSels);
-
-    /**
-     * @brief Sets per-line selection state by taking ownership of an existing
-     * BooleanBuffer.
-     *
-     * @param[in] lSelCount: Number of selection states in the BooleanBuffer.
-     * @param[in] lineSels: The BooleanBuffer to move into this object.
-     */
-    void setLineSelections(uint lSelCount, BooleanBuffer&& lineSels);
+    void setLineSelections(
+        uint                            lSelCount,
+        OwnedOrRefBuffer<BooleanBuffer> lineSels);
 
     /**
      * @brief Sets the width of line segments.

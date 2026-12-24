@@ -137,11 +137,13 @@ public:
      *
      * @param[in] vertexCount: Number of points.
      * @param[in] verts: VertexBuffer containing point positions, with the
-     * layout described in setVertices(uint, const VertexBuffer&).
+     * layout described in setVertices(uint, OwnedOrRefBuffer<VertexBuffer>).
      * @param[in] normals: Optional VertexBuffer containing per-point normals,
-     * with the layout described in setVertexNormals(uint, const VertexBuffer&).
+     * with the layout described in setVertexNormals(uint,
+     * OwnedOrRefBuffer<VertexBuffer>).
      * @param[in] vertColors: Optional VertexBuffer containing per-point colors,
-     * with the layout described in setVertexColors(uint, const VertexBuffer&).
+     * with the layout described in setVertexColors(uint,
+     * OwnedOrRefBuffer<VertexBuffer>).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
@@ -258,7 +260,7 @@ public:
     }
 
     /**
-     * @brief Sets point positions by referencing an existing VertexBuffer.
+     * @brief Sets point positions from an existing VertexBuffer.
      *
      * @param[in] vertexCount: Number of points in the VertexBuffer.
      * @param[in] verts: VertexBuffer containing point positions.
@@ -266,19 +268,10 @@ public:
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
      * yn-1, zn-1].
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertices(uint vertexCount, const VertexBuffer& verts);
-
-    /**
-     * @brief Sets point positions by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vertexCount: Number of points in the VertexBuffer.
-     * @param[in] verts: VertexBuffer to move into this object, with the layout
-     * described in setVertices(uint, const VertexBuffer&).
-     */
-    void setVertices(uint vertexCount, VertexBuffer&& verts);
+    void setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts);
 
     /**
      * @brief Sets per-point normals from a range of 3D points.
@@ -302,7 +295,7 @@ public:
     }
 
     /**
-     * @brief Sets per-point normals by referencing an existing VertexBuffer.
+     * @brief Sets per-point normals from an existing VertexBuffer.
      *
      * @param[in] vNorCount: Number of normals in the VertexBuffer.
      * @param[in] vertNormals: VertexBuffer containing per-point normals.
@@ -310,19 +303,12 @@ public:
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
      * yn-1, zn-1].
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexNormals(uint vNorCount, const VertexBuffer& vertNormals);
-
-    /**
-     * @brief Sets per-point normals by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vNorCount: Number of normals in the VertexBuffer.
-     * @param[in] vertNormals: VertexBuffer to move into this object, with the
-     * layout described in setVertexNormals(uint, const VertexBuffer&).
-     */
-    void setVertexNormals(uint vNorCount, VertexBuffer&& vertNormals);
+    void setVertexNormals(
+        uint                           vNorCount,
+        OwnedOrRefBuffer<VertexBuffer> vertNormals);
 
     /**
      * @brief Sets per-point colors from a range of Color elements.
@@ -341,26 +327,19 @@ public:
     }
 
     /**
-     * @brief Sets per-point colors by referencing an existing VertexBuffer.
+     * @brief Sets per-point colors from an existing VertexBuffer.
      *
      * @param[in] vColsCount: Number of colors in the VertexBuffer.
      * @param[in] vertColors: VertexBuffer containing per-point colors.
      * Expected layout: an array of `uint` with 4 channels per color in ABGR
      * order (packed as a single 32-bit integer).
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexColors(uint vColsCount, const VertexBuffer& vertColors);
-
-    /**
-     * @brief Sets per-point colors by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vColsCount: Number of colors in the VertexBuffer.
-     * @param[in] vertColors: VertexBuffer to move into this object, with the
-     * layout described in setVertexColors(uint, const VertexBuffer&).
-     */
-    void setVertexColors(uint vColsCount, VertexBuffer&& vertColors);
+    void setVertexColors(
+        uint                           vColsCount,
+        OwnedOrRefBuffer<VertexBuffer> vertColors);
 
     /**
      * @brief Sets per-point selection state from a range of booleans.
@@ -377,24 +356,17 @@ public:
     }
 
     /**
-     * @brief Sets per-point selection state by referencing an existing
-     * BooleanBuffer.
+     * @brief Sets per-point selection state from an existing BooleanBuffer.
      *
      * @param[in] vSelCount: Number of selection states in the BooleanBuffer.
      * @param[in] vertSels: The BooleanBuffer containing selection state.
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexSelection(uint vSelCount, const BooleanBuffer& vertSels);
-
-    /**
-     * @brief Sets per-point selection state by taking ownership of an existing
-     * BooleanBuffer.
-     *
-     * @param[in] vSelCount: Number of selection states in the BooleanBuffer.
-     * @param[in] vertSels: The BooleanBuffer to move into this object.
-     */
-    void setVertexSelection(uint vSelCount, BooleanBuffer&& vertSels);
+    void setVertexSelection(
+        uint                            vSelCount,
+        OwnedOrRefBuffer<BooleanBuffer> vertSels);
 
     /**
      * @brief Sets the width/size of point splats.

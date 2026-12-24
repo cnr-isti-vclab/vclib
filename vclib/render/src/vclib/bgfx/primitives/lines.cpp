@@ -15,106 +15,67 @@
 
 namespace vcl {
 
-Lines::Lines(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts) :
-        mVerPosCount(vertexCount), mVertexPositions(std::move(verts))
+Lines::Lines(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts)
 {
+    setVertices(vertexCount, std::move(verts));
 }
 
-void Lines::setVertices(uint vertexCount, const VertexBuffer& verts)
+void Lines::setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts)
 {
-    mVerPosCount = vertexCount;
-    mVertexPositions.setReferenced(&verts);
+    mVerPosCount           = vertexCount;
+    mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setVertices(uint vertexCount, VertexBuffer&& verts)
+void Lines::setIndices(uint indexCount, OwnedOrRefBuffer<IndexBuffer> indices)
 {
-    mVerPosCount = vertexCount;
-    mVertexPositions.setOwned(std::move(verts));
+    mIndexCount            = indexCount;
+    mIndices               = std::move(indices);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setIndices(uint indexCount, const IndexBuffer& indices)
+void Lines::setVertexColors(
+    uint                           vColsCount,
+    OwnedOrRefBuffer<VertexBuffer> vertexColors)
 {
-    mIndexCount = indexCount;
-    mIndices.setReferenced(&indices);
+    mVerColCount           = vColsCount;
+    mVertexColors          = std::move(vertexColors);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setIndices(uint indexCount, IndexBuffer&& indices)
+void Lines::setLineColors(
+    uint                          lColorCount,
+    OwnedOrRefBuffer<IndexBuffer> lineColors)
 {
-    mIndexCount = indexCount;
-    mIndices.setOwned(std::move(indices));
+    mLineColorCount        = lColorCount;
+    mLineColors            = std::move(lineColors);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setVertexColors(uint vColsCount, const VertexBuffer& vertexColors)
+void Lines::setVertexNormals(
+    uint                           vNorCount,
+    OwnedOrRefBuffer<VertexBuffer> vertexNormals)
 {
-    mVerColCount = vColsCount;
-    mVertexColors.setReferenced(&vertexColors);
+    mVerNorCount           = vNorCount;
+    mVertexNormals         = std::move(vertexNormals);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setVertexColors(uint vColsCount, VertexBuffer&& vertexColors)
+void Lines::setLineNormals(
+    uint                           lNorCount,
+    OwnedOrRefBuffer<VertexBuffer> lineNormals)
 {
-    mVerColCount = vColsCount;
-    mVertexColors.setOwned(std::move(vertexColors));
+    mLineNorCount          = lNorCount;
+    mLineNormals           = std::move(lineNormals);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setLineColors(uint lColorCount, const IndexBuffer& lineColors)
+void Lines::setLineSelections(
+    uint                            lSelCount,
+    OwnedOrRefBuffer<BooleanBuffer> lineSels)
 {
-    mLineColorCount = lColorCount;
-    mLineColors.setReferenced(&lineColors);
-    mIsUpdateProgramNeeded = true;
-}
-
-void Lines::setLineColors(uint lColorCount, IndexBuffer&& lineColors)
-{
-    mLineColorCount = lColorCount;
-    mLineColors.setOwned(std::move(lineColors));
-    mIsUpdateProgramNeeded = true;
-}
-
-void Lines::setVertexNormals(uint vNorCount, const VertexBuffer& vertexNormals)
-{
-    mVerNorCount = vNorCount;
-    mVertexNormals.setReferenced(&vertexNormals);
-    mIsUpdateProgramNeeded = true;
-}
-
-void Lines::setVertexNormals(uint vNorCount, VertexBuffer&& vertexNormals)
-{
-    mVerNorCount = vNorCount;
-    mVertexNormals.setOwned(std::move(vertexNormals));
-    mIsUpdateProgramNeeded = true;
-}
-
-void Lines::setLineNormals(uint lNorCount, const VertexBuffer& lineNormals)
-{
-    mLineNorCount = lNorCount;
-    mLineNormals.setReferenced(&lineNormals);
-    mIsUpdateProgramNeeded = true;
-}
-
-void Lines::setLineNormals(uint lNorCount, VertexBuffer&& lineNormals)
-{
-    mLineNorCount = lNorCount;
-    mLineNormals.setOwned(std::move(lineNormals));
-    mIsUpdateProgramNeeded = true;
-}
-
-void Lines::setLineSelections(uint lSelCount, const BooleanBuffer& lineSels)
-{
-    mLineSelCount = lSelCount;
-    mLineSelections.setReferenced(&lineSels);
-    mIsUpdateProgramNeeded = true;
-}
-
-void Lines::setLineSelections(uint lSelCount, BooleanBuffer&& lineSels)
-{
-    mLineSelCount = lSelCount;
-    mLineSelections.setOwned(std::move(lineSels));
+    mLineSelCount          = lSelCount;
+    mLineSelections        = std::move(lineSels);
     mIsUpdateProgramNeeded = true;
 }
 
