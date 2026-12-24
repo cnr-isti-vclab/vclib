@@ -21,7 +21,7 @@ struct SelectionParameters
     uint          drawViewId;  // The view id on which you draw
     uint          pass1ViewId; // visible selection's first pass
     uint          pass2ViewId; // visible selection's compute pass
-    Box2d         box; // selection box in NDC space ([-1, 1] x [-1, 1])
+    Box2d         box;         // selection box in NDC space ([-1, 1] x [-1, 1])
     SelectionMode mode;        // selection mode
     bool isTemporary; // Whether the selection is requested while still deciding
                       // on the final selection box
