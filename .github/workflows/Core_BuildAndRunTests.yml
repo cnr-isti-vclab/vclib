@@ -18,6 +18,7 @@ on:
       - '.github/workflows/Core_BuildAndRunTests.yml'
   pull_request:
     paths: *paths
+  workflow_dispatch:
   workflow_call:
     inputs:
       ref:
