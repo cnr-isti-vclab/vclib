@@ -127,7 +127,7 @@ void ScreenSpaceLines::checkAndUpdateProgram() const
     if (mTopology == Topology::LINES && nv % 2 != 0) {
         throw std::runtime_error(
             "ScreenSpaceLines: For LINES topology, the number of " + primstr +
-            "must be even (each line requires 2 endpoints).");
+            " must be even (each line requires 2 endpoints).");
     }
     if (mTopology == Topology::LINE_STRIP && nv < 2) {
         throw std::runtime_error(
