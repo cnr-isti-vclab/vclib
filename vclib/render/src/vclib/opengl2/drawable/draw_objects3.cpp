@@ -70,6 +70,7 @@ void drawSphere(
     gluQuadricNormals(sphere, GLU_SMOOTH);
     gluQuadricOrientation(sphere, GLU_OUTSIDE);
     gluSphere(sphere, radius, precision, precision);
+    gluDeleteQuadric(sphere);
     glPopMatrix();
 
     glPopAttrib();
@@ -115,17 +116,20 @@ void drawCylinder(
     gluQuadricOrientation(cylinder, GLU_OUTSIDE);
     gluCylinder(
         cylinder, top_radius, bottom_radius, (a - b).norm(), slices, stacks);
+    gluDeleteQuadric(cylinder);
 
     GLUquadric* disk1 = gluNewQuadric();
     gluQuadricNormals(disk1, GLU_SMOOTH);
     gluQuadricOrientation(disk1, GLU_INSIDE);
     gluDisk(disk1, 0, top_radius, slices, stacks);
+    gluDeleteQuadric(disk1);
 
     /*glTranslated((b-a).x(), (b-a).y(), (b-a).z());
     GLUquadric *disk2 = gluNewQuadric();
     gluQuadricNormals(disk2, GLU_SMOOTH);
     gluQuadricOrientation(disk2, GLU_OUTSIDE);
-    gluDisk(disk2, 0, bottom_radius, slices, stacks);*/
+    gluDisk(disk2, 0, bottom_radius, slices, stacks);
+    gluDeleteQuadric(disk2);*/
 
     glPopMatrix();
 
