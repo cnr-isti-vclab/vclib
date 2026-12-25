@@ -68,8 +68,8 @@ public:
      * provide x() and y()). Each element contributes one screen-space point at
      * (x, y).
      * @param[in] vertColors: Optional range of Color elements. If non-empty,
-     * per-point colors are enabled; the size must match vertCoords. Default is
-     * empty (falls back to general color).
+     * its size must match the size of verts. The colors are used when the color
+     * setting is ColorSetting::PER_VERTEX.
      *
      * @note This constructor creates an owned buffer copy of the input data.
      * The original ranges are not referenced after construction.

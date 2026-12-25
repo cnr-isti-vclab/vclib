@@ -93,14 +93,18 @@ public:
 
     /**
      * @brief Constructs a point set from ranges of 3D coordinates, per-point
-     * normals and per-point colors.
+     * normals, per-point colors and per-point selection states.
      *
      * @param[in] verts: Range of elements convertible to Point3 (must
      * provide x(), y(), z()). Each element contributes one world-space point.
      * @param[in] vertNormals: Optional range of elements convertible to Point3.
-     * @param[in] vertColors: Optional range of Color elements. If non-empty,
-     * per-point colors are enabled; the size must match vertCoords. Default is
-     * empty (falls back to general color).
+     * The normals are used when the shading is Shading::PER_VERTEX.
+     * @param[in] vertColors: Optional range of Color elements. The colors are
+     * used when the color setting is ColorSetting::PER_VERTEX.
+     * @param[in] vertSelections: Optional range of booleans. The selection is
+     * used when its visibility is enabled.
+     *
+     * The size of each non-empty optional range must match the size of verts.
      *
      * @note This constructor creates an owned buffer copy of the input data.
      * The original ranges are not referenced after construction.

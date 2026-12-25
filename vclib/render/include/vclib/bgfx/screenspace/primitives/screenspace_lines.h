@@ -14,9 +14,10 @@
 namespace vcl {
 
 /**
- * @brief Renders a set of 2D lines as screen-space line segments (1px width).
+ * @brief Renders a set of 2D lines as screen-space line segments with variable
+ * width.
  *
- * Each line segment is rendered directly using bgfx's line primitive.
+ * Each line segment is rendered using programmable vertex pulling.
  *
  * Lines are rendered using either consecutive vertex pairs or a strip topology.
  * Optional indices can be provided to define the vertex order; if omitted,
@@ -74,14 +75,13 @@ public:
     ScreenSpaceLines() = default;
 
     /**
-     * @brief Constructs a line set from ranges of 2D coordinates and per-vertex
-     * colors.
+     * @brief Constructs a line set from a range of 2D coordinates.
      *
      * @param[in] verts: Range of elements convertible to Point2 (must
      * provide x() and y()).
      *
      * @note This constructor creates an owned buffer copy of the input data.
-     * The original ranges are not referenced after construction.
+     * The original range is not referenced after construction.
      */
     template<Range RV>
     requires Point2Concept<std::ranges::range_value_t<RV>>
@@ -326,8 +326,8 @@ public:
 
     /**
      * @brief Sets the color mode for line rendering.
-     * @param[in] colorToUse: Whether to use per-vertex colors or a general
-     * uniform color.
+     * @param[in] colorToUse: Whether to use per-vertex colors, per-line colors,
+     * or a general uniform color.
      */
     void setColorSetting(ColorSetting colorToUse)
     {

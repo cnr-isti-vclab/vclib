@@ -109,13 +109,13 @@ public:
     Lines() = default;
 
     /**
-     * @brief Constructs a line set from ranges of 3D coordinates.
+     * @brief Constructs a line set from a range of 3D coordinates.
      *
      * @param[in] verts: Range of elements convertible to Point3 (must
      * provide x(), y(), and z()).
      *
      * @note This constructor creates an owned buffer copy of the input data.
-     * The original ranges are not referenced after construction.
+     * The original range is not referenced after construction.
      */
     template<Range RV>
     requires Point3Concept<std::ranges::range_value_t<RV>>
