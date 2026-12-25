@@ -60,14 +60,18 @@ inline constexpr char toUpper(char c)
  * taking into account case sensitiveness. Returns an iterator pointing to the
  * beginning position in `input` of the substring, return an iterator `end()` if
  * the substring was not found.
+ * @tparam String: `std::string` or `std::string_view`.
  * @param input: input string.
  * @param substr: substring to look into `input`.
  * @return an iterator pointing to the substring, or an iterator pointing to
  * `end()`.
  */
-inline std::string::const_iterator findCaseInsensitive(
-    const std::string& input,
-    std::string_view   substr)
+template<typename String>
+requires (
+    std::same_as<String, std::string> || std::same_as<String, std::string_view>)
+inline constexpr auto findCaseInsensitive(
+    const String&    input,
+    std::string_view substr)
 {
     // link: https://stackoverflow.com/a/19839371/5851101
 
@@ -163,14 +167,7 @@ inline constexpr bool containsCaseInsensitive(
     std::string_view input,
     std::string_view substr)
 {
-    return std::search(
-               input.begin(),
-               input.end(),
-               substr.begin(),
-               substr.end(),
-               [](char ch1, char ch2) {
-                   return toUpper(ch1) == toUpper(ch2);
-               }) != input.end();
+    return findCaseInsensitive(input, substr) != input.end();
 }
 
 inline constexpr std::string toLower(std::string_view s)
