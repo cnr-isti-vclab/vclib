@@ -74,7 +74,7 @@ public:
      * @note This constructor creates an owned buffer copy of the input data.
      * The original ranges are not referenced after construction.
      */
-    template<Range RV, Range RC>
+    template<Range RV, Range RC = std::vector<Color>>
     requires Point2Concept<std::ranges::range_value_t<RV>> &&
              ColorConcept<std::ranges::range_value_t<RC>>
     ScreenSpacePoints(RV&& verts, RC&& vertColors = std::vector<Color>())
