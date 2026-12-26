@@ -30,23 +30,36 @@ void populateCommonMeshViewerBindings(pybind11::class_<ViewerT, Options...>& c)
 
     c.def(
         "push_drawable_object",
-        [](ViewerT& self, std::shared_ptr<DrawableObject> obj) {
-            return self.pushDrawableObject(std::move(obj));
+        [](ViewerT&                        self,
+           std::shared_ptr<DrawableObject> obj,
+           bool                            applyDefaultRenderSettings) {
+            return self.pushDrawableObject(
+                std::move(obj), applyDefaultRenderSettings);
         },
-        py::arg("obj"));
+        py::arg("obj"),
+        py::arg("apply_default_render_settings") = true);
     c.def(
         "push_drawable_objects",
-        [](ViewerT& self, std::vector<std::shared_ptr<DrawableObject>> objs) {
-            return self.pushDrawableObjects(std::move(objs));
+        [](ViewerT&                                     self,
+           std::vector<std::shared_ptr<DrawableObject>> objs,
+           bool applyDefaultRenderSettings) {
+            return self.pushDrawableObjects(
+                std::move(objs), applyDefaultRenderSettings);
         },
-        py::arg("objs"));
+        py::arg("objs"),
+        py::arg("apply_default_render_settings") = true);
     c.def(
         "insert_drawable_object",
-        [](ViewerT& self, uint pos, std::shared_ptr<DrawableObject> obj) {
-            return self.insertDrawableObject(pos, std::move(obj));
+        [](ViewerT&                        self,
+           uint                            pos,
+           std::shared_ptr<DrawableObject> obj,
+           bool                            applyDefaultRenderSettings) {
+            return self.insertDrawableObject(
+                pos, std::move(obj), applyDefaultRenderSettings);
         },
         py::arg("pos"),
-        py::arg("obj"));
+        py::arg("obj"),
+        py::arg("apply_default_render_settings") = true);
     c.def(
         "remove_drawable_object",
         &ViewerT::removeDrawableObject,

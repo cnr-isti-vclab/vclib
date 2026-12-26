@@ -40,17 +40,31 @@ concept MeshViewerConcept = requires (
     // non const requirements
     requires IsConst<T> || requires {
         { obj.pushDrawableObject(obj1) } -> std::same_as<uint>;
+        { obj.pushDrawableObject(obj1, false) } -> std::same_as<uint>;
         { obj.pushDrawableObject(std::move(obj2)) } -> std::same_as<uint>;
+        {
+            obj.pushDrawableObject(std::move(obj2), false)
+        } -> std::same_as<uint>;
         { obj.pushDrawableObject(obj3) } -> std::same_as<uint>;
+        { obj.pushDrawableObject(obj3, false) } -> std::same_as<uint>;
 
         {
             obj.pushDrawableObjects(
                 std::vector<std::shared_ptr<vcl::DrawableObject>>())
         } -> std::same_as<uint>;
+        {
+            obj.pushDrawableObjects(
+                std::vector<std::shared_ptr<vcl::DrawableObject>>(), false)
+        } -> std::same_as<uint>;
 
         { obj.insertDrawableObject(0, obj1) } -> std::same_as<bool>;
+        { obj.insertDrawableObject(0, obj1, false) } -> std::same_as<bool>;
         { obj.insertDrawableObject(0, std::move(obj2)) } -> std::same_as<bool>;
+        {
+            obj.insertDrawableObject(0, std::move(obj2), false)
+        } -> std::same_as<bool>;
         { obj.insertDrawableObject(0, obj3) } -> std::same_as<bool>;
+        { obj.insertDrawableObject(0, obj3, false) } -> std::same_as<bool>;
 
         { obj.removeDrawableObject(id) } -> std::same_as<bool>;
         { obj.clearDrawableObjects() } -> std::same_as<void>;
