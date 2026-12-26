@@ -26,18 +26,18 @@ class TestMeshRenderData : public vcl::MeshRenderData
     friend Base;
 
 public:
-    std::vector<float>       vertPositions;
-    std::vector<float>       vertNormals;
-    std::vector<uint32_t>    vertColors;
-    std::vector<float>       vertTexCoords;
-    std::vector<float>       wedgeTexCoords;
-    std::vector<uint32_t>    triIndices;
-    std::vector<float>       triNormals;
-    std::vector<uint32_t>    triColors;
-    std::vector<uint32_t>    edgeIndices;
-    std::vector<float>       edgeNormals;
-    std::vector<uint32_t>    edgeColors;
-    std::vector<uint32_t>    wireframeIndices;
+    std::vector<float>    vertPositions;
+    std::vector<float>    vertNormals;
+    std::vector<uint32_t> vertColors;
+    std::vector<float>    vertTexCoords;
+    std::vector<float>    wedgeTexCoords;
+    std::vector<uint32_t> triIndices;
+    std::vector<float>    triNormals;
+    std::vector<uint32_t> triColors;
+    std::vector<uint32_t> edgeIndices;
+    std::vector<float>    edgeNormals;
+    std::vector<uint32_t> edgeColors;
+    std::vector<uint32_t> wireframeIndices;
 
     TestMeshRenderData() = default;
 
