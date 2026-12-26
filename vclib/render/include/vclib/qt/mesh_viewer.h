@@ -20,6 +20,7 @@
 #include <vclib/render/drawable/drawable_object_vector.h>
 #include <vclib/render/editors.h>
 #include <vclib/render/settings.h>
+#include <vclib/render/settings/render_settings_io.h>
 #include <vclib/render/settings/viewer_settings.h>
 
 #include <vclib/base.h>
@@ -28,7 +29,6 @@
 
 #include <QMainWindow>
 
-#include <fstream>
 #include <ranges>
 
 class QDockWidget;
@@ -112,7 +112,7 @@ public:
     template<vcl::DrawableObjectConcept ObjType>
     uint pushDrawableObject(ObjType&& obj)
     {
-        applyDefaultMeshRenderSettings(obj);
+        vcl::applyDefaultMeshRenderSettings(obj, mDefaultMeshRenderSettings);
         uint id = viewer().pushDrawableObject(std::forward<ObjType>(obj));
         updateGUI();
         return id;
@@ -125,7 +125,7 @@ public:
      */
     uint pushDrawableObject(std::shared_ptr<vcl::DrawableObject> obj)
     {
-        applyDefaultMeshRenderSettings(obj);
+        vcl::applyDefaultMeshRenderSettings(obj, mDefaultMeshRenderSettings);
         uint id = viewer().pushDrawableObject(std::move(obj));
         updateGUI();
         return id;
@@ -142,7 +142,8 @@ public:
     uint pushDrawableObjects(R&& objs)
     {
         for (auto&& obj : objs) {
-            applyDefaultMeshRenderSettings(obj);
+            vcl::applyDefaultMeshRenderSettings(
+                obj, mDefaultMeshRenderSettings);
         }
         uint id = viewer().pushDrawableObjects(std::forward<R>(objs));
         updateGUI();
@@ -165,7 +166,7 @@ public:
     template<vcl::DrawableObjectConcept ObjType>
     bool insertDrawableObject(uint pos, ObjType&& obj)
     {
-        applyDefaultMeshRenderSettings(obj);
+        vcl::applyDefaultMeshRenderSettings(obj, mDefaultMeshRenderSettings);
         bool success =
             viewer().insertDrawableObject(pos, std::forward<ObjType>(obj));
         if (success)
@@ -184,7 +185,7 @@ public:
         uint                                 pos,
         std::shared_ptr<vcl::DrawableObject> obj)
     {
-        applyDefaultMeshRenderSettings(obj);
+        vcl::applyDefaultMeshRenderSettings(obj, mDefaultMeshRenderSettings);
         bool success = viewer().insertDrawableObject(pos, std::move(obj));
         if (success)
             updateGUI();
@@ -199,19 +200,8 @@ public:
     template<template<typename> typename EditorT>
     auto pushEditor(bool active = false)
     {
-        nlohmann::json j;
-        std::string    filePath = mSettingsFilePath;
-        std::ifstream  in(filePath);
-        if (in.is_open()) {
-            try {
-                in >> j;
-            }
-            catch (...) {
-                // Ignore parse errors and reset to empty object to avoid
-                // crashes
-                j = nlohmann::json::object();
-            }
-        }
+        const nlohmann::json j =
+            vcl::loadRenderSettingsJson(mSettingsFilePath);
 
         auto editor = viewer().template pushEditor<EditorT>(active, j);
 
@@ -318,29 +308,6 @@ protected:
     }
 
 private:
-    void applyDefaultMeshRenderSettings(auto& obj)
-    {
-        using ValType = std::remove_cvref_t<decltype(obj)>;
-        if constexpr (std::is_convertible_v<
-                          ValType,
-                          std::shared_ptr<vcl::DrawableObject>>) {
-            auto mesh =
-                std::dynamic_pointer_cast<vcl::AbstractDrawableMesh>(obj);
-            if (mesh) {
-                MeshRenderSettings rs = mesh->renderSettings();
-                rs.updateIfCapable(mDefaultMeshRenderSettings);
-                mesh->setRenderSettings(rs);
-            }
-        }
-        else if constexpr (std::is_base_of_v<
-                               vcl::AbstractDrawableMesh,
-                               ValType>) {
-            auto rs = obj.renderSettings();
-            rs.updateIfCapable(mDefaultMeshRenderSettings);
-            obj.setRenderSettings(rs);
-        }
-    }
-
     void setupSettingsButton();
 
 private slots:
