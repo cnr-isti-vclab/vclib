@@ -24,6 +24,15 @@
 #include <vclib/glfw/viewer_window.h>
 #endif
 
+template<typename T>
+concept HasAccessibleViewer = requires (T& v) { v.viewer(); };
+
+#ifdef VCLIB_WITH_QT
+// the QWidget overloads of update() must not be hidden
+template<typename T>
+concept HasRectUpdate = requires (T& w) { w.update(QRect()); };
+#endif
+
 void viewerStaticAsserts()
 {
     using namespace vcl;
@@ -76,6 +85,9 @@ void viewerStaticAsserts()
     static_assert(
         ViewerConcept<qt::ViewerWidget&&>,
         "qt::ViewerWidget&& does not satisfy the ViewerConcept");
+    static_assert(
+        HasRectUpdate<qt::ViewerWidget>,
+        "qt::ViewerWidget hides QWidget::update(const QRect&)");
 
     static_assert(
         ViewerConcept<qt::ViewerWindow>,
@@ -155,6 +167,9 @@ void viewerStaticAsserts()
     static_assert(
         MeshViewerConcept<imgui::MeshViewer&&>,
         "imgui::MeshViewer&& does not satisfy the MeshViewerConcept");
+    static_assert(
+        HasAccessibleViewer<imgui::MeshViewer>,
+        "viewer() is not accessible on a non-const imgui::MeshViewer");
 #endif
 #endif
 }

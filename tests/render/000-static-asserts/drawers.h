@@ -13,6 +13,7 @@
 
 #ifdef VCLIB_WITH_IMGUI
 // include imgui BEFORE glfw (on linux/x11)
+#include <vclib/imgui/imgui_dock_drawer.h>
 #include <vclib/imgui/imgui_drawer.h>
 #endif
 
@@ -339,6 +340,22 @@ void drawersStaticAssertsWM()
     static_assert(
         BlockerEventDrawerConcept<ImGuiDrawer<RenderAppID>&&>,
         "ImguiDrawer&& does not satisfy the BlockerEventDrawerConcept");
+
+    using RenderAppIDD = RenderApp<WM, Canvas, ImGuiDockDrawer>;
+
+    // ImGuiDockDrawer
+    static_assert(
+        DrawerConcept<ImGuiDockDrawer<RenderAppIDD>>,
+        "ImGuiDockDrawer does not satisfy the DrawerConcept");
+    static_assert(
+        DrawerConcept<const ImGuiDockDrawer<RenderAppIDD>>,
+        "const ImGuiDockDrawer does not satisfy the DrawerConcept");
+    static_assert(
+        EventDrawerConcept<ImGuiDockDrawer<RenderAppIDD>>,
+        "ImGuiDockDrawer does not satisfy the EventDrawerConcept");
+    static_assert(
+        BlockerEventDrawerConcept<ImGuiDockDrawer<RenderAppIDD>>,
+        "ImGuiDockDrawer does not satisfy the BlockerEventDrawerConcept");
 #endif
 
 #ifdef VCLIB_RENDER_BACKEND_BGFX
