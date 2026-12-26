@@ -16,44 +16,29 @@ namespace vcl {
 ScreenSpacePoints::ScreenSpacePoints(
     uint                           vertexCount,
     OwnedOrRefBuffer<VertexBuffer> verts,
-    OwnedOrRefBuffer<VertexBuffer> vertColors) :
-        mVerPosCount(vertexCount), mVertexPositions(std::move(verts))
+    OwnedOrRefBuffer<VertexBuffer> vertColors)
 {
+    setVertices(vertexCount, std::move(verts));
     if (vertColors.isValid()) {
-        mVerColCount  = vertexCount;
-        mVertexColors = std::move(vertColors);
+        setVertexColors(vertexCount, std::move(vertColors));
     }
 }
 
-void ScreenSpacePoints::setVertices(uint vertexCount, const VertexBuffer& verts)
+void ScreenSpacePoints::setVertices(
+    uint                           vertexCount,
+    OwnedOrRefBuffer<VertexBuffer> verts)
 {
-    mVerPosCount = vertexCount;
-    mVertexPositions.setReferenced(&verts);
-    mIsUpdateProgramNeeded = true;
-}
-
-void ScreenSpacePoints::setVertices(uint vertexCount, VertexBuffer&& verts)
-{
-    mVerPosCount = vertexCount;
-    mVertexPositions.setOwned(std::move(verts));
+    mVerPosCount           = vertexCount;
+    mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
 void ScreenSpacePoints::setVertexColors(
-    uint                vColsCount,
-    const VertexBuffer& vertColors)
+    uint                           vColsCount,
+    OwnedOrRefBuffer<VertexBuffer> vertColors)
 {
-    mVerColCount = vColsCount;
-    mVertexColors.setReferenced(&vertColors);
-    mIsUpdateProgramNeeded = true;
-}
-
-void ScreenSpacePoints::setVertexColors(
-    uint           vColsCount,
-    VertexBuffer&& vertColors)
-{
-    mVerColCount = vColsCount;
-    mVertexColors.setOwned(std::move(vertColors));
+    mVerColCount           = vColsCount;
+    mVertexColors          = std::move(vertColors);
     mIsUpdateProgramNeeded = true;
 }
 

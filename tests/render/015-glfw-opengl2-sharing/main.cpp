@@ -11,6 +11,8 @@
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
 #include <vclib/imgui/imgui_drawer.h>
+#include <vclib/opengl2/drawable/draw_objects2.h>
+#include <vclib/opengl2/drawable/draw_objects3.h>
 #include <vclib/opengl2/gizmos/directional_light_gizmo_opengl2.h>
 #include <vclib/opengl2/gizmos/trackball_gizmo_opengl2.h>
 #include <vclib/opengl2/shared_context.h>
@@ -24,6 +26,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <concepts>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -272,19 +276,19 @@ int checkTexturesWithoutMaterialIndices(int& argc, char** argv)
     return 0;
 }
 
-// the colors of the points, lines and triangles drawn by a mesh, one for each
-// of them, read with the feedback mode of OpenGL
+// the colors of the points, lines and triangles drawn by a function, one for
+// each of them, read with the feedback mode of OpenGL
 struct DrawnColors
 {
     std::vector<vcl::Point4f> points, lines, triangles;
 };
 
-DrawnColors drawnColors(vcl::DrawableObject& mesh)
+DrawnColors drawnColors(std::invocable auto&& draw)
 {
     std::vector<GLfloat> buffer(1024);
     glFeedbackBuffer(GLsizei(buffer.size()), GL_3D_COLOR, buffer.data());
     glRenderMode(GL_FEEDBACK);
-    mesh.draw();
+    draw();
     const GLint size = glRenderMode(GL_RENDER);
 
     DrawnColors drawn;
@@ -306,6 +310,11 @@ DrawnColors drawnColors(vcl::DrawableObject& mesh)
         i += vertices * 7;
     }
     return drawn;
+}
+
+DrawnColors drawnColors(vcl::DrawableObject& mesh)
+{
+    return drawnColors([&] { mesh.draw(); });
 }
 
 // A material without a texture is drawn with its base color; the checkerboard
@@ -568,8 +577,9 @@ int checkEdges(int& argc, char** argv)
     return ok ? 0 : 1;
 }
 
-// Drawing a mesh does not change the OpenGL settings, used by what is drawn
-// next (e.g. the width of the lines of the trackball).
+// Drawing a mesh, or calling the functions that draw single objects, does not
+// change the OpenGL settings, used by what is drawn next (e.g. the width of the
+// lines of the trackball).
 int checkRestoredSettings(int& argc, char** argv)
 {
     using MRI = vcl::MeshRenderInfo;
@@ -577,10 +587,11 @@ int checkRestoredSettings(int& argc, char** argv)
     vcl::glfw::Application app(argc, argv);
     glfwMakeContextCurrent(app.openGLShareWindow());
 
-    // values that the mesh changes
-    glEnable(GL_LIGHTING);
+    // values that are changed while drawing
     glShadeModel(GL_FLAT);
     glColor4f(.25f, .5f, .75f, 1);
+    glEnable(GL_CULL_FACE);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
 
     auto mesh     = faceMesh<vcl::TriMesh>({
         {0, 0, 0},
@@ -596,9 +607,31 @@ int checkRestoredSettings(int& argc, char** argv)
     settings.setWireframeWidth(4);
     mesh.setRenderSettings(settings);
 
+    const vcl::Color   c = vcl::Color::Red;
+    const vcl::Point2d a2(0, 0), b2(.5, 0), c2(.5, .5), d2(0, .5);
+    const vcl::Point3d a3(0, 0, 0), b3(.5, 0, 0), c3(.5, .5, 0), d3(0, .5, 0);
+
+    const std::pair<const char*, std::function<void()>> draws[] = {
+        {"a mesh",        [&] { mesh.draw(); }                               },
+        {"a 2D point",    [&] { vcl::drawPoint2(a2, c); }                    },
+        {"a 2D line",     [&] { vcl::drawLine2(a2, b2, c); }                 },
+        {"a 2D quad",     [&] { vcl::drawQuad2(a2, b2, c2, d2, c); }         },
+        {"a 2D triangle", [&] { vcl::drawTriangle2(a2, b2, c2, c, 3, true); }},
+        {"a 3D point",    [&] { vcl::drawPoint3(a3, c); }                    },
+        {"a sphere",      [&] { vcl::drawSphere(a3, .5f, c); }               },
+        {"a cylinder",    [&] { vcl::drawCylinder(a3, b3, .5, .5, c); }      },
+        {"a 3D line",     [&] { vcl::drawLine3(a3, b3, c); }                 },
+        {"a dashed line", [&] { vcl::drawDashedLine3(a3, b3, c); }           },
+        {"a 3D triangle", [&] { vcl::drawTriangle(a3, b3, c3, c, 3, true); } },
+        {"a 3D quad",     [&] { vcl::drawQuad3(a3, b3, c3, d3); }            }
+    };
+
     const std::pair<GLenum, const char*> names[] = {
         {GL_LINE_WIDTH,            "line width"                },
+        {GL_LINE_STIPPLE_PATTERN,  "line pattern"              },
         {GL_POINT_SIZE,            "point size"                },
+        {GL_POINT_SMOOTH,          "point shape"               },
+        {GL_POLYGON_MODE,          "polygon mode"              },
         {GL_CURRENT_COLOR,         "color"                     },
         {GL_LIGHTING,              "lighting"                  },
         {GL_SHADE_MODEL,           "shade model"               },
@@ -613,15 +646,60 @@ int checkRestoredSettings(int& argc, char** argv)
         return values;
     };
 
-    const auto before = values();
-    mesh.draw();
-    const auto after = values();
+    bool ok = true;
+    for (bool lit : {true, false}) {
+        if (lit)
+            glEnable(GL_LIGHTING);
+        else
+            glDisable(GL_LIGHTING);
+
+        const auto before = values();
+        for (const auto& [object, draw] : draws) {
+            glPushAttrib(GL_ALL_ATTRIB_BITS);
+            draw();
+            const auto after = values();
+            glPopAttrib();
+            for (std::size_t i = 0; i < before.size(); ++i) {
+                if (before[i] != after[i]) {
+                    std::cerr << "Drawing " << object << " changes the "
+                              << names[i].second << '\n';
+                    ok = false;
+                }
+            }
+            if (glGetError() != GL_NO_ERROR) {
+                std::cerr << "Drawing " << object << " is an OpenGL error\n";
+                ok = false;
+            }
+        }
+    }
+    return ok ? 0 : 1;
+}
+
+// The filled triangles and quads have the color passed to the functions that
+// draw them, also without their border.
+int checkFilledObjects(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+    glColor3f(1, 1, 1);
+
+    const vcl::Color   c = vcl::Color::Red;
+    const vcl::Point2d a2(0, 0), b2(.5, 0), c2(.5, .5), d2(0, .5);
+    const vcl::Point3d a3(0, 0, 0), b3(.5, 0, 0), c3(.5, .5, 0);
 
     bool ok = true;
-    for (std::size_t i = 0; i < before.size(); ++i) {
-        if (before[i] != after[i]) {
-            std::cerr << "Drawing a mesh changes the " << names[i].second
-                      << '\n';
+    for (int width : {0, 3}) {
+        const DrawnColors drawn = drawnColors([&] {
+            vcl::drawTriangle2(a2, b2, c2, c, width, true);
+            vcl::drawTriangle(a3, b3, c3, c, width, true);
+            vcl::drawQuad2(a2, b2, c2, d2, c, 3, true);
+        });
+
+        const vcl::Point4f color(c.redF(), c.greenF(), c.blueF(), 1);
+        if (drawn.triangles.size() != 4 ||
+            std::ranges::count(drawn.triangles, color) != 4) {
+            std::cerr << "Wrong color of the filled objects with a border of "
+                      << width << " pixels\n";
             ok = false;
         }
     }
@@ -880,6 +958,8 @@ int main(int argc, char** argv)
     if (int result = checkEdges(argc, argv))
         return result;
     if (int result = checkRestoredSettings(argc, argv))
+        return result;
+    if (int result = checkFilledObjects(argc, argv))
         return result;
     if (int result = checkGizmoLines(argc, argv))
         return result;

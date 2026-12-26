@@ -30,6 +30,8 @@ namespace vcl {
  */
 void drawPoint3(const Point3d& p, const Color& c, int size)
 {
+    glPushAttrib(GL_CURRENT_BIT | GL_POINT_BIT);
+
     glEnable(GL_POINT_SMOOTH);
     glPointSize(size);
     glBegin(GL_POINTS);
@@ -39,6 +41,8 @@ void drawPoint3(const Point3d& p, const Color& c, int size)
     glVertex3d(p.x(), p.y(), p.z());
 
     glEnd();
+
+    glPopAttrib();
 }
 
 /**
@@ -55,6 +59,8 @@ void drawSphere(
     const Color&   color,
     int            precision)
 {
+    glPushAttrib(GL_CURRENT_BIT | GL_LIGHTING_BIT);
+
     glEnable(GL_LIGHTING);
     glShadeModel(GL_SMOOTH);
     glColor3f(color.redF(), color.greenF(), color.blueF());
@@ -64,7 +70,10 @@ void drawSphere(
     gluQuadricNormals(sphere, GLU_SMOOTH);
     gluQuadricOrientation(sphere, GLU_OUTSIDE);
     gluSphere(sphere, radius, precision, precision);
+    gluDeleteQuadric(sphere);
     glPopMatrix();
+
+    glPopAttrib();
 }
 
 /**
@@ -92,7 +101,8 @@ void drawCylinder(
     Point3d normal = dir.cross(z);
     double  angle  = acos(dir.dot(z)) * 180 / M_PI;
 
-    bool cull = glIsEnabled(GL_CULL_FACE);
+    glPushAttrib(GL_CURRENT_BIT | GL_POLYGON_BIT);
+
     glDisable(GL_CULL_FACE);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     // cylinder
@@ -106,22 +116,24 @@ void drawCylinder(
     gluQuadricOrientation(cylinder, GLU_OUTSIDE);
     gluCylinder(
         cylinder, top_radius, bottom_radius, (a - b).norm(), slices, stacks);
+    gluDeleteQuadric(cylinder);
 
     GLUquadric* disk1 = gluNewQuadric();
     gluQuadricNormals(disk1, GLU_SMOOTH);
     gluQuadricOrientation(disk1, GLU_INSIDE);
     gluDisk(disk1, 0, top_radius, slices, stacks);
+    gluDeleteQuadric(disk1);
 
     /*glTranslated((b-a).x(), (b-a).y(), (b-a).z());
     GLUquadric *disk2 = gluNewQuadric();
     gluQuadricNormals(disk2, GLU_SMOOTH);
     gluQuadricOrientation(disk2, GLU_OUTSIDE);
-    gluDisk(disk2, 0, bottom_radius, slices, stacks);*/
+    gluDisk(disk2, 0, bottom_radius, slices, stacks);
+    gluDeleteQuadric(disk2);*/
 
-    glColor3f(0, 0, 0);
     glPopMatrix();
-    if (cull)
-        glEnable(GL_CULL_FACE);
+
+    glPopAttrib();
 }
 
 void drawArrow3(
@@ -149,13 +161,16 @@ void drawArrow3(
  */
 void drawLine3(const Point3d& a, const Point3d& b, const Color& c, int width)
 {
+    glPushAttrib(GL_CURRENT_BIT | GL_LINE_BIT);
+
     glLineWidth(width);
     glColor3f(c.redF(), c.greenF(), c.blueF());
     glBegin(GL_LINES);
     glVertex3f(a.x(), a.y(), a.z());
     glVertex3f(b.x(), b.y(), b.z());
     glEnd();
-    glColor3f(0, 0, 0);
+
+    glPopAttrib();
 }
 
 /**
@@ -184,7 +199,7 @@ void drawDashedLine3(
     const Color&   c,
     int            width)
 {
-    glPushAttrib(GL_ENABLE_BIT);
+    glPushAttrib(GL_CURRENT_BIT | GL_LINE_BIT);
 
     glColor3f(c.redF(), c.greenF(), c.blueF());
     glLineWidth(width);
@@ -212,11 +227,14 @@ void drawTriangle(
         drawLine3(p3, p1, c, width);
     }
     if (fill) {
+        glPushAttrib(GL_CURRENT_BIT);
+        glColor3f(c.redF(), c.greenF(), c.blueF());
         glBegin(GL_TRIANGLES); // Begin triangle coordinates
         glVertex3f(p1.x(), p1.y(), p1.z());
         glVertex3f(p2.x(), p2.y(), p2.z());
         glVertex3f(p3.x(), p3.y(), p3.z());
         glEnd(); // End triangle coordinates
+        glPopAttrib();
     }
 }
 
@@ -227,13 +245,17 @@ void drawQuad3(
     const Point3d& d,
     int            width)
 {
-    glBegin(GL_QUADS);
+    glPushAttrib(GL_LINE_BIT);
+
     glLineWidth(width);
+    glBegin(GL_QUADS);
     glVertex3f(a.x(), a.y(), a.z());
     glVertex3f(b.x(), b.y(), b.z());
     glVertex3f(c.x(), c.y(), c.z());
     glVertex3f(d.x(), d.y(), d.z());
     glEnd();
+
+    glPopAttrib();
 }
 
 /**

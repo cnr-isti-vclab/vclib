@@ -20,7 +20,6 @@
 #include <vclib/space/core.h>
 
 #include <algorithm>
-#include <cstdlib>
 #include <filesystem>
 #include <map>
 
@@ -67,12 +66,6 @@ inline void loadObjMaterials(
     std::string matName;
     ObjMaterial mat;
 
-    auto isNumberFn = [](const std::string& str) {
-        char* end = nullptr;
-        std::strtod(str.c_str(), &end);
-        return end != str.c_str() && *end == '\0';
-    };
-
     // the name of the texture comes after the options, and may have spaces
     auto readTextureNameFn = [&](const Tokenizer& tokens, auto& token) {
         // ignore the options: they have one value, except -mm (two) and -o, -s,
@@ -85,7 +78,7 @@ inline void loadObjMaterials(
             const uint maxValues = upTo3 ? 3 : (option == "-mm" ? 2 : 1);
 
             for (uint i = 0; i < maxValues && token != tokens.end(); ++i) {
-                if (upTo3 && !isNumberFn(*token))
+                if (double value; upTo3 && !parseNumber(*token, value))
                     break;
                 ++token;
             }

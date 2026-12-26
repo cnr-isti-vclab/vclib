@@ -26,20 +26,18 @@ class TestMeshRenderData : public vcl::MeshRenderData
     friend Base;
 
 public:
-    std::vector<float>       vertPositions;
-    std::vector<float>       vertNormals;
-    std::vector<uint32_t>    vertColors;
-    std::vector<float>       vertTexCoords;
-    std::vector<float>       wedgeTexCoords;
-    std::vector<uint32_t>    triIndices;
-    std::vector<float>       triNormals;
-    std::vector<uint32_t>    triColors;
-    std::vector<vcl::ushort> vertMatIds;
-    std::vector<vcl::ushort> faceMatIds;
-    std::vector<uint32_t>    edgeIndices;
-    std::vector<float>       edgeNormals;
-    std::vector<uint32_t>    edgeColors;
-    std::vector<uint32_t>    wireframeIndices;
+    std::vector<float>    vertPositions;
+    std::vector<float>    vertNormals;
+    std::vector<uint32_t> vertColors;
+    std::vector<float>    vertTexCoords;
+    std::vector<float>    wedgeTexCoords;
+    std::vector<uint32_t> triIndices;
+    std::vector<float>    triNormals;
+    std::vector<uint32_t> triColors;
+    std::vector<uint32_t> edgeIndices;
+    std::vector<float>    edgeNormals;
+    std::vector<uint32_t> edgeColors;
+    std::vector<uint32_t> wireframeIndices;
 
     TestMeshRenderData() = default;
 
@@ -103,18 +101,6 @@ private:
         triColors.resize(Base::numTris());
         Base::fillTriangleColors(
             mesh, triColors.data(), vcl::Color::Format::ABGR);
-    }
-
-    void setVertexMaterialIndicesBuffer(const vcl::FaceMeshConcept auto& mesh)
-    {
-        vertMatIds.resize(Base::numTris());
-        Base::fillVertexMaterialIndices(mesh, vertMatIds.data());
-    }
-
-    void setFaceMaterialIndicesBuffer(const vcl::FaceMeshConcept auto& mesh)
-    {
-        faceMatIds.resize(Base::numTris());
-        Base::fillFaceMaterialIndices(mesh, faceMatIds.data());
     }
 
     void setEdgeIndicesBuffer(const vcl::EdgeMeshConcept auto& mesh)
@@ -257,7 +243,6 @@ TEMPLATE_TEST_CASE(
         REQUIRE(c0.indexCount == 4);
         REQUIRE(c0.vertMaterialId == vcl::USHORT_NULL);
         REQUIRE(c0.faceMaterialId == 2);
-        REQUIRE(rd.faceMatIds == std::vector<vcl::ushort> {2, 2, 2, 2});
         REQUIRE(
             rd.triIndices ==
             std::vector<uint32_t> {0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2});
@@ -296,7 +281,6 @@ TEMPLATE_TEST_CASE(
 
         for (vcl::uint i = 0; i < 4; ++i) {
             REQUIRE(rd.triColors[i] == m.face(i).color().abgr());
-            REQUIRE(rd.faceMatIds[i] == m.face(i).materialIndex());
         }
     }
 
@@ -341,7 +325,6 @@ TEMPLATE_TEST_CASE(
             REQUIRE(
                 rd.triNormals[t * 3 + 0] ==
                 static_cast<float>(m.face(fIdx).normal().x()));
-            REQUIRE(rd.faceMatIds[t] == m.face(fIdx).materialIndex());
         }
     }
 
@@ -379,9 +362,6 @@ TEMPLATE_TEST_CASE(
         REQUIRE(rd.triangleChunk(2).faceMaterialId == 0);
         REQUIRE(rd.triangleChunk(3).vertMaterialId == 1);
         REQUIRE(rd.triangleChunk(3).faceMaterialId == 2);
-
-        REQUIRE(rd.vertMatIds == std::vector<vcl::ushort> {0, 0, 1, 1});
-        REQUIRE(rd.faceMatIds == std::vector<vcl::ushort> {1, 2, 0, 2});
 
         // Already-sorted (vertMat, faceMat) case
         m.vertex(0).materialIndex() = 0;
