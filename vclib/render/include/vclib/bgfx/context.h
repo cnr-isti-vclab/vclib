@@ -146,8 +146,25 @@ public:
 
     bool isValidViewId(bgfx::ViewId viewId) const;
 
+    /**
+     * @brief Returns a view that is not used by anyone else, with the default
+     * settings of bgfx: nothing is left of the settings (clear, framebuffer,
+     * transform, mode...) of who used it before.
+     *
+     * Give it back with releaseViewId().
+     *
+     * @param[in] highPriority: if true, the view is the first available one, so
+     * it is executed before the others; if false, it is the last one.
+     * @return the id of the view, or an invalid one if all the views are used.
+     */
     bgfx::ViewId requestViewId(bool highPriority = true);
 
+    /**
+     * @brief Gives back a view returned by requestViewId(), that can then be
+     * returned again.
+     *
+     * @param[in] viewId: the id of the view.
+     */
     void releaseViewId(bgfx::ViewId viewId);
 
     /**

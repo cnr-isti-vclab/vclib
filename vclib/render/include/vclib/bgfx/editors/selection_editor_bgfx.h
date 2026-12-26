@@ -82,10 +82,8 @@ public:
         if (Context::isInitialized()) {
             auto& ctx = Context::instance();
             for (bgfx::ViewId& viewId : mVisibleSelectionViewIds) {
-                if (ctx.isValidViewId(viewId)) {
-                    bgfx::setViewFrameBuffer(viewId, BGFX_INVALID_HANDLE);
+                if (ctx.isValidViewId(viewId))
                     ctx.releaseViewId(viewId);
-                }
                 viewId = BGFX_INVALID_VIEW;
             }
         }
