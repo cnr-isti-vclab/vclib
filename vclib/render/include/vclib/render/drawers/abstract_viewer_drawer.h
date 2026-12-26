@@ -143,6 +143,11 @@ public:
             requestUpdate();
     }
 
+    /**
+     * @brief Clears all actions from the undo/redo stack.
+     */
+    void clearUndoRedoStack() { mUndoRedoStack.clear(); }
+
     void setOnEditorsEventsEnabledChangedCallback(
         std::function<void(bool)> callback)
     {
@@ -189,6 +194,7 @@ public:
     void setDrawableObjectVector(const std::shared_ptr<DrawableObjectVector>& v)
     {
         mDrawList = v;
+        mUndoRedoStack.clear();
 
         for (std::shared_ptr<EditorType>& editor : mEditors) {
             if (editor) {
