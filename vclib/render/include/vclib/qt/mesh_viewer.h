@@ -107,13 +107,21 @@ public:
     /**
      * @brief Adds a drawable object to the end of the scene.
      * @param[in] obj: The object to add.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to the added object.
      * @return The ID assigned to the new object.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    uint pushDrawableObject(ObjType&& obj)
+    uint pushDrawableObject(
+        ObjType&& obj,
+        bool      applyDefaultRenderSettings = true)
     {
-        vcl::applyDefaultMeshRenderSettings(obj, mDefaultMeshRenderSettings);
         uint id = viewer().pushDrawableObject(std::forward<ObjType>(obj));
+        if (applyDefaultRenderSettings) {
+            vcl::applyDefaultMeshRenderSettings(
+                viewer().drawableObjectVector().at(id),
+                mDefaultMeshRenderSettings);
+        }
         updateGUI();
         return id;
     }
@@ -121,12 +129,20 @@ public:
     /**
      * @brief Adds a shared_ptr to a drawable object to the end of the scene.
      * @param[in] obj: The object to add.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to the added object.
      * @return The ID assigned to the new object.
      */
-    uint pushDrawableObject(std::shared_ptr<vcl::DrawableObject> obj)
+    uint pushDrawableObject(
+        std::shared_ptr<vcl::DrawableObject> obj,
+        bool                                 applyDefaultRenderSettings = true)
     {
-        vcl::applyDefaultMeshRenderSettings(obj, mDefaultMeshRenderSettings);
         uint id = viewer().pushDrawableObject(std::move(obj));
+        if (applyDefaultRenderSettings) {
+            vcl::applyDefaultMeshRenderSettings(
+                viewer().drawableObjectVector().at(id),
+                mDefaultMeshRenderSettings);
+        }
         updateGUI();
         return id;
     }
@@ -135,19 +151,24 @@ public:
      * @brief Adds a collection/range of drawable objects to the end of the
      * scene.
      * @param[in] objs: The range of objects to add.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to each added object.
      * @return The starting ID assigned to the new objects.
      */
     template<typename R>
     requires std::ranges::input_range<R>
-    uint pushDrawableObjects(R&& objs)
+    uint pushDrawableObjects(R&& objs, bool applyDefaultRenderSettings = true)
     {
-        for (auto&& obj : objs) {
-            vcl::applyDefaultMeshRenderSettings(
-                obj, mDefaultMeshRenderSettings);
+        uint startId = viewer().pushDrawableObjects(std::forward<R>(objs));
+        if (applyDefaultRenderSettings) {
+            auto& drawList = viewer().drawableObjectVector();
+            for (uint i = startId; i < drawList.size(); ++i) {
+                vcl::applyDefaultMeshRenderSettings(
+                    drawList.at(i), mDefaultMeshRenderSettings);
+            }
         }
-        uint id = viewer().pushDrawableObjects(std::forward<R>(objs));
         updateGUI();
-        return id;
+        return startId;
     }
 
     /**
@@ -161,16 +182,26 @@ public:
      * @brief Inserts a drawable object at a specific position in the scene.
      * @param[in] pos: The position to insert the object at.
      * @param[in] obj: The object to insert.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to the inserted object.
      * @return True if the insertion was successful, false otherwise.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    bool insertDrawableObject(uint pos, ObjType&& obj)
+    bool insertDrawableObject(
+        uint      pos,
+        ObjType&& obj,
+        bool      applyDefaultRenderSettings = true)
     {
-        vcl::applyDefaultMeshRenderSettings(obj, mDefaultMeshRenderSettings);
         bool success =
             viewer().insertDrawableObject(pos, std::forward<ObjType>(obj));
-        if (success)
+        if (success) {
+            if (applyDefaultRenderSettings) {
+                vcl::applyDefaultMeshRenderSettings(
+                    viewer().drawableObjectVector().at(pos),
+                    mDefaultMeshRenderSettings);
+            }
             updateGUI();
+        }
         return success;
     }
 
@@ -179,16 +210,24 @@ public:
      * in the scene.
      * @param[in] pos: The position to insert the object at.
      * @param[in] obj: The object to insert.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to the inserted object.
      * @return True if the insertion was successful, false otherwise.
      */
     bool insertDrawableObject(
         uint                                 pos,
-        std::shared_ptr<vcl::DrawableObject> obj)
+        std::shared_ptr<vcl::DrawableObject> obj,
+        bool                                 applyDefaultRenderSettings = true)
     {
-        vcl::applyDefaultMeshRenderSettings(obj, mDefaultMeshRenderSettings);
         bool success = viewer().insertDrawableObject(pos, std::move(obj));
-        if (success)
+        if (success) {
+            if (applyDefaultRenderSettings) {
+                vcl::applyDefaultMeshRenderSettings(
+                    viewer().drawableObjectVector().at(pos),
+                    mDefaultMeshRenderSettings);
+            }
             updateGUI();
+        }
         return success;
     }
 
@@ -200,8 +239,7 @@ public:
     template<template<typename> typename EditorT>
     auto pushEditor(bool active = false)
     {
-        const nlohmann::json j =
-            vcl::loadRenderSettingsJson(mSettingsFilePath);
+        const nlohmann::json j = vcl::loadRenderSettingsJson(mSettingsFilePath);
 
         auto editor = viewer().template pushEditor<EditorT>(active, j);
 

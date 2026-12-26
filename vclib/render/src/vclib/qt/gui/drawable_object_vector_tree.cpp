@@ -109,13 +109,13 @@ uint DrawableObjectVectorTree::selectedDrawableObject() const
 
 void DrawableObjectVectorTree::update()
 {
-    uint selected = selectedDrawableObject();
+    uint selected = mDrawList ? mDrawList->selectedObjectId() : UINT_NULL;
     updateDrawableVectorTree();
-    if (selected == UINT_NULL && mDrawList->size() > 0) {
+    if (selected == UINT_NULL && mDrawList && mDrawList->size() > 0) {
         selected = 0;
     }
 
-    if (selected != UINT_NULL && selected < mDrawList->size()) {
+    if (selected != UINT_NULL && mDrawList && selected < mDrawList->size()) {
         auto item = mUI->treeWidget->topLevelItem(selected);
         if (item) {
             mUI->treeWidget->setCurrentItem(item);

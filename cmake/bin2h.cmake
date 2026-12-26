@@ -27,8 +27,7 @@ math(EXPR BYTE_COUNT "${HEX_LEN} / 2")
 # Wrap at 16 bytes (32 hex chars) per line for readability and compiler line
 # length limits.
 string(
-    REGEX REPLACE
-    "(................................)"
+    REGEX REPLACE "(................................)"
     "\\1\n"
     HEX_DATA
     "${HEX_DATA}"

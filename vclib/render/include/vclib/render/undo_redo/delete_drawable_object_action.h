@@ -13,6 +13,7 @@
 
 #include <vclib/space/core.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -31,7 +32,6 @@ class DeleteDrawableObjectAction : public UndoRedoAction
     MeshViewerT*                    mViewer;
     uint                            mIndex;
     std::shared_ptr<DrawableObject> mObj;
-    bool                            mIsDeleted = true;
 
 public:
     DeleteDrawableObjectAction(
@@ -42,26 +42,44 @@ public:
     {
     }
 
-    void undo() override { toggleState(); }
-
-    void redo() override { toggleState(); }
-
-    std::string name() const override { return "Delete Drawable Object"; }
-
-private:
-    void toggleState()
+    void undo() override
     {
         if (!mViewer || !mObj)
             return;
 
-        if (mIsDeleted) {
-            mViewer->insertDrawableObject(mIndex, mObj);
-            mIsDeleted = false;
+        if (findObjectIndex() != UINT_NULL)
+            return;
+
+        const uint insertPos =
+            std::min(mIndex, mViewer->drawableObjectsCount());
+        if (mViewer->insertDrawableObject(insertPos, mObj, false)) {
+            mIndex = insertPos;
         }
-        else {
-            mViewer->removeDrawableObject(mIndex);
-            mIsDeleted = true;
+    }
+
+    void redo() override
+    {
+        if (!mViewer || !mObj)
+            return;
+
+        const uint idx = findObjectIndex();
+        if (idx != UINT_NULL && mViewer->removeDrawableObject(idx)) {
+            mIndex = idx;
         }
+    }
+
+    std::string name() const override { return "Delete Drawable Object"; }
+
+private:
+    uint findObjectIndex() const
+    {
+        const auto& objects = mViewer->drawableObjects();
+        for (uint i = 0; i < objects.size(); ++i) {
+            if (objects.at(i).get() == mObj.get()) {
+                return i;
+            }
+        }
+        return UINT_NULL;
     }
 };
 

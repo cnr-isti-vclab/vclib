@@ -160,14 +160,15 @@ void ShortcutsSettingsTab::checkConflicts()
             static_cast<AbstractInputActionMap::InputType>(widget->inputType());
         const std::string mapName = widget->mapName();
         for (const auto& action : widget->getActions()) {
-            entries.push_back(ShortcutBindingEntry {
-                idx,
-                groupName,
-                inputType,
-                mapName,
-                action.id,
-                action.name,
-                widget->currentInputs(action.id)});
+            entries.push_back(
+                ShortcutBindingEntry {
+                    idx,
+                    groupName,
+                    inputType,
+                    mapName,
+                    action.id,
+                    action.name,
+                    widget->currentInputs(action.id)});
         }
     }
 
