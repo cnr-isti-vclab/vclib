@@ -225,7 +225,11 @@ if(ASSETS)
         list(APPEND GENERATED_ASSET_HEADERS "${OUT_HEADER}")
     endforeach()
 
-    target_sources(${PROJECT_NAME} PRIVATE ${GENERATED_ASSET_HEADERS})
+    add_custom_target(
+        ${PROJECT_NAME}-assets
+        DEPENDS ${GENERATED_ASSET_HEADERS}
+    )
+    add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}-assets)
 endif()
 
 if(VCLIB_RENDER_BACKEND STREQUAL "bgfx")
