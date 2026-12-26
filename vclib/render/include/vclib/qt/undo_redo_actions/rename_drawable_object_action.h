@@ -9,44 +9,11 @@
 #define VCL_QT_UNDO_REDO_ACTIONS_RENAME_DRAWABLE_OBJECT_ACTION_H
 
 #include <vclib/qt/mesh_viewer.h>
-
-#include <vclib/space/core.h>
+#include <vclib/render/undo_redo/rename_drawable_object_action.h>
 
 namespace vcl::qt {
 
-/**
- * @brief Action for undoing/redoing the renaming of a drawable object.
- */
-class RenameDrawableObjectAction : public vcl::UndoRedoAction
-{
-    MeshViewer*                          mViewer;
-    std::shared_ptr<vcl::DrawableObject> mObj;
-    std::string                          mStateName;
-
-public:
-    RenameDrawableObjectAction(
-        MeshViewer*                          viewer,
-        std::shared_ptr<vcl::DrawableObject> obj,
-        const std::string&                   oldName) :
-            mViewer(viewer), mObj(obj), mStateName(oldName)
-    {
-    }
-
-    void undo() override { swapState(); }
-
-    void redo() override { swapState(); }
-
-    std::string name() const override { return "Rename Drawable Object"; }
-
-private:
-    void swapState()
-    {
-        if (mObj && mViewer) {
-            std::swap(mObj->name(), mStateName);
-            mViewer->updateGUI();
-        }
-    }
-};
+using RenameDrawableObjectAction = vcl::RenameDrawableObjectAction<MeshViewer>;
 
 } // namespace vcl::qt
 
