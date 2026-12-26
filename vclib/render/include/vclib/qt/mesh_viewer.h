@@ -157,9 +157,7 @@ public:
      */
     template<typename R>
     requires std::ranges::input_range<R>
-    uint pushDrawableObjects(
-        R&&  objs,
-        bool applyDefaultRenderSettings = true)
+    uint pushDrawableObjects(R&& objs, bool applyDefaultRenderSettings = true)
     {
         uint startId = viewer().pushDrawableObjects(std::forward<R>(objs));
         if (applyDefaultRenderSettings) {
@@ -241,8 +239,7 @@ public:
     template<template<typename> typename EditorT>
     auto pushEditor(bool active = false)
     {
-        const nlohmann::json j =
-            vcl::loadRenderSettingsJson(mSettingsFilePath);
+        const nlohmann::json j = vcl::loadRenderSettingsJson(mSettingsFilePath);
 
         auto editor = viewer().template pushEditor<EditorT>(active, j);
 

@@ -197,7 +197,9 @@ if(ASSETS)
     )
     target_sources(${PROJECT_NAME} PRIVATE ${ASSETS})
 
-    set(VCLIB_BIN2H_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/bin2h.cmake")
+    set(VCLIB_BIN2H_SCRIPT
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/bin2h.cmake"
+    )
     set(VCLIB_ASSETS_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/include/vclib")
     set(GENERATED_ASSET_HEADERS "")
 
@@ -213,11 +215,9 @@ if(ASSETS)
         add_custom_command(
             OUTPUT "${OUT_HEADER}"
             COMMAND
-                ${CMAKE_COMMAND}
-                -DINPUT_FILE=${ASSET}
-                -DOUTPUT_FILE=${OUT_HEADER}
-                -DARRAY_NAME=${FILENAME_WE}
-                -P "${VCLIB_BIN2H_SCRIPT}"
+                ${CMAKE_COMMAND} -DINPUT_FILE=${ASSET}
+                -DOUTPUT_FILE=${OUT_HEADER} -DARRAY_NAME=${FILENAME_WE} -P
+                "${VCLIB_BIN2H_SCRIPT}"
             DEPENDS "${ASSET}" "${VCLIB_BIN2H_SCRIPT}"
             COMMENT "Embedding asset ${ASSET_REL}"
             VERBATIM
@@ -225,10 +225,7 @@ if(ASSETS)
         list(APPEND GENERATED_ASSET_HEADERS "${OUT_HEADER}")
     endforeach()
 
-    add_custom_target(
-        ${PROJECT_NAME}-assets
-        DEPENDS ${GENERATED_ASSET_HEADERS}
-    )
+    add_custom_target(${PROJECT_NAME}-assets DEPENDS ${GENERATED_ASSET_HEADERS})
     add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}-assets)
 endif()
 
