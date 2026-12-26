@@ -71,17 +71,6 @@ function(_vclib_target_ide_add_shaders target_name)
     target_sources(${target_name} PRIVATE ${ARGV})
 endfunction()
 
-# Function to add a list of assets to a target
-function(_vclib_target_ide_add_assets target_name)
-    list(REMOVE_AT ARGV 0)
-    source_group(
-        TREE ${CMAKE_CURRENT_SOURCE_DIR}
-        PREFIX "Asset Files"
-        FILES ${ARGV}
-    )
-    target_sources(${target_name} PRIVATE ${ARGV})
-endfunction()
-
 # vclib_build_shader(
 #   SHADER <shader_file>
 #   OUT_DIR <output_directory>
@@ -353,37 +342,6 @@ function(vclib_build_shaders_to_headers)
                 AS_HEADER
             )
         endif()
-    endforeach()
-endfunction()
-
-# vclib_build_assets_to_headers(<asset_file1> <asset_file2> ...)
-function(vclib_build_assets_to_headers)
-    _vclib_target_ide_add_assets(vclib-render ${ARGV})
-
-    get_property(
-        VCLIB_RENDER_DIR
-        TARGET vclib::render
-        PROPERTY VCLIB_RENDER_INCLUDE_DIR
-    )
-    get_property(TARGET_BIN_DIR TARGET vclib::render PROPERTY BINARY_DIR)
-
-    set(BGFX_ASSETS_OUTPUT_DIR "${TARGET_BIN_DIR}/include/vclib")
-
-    foreach(ASSET ${ARGV})
-        file(RELATIVE_PATH ASSET_REL "${VCLIB_RENDER_DIR}/.." ${ASSET})
-        get_filename_component(DIR_PATH ${ASSET_REL} DIRECTORY)
-        get_filename_component(FILENAME "${ASSET}" NAME)
-        get_filename_component(FILENAME_WE "${ASSET}" NAME_WE)
-        get_filename_component(ABSOLUTE_PATH_ASSET ${ASSET} ABSOLUTE)
-        get_filename_component(ABSOLUTE_DIR_PATH ${DIR_PATH} ABSOLUTE)
-
-        file(MAKE_DIRECTORY "${BGFX_ASSETS_OUTPUT_DIR}/${DIR_PATH}")
-
-        bgfx_compile_binary_to_header(
-            INPUT_FILE ${ABSOLUTE_PATH_ASSET}
-            OUTPUT_FILE ${BGFX_ASSETS_OUTPUT_DIR}/${DIR_PATH}/${FILENAME}.bin.h
-            ARRAY_NAME ${FILENAME_WE}
-        )
     endforeach()
 endfunction()
 

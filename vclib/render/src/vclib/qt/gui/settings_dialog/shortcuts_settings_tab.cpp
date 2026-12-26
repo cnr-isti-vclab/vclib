@@ -9,6 +9,7 @@
 #include <vclib/qt/gui/settings_dialog/settings_dialog_data.h>
 #include <vclib/qt/gui/settings_dialog/shortcuts_settings_tab.h>
 #include <vclib/render/input/abstract_input_action_map.h>
+#include <vclib/render/input/shortcut_conflicts.h>
 
 #include <QLabel>
 #include <QScrollArea>
@@ -144,64 +145,37 @@ void ShortcutsSettingsTab::saveSettings(nlohmann::json& j) const
 
 void ShortcutsSettingsTab::checkConflicts()
 {
-    struct BindingInfo
-    {
-        InputBindingsWidget* widget;
-        std::string          actionId;
-        std::string          actionName;
-        std::string          mapName;
-    };
-
-    // Map from (groupName) -> (inputType) -> (inputStr -> vector of bindings)
-    std::map<
-        std::string,
-        std::map<int, std::map<std::string, std::vector<BindingInfo>>>>
-        allBindings;
-
     // First pass: clear all warnings
     for (auto& pair : mWidgets) {
         pair.first->clearAllConflicts();
     }
 
     // Second pass: gather all current inputs scoped by their ActionMapGroup
-    for (auto& pair : mWidgets) {
-        InputBindingsWidget* widget    = pair.first;
-        std::string          groupName = pair.second;
+    std::vector<ShortcutBindingEntry> entries;
+    for (std::size_t idx = 0; idx < mWidgets.size(); ++idx) {
+        InputBindingsWidget* widget    = mWidgets[idx].first;
+        const std::string&   groupName = mWidgets[idx].second;
 
-        int         inputType = widget->inputType();
-        std::string mapName   = widget->mapName();
+        const auto inputType =
+            static_cast<AbstractInputActionMap::InputType>(widget->inputType());
+        const std::string mapName = widget->mapName();
         for (const auto& action : widget->getActions()) {
-            for (const std::string& inputStr :
-                 widget->currentInputs(action.id)) {
-                if (!inputStr.empty() && inputStr != "None") {
-                    allBindings[groupName][inputType][inputStr].push_back(
-                        {widget, action.id, action.name, mapName});
-                }
-            }
+            entries.push_back(ShortcutBindingEntry {
+                idx,
+                groupName,
+                inputType,
+                mapName,
+                action.id,
+                action.name,
+                widget->currentInputs(action.id)});
         }
     }
 
     // Third pass: identify conflicts and set warnings
-    for (const auto& [groupName, groupMap] : allBindings) {
-        for (const auto& [type, inputMap] : groupMap) {
-            for (const auto& [inputStr, bindings] : inputMap) {
-                if (bindings.size() > 1) {
-                    // Build tooltip
-                    QStringList conflictNames;
-                    for (const auto& b : bindings) {
-                        conflictNames << QString::fromStdString(
-                            "• " + b.mapName + " -> " + b.actionName);
-                    }
-                    QString tooltip =
-                        "Conflict detected with:\n" + conflictNames.join("\n");
-
-                    // Set warning on all conflicting widgets
-                    for (const auto& b : bindings) {
-                        b.widget->setConflict(b.actionId, true, tooltip);
-                    }
-                }
-            }
-        }
+    const auto conflicts = findShortcutConflicts(entries);
+    for (const auto& [key, tooltip] : conflicts) {
+        mWidgets[key.mapIndex].first->setConflict(
+            key.actionId, true, QString::fromStdString(tooltip));
     }
 }
 
