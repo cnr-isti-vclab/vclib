@@ -46,6 +46,13 @@ void canvasStaticAsserts()
     static_assert(
         CanvasConcept<Canvas<RenderAppType>&&>,
         "Canvas&& does not satisfy the CanvasConcept");
+
+    static_assert(
+        std::is_same_v<
+            CanvasTarget,
+            std::variant<SwapChainTarget, OffscreenTarget, BorrowedTarget>>,
+        "CanvasTarget must be a variant of SwapChainTarget, OffscreenTarget, "
+        "and BorrowedTarget");
 }
 
 #endif // CANVAS_H

@@ -126,6 +126,7 @@ class RenderApp :
 
     // hide CanvasType member functions
     using CanvasType::onClose;
+    using CanvasType::onFrameSubmitted;
     using CanvasType::onInit;
     using CanvasType::onPaint;
     using CanvasType::onReadDepth;
@@ -133,8 +134,13 @@ class RenderApp :
     using CanvasType::onScreenshot;
     using CanvasType::onSurfaceHidden;
     using CanvasType::onSurfaceShown;
+    using CanvasType::ownsFrame;
     using CanvasType::setDefaultClearColor;
+    using CanvasType::setTarget;
+    using CanvasType::setViewport;
     using CanvasType::size;
+    using CanvasType::target;
+    using CanvasType::viewport;
 
     // hide WindowManagerType member functions
     using WindowManagerType::displayId;
@@ -354,6 +360,35 @@ private:
             mPendingDrawersSize = Point2<uint>(width, height);
     }
 
+    void wmSetViewport(const CanvasViewport& vp)
+    {
+        if (mRenderState == RenderState::CLOSED)
+            return;
+
+        const Point2<uint> oldSize = CanvasType::size();
+        CanvasType::setViewport(vp);
+        if (vp.size() != oldSize) {
+            if (mRenderState == RenderState::INITIALIZED)
+                cnvResizeDrawers(vp.width, vp.height);
+            else
+                mPendingDrawersSize = vp.size();
+        }
+    }
+
+    void wmSetTarget(const CanvasTarget& target)
+    {
+        if (mRenderState == RenderState::CLOSED)
+            return;
+
+        CanvasType::setTarget(target);
+    }
+
+    void wmFrameSubmitted(uint32_t frame)
+    {
+        if (mRenderState == RenderState::INITIALIZED)
+            CanvasType::onFrameSubmitted(frame);
+    }
+
     void wmPaint()
     {
         if (mRenderState == RenderState::INITIALIZED)
@@ -553,6 +588,11 @@ private:
 
     vcl::Point2<uint> dCanvasSize() const { return CanvasType::size(); }
 
+    vcl::CanvasViewport dCanvasViewport() const
+    {
+        return CanvasType::viewport();
+    }
+
     void dSetCanvasDefaultClearColor(const Color& color)
     {
         CanvasType::setDefaultClearColor(color);
@@ -656,6 +696,48 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     static void resize(RenderApp* r, uint width, uint height)
     {
         r->wmResize(width, height);
+    }
+
+    /**
+     * @brief Sets the canvas viewport rectangle (in physical pixels, top-left
+     * origin) inside its render target and notifies drawers when the viewport
+     * size changes.
+     */
+    static void setViewport(RenderApp* r, const CanvasViewport& vp)
+    {
+        r->wmSetViewport(vp);
+    }
+
+    /**
+     * @brief Sets the explicit render target of the canvas.
+     */
+    static void setTarget(RenderApp* r, const CanvasTarget& target)
+    {
+        r->wmSetTarget(target);
+    }
+
+    /**
+     * @brief Notifies a non-frame-owning canvas that its host has submitted
+     * @p frame, allowing pending GPU readbacks to complete.
+     */
+    static void frameSubmitted(RenderApp* r, uint32_t frame)
+    {
+        r->wmFrameSubmitted(frame);
+    }
+
+    static CanvasViewport canvasViewport(const RenderApp* r)
+    {
+        return r->CanvasType::viewport();
+    }
+
+    static const CanvasTarget& canvasTarget(const RenderApp* r)
+    {
+        return r->CanvasType::target();
+    }
+
+    static bool canvasOwnsFrame(const RenderApp* r)
+    {
+        return r->CanvasType::ownsFrame();
     }
 
     /**
@@ -941,6 +1023,17 @@ public:
     static Point2<uint> canvasSize(const RenderApp* r)
     {
         return r->dCanvasSize();
+    }
+
+    /**
+     * @brief A Drawer object can request the viewport rectangle of the canvas
+     * within its render target (in physical pixels, top-left origin).
+     *
+     * @return The viewport rectangle of the canvas.
+     */
+    static CanvasViewport canvasViewport(const RenderApp* r)
+    {
+        return r->dCanvasViewport();
     }
 
     /**

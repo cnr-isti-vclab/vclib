@@ -333,6 +333,16 @@ protected:
     }
 
     /**
+     * @brief Returns the canvas viewport rectangle from the viewer.
+     * @return the canvas viewport rectangle in physical pixels.
+     */
+    auto viewerCanvasViewport() const
+    {
+        assert(mViewer);
+        return mViewer->canvasViewport();
+    }
+
+    /**
      * @brief Returns the DPI scale of the window from the viewer.
      * @return the DPI scale.
      */

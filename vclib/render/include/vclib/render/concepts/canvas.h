@@ -8,6 +8,7 @@
 #ifndef VCL_RENDER_CONCEPTS_CANVAS_H
 #define VCL_RENDER_CONCEPTS_CANVAS_H
 
+#include <vclib/render/canvas_target.h>
 #include <vclib/render/window_managers.h>
 
 #include <vclib/space/core.h>
@@ -76,16 +77,46 @@ namespace vcl {
  * current graphics context), RenderApp passes `nullptr` for `winId` without
  * asking the window manager for a handle.
  *
+ * @par Coordinate system, target, and frame ownership
+ *
+ * A canvas renders into an explicit @ref vcl::CanvasTarget (`SwapChainTarget`,
+ * `OffscreenTarget`, or `BorrowedTarget`) within a @ref vcl::CanvasViewport
+ * rectangle `(x, y, width, height)` in physical pixels (top-left origin).
+ *
+ * Everything passed to or from drawers, editors, shaders, text overlays,
+ * picking requests (`onReadDepth`, `onReadId`), and screenshots is expressed in
+ * **canvas-local coordinates** `[0, width) x [0, height)` relative to that
+ * viewport rectangle.
+ *
+ * Frame submission ownership follows the target (`ownsFrame()`): a canvas on a
+ * `SwapChainTarget` (or a standalone `OffscreenTarget`) submits frames itself,
+ * whereas a canvas on a `BorrowedTarget` (or host-driven `OffscreenTarget`)
+ * does not; its host calls `onFrameSubmitted(frame)` after submitting the
+ * frame so deferred GPU readbacks can complete.
+ *
  * @par Member functions
  *
  * The class must have the following member functions:
  * - `size() -> Point2Concept`: Returns the size of the canvas, as a Point2i
  * object having the width as x() and height as y().
+ * - `viewport() -> CanvasViewport`: Returns the canvas viewport rectangle in
+ * physical pixels (top-left origin) within its render target.
+ * - `target() -> const CanvasTarget&` (or `CanvasTarget`): Returns the current
+ * render target of the canvas.
+ * - `ownsFrame() -> bool`: Returns `true` if the canvas submits frames itself,
+ * or `false` when a host owns frame submission.
  * - `viewId() -> uint`: Returns an unsigned integer that represents the view
  * id of the canvas. The view id is used to identify the canvas when drawing
  * content on it, and it is passed to the Drawer objects at each draw call.
  * - `setDefaultClearColor(const Color& color) -> void`: Sets the default clear
  * color of the canvas to the specified color.
+ * - `setViewport(const CanvasViewport& viewport) -> void`: Sets the viewport
+ * rectangle of the canvas within its render target.
+ * - `setTarget(const CanvasTarget& target) -> void`: Changes the explicit
+ * render target of the canvas.
+ * - `onFrameSubmitted(uint32_t frame) -> void`: Called by a host after
+ * submitting a frame when `ownsFrame()` is `false`, to advance any deferred GPU
+ * readbacks. Can be a no-op on synchronous backends.
  * - `onInit() -> void`: Called once, when the rendering context is ready. This
  * function should contain all the initialization calls that cannot be done in
  * the constructor (e.g. because the WindowManager could not guarantee the
@@ -138,8 +169,11 @@ concept CanvasConcept = requires (
     T&&                                       obj,
     void*                                     vPtr,
     uint                                      u,
+    uint32_t                                  frame,
     vcl::Point2i                              p,
     vcl::Color                                c,
+    vcl::CanvasViewport                       vp,
+    vcl::CanvasTarget                         tgt,
     typename RemoveRef<T>::CallbackReadBuffer cbrb,
     std::string                               str,
     vcl::Image&                               img) {
@@ -150,6 +184,9 @@ concept CanvasConcept = requires (
     RemoveRef<T>(vPtr, u, u, vPtr, NativeWindowHandleType::DEFAULT);
 
     { obj.size() } -> Point2Concept;
+    { obj.viewport() } -> std::same_as<CanvasViewport>;
+    { obj.target() } -> std::convertible_to<CanvasTarget>;
+    { obj.ownsFrame() } -> std::same_as<bool>;
     { obj.viewId() } -> std::convertible_to<uint>;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     { obj.frameBuffer() } -> std::same_as<bgfx::FrameBufferHandle>;
@@ -158,6 +195,9 @@ concept CanvasConcept = requires (
     // non const requirements
     requires IsConst<T> || requires {
         { obj.setDefaultClearColor(c) } -> std::same_as<void>;
+        { obj.setViewport(vp) } -> std::same_as<void>;
+        { obj.setTarget(tgt) } -> std::same_as<void>;
+        { obj.onFrameSubmitted(frame) } -> std::same_as<void>;
 
         { obj.onInit() } -> std::same_as<void>; // qt+opengl requires init
         { obj.onResize(u, u) } -> std::same_as<void>;

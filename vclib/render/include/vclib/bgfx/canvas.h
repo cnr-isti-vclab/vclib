@@ -12,6 +12,7 @@
 #include <vclib/bgfx/context.h>
 #include <vclib/bgfx/read_from_gpu_buffer.h>
 #include <vclib/io/image.h>
+#include <vclib/render/canvas_target.h>
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/input.h>
 #include <vclib/render/read_buffer_types.h>
@@ -48,9 +49,11 @@ private:
     bgfx::ViewId            mOffscreenViewId = BGFX_INVALID_VIEW;
     bgfx::FrameBufferHandle mFbh             = BGFX_INVALID_HANDLE;
 
-    // size of the canvas
-    Point2<uint> mSize             = {0, 0};
-    bool         mSurfaceSuspended = false;
+    // target and viewport of the canvas
+    CanvasTarget   mTarget;
+    CanvasViewport mViewport;
+    Point2<uint>   mSize             = {0, 0};
+    bool           mSurfaceSuspended = false;
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
 
@@ -67,7 +70,11 @@ public:
         uint                        height,
         void*                       displayId = nullptr,
         vcl::NativeWindowHandleType windowType =
-            vcl::NativeWindowHandleType::DEFAULT) : mWinId(winId)
+            vcl::NativeWindowHandleType::DEFAULT) :
+            mWinId(winId),
+            mTarget(
+                winId != nullptr ? CanvasTarget(SwapChainTarget {}) :
+                                   CanvasTarget(OffscreenTarget {true}))
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
@@ -85,9 +92,27 @@ public:
 
     Point2<uint> size() const { return mSize; }
 
+    CanvasViewport viewport() const { return mViewport; }
+
+    const CanvasTarget& target() const { return mTarget; }
+
+    bool ownsFrame() const { return canvasTargetOwnsFrame(mTarget); }
+
     bgfx::ViewId viewId() const { return mViewId; }
 
     bgfx::FrameBufferHandle frameBuffer() const { return mFbh; }
+
+    void setViewport(const CanvasViewport& vp)
+    {
+        mViewport = vp;
+        if (vp.size() != mSize) {
+            onResize(vp.width, vp.height);
+        }
+    }
+
+    void setTarget(const CanvasTarget& target) { mTarget = target; }
+
+    void onFrameSubmitted(uint32_t) {}
 
     void setDefaultClearColor(const Color& color)
     {
@@ -187,7 +212,9 @@ public:
      */
     void onResize(uint width, uint height)
     {
-        mSize = {width, height};
+        mSize            = {width, height};
+        mViewport.width  = width;
+        mViewport.height = height;
         if (mSurfaceSuspended)
             return;
 

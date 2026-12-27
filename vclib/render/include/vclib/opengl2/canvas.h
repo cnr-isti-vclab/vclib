@@ -8,6 +8,7 @@
 #ifndef VCL_OPENGL2_CANVAS_H
 #define VCL_OPENGL2_CANVAS_H
 
+#include <vclib/render/canvas_target.h>
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/read_buffer_types.h>
 #include <vclib/render/window_managers.h>
@@ -47,7 +48,9 @@ public:
     static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;
 
 private:
-    Point2<uint> mSize = {0, 0};
+    CanvasTarget   mTarget = SwapChainTarget {};
+    CanvasViewport mViewport;
+    Point2<uint>   mSize = {0, 0};
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
 
@@ -61,7 +64,7 @@ public:
         uint height,
         void*                       = nullptr,
         vcl::NativeWindowHandleType = vcl::NativeWindowHandleType::DEFAULT) :
-            mSize(width, height)
+            mViewport {0, 0, width, height}, mSize(width, height)
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
@@ -72,7 +75,23 @@ public:
 
     Point2<uint> size() const { return mSize; }
 
+    CanvasViewport viewport() const { return mViewport; }
+
+    const CanvasTarget& target() const { return mTarget; }
+
+    bool ownsFrame() const { return canvasTargetOwnsFrame(mTarget); }
+
     uint viewId() const { return 0; }
+
+    void setViewport(const CanvasViewport& vp)
+    {
+        mViewport = vp;
+        mSize     = vp.size();
+    }
+
+    void setTarget(const CanvasTarget& target) { mTarget = target; }
+
+    void onFrameSubmitted(uint32_t) {}
 
     void setDefaultClearColor(const Color& color)
     {
@@ -141,7 +160,12 @@ public:
      * @param width
      * @param height
      */
-    void onResize(uint width, uint height) { mSize = {width, height}; }
+    void onResize(uint width, uint height)
+    {
+        mSize            = {width, height};
+        mViewport.width  = width;
+        mViewport.height = height;
+    }
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window asks

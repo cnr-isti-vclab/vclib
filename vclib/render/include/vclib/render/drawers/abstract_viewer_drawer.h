@@ -731,6 +731,8 @@ public:
 
     auto canvasSize() const { return DRA::DRW::canvasSize(derived()); }
 
+    auto canvasViewport() const { return DRA::DRW::canvasViewport(derived()); }
+
     auto dpiScale() const { return DRA::DRW::dpiScale(derived()); }
 
     void readDepthRequest(double x, double y, bool homogeneousNDC = true)
