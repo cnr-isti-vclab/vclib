@@ -11,6 +11,7 @@
 #include "vector/bit_vector.h"
 #include "vector/contiguous_bool_vector.h"
 #include "vector/pointer_vector.h"
+#include "vector/small_vector.h"
 #include "vector/vector.h"
 
 #endif // VCL_SPACE_CORE_VECTOR_H

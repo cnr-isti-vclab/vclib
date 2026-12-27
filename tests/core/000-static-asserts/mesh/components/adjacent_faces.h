@@ -170,6 +170,32 @@ void adjacentFacesComponentStaticAsserts()
         comp::HasOptionalAdjacentFaces<PolyMeshFace&&>,
         "PolyMesh Face&& does not satisfy the HasOptionalAdjacentFaces "
         "concept");
+
+    // memory layout & SBO guarantees for static vs dynamic AdjacentFaces
+    using TriAFData    = face::TriangleAdjacentFaces<uint>::DataType;
+    using PolyAFData   = face::PolygonAdjacentFaces<uint>::DataType;
+    using VertAFData   = vert::AdjacentFaces<uint>::DataType;
+    using VertAF64Data = vert::AdjacentFaces<uint64_t>::DataType;
+
+    static_assert(
+        std::is_trivially_copyable_v<TriAFData> &&
+            sizeof(TriAFData) == 3 * sizeof(uint),
+        "TriangleAdjacentFaces<uint>::DataType must remain tightly packed");
+    static_assert(
+        sizeof(PolyAFData) == sizeof(SmallVector<uint, 4>),
+        "PolygonAdjacentFaces<uint>::DataType must use SmallVector<uint, 4>");
+    static_assert(
+        sizeof(VertAFData) == sizeof(SmallVector<uint, 8>),
+        "vert::AdjacentFaces<uint>::DataType must use SmallVector<uint, 8>");
+    static_assert(
+        sizeof(VertAF64Data) == sizeof(SmallVector<uint64_t, 8>),
+        "vert::AdjacentFaces<uint64_t>::DataType must use "
+        "SmallVector<uint64_t, 8>");
+    static_assert(
+        std::is_nothrow_move_constructible_v<VertAFData> &&
+            std::is_nothrow_move_assignable_v<VertAFData> &&
+            std::is_nothrow_swappable_v<VertAFData>,
+        "vert::AdjacentFaces::DataType must be nothrow movable/swappable");
 }
 
 #endif // COMP_ADJACENT_FACES_H
