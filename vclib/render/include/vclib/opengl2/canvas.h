@@ -26,6 +26,8 @@
 #include <GL/gl.h>
 #endif
 
+#include <stdexcept>
+
 namespace vcl {
 
 /**
@@ -50,7 +52,7 @@ public:
 private:
     CanvasTarget   mTarget = SwapChainTarget {};
     CanvasViewport mViewport;
-    Point2<uint>   mSize = {0, 0};
+    Point2<uint>   mSurfaceSize = {0, 0};
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
 
@@ -64,7 +66,7 @@ public:
         uint height,
         void*                       = nullptr,
         vcl::NativeWindowHandleType = vcl::NativeWindowHandleType::DEFAULT) :
-            mViewport {0, 0, width, height}, mSize(width, height)
+            mViewport {0, 0, width, height}, mSurfaceSize(width, height)
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
@@ -73,7 +75,7 @@ public:
 
     ~CanvasOpenGL2() {}
 
-    Point2<uint> size() const { return mSize; }
+    Point2<uint> size() const { return mViewport.size(); }
 
     CanvasViewport viewport() const { return mViewport; }
 
@@ -83,13 +85,21 @@ public:
 
     uint viewId() const { return 0; }
 
-    void setViewport(const CanvasViewport& vp)
-    {
-        mViewport = vp;
-        mSize     = vp.size();
-    }
+    void setViewport(const CanvasViewport& vp) { mViewport = vp; }
 
-    void setTarget(const CanvasTarget& target) { mTarget = target; }
+    void setTarget(const CanvasTarget& target)
+    {
+        if (std::holds_alternative<OffscreenTarget>(target)) {
+            throw std::runtime_error(
+                "CanvasOpenGL2: OffscreenTarget is not supported in the "
+                "OpenGL2 backend.");
+        }
+
+        mTarget = target;
+        if (const auto* bt = std::get_if<BorrowedTarget>(&mTarget)) {
+            mSurfaceSize = bt->surfaceSize;
+        }
+    }
 
     void onFrameSubmitted(uint32_t) {}
 
@@ -162,9 +172,10 @@ public:
      */
     void onResize(uint width, uint height)
     {
-        mSize            = {width, height};
-        mViewport.width  = width;
-        mViewport.height = height;
+        mViewport = {0, 0, width, height};
+        if (std::holds_alternative<SwapChainTarget>(mTarget)) {
+            mSurfaceSize = {width, height};
+        }
     }
 
     /**
@@ -173,7 +184,15 @@ public:
      */
     void onPaint()
     {
-        glViewport(0, 0, mSize.x(), mSize.y());
+        if (mViewport.empty())
+            return;
+
+        const ScopedViewportAndScissor scope(
+            GLint(mViewport.x),
+            glViewportY(),
+            GLsizei(mViewport.width),
+            GLsizei(mViewport.height));
+
         glClearColor(
             mDefaultClearColor.redF(),
             mDefaultClearColor.greenF(),
@@ -203,8 +222,9 @@ public:
         const Point2i&     point,
         CallbackReadBuffer callback = nullptr)
     {
-        if (point.x() < 0 || point.y() < 0 || // point out of bounds
-            point.x() >= mSize.x() || point.y() >= mSize.y()) {
+        if (mViewport.empty() || point.x() < 0 || point.y() < 0 ||
+            uint(point.x()) >= mViewport.width ||
+            uint(point.y()) >= mViewport.height) {
             return false;
         }
 
@@ -226,13 +246,17 @@ public:
     {
         (void) multiplier; // not used
 
-        std::vector<std::uint8_t> buffer(mSize.x() * mSize.y() * 4);
+        if (mViewport.empty())
+            return false;
+
+        std::vector<std::uint8_t> buffer(
+            mViewport.width * mViewport.height * 4);
         // read pixels
         glReadPixels(
-            0,
-            0,
-            GLsizei(mSize.x()),
-            GLsizei(mSize.y()),
+            GLint(mViewport.x),
+            glViewportY(),
+            GLsizei(mViewport.width),
+            GLsizei(mViewport.height),
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             buffer.data());
@@ -241,7 +265,8 @@ public:
         bool ret = true;
         stbi_flip_vertically_on_write(1);
         try {
-            saveImageData(filename, mSize.x(), mSize.y(), buffer.data());
+            saveImageData(
+                filename, mViewport.width, mViewport.height, buffer.data());
         }
         catch (const std::exception& e) {
             ret = false;
@@ -264,21 +289,25 @@ public:
     {
         (void) multiplier; // not used
 
-        std::vector<std::uint8_t> buffer(mSize.x() * mSize.y() * 4);
+        if (mViewport.empty())
+            return false;
+
+        std::vector<std::uint8_t> buffer(
+            mViewport.width * mViewport.height * 4);
         // read pixels
         glReadPixels(
-            0,
-            0,
-            GLsizei(mSize.x()),
-            GLsizei(mSize.y()),
+            GLint(mViewport.x),
+            glViewportY(),
+            GLsizei(mViewport.width),
+            GLsizei(mViewport.height),
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             buffer.data());
 
         image = vcl::Image(
             buffer.data(),
-            mSize.x(),
-            mSize.y(),
+            mViewport.width,
+            mViewport.height,
             true, // flip vertically since opengl origin is bottom-left
             vcl::Color::Format::ABGR);
 
@@ -306,26 +335,79 @@ public:
     }
 
 private:
+    struct ScopedViewportAndScissor
+    {
+        GLint     prevViewport[4]   = {0, 0, 0, 0};
+        GLint     prevScissorBox[4] = {0, 0, 0, 0};
+        GLboolean prevScissorTest   = GL_FALSE;
+
+        ScopedViewportAndScissor(GLint x, GLint y, GLsizei w, GLsizei h)
+        {
+            glGetIntegerv(GL_VIEWPORT, prevViewport);
+            glGetIntegerv(GL_SCISSOR_BOX, prevScissorBox);
+            prevScissorTest = glIsEnabled(GL_SCISSOR_TEST);
+
+            glViewport(x, y, w, h);
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(x, y, w, h);
+        }
+
+        ~ScopedViewportAndScissor()
+        {
+            glViewport(
+                prevViewport[0],
+                prevViewport[1],
+                prevViewport[2],
+                prevViewport[3]);
+            glScissor(
+                prevScissorBox[0],
+                prevScissorBox[1],
+                prevScissorBox[2],
+                prevScissorBox[3]);
+            if (prevScissorTest)
+                glEnable(GL_SCISSOR_TEST);
+            else
+                glDisable(GL_SCISSOR_TEST);
+        }
+    };
+
+    GLint glViewportY() const
+    {
+        uint surfaceH = mSurfaceSize.y();
+        if (const auto* bt = std::get_if<BorrowedTarget>(&mTarget)) {
+            surfaceH = bt->surfaceSize.y();
+        }
+        const uint bottom = mViewport.y + mViewport.height;
+        if (surfaceH == 0)
+            surfaceH = bottom;
+        return GLint(surfaceH) - GLint(bottom);
+    }
+
     void readDepthData()
     {
         // get depth range
         std::array<GLfloat, 2> depthRange = {0, 0};
         glGetFloatv(GL_DEPTH_RANGE, depthRange.data());
 
-        // get viewport heigth only
+        // get current viewport (x, y, width, height) in OpenGL bottom-left
+        // coordinates
         GLint viewport[4];
         glGetIntegerv(GL_VIEWPORT, viewport);
 
-        // read depth
+        // read depth at canvas-local point mapped into the active viewport
         GLfloat depth = depthRange[1];
-        glReadPixels(
-            GLint(mReadDepthPoint.x()),
-            GLint(viewport[3] - mReadDepthPoint.y() - 1),
-            1,
-            1,
-            GL_DEPTH_COMPONENT,
-            GL_FLOAT,
-            &depth);
+        if (mReadDepthPoint.x() >= 0 && mReadDepthPoint.y() >= 0 &&
+            mReadDepthPoint.x() < viewport[2] &&
+            mReadDepthPoint.y() < viewport[3]) {
+            glReadPixels(
+                viewport[0] + GLint(mReadDepthPoint.x()),
+                viewport[1] + viewport[3] - GLint(mReadDepthPoint.y()) - 1,
+                1,
+                1,
+                GL_DEPTH_COMPONENT,
+                GL_FLOAT,
+                &depth);
+        }
 
         // normalize depth into [0,1] interval
         depth = (depth - depthRange[0]) / (depthRange[1] - depthRange[0]);
