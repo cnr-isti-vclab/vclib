@@ -41,10 +41,10 @@ void main()
     // Calculate world position: center + offset
     vec2 vLocalPos = centerPos + offset;
 
-    // Convert from screen space (0..1) to clip space (-1..1)
+    // Convert from canvas-local screen space (0..viewRect.zw) to clip space (-1..1)
     gl_Position = vec4(
-        (vLocalPos.x - u_viewRect.x) / u_viewRect.z * 2.0 - 1.0,
-        1.0 - (vLocalPos.y - u_viewRect.y) / u_viewRect.w * 2.0,
+        vLocalPos.x / u_viewRect.z * 2.0 - 1.0,
+        1.0 - vLocalPos.y / u_viewRect.w * 2.0,
         0.0,
         1.0);
 
