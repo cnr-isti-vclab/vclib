@@ -11,6 +11,8 @@
 #include "../context.h"
 #include "text_manager.h"
 
+#include <vclib/render/canvas_target.h>
+
 #include <unordered_map>
 
 namespace vcl {
@@ -60,8 +62,6 @@ class TextView
     bool  mTextEnabled = false;
     float mTextViewMatrix[16];
     float mTextProjMatrix[16];
-    uint  mWidth  = 0;
-    uint  mHeight = 0;
 
 public:
     /**
@@ -75,13 +75,9 @@ public:
     ~TextView();
 
     /**
-     * @brief Initializes the text view dimensions, camera matrices, and the
-     * internal TextManager.
-     *
-     * @param[in] width: Viewport width in pixels.
-     * @param[in] height: Viewport height in pixels.
+     * @brief Initializes the view matrix and the internal TextManager.
      */
-    void init(uint width, uint height);
+    void init();
 
     /**
      * @brief Disables text rendering and destroys the text buffers (see
@@ -163,36 +159,33 @@ public:
         const vcl::Color&   color = vcl::Color::Black);
 
     /**
-     * @brief Renders the text overlay for a given parent view and framebuffer.
+     * @brief Renders the text overlay for a given parent view, framebuffer, and
+     * viewport rectangle.
      *
      * If an overlay view has not yet been allocated for @p parentViewId, one is
      * requested from the Context. The overlay view is configured with the
-     * target framebuffer @p fbh and the 2D screen-space transform of the
-     * current size, and text draw calls are submitted.
+     * target framebuffer @p fbh, the viewport rectangle @p viewport, and a
+     * canvas-local 2D orthographic projection covering
+     * `[0, viewport.width] x [0, viewport.height]`, and text draw calls are
+     * submitted.
      *
      * @param[in] parentViewId: The view ID of the parent view to overlay text
      * on.
      * @param[in] fbh: The framebuffer handle targeted by the parent view.
+     * @param[in] viewport: The canvas viewport rectangle (in physical pixels,
+     * top-left origin) within @p fbh.
      */
-    void frame(bgfx::ViewId parentViewId, bgfx::FrameBufferHandle fbh);
-
-    /**
-     * @brief Updates the viewport size, used by the projection matrix of the
-     * next frame.
-     *
-     * Also updates the view rectangle for all currently active overlay views.
-     *
-     * @param[in] width: New viewport width in pixels.
-     * @param[in] height: New viewport height in pixels.
-     */
-    void resize(uint width, uint height);
+    void frame(
+        bgfx::ViewId            parentViewId,
+        bgfx::FrameBufferHandle fbh,
+        const CanvasViewport&   viewport);
 
 private:
     /**
-     * @brief Recalculates the 2D orthographic projection matrix based on
-     * current dimensions and bgfx depth capabilities.
+     * @brief Recalculates the 2D orthographic projection matrix for the given
+     * canvas-local dimensions and bgfx depth capabilities.
      */
-    void updateProjMatrix();
+    void updateProjMatrix(uint width, uint height);
 };
 
 } // namespace vcl
