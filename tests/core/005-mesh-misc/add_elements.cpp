@@ -9,6 +9,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <ranges>
+
 inline void testAddVertex(MyMesh& mesh)
 {
     // addVertex() and addVertex(pos)
@@ -281,5 +283,75 @@ TEST_CASE("Add Elements - Self-aliasing on reallocation")
             REQUIRE(m.edge(e3).vertexIndex(0) == 0);
             REQUIRE(m.edge(e3).vertexIndex(1) == 1);
         }
+    }
+}
+
+TEST_CASE("Add Elements - Fixed-size range length validation")
+{
+    SECTION("TriMesh addFace rejects wrong-length sized and unsized ranges")
+    {
+        MyMesh m;
+        m.addVertices(5);
+        m.addFace(0, 1, 2);
+
+        const std::vector<vcl::uint> shortVec = {0, 1};
+        const std::vector<vcl::uint> longVec  = {0, 1, 2, 3};
+        const std::vector<vcl::uint> src      = {0, 1, 2, 3, 4};
+
+        REQUIRE_THROWS_AS(m.addFace(shortVec), vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(m.addFace(longVec), vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(
+            m.addFace(src | std::views::filter([](vcl::uint x) {
+                          return x < 2;
+                      })),
+            vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(
+            m.addFace(src | std::views::filter([](vcl::uint x) {
+                          return x < 4;
+                      })),
+            vcl::WrongSizeException);
+        REQUIRE(m.faceCount() == 1);
+        REQUIRE(m.faceContainerSize() == 1);
+
+        // Valid unsized range succeeds
+        const vcl::uint fid = m.addFace(
+            src | std::views::filter([](vcl::uint x) { return x >= 2; }));
+        REQUIRE(m.faceCount() == 2);
+        REQUIRE(m.face(fid).vertexIndex(0) == 2);
+        REQUIRE(m.face(fid).vertexIndex(1) == 3);
+        REQUIRE(m.face(fid).vertexIndex(2) == 4);
+    }
+
+    SECTION("EdgeMesh addEdge rejects wrong-length sized and unsized ranges")
+    {
+        MyEdgeMesh m;
+        m.addVertices(4);
+        m.addEdge(0, 1);
+
+        const std::vector<vcl::uint> shortVec = {0};
+        const std::vector<vcl::uint> longVec  = {0, 1, 2};
+        const std::vector<vcl::uint> src      = {0, 1, 2, 3};
+
+        REQUIRE_THROWS_AS(m.addEdge(shortVec), vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(m.addEdge(longVec), vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(
+            m.addEdge(src | std::views::filter([](vcl::uint x) {
+                          return x < 1;
+                      })),
+            vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(
+            m.addEdge(src | std::views::filter([](vcl::uint x) {
+                          return x < 3;
+                      })),
+            vcl::WrongSizeException);
+        REQUIRE(m.edgeCount() == 1);
+        REQUIRE(m.edgeContainerSize() == 1);
+
+        // Valid unsized range succeeds
+        const vcl::uint eid = m.addEdge(
+            src | std::views::filter([](vcl::uint x) { return x >= 2; }));
+        REQUIRE(m.edgeCount() == 2);
+        REQUIRE(m.edge(eid).vertexIndex(0) == 2);
+        REQUIRE(m.edge(eid).vertexIndex(1) == 3);
     }
 }

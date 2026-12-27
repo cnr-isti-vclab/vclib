@@ -52,16 +52,6 @@ class EdgeContainer :
         Index,
         Edge>;
 
-    static Index toVertexIndex(const auto& v)
-    {
-        if constexpr (requires { v.index(); }) {
-            return static_cast<Index>(v.index());
-        }
-        else {
-            return static_cast<Index>(v);
-        }
-    }
-
 public:
     using Edge           = typename Base::ElementType;
     using ConstEdge      = typename Base::ConstElementType;
@@ -183,6 +173,9 @@ public:
      * (e.g., `m.addEdge(m.edge(0).vertexIndices())` or
      * `m.addEdge(m.edge(0).vertices())`).
      *
+     * @throws vcl::WrongSizeException if `rng` does not contain exactly 2
+     * elements (the mesh is left unchanged).
+     *
      * @tparam Rng: An input range type containing vertices or vertex indices.
      * @param[in] rng: The range of vertices or vertex indices of the new edge.
      * @return The index of the new edge.
@@ -190,16 +183,26 @@ public:
     template<std::ranges::input_range Rng>
     Index addEdge(Rng&& rng)
     {
-        std::array<Index, 2> indices;
         if constexpr (std::ranges::sized_range<Rng>) {
-            assert(std::ranges::size(rng) == 2);
+            if (std::ranges::size(rng) != 2) {
+                throw WrongSizeException(
+                    "addEdge: expected 2 vertices, got " +
+                    std::to_string(std::ranges::size(rng)) + ".");
+            }
         }
-        uint i = 0;
+        std::array<Index, 2> indices;
+        std::size_t          i = 0;
         for (auto&& v : rng) {
-            assert(i < 2);
+            if (i == 2) {
+                throw WrongSizeException(
+                    "addEdge: range has more than 2 vertices.");
+            }
             indices[i++] = toVertexIndex(v);
         }
-        assert(i == 2);
+        if (i != 2) {
+            throw WrongSizeException(
+                "addEdge: expected 2 vertices, got " + std::to_string(i) + ".");
+        }
         Index eid = addEdge();
         edge(eid).setVertices(indices);
         return eid;
@@ -768,6 +771,17 @@ protected:
     void importFrom(const OtherMesh& m)
     {
         Base::importFrom(m);
+    }
+
+private:
+    static Index toVertexIndex(const auto& v)
+    {
+        if constexpr (requires { v.index(); }) {
+            return static_cast<Index>(v.index());
+        }
+        else {
+            return static_cast<Index>(v);
+        }
     }
 };
 

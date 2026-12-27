@@ -55,16 +55,6 @@ class FaceContainer :
         Index,
         Face>;
 
-    static Index toVertexIndex(const auto& v)
-    {
-        if constexpr (requires { v.index(); }) {
-            return static_cast<Index>(v.index());
-        }
-        else {
-            return static_cast<Index>(v);
-        }
-    }
-
 public:
     using Face           = typename Base::ElementType;
     using ConstFace      = typename Base::ConstElementType;
@@ -189,6 +179,10 @@ public:
      * (e.g., `m.addFace(m.face(0).vertexIndices())` or
      * `m.addFace(m.face(0).vertices())`).
      *
+     * @throws vcl::WrongSizeException if this container stores fixed-size faces
+     * (`Face::VERTEX_COUNT > 0`) and `rng` does not contain exactly
+     * `Face::VERTEX_COUNT` elements (the mesh is left unchanged).
+     *
      * @tparam Rng: An input range type containing vertices or vertex indices.
      * @param[in] rng: The range of vertices or vertex indices of the new face.
      * @return The index of the new face.
@@ -197,18 +191,31 @@ public:
     Index addFace(Rng&& rng)
     {
         if constexpr (Face::VERTEX_COUNT > 0) {
-            std::array<Index, Face::VERTEX_COUNT> indices;
+            constexpr std::size_t N =
+                static_cast<std::size_t>(Face::VERTEX_COUNT);
             if constexpr (std::ranges::sized_range<Rng>) {
-                assert(
-                    std::ranges::size(rng) ==
-                    static_cast<std::size_t>(Face::VERTEX_COUNT));
+                if (std::ranges::size(rng) != N) {
+                    throw WrongSizeException(
+                        "addFace: expected " + std::to_string(N) +
+                        " vertices, got " +
+                        std::to_string(std::ranges::size(rng)) + ".");
+                }
             }
-            uint i = 0;
+            std::array<Index, N> indices;
+            std::size_t          i = 0;
             for (auto&& v : rng) {
-                assert(i < static_cast<uint>(Face::VERTEX_COUNT));
+                if (i == N) {
+                    throw WrongSizeException(
+                        "addFace: range has more than " + std::to_string(N) +
+                        " vertices.");
+                }
                 indices[i++] = toVertexIndex(v);
             }
-            assert(i == static_cast<uint>(Face::VERTEX_COUNT));
+            if (i != N) {
+                throw WrongSizeException(
+                    "addFace: expected " + std::to_string(N) +
+                    " vertices, got " + std::to_string(i) + ".");
+            }
             Index fid = addFace();
             face(fid).setVertices(indices);
             return fid;
@@ -874,6 +881,16 @@ protected:
     }
 
 private:
+    static Index toVertexIndex(const auto& v)
+    {
+        if constexpr (requires { v.index(); }) {
+            return static_cast<Index>(v.index());
+        }
+        else {
+            return static_cast<Index>(v);
+        }
+    }
+
     template<std::unsigned_integral OtherIndex>
     static constexpr Index castIndex(OtherIndex idx) noexcept
     {

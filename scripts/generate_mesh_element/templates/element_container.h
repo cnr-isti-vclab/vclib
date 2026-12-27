@@ -49,18 +49,6 @@ class %EL_UC%Container :
         ParentMesh,
         Index,
         %EL_UC%>;
-//@if vertex_references
-
-    static Index toVertexIndex(const auto& v)
-    {
-        if constexpr (requires { v.index(); }) {
-            return static_cast<Index>(v.index());
-        }
-        else {
-            return static_cast<Index>(v);
-        }
-    }
-//@endif
 
 public:
     using %EL_UC%           = typename Base::ElementType;
@@ -187,6 +175,10 @@ public:
      * container (e.g., `m.add%EL_UC%(m.%EL_C%(0).vertexIndices())` or
      * `m.add%EL_UC%(m.%EL_C%(0).vertices())`).
      *
+     * @throws vcl::WrongSizeException if this container stores fixed-size
+     * %EL_TXT_PL% (`%EL_UC%::VERTEX_COUNT > 0`) and `rng` does not contain
+     * exactly `%EL_UC%::VERTEX_COUNT` elements (the mesh is left unchanged).
+     *
      * @tparam Rng: An input range type containing vertices or vertex indices.
      * @param[in] rng: The range of vertices or vertex indices of the new %EL_TXT%.
      * @return The index of the new %EL_TXT%.
@@ -195,18 +187,31 @@ public:
     Index add%EL_UC%(Rng&& rng)
     {
         if constexpr (%EL_UC%::VERTEX_COUNT > 0) {
-            std::array<Index, %EL_UC%::VERTEX_COUNT> indices;
+            constexpr std::size_t N =
+                static_cast<std::size_t>(%EL_UC%::VERTEX_COUNT);
             if constexpr (std::ranges::sized_range<Rng>) {
-                assert(
-                    std::ranges::size(rng) ==
-                    static_cast<std::size_t>(%EL_UC%::VERTEX_COUNT));
+                if (std::ranges::size(rng) != N) {
+                    throw WrongSizeException(
+                        "add%EL_UC%: expected " + std::to_string(N) +
+                        " vertices, got " +
+                        std::to_string(std::ranges::size(rng)) + ".");
+                }
             }
-            uint i = 0;
+            std::array<Index, N> indices;
+            std::size_t          i = 0;
             for (auto&& v : rng) {
-                assert(i < static_cast<uint>(%EL_UC%::VERTEX_COUNT));
+                if (i == N) {
+                    throw WrongSizeException(
+                        "add%EL_UC%: range has more than " + std::to_string(N) +
+                        " vertices.");
+                }
                 indices[i++] = toVertexIndex(v);
             }
-            assert(i == static_cast<uint>(%EL_UC%::VERTEX_COUNT));
+            if (i != N) {
+                throw WrongSizeException(
+                    "add%EL_UC%: expected " + std::to_string(N) +
+                    " vertices, got " + std::to_string(i) + ".");
+            }
             Index eid = add%EL_UC%();
             %EL_C%(eid).setVertices(indices);
             return eid;
@@ -793,6 +798,19 @@ protected:
     {
         Base::importFrom(m);
     }
+
+//@if vertex_references
+private:
+    static Index toVertexIndex(const auto& v)
+    {
+        if constexpr (requires { v.index(); }) {
+            return static_cast<Index>(v.index());
+        }
+        else {
+            return static_cast<Index>(v);
+        }
+    }
+//@endif
 };
 
 } // namespace vcl::mesh
