@@ -201,6 +201,8 @@ public:
     // does nothing for ImGui backend
     void updateGUI() {}
 
+    LoggerPanel& logger() { return mApp.logger(); }
+
     void refreshEditors() { mApp.refreshEditors(); }
 
     Camera<float> camera() const { return mApp.camera(); }
