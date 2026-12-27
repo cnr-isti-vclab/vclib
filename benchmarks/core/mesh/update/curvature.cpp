@@ -41,7 +41,7 @@ BENCH(
         s.run([&]() { vcl::updatePrincipalCurvatureTaubin95(m); });
     });
 
-BENCH(
+BENCH_SLOW(
     "update/curvature/update_principal_curvature_pca_montecarlo",
     []<typename Mesh>(bench::State<Mesh>& s) {
         if (s.mesh().vertexCount() == 0)
