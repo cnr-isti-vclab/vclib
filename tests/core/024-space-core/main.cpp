@@ -949,4 +949,59 @@ TEST_CASE("SmallVector")
         }
         REQUIRE(ThrowingRelocValue::liveCount == 0);
     }
+
+    SECTION("Copy-only elements and volatile pointer ranges")
+    {
+        struct CopyOnly
+        {
+            int value = 0;
+
+            CopyOnly() = default;
+
+            explicit CopyOnly(int v) : value(v) {}
+
+            CopyOnly(const CopyOnly&)            = default;
+            CopyOnly(CopyOnly&&)                 = delete;
+            CopyOnly& operator=(const CopyOnly&) = default;
+            CopyOnly& operator=(CopyOnly&&)      = delete;
+        };
+
+        using SV = vcl::SmallVector<CopyOnly, 4>;
+        static_assert(std::is_copy_constructible_v<SV>);
+
+        SV a;
+        a.emplaceBack(1);
+        a.emplaceBack(2);
+        a.emplaceBack(3);
+
+        SV b(a);
+        REQUIRE(b.isInline());
+        REQUIRE(b.size() == 3);
+        REQUIRE(b[0].value == 1);
+        REQUIRE(b[2].value == 3);
+
+        a.reserve(8);
+        REQUIRE(!a.isInline());
+        SV c(a);
+        REQUIRE(c.isInline());
+        REQUIRE(c.size() == 3);
+        REQUIRE(c[1].value == 2);
+
+        volatile int             raw[6] = {10, 20, 30, 40, 50, 60};
+        vcl::SmallVector<int, 4> vi(raw, raw + 4);
+        REQUIRE(vi.isInline());
+        REQUIRE(vi.size() == 4);
+        REQUIRE(vi[0] == 10);
+        REQUIRE(vi[3] == 40);
+
+        vi.assign(raw, raw + 6);
+        REQUIRE(!vi.isInline());
+        REQUIRE(vi.size() == 6);
+        REQUIRE(vi[5] == 60);
+
+        const volatile int*      cvp = raw;
+        vcl::SmallVector<int, 4> cvi(cvp, cvp + 3);
+        REQUIRE(cvi.size() == 3);
+        REQUIRE(cvi[2] == 30);
+    }
 }

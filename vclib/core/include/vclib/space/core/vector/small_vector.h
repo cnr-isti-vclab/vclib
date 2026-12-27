@@ -223,7 +223,7 @@ public:
      *
      * @param[in] other: The SmallVector to copy from.
      */
-    SmallVector(const SmallVector& other) requires std::copy_constructible<T>
+    SmallVector(const SmallVector& other) requires std::is_copy_constructible_v<T>
             : SmallVector(other.begin(), other.end())
     {
     }
@@ -863,6 +863,7 @@ private:
     {
         if constexpr (
             std::is_trivially_copyable_v<T> && std::is_pointer_v<InputIt> &&
+            !std::is_volatile_v<std::remove_pointer_t<InputIt>> &&
             std::same_as<std::remove_cv_t<std::remove_pointer_t<InputIt>>, T>) {
             if (count > 0) {
                 std::memcpy(dst, first, count * sizeof(T));
