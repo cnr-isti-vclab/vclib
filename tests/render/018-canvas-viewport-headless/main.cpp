@@ -1,0 +1,524 @@
+// VCLib - Visual Computing Library
+// Copyright (C) 2021-2026 Visual Computing Lab, ISTI - CNR.
+//
+// This Source Code Form is subject to the terms of the Mozilla Public License,
+// v. 2.0. If a copy of the MPL was not distributed with this file, You can
+// obtain one at https://mozilla.org/MPL/2.0/.
+
+#include <vclib/algorithms/mesh.h>
+#include <vclib/bgfx/context.h>
+#include <vclib/bgfx/drawers/text_drawer.h>
+#include <vclib/bgfx/screenspace/overlay/screenspace_box.h>
+#include <vclib/meshes.h>
+#include <vclib/render/application.h>
+#include <vclib/render/canvas.h>
+#include <vclib/render/drawable/drawable_mesh.h>
+#include <vclib/render/drawable/drawable_object_vector.h>
+#include <vclib/render/drawers/plain_drawer.h>
+#include <vclib/render/drawers/viewer_drawer.h>
+#include <vclib/render/headless_manager.h>
+#include <vclib/render/render_app.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+
+template<typename App>
+class ViewportManager : public vcl::HeadlessManager<App>
+{
+    using Base = vcl::HeadlessManager<App>;
+
+    vcl::uint mUpdateCount = 0;
+
+public:
+    using Base::Base;
+
+    void update()
+    {
+        ++mUpdateCount;
+        Base::update();
+    }
+
+    vcl::uint updateCount() const { return mUpdateCount; }
+
+    void resetUpdateCount() { mUpdateCount = 0; }
+
+    void setCanvasViewport(const vcl::CanvasViewport& vp)
+    {
+        App::WM::setViewport(app(), vp);
+    }
+
+    void setCanvasTarget(const vcl::CanvasTarget& target)
+    {
+        App::WM::setTarget(app(), target);
+    }
+
+    void frameSubmitted(uint32_t frame)
+    {
+        App::WM::frameSubmitted(app(), frame);
+    }
+
+    void paintOnce() { App::WM::paint(app()); }
+
+    vcl::CanvasViewport canvasViewport() const
+    {
+        return App::WM::canvasViewport(app());
+    }
+
+    const vcl::CanvasTarget& canvasTarget() const
+    {
+        return App::WM::canvasTarget(app());
+    }
+
+    bool canvasOwnsFrame() const { return App::WM::canvasOwnsFrame(app()); }
+
+private:
+    App* app() { return static_cast<App*>(this); }
+
+    const App* app() const { return static_cast<const App*>(this); }
+};
+
+template<typename App>
+class ClearAndProbeDrawer : public vcl::PlainDrawer<App>
+{
+protected:
+    using vcl::PlainDrawer<App>::derived;
+
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    vcl::Point2<vcl::uint> lastResize = {0, 0};
+
+    void setClearColor(const vcl::Color& color)
+    {
+        App::DRW::setCanvasDefaultClearColor(derived(), color);
+    }
+
+    void onResize(vcl::uint width, vcl::uint height) override
+    {
+        lastResize = {width, height};
+    }
+
+    bool requestDepth(
+        const vcl::Point2i&                      pt,
+        vcl::ReadBufferTypes::CallbackReadBuffer cb)
+    {
+        return App::DRW::readDepth(derived(), pt, cb);
+    }
+
+    bool requestId(
+        const vcl::Point2i&                      pt,
+        vcl::ReadBufferTypes::CallbackReadBuffer cb,
+        vcl::uint                                radius = 0)
+    {
+        return App::DRW::readId(derived(), pt, cb, radius);
+    }
+};
+
+template<typename App>
+class ScreenSpaceBoxDrawer : public vcl::PlainDrawer<App>
+{
+    vcl::ScreenSpaceBox mBox;
+
+protected:
+    using vcl::PlainDrawer<App>::derived;
+
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onInit(vcl::uint) override { mBox.init(); }
+
+    void onClose() override { mBox.destroy(); }
+
+    void onDraw(vcl::uint viewId) override { mBox.draw(viewId); }
+
+    void setBox(const vcl::Box2d& box) { mBox.setBox(box); }
+
+    void setBoxColor(const vcl::Color& color) { mBox.setColor(color); }
+
+    void setClearColor(const vcl::Color& color)
+    {
+        App::DRW::setCanvasDefaultClearColor(derived(), color);
+    }
+};
+
+// Reads back a BGRA8 render-target texture into top-left-origin Color pixels.
+std::vector<vcl::Color> readBackBGRA8Texture(
+    bgfx::TextureHandle srcTex,
+    vcl::uint           width,
+    vcl::uint           height)
+{
+    REQUIRE(bgfx::isValid(srcTex));
+    REQUIRE(width > 0);
+    REQUIRE(height > 0);
+
+    bgfx::TextureHandle readTex = bgfx::createTexture2D(
+        uint16_t(width),
+        uint16_t(height),
+        false,
+        1,
+        vcl::Context::DEFAULT_COLOR_FORMAT,
+        BGFX_TEXTURE_BLIT_DST | BGFX_TEXTURE_READ_BACK |
+            BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT |
+            BGFX_SAMPLER_MIP_POINT | BGFX_SAMPLER_U_CLAMP |
+            BGFX_SAMPLER_V_CLAMP);
+    REQUIRE(bgfx::isValid(readTex));
+
+    auto&              ctx    = vcl::Context::instance();
+    const bgfx::ViewId viewId = ctx.requestViewId(false);
+    REQUIRE(ctx.isValidViewId(viewId));
+
+    std::vector<uint8_t> raw(width * height * 4, 0);
+
+    bgfx::TextureRegion dstRegion;
+    dstRegion.handle = readTex;
+    bgfx::TextureRegion srcRegion;
+    srcRegion.handle = srcTex;
+    bgfx::blit(viewId, dstRegion, srcRegion);
+
+    bgfx::TextureRegion readRegion;
+    readRegion.handle           = readTex;
+    const uint32_t readyFrame   = bgfx::read(readRegion, raw.data());
+
+    uint32_t currFrame = 0;
+    for (int i = 0; i < 16 && currFrame < readyFrame; ++i) {
+        currFrame = bgfx::frame();
+    }
+    REQUIRE(currFrame >= readyFrame);
+
+    bgfx::destroy(readTex);
+    ctx.releaseViewId(viewId);
+    bgfx::frame();
+    bgfx::frame();
+
+    const bool              originBottomLeft = bgfx::getCaps()->originBottomLeft;
+    std::vector<vcl::Color> pixels(width * height);
+    for (vcl::uint y = 0; y < height; ++y) {
+        const vcl::uint srcY = originBottomLeft ? (height - 1 - y) : y;
+        for (vcl::uint x = 0; x < width; ++x) {
+            const size_t idx = (size_t(srcY) * width + x) * 4;
+            // BGRA8 byte order: [B, G, R, A]
+            pixels[size_t(y) * width + x] =
+                vcl::Color(raw[idx + 2], raw[idx + 1], raw[idx + 0], raw[idx + 3]);
+        }
+    }
+    return pixels;
+}
+
+vcl::Color pixelAt(
+    const std::vector<vcl::Color>& pixels,
+    vcl::uint                      width,
+    vcl::uint                      x,
+    vcl::uint                      y)
+{
+    return pixels[size_t(y) * width + x];
+}
+
+using PlainViewportApp =
+    vcl::RenderApp<ViewportManager, vcl::Canvas, ClearAndProbeDrawer>;
+
+using OverlayViewportApp = vcl::RenderApp<
+    ViewportManager,
+    vcl::Canvas,
+    ScreenSpaceBoxDrawer,
+    vcl::TextDrawer>;
+
+using ViewerViewportApp = vcl::RenderApp<
+    ViewportManager,
+    vcl::Canvas,
+    vcl::ViewerDrawer,
+    ClearAndProbeDrawer>;
+
+} // namespace
+
+TEST_CASE("CanvasTarget state transitions, ownership, and error handling")
+{
+    vcl::HeadlessApplication app;
+    PlainViewportApp         canvas("Target Transitions", 128, 96);
+
+    REQUIRE(std::holds_alternative<vcl::OffscreenTarget>(canvas.canvasTarget()));
+    REQUIRE(canvas.canvasOwnsFrame());
+    REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 128, 96});
+    const bgfx::TextureHandle initialTex = canvas.colorTexture();
+    REQUIRE(bgfx::isValid(initialTex));
+
+    // Toggling only OffscreenTarget::ownsFrame keeps the existing FBO intact.
+    canvas.setCanvasTarget(vcl::OffscreenTarget {false});
+    REQUIRE_FALSE(canvas.canvasOwnsFrame());
+    REQUIRE(canvas.colorTexture().idx == initialTex.idx);
+
+    // Resizing via setViewport at (0, 0) resizes the offscreen FBO.
+    canvas.setCanvasViewport({0, 0, 200, 100});
+    REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 200, 100});
+    REQUIRE(canvas.lastResize == vcl::Point2<vcl::uint>(200, 100));
+    REQUIRE(bgfx::isValid(canvas.colorTexture()));
+
+    // Switching to BorrowedTarget binds host FBO and clears colorTexture().
+    auto& ctx = vcl::Context::instance();
+    bgfx::FrameBufferHandle extFbh = ctx.createOffscreenFramebuffer(256, 128);
+    REQUIRE(bgfx::isValid(extFbh));
+
+    canvas.setCanvasTarget(vcl::BorrowedTarget {{256, 128}, extFbh});
+    REQUIRE_FALSE(canvas.canvasOwnsFrame());
+    REQUIRE_FALSE(bgfx::isValid(canvas.colorTexture()));
+    REQUIRE(canvas.frameBuffer().idx == extFbh.idx);
+
+    // SwapChainTarget on a headless canvas (no native window handle) throws.
+    REQUIRE_THROWS_AS(
+        canvas.setCanvasTarget(vcl::SwapChainTarget {}), std::runtime_error);
+
+    // Switching back to OffscreenTarget does not destroy the borrowed FBO.
+    canvas.setCanvasTarget(vcl::OffscreenTarget {true});
+    REQUIRE(canvas.canvasOwnsFrame());
+    REQUIRE(bgfx::isValid(canvas.colorTexture()));
+    REQUIRE(canvas.frameBuffer().idx != extFbh.idx);
+
+    bgfx::destroy(extFbh);
+    bgfx::frame();
+    bgfx::frame();
+}
+
+TEST_CASE("Two BorrowedTarget canvases share one framebuffer in a single frame")
+{
+    vcl::HeadlessApplication app;
+    auto&                    ctx = vcl::Context::instance();
+
+    constexpr vcl::uint     W         = 256;
+    constexpr vcl::uint     H         = 128;
+    bgfx::FrameBufferHandle sharedFbh = ctx.createOffscreenFramebuffer(W, H);
+    REQUIRE(bgfx::isValid(sharedFbh));
+
+    {
+        // Construct embedded canvases with zero initial size (no wasted FBO).
+        PlainViewportApp left("Left", 0, 0);
+        PlainViewportApp right("Right", 0, 0);
+
+        left.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+        right.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+
+        left.setCanvasViewport({0, 0, W / 2, H});
+        right.setCanvasViewport({W / 2, 0, W / 2, H});
+
+        REQUIRE_FALSE(left.canvasOwnsFrame());
+        REQUIRE_FALSE(right.canvasOwnsFrame());
+        REQUIRE(left.lastResize == vcl::Point2<vcl::uint>(W / 2, H));
+        REQUIRE(right.lastResize == vcl::Point2<vcl::uint>(W / 2, H));
+
+        left.setClearColor(vcl::Color::Red);
+        right.setClearColor(vcl::Color::Blue);
+
+        // Both canvases record into sharedFbh; the host submits one frame.
+        left.paintOnce();
+        right.paintOnce();
+        bgfx::frame();
+
+        const auto pixels =
+            readBackBGRA8Texture(bgfx::getTexture(sharedFbh, 0), W, H);
+
+        const vcl::Color leftPixel  = pixelAt(pixels, W, W / 4, H / 2);
+        const vcl::Color rightPixel = pixelAt(pixels, W, 3 * W / 4, H / 2);
+
+        REQUIRE(leftPixel.red() > 240);
+        REQUIRE(leftPixel.green() < 15);
+        REQUIRE(leftPixel.blue() < 15);
+
+        REQUIRE(rightPixel.blue() > 240);
+        REQUIRE(rightPixel.red() < 15);
+        REQUIRE(rightPixel.green() < 15);
+    }
+
+    // Children closed without destroying sharedFbh; host can still destroy it.
+    bgfx::destroy(sharedFbh);
+    bgfx::frame();
+    bgfx::frame();
+}
+
+TEST_CASE("Offset CanvasViewport renders ScreenSpaceBox and TextView locally")
+{
+    vcl::HeadlessApplication app;
+
+    constexpr vcl::uint W = 320;
+    constexpr vcl::uint H = 160;
+
+    OverlayViewportApp canvas("Offset Overlay", W, H);
+
+    // Paint one full-surface black frame first so pixels outside the sub-rect
+    // have a deterministic black color.
+    canvas.setClearColor(vcl::Color::Black);
+    canvas.setBox(vcl::Box2d());
+    canvas.enableText(false);
+    canvas.paintOnce();
+
+    // Switch to an offset sub-rectangle inside the 320x160 offscreen FBO.
+    constexpr vcl::CanvasViewport vp {64, 32, 160, 96};
+    canvas.setCanvasViewport(vp);
+    canvas.setClearColor(vcl::Color(20, 20, 20, 255));
+
+    // ScreenSpaceBox in canvas-local coordinates [10, 50] x [10, 50]
+    // -> framebuffer coordinates [74, 114) x [42, 82).
+    canvas.setBox(vcl::Box2d(vcl::Point2d(10, 10), vcl::Point2d(50, 50)));
+    canvas.setBoxColor(vcl::Color(0, 255, 0, 255));
+
+    // Text in canvas-local coordinates (10, 60)
+    // -> lower half of [64, 224) x [32, 128).
+    canvas.enableText(true);
+    canvas.setTextFont(vcl::VclFont::DROID_SANS, 20);
+    canvas.appendStaticText({10.0f, 60.0f}, "VIEWPORT", vcl::Color::White);
+
+    canvas.paintOnce();
+
+    const auto pixels = readBackBGRA8Texture(canvas.colorTexture(), W, H);
+
+    // Outside the sub-rect remains black.
+    const vcl::Color outside = pixelAt(pixels, W, 20, 20);
+    REQUIRE(outside.red() < 5);
+    REQUIRE(outside.green() < 5);
+    REQUIRE(outside.blue() < 5);
+
+    // Inside the sub-rect but outside box & text has the sub-rect clear color.
+    const vcl::Color insideBg = pixelAt(pixels, W, vp.x + 140, vp.y + 15);
+    REQUIRE(insideBg.red() >= 15);
+    REQUIRE(insideBg.red() <= 25);
+    REQUIRE(insideBg.green() >= 15);
+    REQUIRE(insideBg.green() <= 25);
+    REQUIRE(insideBg.blue() >= 15);
+    REQUIRE(insideBg.blue() <= 25);
+
+    // Center of ScreenSpaceBox in framebuffer space: (64 + 30, 32 + 30).
+    const vcl::Color boxCenter = pixelAt(pixels, W, vp.x + 30, vp.y + 30);
+    REQUIRE(boxCenter.green() > 240);
+    REQUIRE(boxCenter.red() < 15);
+    REQUIRE(boxCenter.blue() < 15);
+
+    // Text glyphs appear inside the lower half of the offset sub-rect, and
+    // nowhere to the left of vp.x.
+    vcl::uint whiteInSubRect = 0;
+    for (vcl::uint y = vp.y + 52; y < vp.y + vp.height; ++y) {
+        for (vcl::uint x = vp.x; x < vp.x + vp.width; ++x) {
+            const vcl::Color c = pixelAt(pixels, W, x, y);
+            if (c.red() > 180 && c.green() > 180 && c.blue() > 180)
+                ++whiteInSubRect;
+        }
+    }
+    REQUIRE(whiteInSubRect > 20);
+
+    vcl::uint brightLeftOfViewport = 0;
+    for (vcl::uint y = 0; y < H; ++y) {
+        for (vcl::uint x = 0; x < vp.x; ++x) {
+            const vcl::Color c = pixelAt(pixels, W, x, y);
+            if (c.red() > 30 || c.green() > 30 || c.blue() > 30)
+                ++brightLeftOfViewport;
+        }
+    }
+    REQUIRE(brightLeftOfViewport == 0);
+}
+
+TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
+{
+    vcl::HeadlessApplication app;
+    auto&                    ctx = vcl::Context::instance();
+
+    constexpr vcl::uint           HOST_W    = 320;
+    constexpr vcl::uint           HOST_H    = 160;
+    constexpr vcl::CanvasViewport VP        = {120, 20, 160, 120};
+    bgfx::FrameBufferHandle       sharedFbh =
+        ctx.createOffscreenFramebuffer(HOST_W, HOST_H);
+    REQUIRE(bgfx::isValid(sharedFbh));
+
+    {
+        ViewerViewportApp viewer("Borrowed Readbacks", 0, 0);
+        viewer.setCanvasTarget(
+            vcl::BorrowedTarget {{HOST_W, HOST_H}, sharedFbh});
+        viewer.setCanvasViewport(VP);
+        viewer.setBackgroundColor(vcl::Color(10, 20, 60, 255));
+
+        auto drawList = std::make_shared<vcl::DrawableObjectVector>();
+        auto sphere   = vcl::createSphereSpherifiedCube<vcl::TriMesh>(
+            vcl::Sphered(vcl::Point3d(0, 0, 0), 1.0), 8);
+        vcl::updateFaceNormals(sphere);
+        vcl::updateVertexNormalsFromFaceNormals(sphere);
+        vcl::updateBoundingBox(sphere);
+        drawList->pushBack(vcl::DrawableMesh<vcl::TriMesh>(std::move(sphere)));
+        viewer.setDrawableObjectVector(drawList);
+        viewer.fitScene();
+
+        auto stepHostUntil = [&](auto&& donePred) {
+            for (int i = 0; i < 16 && !donePred(); ++i) {
+                viewer.paintOnce();
+                const uint32_t f = bgfx::frame();
+                viewer.frameSubmitted(f);
+            }
+        };
+
+        // 1. Screenshot in canvas-local size; unsubmitted pending read must not
+        // trigger update() in frameSubmitted() before paintOnce() runs.
+        vcl::Image shot;
+        REQUIRE(viewer.screenshot(shot));
+        viewer.resetUpdateCount();
+        const uint32_t preFrame = bgfx::frame();
+        viewer.frameSubmitted(preFrame);
+        REQUIRE(viewer.updateCount() == 0);
+
+        stepHostUntil([&] { return !shot.isNull(); });
+        REQUIRE_FALSE(shot.isNull());
+        REQUIRE(shot.width() == VP.width);
+        REQUIRE(shot.height() == VP.height);
+
+        const vcl::Color centerPx = shot.pixel(VP.height / 2, VP.width / 2);
+        const vcl::Color cornerPx = shot.pixel(2, 2);
+        REQUIRE(cornerPx.red() <= 15);
+        REQUIRE(cornerPx.blue() >= 50);
+        REQUIRE(centerPx != cornerPx);
+
+        // 2. Depth readback in canvas-local coordinates (bounds + hit/miss).
+        REQUIRE_FALSE(
+            viewer.requestDepth({int(VP.width), int(VP.height / 2)}, nullptr));
+
+        std::optional<float> centerDepth;
+        REQUIRE(viewer.requestDepth(
+            {int(VP.width / 2), int(VP.height / 2)},
+            [&](const vcl::ReadBufferTypes::ReadData& data) {
+                centerDepth =
+                    std::get<vcl::ReadBufferTypes::FloatData>(data).at(0);
+            }));
+        stepHostUntil([&] { return centerDepth.has_value(); });
+        REQUIRE(centerDepth.has_value());
+        REQUIRE(*centerDepth < 1.0f);
+
+        std::optional<float> cornerDepth;
+        REQUIRE(viewer.requestDepth(
+            {2, 2}, [&](const vcl::ReadBufferTypes::ReadData& data) {
+                cornerDepth =
+                    std::get<vcl::ReadBufferTypes::FloatData>(data).at(0);
+            }));
+        stepHostUntil([&] { return cornerDepth.has_value(); });
+        REQUIRE(cornerDepth.has_value());
+        REQUIRE(*cornerDepth == 1.0f);
+
+        // 3. ID readback in canvas-local coordinates (hit at center).
+        std::optional<vcl::uint> hitObjectId;
+        REQUIRE(viewer.requestId(
+            {int(VP.width / 2), int(VP.height / 2)},
+            [&](const vcl::ReadBufferTypes::ReadData& data) {
+                const auto& bytes =
+                    std::get<vcl::ReadBufferTypes::ByteData>(data);
+                REQUIRE(bytes.size() == 8);
+                const uint32_t objCustom =
+                    vcl::Color(bytes[0], bytes[1], bytes[2], bytes[3]).abgr();
+                hitObjectId = objCustom;
+            }));
+        stepHostUntil([&] { return hitObjectId.has_value(); });
+        REQUIRE(hitObjectId.has_value());
+        REQUIRE(*hitObjectId != vcl::UINT_NULL);
+    }
+
+    bgfx::destroy(sharedFbh);
+    bgfx::frame();
+    bgfx::frame();
+}
