@@ -187,3 +187,95 @@ TEST_CASE("ContiguousBoolVector")
         REQUIRE(loaded == p);
     }
 }
+
+TEST_CASE("Vector and PointerVector std::size_t interface")
+{
+    SECTION("Dynamic Vector")
+    {
+        vcl::Vector<int, -1> v {10, 20, 30};
+
+        static_assert(std::same_as<decltype(v.size()), std::size_t>);
+        static_assert(std::same_as<decltype(v.indexOf(20)), std::size_t>);
+
+        REQUIRE(v.size() == std::size_t(3));
+        REQUIRE(v[std::size_t(0)] == 10);
+        REQUIRE(v(std::size_t(2)) == 30);
+        REQUIRE(v.at(std::size_t(1)) == 20);
+        REQUIRE_THROWS_AS(v.at(std::size_t(3)), std::out_of_range);
+
+        REQUIRE(v.atMod(std::ptrdiff_t(-1)) == 30);
+        REQUIRE(v.atMod(std::ptrdiff_t(-4)) == 30);
+        REQUIRE(v.atMod(std::ptrdiff_t(4)) == 20);
+
+        REQUIRE(v.indexOf(20) == std::size_t(1));
+        REQUIRE(v.indexOf(99) == vcl::NULL_INDEX<std::size_t>);
+
+        v.set(std::size_t(1), 25);
+        REQUIRE(v[1] == 25);
+
+        v.insert(std::size_t(1), 15);
+        v.emplace(std::size_t(4), 40);
+        REQUIRE(v.size() == std::size_t(5));
+        REQUIRE(v[1] == 15);
+        REQUIRE(v[4] == 40);
+
+        v.erase(std::size_t(1));
+        REQUIRE(v.size() == std::size_t(4));
+        REQUIRE(v[1] == 25);
+
+        v.resize(std::size_t(6), 7);
+        REQUIRE(v.size() == std::size_t(6));
+        REQUIRE(v[5] == 7);
+
+        std::vector<int> src = {1, 2};
+        v.set(src);
+        REQUIRE(v.size() == std::size_t(2));
+        REQUIRE(v[0] == 1);
+        REQUIRE(v[1] == 2);
+    }
+
+    SECTION("Static Vector")
+    {
+        vcl::Vector<int, 3> v {4, 5, 6};
+
+        static_assert(std::same_as<decltype(v.size()), std::size_t>);
+        static_assert(std::same_as<decltype(v.indexOf(5)), std::size_t>);
+
+        REQUIRE(v.size() == std::size_t(3));
+        REQUIRE(v.atMod(std::ptrdiff_t(-1)) == 6);
+        REQUIRE(v.indexOf(5) == std::size_t(1));
+        REQUIRE(v.indexOf(42) == vcl::NULL_INDEX<std::size_t>);
+        REQUIRE_THROWS_AS(
+            (vcl::Vector<int, 3>(std::size_t(2), 0)), vcl::WrongSizeException);
+    }
+
+    SECTION("PointerVector")
+    {
+        int a = 1;
+        int b = 2;
+        int c = 3;
+        int d = 4;
+
+        vcl::PointerVector<int*> pv {&a, &b, &c};
+        const auto&              cpv = pv;
+
+        static_assert(std::same_as<decltype(pv.size()), std::size_t>);
+        static_assert(std::same_as<decltype(pv.indexOf(&a)), std::size_t>);
+        static_assert(std::same_as<decltype(cpv[std::size_t(0)]), const int*>);
+        static_assert(
+            std::same_as<decltype(cpv.at(std::size_t(0))), const int*>);
+        static_assert(
+            std::same_as<decltype(cpv.atMod(std::ptrdiff_t(-1))), const int*>);
+        static_assert(std::same_as<decltype(*cpv.find(&b)), const int*>);
+
+        REQUIRE(cpv[std::size_t(0)] == &a);
+        REQUIRE(cpv(std::size_t(2)) == &c);
+        REQUIRE(cpv.at(std::size_t(1)) == &b);
+        REQUIRE(cpv.atMod(std::ptrdiff_t(-1)) == &c);
+        REQUIRE(cpv.indexOf(&b) == std::size_t(1));
+        REQUIRE(cpv.indexOf(&d) == vcl::NULL_INDEX<std::size_t>);
+        REQUIRE(cpv.find(&b) != cpv.end());
+        REQUIRE(*cpv.find(&b) == &b);
+        REQUIRE(cpv.find(&d) == cpv.end());
+    }
+}

@@ -30,6 +30,13 @@ public:
 
     explicit ReferenceVector(std::size_t size) : Base(size, NULL_INDEX) {}
 
+    uint indexOf(Index value) const
+    {
+        std::size_t pos = Base::indexOf(value);
+        return pos == vcl::NULL_INDEX<std::size_t> ? UINT_NULL :
+                                                     static_cast<uint>(pos);
+    }
+
     void resize(std::size_t size, Index value = NULL_INDEX) requires (N < 0)
     {
         Base::resize(size, value);
@@ -40,7 +47,7 @@ public:
         Base::pushBack(value);
     }
 
-    void insert(uint i, Index value = NULL_INDEX) requires (N < 0)
+    void insert(std::size_t i, Index value = NULL_INDEX) requires (N < 0)
     {
         Base::insert(i, value);
     }

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -119,7 +120,7 @@ public:
     Vector(std::size_t size, const T& value = T())
     {
         if constexpr (N >= 0) {
-            if (size != N) {
+            if (size != static_cast<std::size_t>(N)) {
                 throw WrongSizeException(
                     "Vector must have " + std::to_string(N) + " size.");
             }
@@ -223,7 +224,7 @@ public:
      * @throws std::out_of_range If `i` is not within the range of valid indices
      * for the Vector.
      */
-    decltype(auto) at(this auto&& self, uint i)
+    decltype(auto) at(this auto&& self, std::size_t i)
     {
         return self.mContainer.at(i);
     }
@@ -238,10 +239,11 @@ public:
      * @param[in] i: The position of the element.
      * @return A reference to the element at position i % size().
      */
-    decltype(auto) atMod(this auto&& self, int i)
+    decltype(auto) atMod(this auto&& self, std::ptrdiff_t i)
     {
-        int n = self.size(); // need to save n as int to avoid unwanted casts
-        return self.mContainer[(i % n + n) % n];
+        assert(!self.empty());
+        std::ptrdiff_t n = static_cast<std::ptrdiff_t>(self.size());
+        return self.mContainer[static_cast<std::size_t>(((i % n) + n) % n)];
     }
 
     /**
@@ -285,7 +287,7 @@ public:
      * @param[in] i: The position of the element.
      * @param[in] e: The new value of the element.
      */
-    void set(uint i, const T& e)
+    void set(std::size_t i, const T& e)
     {
         assert(i < size());
         mContainer[i] = e;
@@ -300,7 +302,7 @@ public:
      * @param[in] i: The position of the element.
      * @param[in] e: The new value of the element.
      */
-    void set(uint i, T&& e)
+    void set(std::size_t i, T&& e)
     {
         assert(i < size());
         mContainer[i] = std::move(e);
@@ -318,7 +320,7 @@ public:
     void set(ConstIterator it, const T& e)
     {
         assert(it < end());
-        mContainer[it - begin()] = e;
+        mContainer[static_cast<std::size_t>(it - begin())] = e;
     }
 
     /**
@@ -333,7 +335,7 @@ public:
     void set(ConstIterator it, T&& e)
     {
         assert(it < end());
-        mContainer[it - begin()] = std::move(e);
+        mContainer[static_cast<std::size_t>(it - begin())] = std::move(e);
     }
 
     /**
@@ -344,8 +346,7 @@ public:
      * first N elements from the range `r` (or all of them, if they are less
      * than N) are copied into the Vector using `std::copy_n()`. If the size of
      * the Vector is negative or not known at compile-time, the elements of the
-     * Vector are set to the values from the range `r` by constructing a new
-     * std::vector from the range `r`.
+     * Vector are assigned from the range `r`.
      *
      * @tparam Rng: The type of the range, it must satisfy the Range concept and
      * the value type of the range must be convertible to T.
@@ -356,15 +357,14 @@ public:
     void set(Rng&& r) requires InputRange<Rng, T>
     {
         if constexpr (N >= 0) {
-            uint n = std::min(
-                N,
-                (int) std::distance(
-                    std::ranges::begin(r), std::ranges::end(r)));
+            std::size_t n = std::min(
+                static_cast<std::size_t>(N),
+                static_cast<std::size_t>(std::distance(
+                    std::ranges::begin(r), std::ranges::end(r))));
             std::copy_n(std::ranges::begin(r), n, mContainer.begin());
         }
         else {
-            mContainer =
-                std::vector<T>(std::ranges::begin(r), std::ranges::end(r));
+            mContainer.assign(std::ranges::begin(r), std::ranges::end(r));
         }
     }
 
@@ -417,19 +417,20 @@ public:
      *
      * Finds the first occurrence of the element specified by `e` in the Vector,
      * using the `std::find()` algorithm, and returns its index. If the element
-     * is not found in the Vector, the member function returns UINT_NULL.
+     * is not found in the Vector, the member function returns
+     * `NULL_INDEX<std::size_t>`.
      *
      * @param[in] e: The element to search for in the Vector.
      * @return The index of the first occurrence of the element in the Vector,
-     * or UINT_NULL if the element is not found.
+     * or `NULL_INDEX<std::size_t>` if the element is not found.
      */
-    uint indexOf(const MakeConstPointerT<T>& e) const
+    std::size_t indexOf(const MakeConstPointerT<T>& e) const
     {
         auto it = find(e);
         if (it == end())
-            return UINT_NULL;
+            return NULL_INDEX<std::size_t>;
         else
-            return it - begin();
+            return static_cast<std::size_t>(it - begin());
     }
 
     /**
@@ -461,7 +462,7 @@ public:
      * @param[in] n: The new size of the Vector.
      * @param[in] v: The value to use to fill the new elements of the Vector.
      */
-    void resize(uint n, const T& v = T()) requires (N < 0)
+    void resize(std::size_t n, const T& v = T()) requires (N < 0)
     {
         mContainer.resize(n, v);
     }
@@ -518,10 +519,10 @@ public:
      *
      * @param[in] i: The index at which to insert the element.
      */
-    void insert(uint i) requires (N < 0)
+    void insert(std::size_t i) requires (N < 0)
     {
         assert(i < size() + 1);
-        mContainer.emplace(mContainer.begin() + i);
+        mContainer.emplace(mContainer.begin() + static_cast<std::ptrdiff_t>(i));
     }
 
     /**
@@ -536,10 +537,11 @@ public:
      * @param[in] i: The index at which to insert the element.
      * @param[in] v: The value to insert into the Vector.
      */
-    void insert(uint i, const T& v) requires (N < 0)
+    void insert(std::size_t i, const T& v) requires (N < 0)
     {
         assert(i < size() + 1);
-        mContainer.insert(mContainer.begin() + i, v);
+        mContainer.insert(
+            mContainer.begin() + static_cast<std::ptrdiff_t>(i), v);
     }
 
     /**
@@ -554,10 +556,11 @@ public:
      * @param[in] i: The index at which to insert the element.
      * @param[in] v: The value to insert into the Vector.
      */
-    void insert(uint i, T&& v) requires (N < 0)
+    void insert(std::size_t i, T&& v) requires (N < 0)
     {
         assert(i < size() + 1);
-        mContainer.insert(mContainer.begin() + i, std::move(v));
+        mContainer.insert(
+            mContainer.begin() + static_cast<std::ptrdiff_t>(i), std::move(v));
     }
 
     /**
@@ -573,10 +576,12 @@ public:
      * @param[in] args: Arguments to forward to the constructor of the element.
      */
     template<typename... Args>
-    void emplace(uint i, Args&&... args) requires (N < 0)
+    void emplace(std::size_t i, Args&&... args) requires (N < 0)
     {
         assert(i < size() + 1);
-        mContainer.emplace(mContainer.begin() + i, std::forward<Args>(args)...);
+        mContainer.emplace(
+            mContainer.begin() + static_cast<std::ptrdiff_t>(i),
+            std::forward<Args>(args)...);
     }
 
     /**
@@ -597,10 +602,10 @@ public:
      *
      * @param[in] i: The index of the element to remove from the Vector.
      */
-    void erase(uint i) requires (N < 0)
+    void erase(std::size_t i) requires (N < 0)
     {
         assert(i < size());
-        mContainer.erase(mContainer.begin() + i);
+        mContainer.erase(mContainer.begin() + static_cast<std::ptrdiff_t>(i));
     }
 
     /**
@@ -625,7 +630,7 @@ public:
      * @param[in] i: Position of the element to return
      * @return A reference to the requested element.
      */
-    decltype(auto) operator[](this auto&& self, uint i)
+    decltype(auto) operator[](this auto&& self, std::size_t i)
     {
         return self.mContainer[i];
     }
@@ -636,7 +641,7 @@ public:
      * @param[in] i: Position of the element to return
      * @return A reference to the requested element.
      */
-    decltype(auto) operator()(this auto&& self, uint i)
+    decltype(auto) operator()(this auto&& self, std::size_t i)
     {
         return self.mContainer[i];
     }
