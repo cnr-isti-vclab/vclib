@@ -22,7 +22,6 @@
 #include <iterator>
 #include <limits>
 #include <memory>
-#include <new>
 #include <ostream>
 #include <stdexcept>
 #include <type_traits>
@@ -42,7 +41,7 @@ namespace vcl {
  *
  * Internally, the container uses a compact bit-field header (`std::size_t` size
  * + 1-bit heap flag) paired with a private union overlapping the heap
- * descriptor (`{T*, std::size_t}`) and the inline byte storage. As a result,
+ * descriptor (`{T*, std::size_t}`) and the inline array storage. As a result,
  * when `sizeof(T)` is small (e.g., `uint32_t` with `K = 4`),
  * `sizeof(SmallVector)` matches `sizeof(std::vector)` (24 bytes on 64-bit
  * platforms) while avoiding per-instance heap allocations and pointer chasing
@@ -126,7 +125,7 @@ private:
     union Storage
     {
         HeapStorage heap;
-        alignas(T) std::byte inlineBuf[INLINE_CAPACITY * sizeof(T)];
+        T           inlineBuf[INLINE_CAPACITY];
 
         Storage() noexcept {}
 
@@ -251,9 +250,10 @@ public:
         else if (other.mSize > 0) {
             const std::size_t count =
                 std::min<std::size_t>(other.mSize, INLINE_CAPACITY);
-            relocateElements(other.inlinePtr(), count, rawInlinePtr());
+            relocateElements(
+                other.mStorage.inlineBuf, count, mStorage.inlineBuf);
             mSize = count;
-            destroyRange(other.inlinePtr(), count);
+            destroyRange(other.mStorage.inlineBuf, count);
             other.mSize = 0;
         }
     }
@@ -344,7 +344,7 @@ public:
                 std::min<std::size_t>(mSize, INLINE_CAPACITY);
             if (count > 0) {
                 try {
-                    relocateElements(oldHeap.ptr, count, rawInlinePtr());
+                    relocateElements(oldHeap.ptr, count, mStorage.inlineBuf);
                 }
                 catch (...) {
                     std::construct_at(&mStorage.heap, oldHeap);
@@ -413,7 +413,7 @@ public:
     auto data(this auto&& self) noexcept
     {
         return static_cast<SelfPtr<decltype(self)>>(
-            self.mIsHeap ? self.mStorage.heap.ptr : self.inlinePtr());
+            self.mIsHeap ? self.mStorage.heap.ptr : self.mStorage.inlineBuf);
     }
 
     /**
@@ -435,7 +435,10 @@ public:
      */
     void clear() noexcept
     {
-        if (mSize > 0) {
+        if constexpr (std::is_trivially_destructible_v<T>) {
+            mSize = 0;
+        }
+        else if (mSize > 0) {
             destroyRange(data(), mSize);
             mSize = 0;
         }
@@ -463,7 +466,7 @@ public:
             }
             clear();
             if (count > 0) {
-                constructFromRange(first, count, rawDataPtr());
+                constructFromRange(first, count, data());
                 mSize = count;
             }
         }
@@ -547,7 +550,14 @@ public:
     template<typename... Args>
     Reference emplaceBack(Args&&... args)
     {
-        return emplace(mSize, std::forward<Args>(args)...);
+        const std::size_t oldSize = mSize;
+        if (oldSize < capacity()) [[likely]] {
+            T* res = std::construct_at(
+                data() + oldSize, std::forward<Args>(args)...);
+            mSize = oldSize + 1;
+            return *res;
+        }
+        return emplaceBackSlow(std::forward<Args>(args)...);
     }
 
     /**
@@ -600,7 +610,7 @@ public:
         if (oldSize < capacity()) {
             if (i == oldSize) {
                 T* res = std::construct_at(
-                    rawDataPtr() + oldSize, std::forward<Args>(args)...);
+                    data() + oldSize, std::forward<Args>(args)...);
                 mSize = oldSize + 1;
                 return *res;
             }
@@ -608,8 +618,7 @@ public:
             // oldSize).
             T  tmp(std::forward<Args>(args)...);
             T* base = data();
-            std::construct_at(
-                rawDataPtr() + oldSize, std::move(base[oldSize - 1]));
+            std::construct_at(base + oldSize, std::move(base[oldSize - 1]));
             mSize = oldSize + 1;
             std::move_backward(base + i, base + oldSize - 1, base + oldSize);
             base[i] = std::move(tmp);
@@ -873,30 +882,13 @@ private:
         }
     }
 
-    auto rawInlinePtr(this auto&& self) noexcept
-    {
-        return reinterpret_cast<SelfPtr<decltype(self)>>(
-            self.mStorage.inlineBuf);
-    }
-
-    auto inlinePtr(this auto&& self) noexcept
-    {
-        auto* p = self.rawInlinePtr();
-        return self.mSize > 0 ? std::launder(p) : p;
-    }
-
-    T* rawDataPtr() noexcept
-    {
-        return mIsHeap ? mStorage.heap.ptr : rawInlinePtr();
-    }
-
     // Precondition: mSize == 0 && mIsHeap == 0
     void initStorage(std::size_t count, auto&& initFn)
     {
         if (count == 0) {
             return;
         }
-        T* dst = rawInlinePtr();
+        T* dst = mStorage.inlineBuf;
         if (count > INLINE_CAPACITY) {
             dst = allocateHeap(count);
             std::construct_at(&mStorage.heap, HeapStorage {dst, count});
@@ -917,14 +909,40 @@ private:
 
     void destroyAndFree() noexcept
     {
-        if (mSize > 0) {
-            destroyRange(data(), mSize);
-            mSize = 0;
+        if constexpr (!std::is_trivially_destructible_v<T>) {
+            if (mSize > 0) {
+                destroyRange(data(), mSize);
+            }
         }
         if (mIsHeap) {
             deallocateHeap(mStorage.heap.ptr, mStorage.heap.cap);
             mIsHeap = 0;
         }
+        mSize = 0;
+    }
+
+    template<typename... Args>
+#if defined(__GNUC__) || defined(__clang__)
+    __attribute__((noinline))
+#elif defined(_MSC_VER)
+    __declspec(noinline)
+#endif
+    Reference emplaceBackSlow(Args&&... args)
+    {
+        const std::size_t oldSize = mSize;
+        const std::size_t newCap  = grownCapacity(capacity(), oldSize + 1);
+        allocateAndInstallHeap(newCap, oldSize + 1, [&](T* dst) {
+            // Construct new element first so args may alias *this.
+            std::construct_at(dst + oldSize, std::forward<Args>(args)...);
+            try {
+                relocateElements(data(), std::min(oldSize, newCap), dst);
+            }
+            catch (...) {
+                destroyRange(dst + oldSize, 1);
+                throw;
+            }
+        });
+        return mStorage.heap.ptr[oldSize];
     }
 
     void allocateAndInstallHeap(
@@ -973,7 +991,7 @@ private:
             });
         }
         else {
-            initTailFn(rawDataPtr() + oldSize, toAdd);
+            initTailFn(data() + oldSize, toAdd);
             mSize = count;
         }
     }
@@ -1004,21 +1022,16 @@ private:
             std::min<std::size_t>(b.mSize, INLINE_CAPACITY);
         const std::size_t extra = aSize - bSize;
 
-        T* aRaw = a.rawInlinePtr();
-        T* bRaw = b.rawInlinePtr();
+        T* aBuf = a.mStorage.inlineBuf;
+        T* bBuf = b.mStorage.inlineBuf;
 
-        if (bSize > 0) {
-            T* aLive = std::launder(aRaw);
-            T* bLive = std::launder(bRaw);
-            for (std::size_t i = 0; i < bSize; ++i) {
-                swap(aLive[i], bLive[i]);
-            }
+        for (std::size_t i = 0; i < bSize; ++i) {
+            swap(aBuf[i], bBuf[i]);
         }
 
         if (extra > 0) {
-            T* aLive = std::launder(aRaw);
-            relocateElements(aLive + bSize, extra, bRaw + bSize);
-            destroyRange(aLive + bSize, extra);
+            relocateElements(aBuf + bSize, extra, bBuf + bSize);
+            destroyRange(aBuf + bSize, extra);
         }
 
         a.mSize = bSize;
@@ -1036,19 +1049,20 @@ private:
 
         if (inlSize > 0) {
             if constexpr (std::is_nothrow_move_constructible_v<T>) {
-                relocateElements(inl.inlinePtr(), inlSize, hp.rawInlinePtr());
+                relocateElements(
+                    inl.mStorage.inlineBuf, inlSize, hp.mStorage.inlineBuf);
             }
             else {
                 try {
                     relocateElements(
-                        inl.inlinePtr(), inlSize, hp.rawInlinePtr());
+                        inl.mStorage.inlineBuf, inlSize, hp.mStorage.inlineBuf);
                 }
                 catch (...) {
                     std::construct_at(&hp.mStorage.heap, savedHeap);
                     throw;
                 }
             }
-            destroyRange(inl.inlinePtr(), inlSize);
+            destroyRange(inl.mStorage.inlineBuf, inlSize);
         }
 
         std::construct_at(&inl.mStorage.heap, savedHeap);
