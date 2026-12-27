@@ -823,9 +823,13 @@ private:
         if constexpr (std::is_trivially_copyable_v<T>) {
             std::memcpy(dst, src, count * sizeof(T));
         }
+        else if constexpr (std::is_nothrow_move_constructible_v<T>) {
+            for (std::size_t i = 0; i < count; ++i) {
+                std::construct_at(dst + i, std::move(src[i]));
+            }
+        }
         else {
-            constexpr bool USE_MOVE = std::is_nothrow_move_constructible_v<T> ||
-                                      !std::is_copy_constructible_v<T>;
+            constexpr bool USE_MOVE    = !std::is_copy_constructible_v<T>;
             std::size_t    constructed = 0;
             try {
                 for (; constructed < count; ++constructed) {
@@ -1031,12 +1035,18 @@ private:
             std::min<std::size_t>(inl.mSize, INLINE_CAPACITY);
 
         if (inlSize > 0) {
-            try {
+            if constexpr (std::is_nothrow_move_constructible_v<T>) {
                 relocateElements(inl.inlinePtr(), inlSize, hp.rawInlinePtr());
             }
-            catch (...) {
-                std::construct_at(&hp.mStorage.heap, savedHeap);
-                throw;
+            else {
+                try {
+                    relocateElements(
+                        inl.inlinePtr(), inlSize, hp.rawInlinePtr());
+                }
+                catch (...) {
+                    std::construct_at(&hp.mStorage.heap, savedHeap);
+                    throw;
+                }
             }
             destroyRange(inl.inlinePtr(), inlSize);
         }
