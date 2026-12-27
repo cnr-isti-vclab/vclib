@@ -16,6 +16,8 @@
 
 #include <vclib/base.h>
 
+#include <array>
+
 namespace vcl::mesh {
 
 /**
@@ -49,6 +51,16 @@ class EdgeContainer :
         ParentMesh,
         Index,
         Edge>;
+
+    static Index toVertexIndex(const auto& v)
+    {
+        if constexpr (requires { v.index(); }) {
+            return static_cast<Index>(v.index());
+        }
+        else {
+            return static_cast<Index>(v);
+        }
+    }
 
 public:
     using Edge           = typename Base::ElementType;
@@ -134,6 +146,11 @@ public:
      * @brief Adds a new edge into the Edge container, returning the index of
      * the added edge.
      *
+     * @note Reallocation of the edge container preserves existing edge indices
+     * and `Edge` handles, but invalidates direct references and component views
+     * (e.g., `vertexIndices()`, `vertices()`, `adjEdgeIndices()`) pointing into
+     * this container's storage.
+     *
      * @return The index of the new edge.
      */
     Index addEdge() { return Base::addElement(); }
@@ -142,6 +159,9 @@ public:
      * @brief Adds a new edge with the given vertices or vertex indices into the
      * Edge container, returning the index of the added edge.
      *
+     * Safe even if arguments reference storage owned by this same edge
+     * container.
+     *
      * @tparam Args: The types of the vertex arguments (references or indices).
      * @param[in] args: The vertices or vertex indices of the new edge.
      * @return The index of the new edge.
@@ -149,14 +169,19 @@ public:
     template<typename... Args>
     Index addEdge(const Args&... args) requires (sizeof...(Args) == 2)
     {
-        Index eid = addEdge();
-        edge(eid).setVertices(args...);
+        const std::array<Index, 2> indices = {toVertexIndex(args)...};
+        Index                      eid     = addEdge();
+        edge(eid).setVertices(indices);
         return eid;
     }
 
     /**
      * @brief Adds a new edge with the vertices or vertex indices contained in
      * the given range, returning the index of the added edge.
+     *
+     * Safe even if `rng` is a view into an existing edge of this same container
+     * (e.g., `m.addEdge(m.edge(0).vertexIndices())` or
+     * `m.addEdge(m.edge(0).vertices())`).
      *
      * @tparam Rng: An input range type containing vertices or vertex indices.
      * @param[in] rng: The range of vertices or vertex indices of the new edge.
@@ -165,8 +190,18 @@ public:
     template<std::ranges::input_range Rng>
     Index addEdge(Rng&& rng)
     {
+        std::array<Index, 2> indices;
+        if constexpr (std::ranges::sized_range<Rng>) {
+            assert(std::ranges::size(rng) == 2);
+        }
+        uint i = 0;
+        for (auto&& v : rng) {
+            assert(i < 2);
+            indices[i++] = toVertexIndex(v);
+        }
+        assert(i == 2);
         Index eid = addEdge();
-        edge(eid).setVertices(std::forward<Rng>(rng));
+        edge(eid).setVertices(indices);
         return eid;
     }
 
@@ -183,6 +218,9 @@ public:
      * @brief Adds an arbitrary number of edges with the vertices or vertex
      * indices contained in the given range of ranges, returning the index of
      * the first added edge.
+     *
+     * @warning `rng` must not reference storage owned by this same edge
+     * container unless sufficient capacity has been reserved beforehand.
      *
      * @tparam Rng: A range of ranges containing vertices or vertex indices.
      * @param[in] rng: A range of ranges containing the vertices or vertex

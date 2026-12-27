@@ -10,6 +10,11 @@
 #include <vclib/mesh/elements/%EL%_components.h>
 
 #include <vclib/base.h>
+//@if vertex_references
+#include <vclib/space/core/vector/small_vector.h>
+
+#include <array>
+//@endif
 
 namespace vcl::mesh {
 
@@ -44,6 +49,18 @@ class %EL_UC%Container :
         ParentMesh,
         Index,
         %EL_UC%>;
+//@if vertex_references
+
+    static Index toVertexIndex(const auto& v)
+    {
+        if constexpr (requires { v.index(); }) {
+            return static_cast<Index>(v.index());
+        }
+        else {
+            return static_cast<Index>(v);
+        }
+    }
+//@endif
 
 public:
     using %EL_UC%           = typename Base::ElementType;
@@ -132,6 +149,10 @@ public:
      * @brief Adds a new %EL_TXT% into the %EL_UC% container, returning the index of
      * the added %EL_TXT%.
      *
+     * @note Reallocation of the %EL_TXT% container preserves existing %EL_TXT%
+     * indices and `%EL_UC%` handles, but invalidates direct references and
+     * component views pointing into this container's storage.
+     *
      * @return The index of the new %EL_TXT%.
      */
     Index add%EL_UC%() { return Base::addElement(); }
@@ -141,6 +162,9 @@ public:
      * @brief Adds a new %EL_TXT% with the given vertices or vertex indices into the
      * %EL_UC% container, returning the index of the added %EL_TXT%.
      *
+     * Safe even if arguments reference storage owned by this same %EL_TXT%
+     * container.
+     *
      * @tparam Args: The types of the vertex arguments (references or indices).
      * @param[in] args: The vertices or vertex indices of the new %EL_TXT%.
      * @return The index of the new %EL_TXT%.
@@ -148,14 +172,20 @@ public:
     template<typename... Args>
     Index add%EL_UC%(const Args&... args)%ADD_VERTICES_REQUIRES%
     {
+        const std::array<Index, sizeof...(Args)> indices = {
+            toVertexIndex(args)...};
         Index eid = add%EL_UC%();
-        %EL_C%(eid).setVertices(args...);
+        %EL_C%(eid).setVertices(indices);
         return eid;
     }
 
     /**
      * @brief Adds a new %EL_TXT% with the vertices or vertex indices contained in
      * the given range, returning the index of the added %EL_TXT%.
+     *
+     * Safe even if `rng` is a view into an existing %EL_TXT% of this same
+     * container (e.g., `m.add%EL_UC%(m.%EL_C%(0).vertexIndices())` or
+     * `m.add%EL_UC%(m.%EL_C%(0).vertices())`).
      *
      * @tparam Rng: An input range type containing vertices or vertex indices.
      * @param[in] rng: The range of vertices or vertex indices of the new %EL_TXT%.
@@ -164,9 +194,35 @@ public:
     template<std::ranges::input_range Rng>
     Index add%EL_UC%(Rng&& rng)
     {
-        Index eid = add%EL_UC%();
-        %EL_C%(eid).setVertices(std::forward<Rng>(rng));
-        return eid;
+        if constexpr (%EL_UC%::VERTEX_COUNT > 0) {
+            std::array<Index, %EL_UC%::VERTEX_COUNT> indices;
+            if constexpr (std::ranges::sized_range<Rng>) {
+                assert(
+                    std::ranges::size(rng) ==
+                    static_cast<std::size_t>(%EL_UC%::VERTEX_COUNT));
+            }
+            uint i = 0;
+            for (auto&& v : rng) {
+                assert(i < static_cast<uint>(%EL_UC%::VERTEX_COUNT));
+                indices[i++] = toVertexIndex(v);
+            }
+            assert(i == static_cast<uint>(%EL_UC%::VERTEX_COUNT));
+            Index eid = add%EL_UC%();
+            %EL_C%(eid).setVertices(indices);
+            return eid;
+        }
+        else {
+            SmallVector<Index, 8> indices;
+            if constexpr (std::ranges::sized_range<Rng>) {
+                indices.reserve(std::ranges::size(rng));
+            }
+            for (auto&& v : rng) {
+                indices.pushBack(toVertexIndex(v));
+            }
+            Index eid = add%EL_UC%();
+            %EL_C%(eid).setVertices(indices);
+            return eid;
+        }
     }
 //@endif
 
@@ -184,6 +240,9 @@ public:
      * @brief Adds an arbitrary number of %EL_TXT_PL% with the vertices or vertex
      * indices contained in the given range of ranges, returning the index of
      * the first added %EL_TXT%.
+     *
+     * @warning `rng` must not reference storage owned by this same %EL_TXT%
+     * container unless sufficient capacity has been reserved beforehand.
      *
      * @tparam Rng: A range of ranges containing vertices or vertex indices.
      * @param[in] rng: A range of ranges containing the vertices or vertex
