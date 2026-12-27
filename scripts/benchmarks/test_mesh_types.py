@@ -14,7 +14,17 @@ import compare
 import compare_branches
 
 
-MESH_TYPES = ("trimesh", "trimeshf", "trimesh64", "trimesh64f")
+MESH_TYPES = (
+    "trimesh",
+    "trimeshf",
+    "trimesh64",
+    "trimesh64f",
+    "polymesh",
+    "polymeshf",
+    "polymesh64",
+    "polymesh64f",
+)
+POLY_MESH_TYPES = ("polymesh", "polymeshf", "polymesh64", "polymesh64f")
 DEFAULT_BINARY = (
     compare_branches.REPO_ROOT
     / compare_branches.BUILD_SUBDIR
@@ -356,6 +366,21 @@ class MeshCliTests(unittest.TestCase):
                 report = self.run_report("--grid", 4, 5, "--mesh-type", mesh_type)
                 self.assert_metadata(report, mesh_type, 20, 24)
                 self.assertTrue(report["benchmarks"])
+
+    def test_poly_types_on_quad_grid(self):
+        for mesh_type in POLY_MESH_TYPES:
+            with self.subTest(mesh_type=mesh_type):
+                report = self.run_report(
+                    "--quad-grid", 4, 5, "--mesh-type", mesh_type
+                )
+                self.assert_metadata(report, mesh_type, 20, 12)
+                self.assertTrue(report["benchmarks"])
+        result = self.invoke(
+            "--quad-grid", 4, 5, "--mesh-type", "trimesh",
+            "--filter", "mesh/copy", "--iterations", 1, "--no-warmup",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--quad-grid requires a polygonal mesh type", result.stderr)
 
     def test_default_and_config_precedence(self):
         report = self.run_report("--grid", 4, 5, "--filter", "mesh/copy")

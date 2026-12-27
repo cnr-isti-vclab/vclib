@@ -244,8 +244,15 @@ def main():
         nargs=2,
         type=int,
         metavar=("ROWS", "COLS"),
-        help="Size of the synthetic grid used when --mesh is not given "
-        "(default: 1000 1000)",
+        help="Size of the synthetic triangulated grid used when --mesh is not "
+        "given (default: 1000 1000)",
+    )
+    parser.add_argument(
+        "--quad-grid",
+        nargs=2,
+        type=int,
+        metavar=("ROWS", "COLS"),
+        help="Size of the synthetic quad grid (requires a polygonal mesh type)",
     )
     add_mesh_type_options(parser)
     parser.add_argument(
@@ -318,7 +325,9 @@ def main():
         mesh_type_a, mesh_type_b = resolve_mesh_types(args, config)
     except ValueError as e:
         parser.error(str(e))
-    config_has_dataset = "mesh" in config or "grid" in config
+    config_has_dataset = (
+        "mesh" in config or "grid" in config or "quad_grid" in config
+    )
     if args.iterations is None and "iterations" not in config:
         args.iterations = 10
 
@@ -327,6 +336,8 @@ def main():
         if not mesh.is_file():
             sys.exit(f"Mesh file not found: {mesh}")
         dataset_args = [mesh]
+    elif args.quad_grid:
+        dataset_args = ["--quad-grid", *args.quad_grid]
     elif args.grid:
         dataset_args = ["--grid", *args.grid]
     elif config_has_dataset:

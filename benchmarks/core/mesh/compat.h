@@ -96,6 +96,23 @@ void buildGridMesh(Mesh& m, vcl::uint rows, vcl::uint cols)
     vcl::meshFromMatrices(m, grid.vertices, grid.faces);
 }
 
+/**
+ * @brief Fills the given polygonal mesh with a regular quad grid.
+ */
+template<typename Mesh>
+void buildQuadGridMesh(Mesh& m, vcl::uint rows, vcl::uint cols)
+{
+    if constexpr (vcl::PolygonMeshConcept<Mesh>) {
+        auto grid = makeQuadGridMatrices(rows, cols);
+
+        vcl::meshFromMatrices(m, grid.vertices, grid.faces);
+    }
+    else {
+        throw std::runtime_error(
+            "--quad-grid requires a polygonal mesh type (e.g. polymesh).");
+    }
+}
+
 } // namespace bench
 
 #endif // BENCH_COMPAT_H

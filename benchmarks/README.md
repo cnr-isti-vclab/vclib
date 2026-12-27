@@ -23,10 +23,15 @@ out/build/vclib-core-benchmarks/benchmarks/core/mesh/vclib-core-benchmark-mesh \
 | `trimeshf` | `vcl::TriMeshf` | float | 32-bit indices |
 | `trimesh64` | `vcl::TriMesh64` | double | 64-bit indices |
 | `trimesh64f` | `vcl::TriMesh64f` | float | 64-bit indices |
+| `polymesh` | `vcl::PolyMesh` | double | 32-bit indices |
+| `polymeshf` | `vcl::PolyMeshf` | float | 32-bit indices |
+| `polymesh64` | `vcl::PolyMesh64` | double | 64-bit indices |
+| `polymesh64f` | `vcl::PolyMesh64f` | float | 64-bit indices |
 
-The same option applies when passing a mesh file instead of `--grid`.
-All four types are compiled into one executable; selection happens outside the
-measured operations. An unsupported mesh type is an error.
+The same option applies when passing a mesh file, `--grid`, or `--quad-grid`
+(for polygonal mesh types). All eight types are compiled into one executable;
+selection happens outside the measured operations. An unsupported mesh type is
+an error.
 
 The `--config` JSON file also accepts a `mesh_type` key:
 
