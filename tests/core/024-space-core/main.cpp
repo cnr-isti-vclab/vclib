@@ -12,6 +12,7 @@
 #include <catch2/generators/catch_generators_adapters.hpp>
 #include <catch2/generators/catch_generators_random.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <iterator>
 #include <memory>
@@ -236,6 +237,11 @@ TEST_CASE("Vector and PointerVector std::size_t interface")
         REQUIRE(v.size() == std::size_t(2));
         REQUIRE(v[0] == 1);
         REQUIRE(v[1] == 2);
+
+        // the range can be a view of the same vector
+        v.set(std::vector {1, 2, 3, 4, 5});
+        v.set(v | std::views::reverse);
+        REQUIRE(std::ranges::equal(v, std::vector {5, 4, 3, 2, 1}));
     }
 
     SECTION("Dynamic Vector with SmallVector storage")
@@ -321,6 +327,13 @@ TEST_CASE("Vector and PointerVector std::size_t interface")
         REQUIRE(v.indexOf(42) == vcl::NULL_INDEX<std::size_t>);
         REQUIRE_THROWS_AS(
             (vcl::Vector<int, 3>(std::size_t(2), 0)), vcl::WrongSizeException);
+
+        v.set(v | std::views::reverse);
+        REQUIRE(std::ranges::equal(v, std::vector {6, 5, 4}));
+
+        // the elements after the end of the range do not change
+        v.set(std::vector {1});
+        REQUIRE(std::ranges::equal(v, std::vector {1, 5, 4}));
     }
 
     SECTION("PointerVector")

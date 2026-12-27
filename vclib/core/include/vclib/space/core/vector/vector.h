@@ -364,7 +364,9 @@ public:
      * first N elements from the range `r` (or all of them, if they are less
      * than N) are copied into the Vector using `std::copy_n()`. If the size of
      * the Vector is negative or not known at compile-time, the elements of the
-     * Vector are assigned from the range `r`.
+     * Vector are replaced by the ones of the range `r`.
+     *
+     * The range `r` can be a view of this Vector.
      *
      * @tparam Rng: The type of the range, it must satisfy the Range concept and
      * the value type of the range must be convertible to T.
@@ -374,15 +376,18 @@ public:
     template<Range Rng>
     void set(Rng&& r) requires InputRange<Rng, T>
     {
+        // r can be a view of mContainer: do not write there while reading r
         if constexpr (N >= 0) {
+            Container   c {};
             std::size_t n = std::min(
                 static_cast<std::size_t>(N),
                 static_cast<std::size_t>(
                     std::distance(std::ranges::begin(r), std::ranges::end(r))));
-            std::copy_n(std::ranges::begin(r), n, mContainer.begin());
+            auto last = std::copy_n(std::ranges::begin(r), n, c.begin());
+            std::move(c.begin(), last, mContainer.begin());
         }
         else {
-            mContainer.assign(std::ranges::begin(r), std::ranges::end(r));
+            mContainer = Container(std::ranges::begin(r), std::ranges::end(r));
         }
     }
 
