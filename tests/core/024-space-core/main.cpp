@@ -238,6 +238,76 @@ TEST_CASE("Vector and PointerVector std::size_t interface")
         REQUIRE(v[1] == 2);
     }
 
+    SECTION("Dynamic Vector with SmallVector storage")
+    {
+        vcl::Vector<int, -1, 4> v {10, 20, 30};
+
+        static_assert(std::same_as<decltype(v.size()), std::size_t>);
+        static_assert(std::same_as<decltype(v.indexOf(20)), std::size_t>);
+
+        REQUIRE(v.size() == std::size_t(3));
+        REQUIRE(v[0] == 10);
+        REQUIRE(v(2) == 30);
+        REQUIRE(v.at(1) == 20);
+        REQUIRE(v.atMod(-1) == 30);
+        REQUIRE(v.contains(20));
+        REQUIRE(!v.contains(99));
+        REQUIRE(v.indexOf(20) == std::size_t(1));
+        REQUIRE(v.indexOf(99) == vcl::NULL_INDEX<std::size_t>);
+
+        // Grow past inline capacity (4 -> 7)
+        v.pushBack();
+        v.pushBack(40);
+        int fifty = 50;
+        v.pushBack(fifty);
+        v.insert(0, 5);
+        REQUIRE(v.size() == std::size_t(7));
+        REQUIRE(v[0] == 5);
+        REQUIRE(v[4] == 0);
+        REQUIRE(v[5] == 40);
+        REQUIRE(v[6] == 50);
+
+        v.insert(2);
+        v.emplace(3, 15);
+        REQUIRE(v[2] == 0);
+        REQUIRE(v[3] == 15);
+
+        v.erase(2);
+        REQUIRE(v[2] == 15);
+
+        v.resize(10, 7);
+        REQUIRE(v.size() == std::size_t(10));
+        REQUIRE(v[9] == 7);
+
+        // Swap & serialization round-trip (both inline and heap)
+        vcl::Vector<int, -1, 4> other {1, 2};
+        v.swap(other);
+        REQUIRE(v.size() == std::size_t(2));
+        REQUIRE(other.size() == std::size_t(10));
+
+        std::stringstream ss;
+        vcl::serialize(ss, v, other);
+        vcl::Vector<int, -1, 4> vOut;
+        vcl::Vector<int, -1, 4> otherOut;
+        vcl::deserialize(ss, vOut, otherOut);
+
+        REQUIRE(vOut.size() == v.size());
+        REQUIRE(std::equal(vOut.begin(), vOut.end(), v.begin()));
+        REQUIRE(otherOut.size() == other.size());
+        REQUIRE(std::equal(otherOut.begin(), otherOut.end(), other.begin()));
+
+        // set(range), fill, clear
+        std::vector<int> src = {3, 6, 9};
+        other.set(src);
+        REQUIRE(other.size() == std::size_t(3));
+        REQUIRE(other[2] == 9);
+        other.fill(42);
+        REQUIRE(other[0] == 42);
+        REQUIRE(other[2] == 42);
+        other.clear();
+        REQUIRE(other.empty());
+    }
+
     SECTION("Static Vector")
     {
         vcl::Vector<int, 3> v {4, 5, 6};

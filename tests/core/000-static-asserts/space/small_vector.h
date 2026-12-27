@@ -158,6 +158,32 @@ inline void smallVectorStaticAsserts()
                 std::max<std::size_t>(8, alignof(TexCoordd)) +
                     4 * sizeof(TexCoordd),
         "SmallVector<TexCoordd, 4> must pack header + 4 inline TexCoordd");
+
+    // vcl::Vector<T, N, SMALL_SIZE> storage selection & traits
+    using DynVecDefault = Vector<uint32_t, -1>;
+    using DynVecSmall4  = Vector<uint32_t, -1, 4>;
+    using DynVecSmall8  = Vector<uint32_t, -1, 8>;
+    using StaticVec3    = Vector<uint32_t, 3, 4>;
+
+    static_assert(
+        sizeof(DynVecDefault) == sizeof(std::vector<uint32_t>),
+        "Vector<T, -1> with default SMALL_SIZE=0 must use std::vector");
+    static_assert(
+        sizeof(DynVecSmall4) == sizeof(SmallVector<uint32_t, 4>),
+        "Vector<T, -1, 4> must wrap SmallVector<T, 4>");
+    static_assert(
+        sizeof(DynVecSmall8) == sizeof(SmallVector<uint32_t, 8>),
+        "Vector<T, -1, 8> must wrap SmallVector<T, 8>");
+    static_assert(
+        sizeof(StaticVec3) == sizeof(std::array<uint32_t, 3>),
+        "Vector<T, N, K> with N >= 0 must still use std::array<T, N>");
+    static_assert(
+        std::is_nothrow_move_constructible_v<DynVecSmall4> &&
+            std::is_nothrow_move_assignable_v<DynVecSmall4> &&
+            std::is_nothrow_swappable_v<DynVecSmall4>,
+        "Vector<uint32_t, -1, 4> must be nothrow movable and swappable");
+    static_assert(
+        Serializable<DynVecSmall4>, "Vector<uint32_t, -1, 4> is serializable");
 }
 
 #endif // SMALL_VECTOR_H
