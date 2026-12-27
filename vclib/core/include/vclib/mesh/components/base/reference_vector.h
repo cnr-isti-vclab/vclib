@@ -12,10 +12,10 @@
 
 namespace vcl {
 
-template<std::unsigned_integral Index, int N>
-class ReferenceVector : public vcl::Vector<Index, N>
+template<std::unsigned_integral Index, int N, std::size_t SMALL_SIZE = 0>
+class ReferenceVector : public vcl::Vector<Index, N, SMALL_SIZE>
 {
-    using Base = vcl::Vector<Index, N>;
+    using Base = vcl::Vector<Index, N, SMALL_SIZE>;
 
 public:
     using Base::Base;

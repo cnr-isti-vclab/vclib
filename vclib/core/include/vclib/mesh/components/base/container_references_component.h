@@ -70,6 +70,14 @@ namespace vcl::comp {
  * @tparam TTVC: True if the component container size is tied to the vertex
  * count.
  */
+namespace detail {
+
+template<CompId COMP_ID, int N, bool TTVC>
+inline constexpr std::size_t DEFAULT_REF_SMALL_SIZE =
+    (N >= 0) ? 0 : ((TTVC || COMP_ID == CompId::VERTEX_REFERENCES) ? 4 : 8);
+
+} // namespace detail
+
 template<
     CompId                 COMP_ID,
     std::unsigned_integral Index,
@@ -84,7 +92,10 @@ class ContainerReferencesComponent :
             N,
             TTVC,
             OPT,
-            ReferenceVector<Index, N>>
+            ReferenceVector<
+                Index,
+                N,
+                detail::DEFAULT_REF_SMALL_SIZE<COMP_ID, N, TTVC>>>
 {
     using Base = ContainerComponent<
         COMP_ID,
@@ -92,7 +103,10 @@ class ContainerReferencesComponent :
         N,
         TTVC,
         OPT,
-        ReferenceVector<Index, N>>;
+        ReferenceVector<
+            Index,
+            N,
+            detail::DEFAULT_REF_SMALL_SIZE<COMP_ID, N, TTVC>>>;
 
 public:
     using IndexType = Index;

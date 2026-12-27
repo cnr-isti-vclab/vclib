@@ -29,8 +29,8 @@ namespace vcl::comp {
 template<int N = -1>
 struct PolygonBitFlagsData
 {
-    BitSet<uint>                  flags;
-    vcl::Vector<BitSet<uchar>, N> edgeFlags;
+    BitSet<uint>                                   flags;
+    vcl::Vector<BitSet<uchar>, N, (N < 0 ? 4 : 0)> edgeFlags;
 
     PolygonBitFlagsData() = default;
 
