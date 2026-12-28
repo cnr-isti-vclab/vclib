@@ -22,9 +22,6 @@ namespace vcl::imgui {
 /**
  * @brief ImGui toolbar panel containing common viewer toggles (Axis,
  * Trackball, Not Editing) and registered EditorFrameImgui controls.
- *
- * Lays out its controls in a row when the available content region is at
- * least as wide as it is tall, and in a column otherwise.
  */
 class ToolbarPanel
 {
@@ -60,15 +57,12 @@ public:
      * event toggles (e.g. a `RenderApp` with `ViewerDrawer`).
      * @param[in,out] viewer: Target viewer whose visibility/editor flags are
      * toggled.
+     * @param[in] horizontal: true to lay out the controls in a row, false in a
+     * column.
      */
     template<typename ViewerAppT>
-    void draw(ViewerAppT& viewer)
+    void draw(ViewerAppT& viewer, bool horizontal = true)
     {
-        // Lay out in a row when the region is wide, in a column when it is
-        // tall.
-        const ImVec2 avail      = ImGui::GetContentRegionAvail();
-        const bool   horizontal = (avail.x >= avail.y);
-
         auto nextItem = [&](float spacing = 4.0f) {
             if (horizontal) {
                 ImGui::SameLine(0.0f, spacing);
