@@ -12,6 +12,7 @@
 
 #include <vclib/render/drawable/abstract_drawable_mesh.h>
 #include <vclib/render/drawable/drawable_object_vector.h>
+#include <vclib/render/settings/render_settings_io.h>
 
 #include <imgui/imgui.h>
 
@@ -90,26 +91,13 @@ public:
 
         const bool changed = draw(*drawable);
 
-        // Propagate settings to every other mesh using updateIfCapable() so
-        // modes unsupported by a target mesh (e.g. missing colors/UVs) are
-        // safely skipped.
-        if ((changed || (applyToggled && mApplyToAll)) && mApplyToAll) {
-            const auto& targetSettings = drawable->renderSettings();
-            for (uint i = 0; i < drawList.size(); ++i) {
-                if (i == meshIndex)
-                    continue;
-                auto other =
-                    std::dynamic_pointer_cast<vcl::AbstractDrawableMesh>(
-                        drawList.at(i));
-                if (other) {
-                    vcl::MeshRenderSettings rs = other->renderSettings();
-                    rs.updateIfCapable(targetSettings);
-                    other->setRenderSettings(rs);
-                }
-            }
-        }
+        // the settings are applied to all the meshes also when the option is
+        // turned on
+        const bool applied = mApplyToAll && (changed || applyToggled);
+        if (applied)
+            vcl::applyMeshRenderSettings(drawList, drawable->renderSettings());
 
-        if (changed || (applyToggled && mApplyToAll)) {
+        if (changed || applied) {
             if (mOnSettingsUpdated)
                 mOnSettingsUpdated();
             return true;
