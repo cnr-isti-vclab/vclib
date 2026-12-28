@@ -52,11 +52,9 @@ public:
             Base(width, height)
     {
         mMeshListPanel.setOnVisibilityChangedCallback([this]() {
-            Base::refreshEditors();
             Base::requestUpdate();
         });
         mMeshListPanel.setOnSelectionChangedCallback([this](uint) {
-            Base::refreshEditors();
             Base::requestUpdate();
         });
         mMeshRenderSettingsPanel.setOnSettingsUpdatedCallback([this]() {
