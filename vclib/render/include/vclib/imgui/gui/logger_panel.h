@@ -52,8 +52,6 @@ class LoggerPanel : public vcl::Logger
     std::function<void()> mOnUpdated;
 
 public:
-    using Logger::startTimer;
-
     LoggerPanel()
     {
         disablePrintPercentage();
@@ -70,7 +68,8 @@ public:
     LoggerPanel& operator=(const LoggerPanel&) = delete;
 
     /**
-     * @brief Enables or disables `DEBUG_LOG` messages in the panel.
+     * @brief Enables or disables `DEBUG_LOG` messages in the panel: the ones
+     * logged while disabled are dropped, the ones already shown stay.
      */
     void enableDebugLogging(bool enable)
     {
@@ -169,9 +168,6 @@ public:
             std::lock_guard<std::mutex> lock(mMutex);
 
             for (const auto& entry : mEntries) {
-                if (entry.level == LogLevel::DEBUG_LOG && !debugEnabled)
-                    continue;
-
                 const bool colored = pushLevelColor(entry.level);
                 ImGui::TextUnformatted(
                     entry.text.data(), entry.text.data() + entry.text.size());
