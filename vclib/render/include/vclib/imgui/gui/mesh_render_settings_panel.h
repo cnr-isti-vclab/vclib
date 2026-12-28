@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
-#include <functional>
 #include <iterator>
 #include <memory>
 #include <numeric>
@@ -38,19 +37,10 @@ namespace vcl::imgui {
  */
 class MeshRenderSettingsPanel
 {
-    bool                  mApplyToAll = false;
-    std::function<void()> mOnSettingsUpdated;
+    bool mApplyToAll = false;
 
 public:
     MeshRenderSettingsPanel() = default;
-
-    /**
-     * @brief Sets a callback invoked whenever render settings are modified.
-     */
-    void setOnSettingsUpdatedCallback(std::function<void()> callback)
-    {
-        mOnSettingsUpdated = std::move(callback);
-    }
 
     /// Returns true if edits are propagated to all meshes in the list.
     bool applyToAll() const { return mApplyToAll; }
@@ -62,7 +52,8 @@ public:
      * @brief Draws the render settings of the selected mesh of the given
      * DrawableObjectVector.
      *
-     * @param[in] drawList: the drawable objects whose selected mesh is edited.
+     * @param[in,out] drawList: the drawable objects whose selected mesh is
+     * edited.
      * @return true if any mesh render setting was modified.
      */
     bool draw(vcl::DrawableObjectVector& drawList)
@@ -97,12 +88,7 @@ public:
         if (applied)
             vcl::applyMeshRenderSettings(drawList, drawable->renderSettings());
 
-        if (changed || applied) {
-            if (mOnSettingsUpdated)
-                mOnSettingsUpdated();
-            return true;
-        }
-        return false;
+        return changed || applied;
     }
 
     /**

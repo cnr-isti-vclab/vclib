@@ -54,15 +54,6 @@ public:
     MeshViewerDrawerImgui(uint width = 1024, uint height = 768) :
             Base(width, height)
     {
-        mMeshListPanel.setOnVisibilityChangedCallback([this]() {
-            Base::requestUpdate();
-        });
-        mMeshListPanel.setOnSelectionChangedCallback([this](uint) {
-            Base::requestUpdate();
-        });
-        mMeshRenderSettingsPanel.setOnSettingsUpdatedCallback([this]() {
-            Base::requestUpdate();
-        });
     }
 
     void addEditorFrame(std::shared_ptr<EditorFrameImgui> frame)
@@ -143,12 +134,14 @@ public:
                     ImVec2(ImGui::GetContentRegionAvail().x, 260),
                     ImGuiChildFlags_None,
                     ImGuiWindowFlags_HorizontalScrollbar)) {
-                mMeshListPanel.draw(Base::drawableObjectVector());
+                if (mMeshListPanel.draw(Base::drawableObjectVector()))
+                    Base::requestUpdate();
             }
             ImGui::EndChild();
 
             ImGui::Separator();
-            mMeshRenderSettingsPanel.draw(Base::drawableObjectVector());
+            if (mMeshRenderSettingsPanel.draw(Base::drawableObjectVector()))
+                Base::requestUpdate();
         }
         ImGui::End();
 

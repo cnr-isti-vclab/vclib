@@ -14,9 +14,6 @@
 
 #include <imgui/imgui.h>
 
-#include <functional>
-#include <memory>
-
 namespace vcl::imgui {
 
 /**
@@ -30,42 +27,24 @@ namespace vcl::imgui {
  */
 class DrawableObjectVectorPanel
 {
-    std::function<void()>     mOnVisibilityChanged;
-    std::function<void(uint)> mOnSelectionChanged;
-
 public:
     DrawableObjectVectorPanel() = default;
 
     /**
-     * @brief Sets a callback invoked whenever an object's visibility checkbox
-     * is toggled.
-     */
-    void setOnVisibilityChangedCallback(std::function<void()> callback)
-    {
-        mOnVisibilityChanged = std::move(callback);
-    }
-
-    /**
-     * @brief Sets a callback invoked when the user selects an object row.
-     *
-     * The callback receives the newly selected object's index.
-     */
-    void setOnSelectionChangedCallback(std::function<void(uint)> callback)
-    {
-        mOnSelectionChanged = std::move(callback);
-    }
-
-    /**
      * @brief Draws the object list inside the current ImGui window.
      *
-     * @param[in] drawList: the drawable objects to display and edit.
+     * @param[in,out] drawList: the drawable objects to display and edit.
+     * @return true if the user changed the visibility of an object or selected
+     * one.
      */
-    void draw(vcl::DrawableObjectVector& drawList)
+    bool draw(vcl::DrawableObjectVector& drawList)
     {
         if (drawList.empty()) {
             ImGui::TextDisabled("No objects loaded");
-            return;
+            return false;
         }
+
+        bool changed = false;
 
         const uint selectedId = drawList.selectedObjectId();
 
@@ -88,8 +67,7 @@ public:
                         "##Visible",
                         [&] { return drawable.isVisible(); },
                         [&](bool vis) { drawable.setVisibility(vis); })) {
-                    if (mOnVisibilityChanged)
-                        mOnVisibilityChanged();
+                    changed = true;
                 }
 
                 ImGui::TableSetColumnIndex(1);
@@ -99,8 +77,7 @@ public:
                         isSelected,
                         ImGuiSelectableFlags_SpanAllColumns)) {
                     drawList.setSelectedObjectId(i);
-                    if (mOnSelectionChanged)
-                        mOnSelectionChanged(i);
+                    changed = true;
                 }
 
                 if (!drawable.info().empty() &&
@@ -115,6 +92,7 @@ public:
 
             ImGui::EndTable();
         }
+        return changed;
     }
 };
 
