@@ -67,6 +67,8 @@ public:
     // The window and its context are ready when the constructor returns.
     static constexpr bool DEFER_RENDER_INIT = false;
 
+    static constexpr bool OWNS_FRAME = true;
+
     WindowManager(ParentType* parent = nullptr) :
             WindowManager("", 1024, 768, parent)
     {

@@ -125,9 +125,11 @@ class RenderApp :
     std::optional<Point2<uint>> mPendingDrawersSize;
 
     // hide CanvasType member functions
+    using CanvasType::colorTexture;
     using CanvasType::onClose;
     using CanvasType::onInit;
     using CanvasType::onPaint;
+    using CanvasType::onPostFrame;
     using CanvasType::onReadDepth;
     using CanvasType::onResize;
     using CanvasType::onScreenshot;
@@ -360,6 +362,14 @@ private:
             CanvasType::onPaint();
     }
 
+    void wmPostFrame(uint frame)
+    {
+        if (mRenderState == RenderState::INITIALIZED)
+            CanvasType::onPostFrame(frame);
+    }
+
+    auto wmCanvasColorTexture() const { return CanvasType::colorTexture(); }
+
     void wmSurfaceHidden()
     {
         if (mRenderState == RenderState::INITIALIZED)
@@ -538,6 +548,18 @@ private:
         (..., static_cast<Drawers<RenderApp>*>(this)->onPostDraw());
     }
 
+    void cnvPostFrame(uint frame)
+    {
+        // Forward onPostFrame only to drawers that implement it (not required
+        // by DrawerConcept).
+        auto call = [frame]<typename D>(D* d) {
+            if constexpr (requires { d->onPostFrame(frame); }) {
+                d->onPostFrame(frame);
+            }
+        };
+        (call(static_cast<Drawers<RenderApp>*>(this)), ...);
+    }
+
     void cnvResizeDrawers(uint width, uint height)
     {
         // call the onResize member function of each Drawer object.
@@ -664,6 +686,32 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * ignored before the initialization and after the close.
      */
     static void paint(RenderApp* r) { r->wmPaint(); }
+
+    /**
+     * @brief An embedded WindowManagerType (`OWNS_FRAME == false`) calls this
+     * member function after the host has submitted its backend frame, so that
+     * the canvas can advance pending GPU readbacks.
+     *
+     * @param[in] r: Pointer to the RenderApp instance.
+     * @param[in] frame: Frame number submitted by the host backend.
+     */
+    static void postFrame(RenderApp* r, uint frame)
+    {
+        r->wmPostFrame(frame);
+    }
+
+    /**
+     * @brief Returns the color attachment texture of the canvas when it
+     * renders to an offscreen framebuffer.
+     *
+     * @param[in] r: Pointer to the RenderApp instance.
+     * @return Backend-specific texture handle (`bgfx::TextureHandle` for bgfx,
+     * `uint` OpenGL texture ID for OpenGL2).
+     */
+    static auto canvasColorTexture(const RenderApp* r)
+    {
+        return r->wmCanvasColorTexture();
+    }
 
     // Suspend and recreate a canvas swap chain when its native surface changes
     // (ignored before the initialization and after the close).
@@ -878,11 +926,24 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::CNV
     static void drawId(RenderApp* r) { r->cnvDrawId(); }
 
     /**
-     * @brief The CanvasType has finished drawing and has submitted the new
-     * frame, and asks the RenderApp to call the `onPostDraw()` function for
-     * every Drawer object.
+     * @brief The CanvasType has finished drawing, and asks the RenderApp to
+     * call the `onPostDraw()` function for every Drawer object before
+     * submitting the frame.
      */
     static void postDraw(RenderApp* r) { r->cnvPostDraw(); }
+
+    /**
+     * @brief The CanvasType has submitted the frame to the backend, and asks
+     * the RenderApp to call `onPostFrame(frame)` on any Drawer object that
+     * implements it.
+     *
+     * @param[in] r: Pointer to the RenderApp instance.
+     * @param[in] frame: Frame number submitted to the backend.
+     */
+    static void postFrame(RenderApp* r, uint frame)
+    {
+        r->cnvPostFrame(frame);
+    }
 
     /**
      * @brief The CanvasType has been resized, and asks the RenderApp to call

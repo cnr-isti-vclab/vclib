@@ -89,6 +89,21 @@ public:
 
     bgfx::FrameBufferHandle frameBuffer() const { return mFbh; }
 
+    /**
+     * @brief Returns the color attachment texture of the canvas framebuffer.
+     *
+     * When the canvas renders into an offscreen framebuffer (e.g. embedded
+     * inside an ImGui viewport), returns attachment 0. Returns an invalid
+     * handle when drawing to the default backbuffer.
+     *
+     * @return The color attachment texture handle, or `BGFX_INVALID_HANDLE`.
+     */
+    bgfx::TextureHandle colorTexture() const
+    {
+        return bgfx::isValid(mFbh) ? bgfx::getTexture(mFbh, 0) :
+                                     bgfx::TextureHandle(BGFX_INVALID_HANDLE);
+    }
+
     void setDefaultClearColor(const Color& color)
     {
         mDefaultClearColor = color;
@@ -115,9 +130,13 @@ public:
     /**
      * @brief Request a screenshot of the canvas in memory.
      *
-     * The screenshot will be populated asynchronously.
+     * The screenshot will be populated asynchronously, after one or more
+     * frames: @p image is not yet written when this function returns.
      *
-     * @param[in] image: The image where the screenshot will be saved.
+     * @param[out] image: The image where the screenshot will be saved. The
+     * canvas keeps a reference to it, therefore it must stay alive until it has
+     * been written or the canvas has been closed (e.g. do not pass a local
+     * variable of a function that returns before the next paint).
      * @param[in] multiplier: The multiplier applied to the canvas image.
      * @return true if the screenshot is requested, false otherwise.
      */
@@ -187,8 +206,14 @@ public:
      */
     void onResize(uint width, uint height)
     {
+        // Skip redundant offscreen FB recreation when size is unchanged.
+        if (!mSurfaceSuspended && !mWinId && bgfx::isValid(mFbh) &&
+            mSize.x() == width && mSize.y() == height) {
+            return;
+        }
+
         mSize = {width, height};
-        if (mSurfaceSuspended)
+        if (mSurfaceSuspended || width == 0 || height == 0)
             return;
 
         auto& ctx = Context::instance();
@@ -226,7 +251,7 @@ public:
      */
     void onPaint()
     {
-        if (mSurfaceSuspended)
+        if (mSurfaceSuspended || mSize.x() == 0 || mSize.y() == 0)
             return;
 
         const bool newReadRequested =
@@ -249,15 +274,43 @@ public:
         DerivedRenderApp::CNV::draw(derived());
         DerivedRenderApp::CNV::postDraw(derived());
 
-        mCurrFrame = bgfx::frame();
+        if constexpr (DerivedRenderApp::OWNS_FRAME) {
+            // Standalone surface: submit the bgfx frame, then notify drawers
+            // (e.g. ImGuiDockDrawer) and advance this canvas's readbacks.
+            mCurrFrame = bgfx::frame();
+            DerivedRenderApp::CNV::postFrame(derived(), mCurrFrame);
 
-        if (solicit) {
-            // solicit new frame
-            derived()->update();
+            if (solicit) {
+                // solicit new frame
+                derived()->update();
+            }
+
+            onPostFrame(mCurrFrame);
         }
+        else {
+            // Embedded surface: the host submits bgfx::frame() and will call
+            // onPostFrame() once the frame number is known.
+            if (solicit) {
+                // solicit new frame
+                derived()->update();
+            }
+        }
+    }
 
-        if (mReadRequest != std::nullopt) {
-            // read depth data if available
+    /**
+     * @brief Advances pending GPU readbacks after a backend frame has been
+     * submitted.
+     *
+     * Called directly from `onPaint()` when `OWNS_FRAME == true`, or forwarded
+     * by the host via `RenderApp::WM::postFrame()` for embedded surfaces.
+     *
+     * @param[in] frame: The frame number returned by `bgfx::frame()`.
+     */
+    void onPostFrame(uint frame)
+    {
+        mCurrFrame = frame;
+        if (mReadRequest != std::nullopt && mReadRequest->isSubmitted()) {
+            // read depth/id/color data if available
             const bool done = mReadRequest->performRead(mCurrFrame);
             if (done)
                 mReadRequest = std::nullopt;

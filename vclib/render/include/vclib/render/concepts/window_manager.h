@@ -101,6 +101,13 @@ namespace vcl {
  * its first paint. It may call it again when it gives the window a new context
  * (e.g. Qt): only the first call initializes, and the canvas and drawers set
  * the state of the new context at each paint.
+ * - `OWNS_FRAME`: a `static constexpr bool`. When `true`, the window manager
+ * drives a standalone top-level surface, so the canvas submits the backend
+ * frame at the end of `onPaint()` (e.g. `bgfx::frame()`). When `false`, the
+ * surface is embedded inside a host `RenderApp` (e.g. an ImGui dockable
+ * widget): the canvas renders into an offscreen target without advancing the
+ * backend frame, and the host notifies frame completion via
+ * `RenderApp::WM::postFrame()`.
  *
  * @par Member functions
  *
@@ -144,6 +151,7 @@ concept WindowManagerConcept = requires (
 
     { RemoveRef<T>::WINDOW_MANAGER_ID } -> std::same_as<const uint&>;
     { RemoveRef<T>::DEFER_RENDER_INIT } -> std::same_as<const bool&>;
+    { RemoveRef<T>::OWNS_FRAME } -> std::same_as<const bool&>;
 
     RemoveRef<T>();
     RemoveRef<T>(pPtr);

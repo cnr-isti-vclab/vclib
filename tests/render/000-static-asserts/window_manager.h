@@ -17,6 +17,9 @@
 #ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/window_manager.h>
 #endif
+#ifdef VCLIB_WITH_IMGUI
+#include <vclib/imgui/widget_manager.h>
+#endif
 
 void windowManagerStaticAsserts()
 {
@@ -60,6 +63,27 @@ void windowManagerStaticAsserts()
     static_assert(
         WindowManagerConcept<glfw::WindowManager<RenderAppG>&&>,
         "glfw::WindowManager&& does not satisfy the WindowManagerConcept");
+#endif
+
+#ifdef VCLIB_WITH_IMGUI
+    using RenderAppI = RenderApp<imgui::WidgetManager, Canvas>;
+
+    static_assert(
+        WindowManagerConcept<imgui::WidgetManager<RenderAppI>>,
+        "imgui::WidgetManager does not satisfy the WindowManagerConcept");
+    static_assert(
+        WindowManagerConcept<const imgui::WidgetManager<RenderAppI>>,
+        "const imgui::WidgetManager does not satisfy the WindowManagerConcept");
+    static_assert(
+        WindowManagerConcept<imgui::WidgetManager<RenderAppI>&>,
+        "imgui::WidgetManager& does not satisfy the WindowManagerConcept");
+    static_assert(
+        WindowManagerConcept<const imgui::WidgetManager<RenderAppI>&>,
+        "const imgui::WidgetManager& does not satisfy the "
+        "WindowManagerConcept");
+    static_assert(
+        WindowManagerConcept<imgui::WidgetManager<RenderAppI>&&>,
+        "imgui::WidgetManager&& does not satisfy the WindowManagerConcept");
 #endif
 }
 

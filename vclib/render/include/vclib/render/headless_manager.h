@@ -53,6 +53,8 @@ public:
 
     static constexpr bool DEFER_RENDER_INIT = false;
 
+    static constexpr bool OWNS_FRAME = true;
+
     /**
      * @brief Constructs a HeadlessManager with default dimensions.
      * @param[in] parent Optional parent object (not managed in headless).

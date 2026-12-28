@@ -24,6 +24,7 @@ struct WindowManagerId
         QT_WIDGET,
         QT_WINDOW,
         HEADLESS,
+        IMGUI_WIDGET,
         // Additional window managers here
 
         WINDOW_MANAGER_COUNT

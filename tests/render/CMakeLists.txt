@@ -40,6 +40,10 @@ if(TARGET vclib-3rd-qt)
     endif()
 endif()
 
+if(TARGET vclib-3rd-glfw AND TARGET vclib-3rd-imgui)
+    add_subdirectory(018-glfw-imgui-dock-drawer)
+endif()
+
 if(VCLIB_RENDER_BACKEND STREQUAL "opengl2")
     if(TARGET vclib-3rd-glfw AND TARGET vclib-3rd-imgui)
         add_subdirectory(015-glfw-opengl2-sharing)

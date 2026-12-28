@@ -5,341 +5,193 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#ifndef VCL_IMGUI_MESH_VIEWER_IMGUI_DRAWER_H
-#define VCL_IMGUI_MESH_VIEWER_IMGUI_DRAWER_H
+#ifndef VCL_IMGUI_GUI_MESH_RENDER_SETTINGS_PANEL_H
+#define VCL_IMGUI_GUI_MESH_RENDER_SETTINGS_PANEL_H
 
-#include "icons_codicons.h"
-#include "imgui_helpers.h"
+#include "../imgui_helpers.h"
 
-#include <vclib/imgui/gui/editor_frame.h>
-#include <vclib/imgui/gui/toolbar_frames/bounding_box_editor_frame.h>
-#include <vclib/imgui/gui/toolbar_frames/info_editor_frame.h>
-#include <vclib/imgui/gui/toolbar_frames/selection_editor_frame.h>
-#include <vclib/imgui/gui/toolbar_frames/show_normals_editor_frame.h>
-#include <vclib/render/concepts/viewer.h>
-#include <vclib/render/drawable/drawable_mesh.h>
-#include <vclib/render/drawers/viewer_drawer.h>
-#include <vclib/render/editors.h>
-#include <vclib/render/settings/render_mode.h>
-#include <vclib/render/settings/viewer_settings.h>
+#include <vclib/render/drawable/abstract_drawable_mesh.h>
+#include <vclib/render/drawable/drawable_object_vector.h>
 
 #include <imgui/imgui.h>
 
 #include <algorithm>
-#include <cstring>
+#include <array>
+#include <cassert>
+#include <functional>
 #include <iterator>
+#include <memory>
+#include <numeric>
 
 namespace vcl::imgui {
 
-template<typename DerivedRenderApp>
-class MeshViewerDrawerImgui : public vcl::ViewerDrawer<DerivedRenderApp>
+/**
+ * @brief Dockable ImGui panel for editing MeshRenderSettings (Points, Surface,
+ * Wireframe, Edges) of the currently selected mesh or all meshes in a
+ * DrawableObjectVector.
+ *
+ * This is the ImGui counterpart of vcl::qt::MeshRenderSettingsFrame.
+ */
+class MeshRenderSettingsPanel
 {
-    using Base = vcl::ViewerDrawer<DerivedRenderApp>;
-
-    bool mShowViewerSettings       = false;
-    char mPanoramaPathBuffer[1024] = "";
-
-    std::vector<std::shared_ptr<EditorFrameImgui>> mEditorFrames;
+    std::shared_ptr<vcl::DrawableObjectVector> mDrawList;
+    bool                                       mApplyToAll = false;
+    std::function<void()>                      mOnSettingsUpdated;
 
 public:
-    MeshViewerDrawerImgui(uint width = 1024, uint height = 768) :
-            Base(width, height)
+    MeshRenderSettingsPanel() = default;
+
+    /**
+     * @brief Constructs a panel bound to the given `DrawableObjectVector`.
+     * @param[in] drawList: Shared drawable object list whose selected mesh is
+     * edited.
+     */
+    explicit MeshRenderSettingsPanel(
+        std::shared_ptr<vcl::DrawableObjectVector> drawList) :
+            mDrawList(std::move(drawList))
     {
     }
 
-    void addEditorFrame(std::shared_ptr<EditorFrameImgui> frame)
+    /**
+     * @brief Binds the panel to a `DrawableObjectVector`.
+     */
+    void setDrawableObjectVector(
+        std::shared_ptr<vcl::DrawableObjectVector> drawList)
     {
-        mEditorFrames.push_back(frame);
+        mDrawList = std::move(drawList);
     }
 
-    virtual void onDraw(vcl::uint viewId) override
+    /**
+     * @brief Sets a callback invoked whenever render settings are modified.
+     */
+    void setOnSettingsUpdatedCallback(std::function<void()> callback)
     {
-        // draw parent
-        Base::onDraw(viewId);
+        mOnSettingsUpdated = std::move(callback);
+    }
 
-        if constexpr (ViewerConcept<Base>) {
-            ViewerSettings viewerSettings = Base::viewerSettings();
+    /// Returns true if edits are propagated to all meshes in the bound list.
+    bool applyToAll() const { return mApplyToAll; }
 
-            // Main Menu Bar
-            if (ImGui::BeginMainMenuBar()) {
-                if (ImGui::BeginMenu("Render")) {
-                    if (ImGui::BeginMenu("Render Mode")) {
-                        bool classicChecked =
-                            (viewerSettings.renderMode == RenderMode::CLASSIC);
-                        if (ImGui::MenuItem(
-                                "Classic", nullptr, &classicChecked)) {
-                            viewerSettings.renderMode = RenderMode::CLASSIC;
-                            Base::setViewerSettings(viewerSettings);
-                        }
-                        bool pbrChecked =
-                            (viewerSettings.renderMode == RenderMode::PBR);
-                        if (ImGui::MenuItem("PBR", nullptr, &pbrChecked)) {
-                            viewerSettings.renderMode = RenderMode::PBR;
-                            Base::setViewerSettings(viewerSettings);
-                        }
-                        ImGui::EndMenu();
-                    }
-                    if (ImGui::MenuItem(
-                            ICON_CI_SETTINGS_GEAR " Viewer Settings",
-                            nullptr,
-                            &mShowViewerSettings)) {
-                        if (mShowViewerSettings) {
-                            std::string panName = viewerSettings.panoramaPath;
-                            std::strncpy(
-                                mPanoramaPathBuffer,
-                                panName.c_str(),
-                                sizeof(mPanoramaPathBuffer) - 1);
-                            mPanoramaPathBuffer
-                                [sizeof(mPanoramaPathBuffer) - 1] = '\0';
-                        }
-                    }
-                    ImGui::EndMenu();
+    /// Enables or disables propagating setting changes to all meshes.
+    void setApplyToAll(bool applyToAll) { mApplyToAll = applyToAll; }
+
+    /**
+     * @brief Draws the render settings for the selected mesh in the bound
+     * DrawableObjectVector.
+     *
+     * @return true if any mesh render setting was modified.
+     */
+    bool draw()
+    {
+        if (!mDrawList || mDrawList->empty()) {
+            ImGui::TextDisabled("No mesh selected");
+            return false;
+        }
+
+        const uint meshIndex = mDrawList->selectedObjectId();
+        if (meshIndex >= mDrawList->size()) {
+            ImGui::TextDisabled("No mesh selected");
+            return false;
+        }
+
+        auto drawable = std::dynamic_pointer_cast<vcl::AbstractDrawableMesh>(
+            mDrawList->at(meshIndex));
+        if (!drawable) {
+            ImGui::TextDisabled("Selected object is not a mesh");
+            return false;
+        }
+
+        const bool applyToggled =
+            ImGui::Checkbox("Apply to all meshes", &mApplyToAll);
+        ImGui::Separator();
+
+        const bool changed = draw(*drawable);
+
+        // Propagate settings to every other mesh using updateIfCapable() so
+        // modes unsupported by a target mesh (e.g. missing colors/UVs) are
+        // safely skipped.
+        if ((changed || (applyToggled && mApplyToAll)) && mApplyToAll) {
+            const auto& targetSettings = drawable->renderSettings();
+            for (uint i = 0; i < mDrawList->size(); ++i) {
+                if (i == meshIndex)
+                    continue;
+                auto other =
+                    std::dynamic_pointer_cast<vcl::AbstractDrawableMesh>(
+                        mDrawList->at(i));
+                if (other) {
+                    vcl::MeshRenderSettings rs = other->renderSettings();
+                    rs.updateIfCapable(targetSettings);
+                    other->setRenderSettings(rs);
                 }
-                ImGui::EndMainMenuBar();
+            }
+        }
+
+        if (changed || (applyToggled && mApplyToAll)) {
+            if (mOnSettingsUpdated)
+                mOnSettingsUpdated();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * @brief Draws the tabbed render settings directly for a given mesh.
+     *
+     * @return true if the mesh's render settings were modified.
+     */
+    static bool draw(vcl::AbstractDrawableMesh& drawable)
+    {
+        using MRI = vcl::MeshRenderInfo;
+
+        const auto settings    = drawable.renderSettings();
+        auto       newSettings = settings;
+
+        if (ImGui::BeginTabBar("##MeshRenderSettingsTabs")) {
+            if (newSettings.canPoints(MRI::Points::VISIBLE) &&
+                ImGui::BeginTabItem("Points")) {
+                drawPointSettings(newSettings);
+                ImGui::EndTabItem();
             }
 
-            // Viewer Settings Window
-            if (mShowViewerSettings) {
-                if (ImGui::Begin(
-                        ICON_CI_SETTINGS_GEAR
-                        " Viewer Settings###ViewerSettings",
-                        &mShowViewerSettings)) {
-                    // exposure slider
-                    float exposure = viewerSettings.exposure;
-                    if (ImGui::SliderFloat(
-                            "Exposure",
-                            &exposure,
-                            0.001f,
-                            64.0f,
-                            "%.3f",
-                            ImGuiSliderFlags_Logarithmic))
-                        viewerSettings.exposure = exposure;
-
-                    // tone mapping combo box
-                    uint toneMapping = toUnderlying(viewerSettings.toneMapping);
-                    const auto* toneMappingNames =
-                        ViewerSettings::TONE_MAPPING_STRINGS;
-                    if (ImGui::BeginCombo(
-                            "Tone mapping", toneMappingNames[toneMapping])) {
-                        const uint CNT =
-                            toUnderlying(ViewerSettings::ToneMapping::COUNT);
-                        for (uint n = 0; n < CNT; n++) {
-                            bool isSelected = toneMapping == n;
-                            if (ImGui::Selectable(
-                                    toneMappingNames[n], isSelected)) {
-                                viewerSettings.toneMapping =
-                                    static_cast<ViewerSettings::ToneMapping>(n);
-                            }
-                            if (isSelected)
-                                ImGui::SetItemDefaultFocus();
-                        }
-                        ImGui::EndCombo();
-                    }
-
-                    ImGui::InputText(
-                        "Panorama Path",
-                        mPanoramaPathBuffer,
-                        IM_ARRAYSIZE(mPanoramaPathBuffer));
-                    ImGui::SameLine();
-                    if (ImGui::Button("Load")) {
-                        viewerSettings.panoramaPath =
-                            std::string(mPanoramaPathBuffer);
-                    }
-
-                    ImGui::ColorEdit4(
-                        "Background Color",
-                        [&] { return viewerSettings.backgroundColor; },
-                        [&](vcl::Color c) {
-                            viewerSettings.backgroundColor = c;
-                        },
-                        ImGuiColorEditFlags_NoInputs);
-
-                    bool hasPanorama = !viewerSettings.panoramaPath.empty();
-                    ImGui::BeginDisabled(!hasPanorama);
-
-                    // image based lighting
-                    ImGui::Checkbox(
-                        "Image Based Lighting",
-                        [&]() { return viewerSettings.imageBasedLighting; },
-                        [&](bool ibl) {
-                            viewerSettings.imageBasedLighting = ibl;
-                        });
-
-                    // draw background checkbox
-                    ImGui::Checkbox(
-                        "Render Background Panorama",
-                        [&]() {
-                            return viewerSettings.renderBackgroundPanorama;
-                        },
-                        [&](bool renderBg) {
-                            viewerSettings.renderBackgroundPanorama = renderBg;
-                        });
-
-                    ImGui::EndDisabled();
-
-                    Base::setViewerSettings(viewerSettings);
+            if (newSettings.canSurface(MRI::Surface::VISIBLE)) {
+                if (ImGui::BeginTabItem("Surface")) {
+                    drawSurfaceSettings(newSettings);
+                    ImGui::EndTabItem();
                 }
-                ImGui::End();
+                if (ImGui::BeginTabItem("Wireframe")) {
+                    drawWireframeSettings(newSettings);
+                    ImGui::EndTabItem();
+                }
             }
-        }
 
-        // On the first frame the viewport work area still includes the menu.
-        const auto* viewport = ImGui::GetMainViewport();
-        const float top = viewport->Pos.y + ImGui::GetFrameHeight() + 10.0f;
-        ImGui::SetNextWindowPos(
-            ImVec2(viewport->Pos.x + 10.0f, top), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_FirstUseEver);
-        ImGui::Begin(ICON_CI_LAYERS " Meshes###Meshes");
-
-        // mesh table
-        {
-            ImGuiWindowFlags window_flags =
-                ImGuiWindowFlags_HorizontalScrollbar;
-            ImGui::BeginChild(
-                "##ListContainer",
-                ImVec2(ImGui::GetContentRegionAvail().x, 260),
-                ImGuiChildFlags_None,
-                window_flags);
-            drawMeshList();
-            ImGui::EndChild();
-        }
-
-        // drawable mesh info and settings for selected mesh
-        uint meshIndex = Base::mDrawList->selectedObjectId();
-        if (meshIndex >= 0 && meshIndex < Base::mDrawList->size()) {
-            auto drawable =
-                std::dynamic_pointer_cast<vcl::AbstractDrawableMesh>(
-                    Base::mDrawList->at(meshIndex));
-            if (drawable) {
-                drawMeshSettings(*drawable);
+            if (newSettings.canEdges(MRI::Edges::VISIBLE) &&
+                ImGui::BeginTabItem("Edges")) {
+                drawEdgeSettings(newSettings);
+                ImGui::EndTabItem();
             }
+
+            ImGui::EndTabBar();
         }
 
-        ImGui::End();
-
-        // floating editors toolbar
-        drawToolbar(ImVec2(viewport->Pos.x + viewport->Size.x - 10.0f, top));
+        if (newSettings != settings) {
+            drawable.setRenderSettings(newSettings);
+            return true;
+        }
+        return false;
     }
 
 private:
-    void drawToolbar(const ImVec2& toolbarPos)
-    {
-        ImGui::SetNextWindowPos(
-            toolbarPos, ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
-        ImGui::SetNextWindowBgAlpha(0.85f);
-
-        ImGuiWindowFlags flags =
-            ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-            ImGuiWindowFlags_AlwaysAutoResize |
-            ImGuiWindowFlags_NoSavedSettings |
-            ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
-
-        if (ImGui::Begin("Toolbar", nullptr, flags)) {
-            // axis toggle
-            bool axisActive = Base::isAxisVisible();
-            if (ImGui::ToggleButton(ICON_CI_COMPASS "##Axis", axisActive)) {
-                Base::toggleAxisVisibility();
-            }
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-                ImGui::SetTooltip("Show Axis");
-
-            ImGui::SameLine();
-
-            // trackball
-            bool trackballActive = Base::isTrackBallVisible();
-            if (ImGui::ToggleButton(
-                    ICON_CI_GLOBE "##Trackball", trackballActive)) {
-                Base::toggleTrackBallVisibility();
-            }
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-                ImGui::SetTooltip("Show Trackball");
-
-            ImGui::SameLine();
-
-            // not editing toggle
-            bool notEditing = !Base::isEditorsEventsEnabled();
-            if (ImGui::ToggleButton(
-                    ICON_CI_CIRCLE_SLASH "##NotEditing", notEditing)) {
-                Base::toggleEditorsEventsEnabled();
-            }
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-                ImGui::SetTooltip("Not Editing Mode");
-
-            for (auto& frame : mEditorFrames) {
-                ImGui::SameLine(0, 6);
-                frame->draw();
-            }
-        }
-        ImGui::End();
-    }
-
-    void drawMeshList()
-    {
-        uint meshIndex = Base::mDrawList->selectedObjectId();
-
-        if (!Base::mDrawList || Base::mDrawList->empty()) {
-            ImGui::Text("No objects loaded");
-            return;
-        }
-
-        int                    meshId         = 0;
-        static ImGuiTableFlags meshTableFlags = 0 | ImGuiTableFlags_BordersH;
-        if (ImGui::BeginTable("meshtable", 2, meshTableFlags)) {
-            ImGui::TableSetupColumn(
-                "Visible", ImGuiTableColumnFlags_WidthFixed);
-            ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
-            for (auto& d : *(Base::mDrawList)) {
-                auto& drawable = *d;
-                ImGui::TableNextRow();
-
-                ImGui::PushID(meshId++);
-
-                ImGui::TableSetColumnIndex(0);
-
-                // visibility checkbox
-                ImGui::Checkbox(
-                    "##Visible",
-                    [&] { return drawable.isVisible(); },
-                    [&](bool vis) { drawable.setVisibility(vis); });
-
-                ImGui::TableSetColumnIndex(1);
-
-                // row selection
-                bool isSelected = (meshIndex == meshId - 1);
-                if (ImGui::Selectable(
-                        drawable.name().c_str(),
-                        isSelected,
-                        ImGuiSelectableFlags_SpanAllColumns)) {
-                    Base::mDrawList->setSelectedObjectId(meshId - 1);
-                }
-                // tooltip with info
-                if (!drawable.info().empty() &&
-                    ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
-                    ImGui::BeginTooltip();
-                    ImGui::Text("%s", drawable.info().c_str());
-                    ImGui::EndTooltip();
-                }
-                ImGui::PopID();
-            }
-            ImGui::EndTable();
-        }
-    }
-
-    static void drawMeshPointSettings(
-        const vcl::AbstractDrawableMesh& drawable,
-        vcl::MeshRenderSettings&         settings)
+    static void drawPointSettings(vcl::MeshRenderSettings& settings)
     {
         using enum vcl::MeshRenderInfo::Points;
 
         ImGui::BeginDisabled(!settings.canPoints(VISIBLE));
 
-        // visibility
         ImGui::Checkbox(
             "Visible",
             [&] { return settings.isPoints(VISIBLE); },
             [&](bool vis) { settings.setPoints(VISIBLE, vis); });
 
-        // shape
         ImGui::RowLabel("Shape:");
         ImGui::RadioButton(
             "Circle",
@@ -357,7 +209,6 @@ private:
                     settings.setPoints(SHAPE_PIXEL);
             });
 
-        // shading
         ImGui::RowLabel("Shading:");
         ImGui::BeginDisabled(!settings.canPoints(SHADING_VERT));
         ImGui::RadioButton(
@@ -377,10 +228,9 @@ private:
                     settings.setPoints(SHADING_NONE);
             });
 
-        // color
         ImGui::RowLabel("Color:");
-        const char* pointColorNames[]           = {"Vertex", "Mesh", "User"};
-        const std::array<bool, 3> colorSelected = {
+        const char*               pointColorNames[] = {"Vertex", "Mesh", "User"};
+        const std::array<bool, 3> colorSelected     = {
             settings.isPoints(COLOR_VERTEX),
             settings.isPoints(COLOR_MESH),
             settings.isPoints(COLOR_USER)};
@@ -388,17 +238,16 @@ private:
         assert(
             std::accumulate(
                 std::begin(colorSelected), std::end(colorSelected), 0) == 1);
-        int idx = std::distance(
+        const int idx = static_cast<int>(std::distance(
             std::begin(colorSelected),
             std::find(
-                std::begin(colorSelected), std::end(colorSelected), true));
+                std::begin(colorSelected), std::end(colorSelected), true)));
         assert(idx >= 0 && idx < 3);
 
         ImGui::SetNextItemWidth(-40);
         if (ImGui::BeginCombo("##ComboPointColor", pointColorNames[idx])) {
             for (int n = 0; n < IM_ARRAYSIZE(pointColorNames); n++) {
                 const bool selected = (n == idx);
-
                 switch (n) {
                 case 0:
                     ImGui::BeginDisabled(!settings.canPoints(COLOR_VERTEX));
@@ -423,7 +272,7 @@ private:
             }
             ImGui::EndCombo();
         }
-        // user color picker
+
         ImGui::SameLine();
         ImGui::BeginDisabled(!settings.isPoints(COLOR_USER));
         ImGui::ColorEdit4(
@@ -433,7 +282,6 @@ private:
             ImGuiColorEditFlags_NoInputs);
         ImGui::EndDisabled();
 
-        // point size
         ImGui::RowLabel("Size:");
         ImGui::SetNextItemWidth(-10);
         ImGui::SliderFloat(
@@ -443,13 +291,11 @@ private:
             1.0f,
             32.0f);
 
-        // selection visibility
         ImGui::Checkbox(
             "Selection",
             [&] { return settings.isPoints(SELECTION); },
             [&](bool vis) { settings.setPoints(SELECTION, vis); });
 
-        // selection color picker
         ImGui::SameLine();
         ImGui::Text("Selection Color:");
         ImGui::SameLine();
@@ -457,7 +303,6 @@ private:
             "##PointSelectionColor",
             [&] { return settings.pointSelectionColor(); },
             [&](vcl::Color c) {
-                // alpha is always 128
                 c.alpha() = 128;
                 settings.setPointSelectionColor(c);
             },
@@ -466,21 +311,17 @@ private:
         ImGui::EndDisabled();
     }
 
-    static void drawMeshSurfaceSettings(
-        const vcl::AbstractDrawableMesh& drawable,
-        vcl::MeshRenderSettings&         settings)
+    static void drawSurfaceSettings(vcl::MeshRenderSettings& settings)
     {
         using enum vcl::MeshRenderInfo::Surface;
 
         ImGui::BeginDisabled(!settings.canSurface(VISIBLE));
 
-        // visibility
         ImGui::Checkbox(
             "Visible",
             [&] { return settings.isSurface(VISIBLE); },
             [&](bool vis) { settings.setSurface(VISIBLE, vis); });
 
-        // shading
         assert(
             (settings.isSurface(SHADING_SMOOTH) +
              settings.isSurface(SHADING_NORMAL_MAP) +
@@ -521,7 +362,6 @@ private:
                     settings.setSurface(SHADING_NONE);
             });
 
-        ImGui::SameLine();
         ImGui::BeginDisabled(!settings.canSurface(SPECULAR));
         ImGui::Checkbox(
             "Specular",
@@ -529,10 +369,8 @@ private:
             [&](bool vis) { settings.setSurface(SPECULAR, vis); });
         ImGui::EndDisabled();
 
-        // color
-        const uint CS_COUNT =
+        constexpr uint CS_COUNT =
             toUnderlying(COLOR_USER) - toUnderlying(COLOR_VERTEX) + 1;
-        // exclude shading and selection options
 
         ImGui::RowLabel("Color:");
         const char* surfColorNames[CS_COUNT] = {
@@ -548,16 +386,16 @@ private:
         assert(
             std::accumulate(
                 std::begin(colorSelected), std::end(colorSelected), 0) == 1);
-        int idx = std::distance(
+        const int idx = static_cast<int>(std::distance(
             std::begin(colorSelected),
             std::find(
-                std::begin(colorSelected), std::end(colorSelected), true));
-        assert(idx >= 0 && idx < CS_COUNT);
+                std::begin(colorSelected), std::end(colorSelected), true)));
+        assert(idx >= 0 && idx < int(CS_COUNT));
+
         ImGui::SetNextItemWidth(-40);
         if (ImGui::BeginCombo("##ComboSurfColor", surfColorNames[idx])) {
-            for (int n = 0; n < CS_COUNT; n++) {
+            for (int n = 0; n < int(CS_COUNT); n++) {
                 const bool selected = (n == idx);
-
                 switch (n) {
                 case 0:
                     ImGui::BeginDisabled(!settings.canSurface(COLOR_VERTEX));
@@ -601,7 +439,7 @@ private:
             }
             ImGui::EndCombo();
         }
-        // user color picker
+
         ImGui::SameLine();
         ImGui::BeginDisabled(!settings.isSurface(COLOR_USER));
         ImGui::ColorEdit4(
@@ -611,13 +449,11 @@ private:
             ImGuiColorEditFlags_NoInputs);
         ImGui::EndDisabled();
 
-        // selection visibility
         ImGui::Checkbox(
             "Selection",
             [&] { return settings.isSurface(SELECTION); },
             [&](bool vis) { settings.setSurface(SELECTION, vis); });
 
-        // selection color picker
         ImGui::SameLine();
         ImGui::Text("Selection Color:");
         ImGui::SameLine();
@@ -625,13 +461,11 @@ private:
             "##SurfaceSelectionColor",
             [&] { return settings.surfaceSelectionColor(); },
             [&](vcl::Color c) {
-                // alpha is always 128
                 c.alpha() = 128;
                 settings.setSurfaceSelectionColor(c);
             },
             ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoAlpha);
 
-        // backface
         ImGui::RowLabel("Backface:");
         ImGui::RadioButton(
             "Single",
@@ -660,21 +494,17 @@ private:
         ImGui::EndDisabled();
     }
 
-    static void drawMeshWireframeSettings(
-        const vcl::AbstractDrawableMesh& drawable,
-        vcl::MeshRenderSettings&         settings)
+    static void drawWireframeSettings(vcl::MeshRenderSettings& settings)
     {
         using enum vcl::MeshRenderInfo::Wireframe;
 
         ImGui::BeginDisabled(!settings.canWireframe(VISIBLE));
 
-        // visibility
         ImGui::Checkbox(
             "Visible",
             [&] { return settings.isWireframe(VISIBLE); },
             [&](bool v) { settings.setWireframe(VISIBLE, v); });
 
-        // shading
         assert(
             settings.isWireframe(SHADING_VERT) !=
             settings.isWireframe(SHADING_NONE));
@@ -695,7 +525,6 @@ private:
                     settings.setWireframe(SHADING_NONE);
             });
 
-        // color
         ImGui::RowLabel("Color:");
         const char*               wireColorNames[] = {"Vertex", "Mesh", "User"};
         const std::array<bool, 3> colorSelected    = {
@@ -705,16 +534,16 @@ private:
         assert(
             std::accumulate(
                 std::begin(colorSelected), std::end(colorSelected), 0) == 1);
-        int idx = std::distance(
+        const int idx = static_cast<int>(std::distance(
             std::begin(colorSelected),
             std::find(
-                std::begin(colorSelected), std::end(colorSelected), true));
+                std::begin(colorSelected), std::end(colorSelected), true)));
         assert(idx >= 0 && idx < 3);
+
         ImGui::SetNextItemWidth(-40);
         if (ImGui::BeginCombo("##ComboWireColor", wireColorNames[idx])) {
             for (int n = 0; n < IM_ARRAYSIZE(wireColorNames); n++) {
                 const bool selected = (n == idx);
-
                 switch (n) {
                 case 0:
                     ImGui::BeginDisabled(!settings.canWireframe(COLOR_VERTEX));
@@ -739,7 +568,7 @@ private:
             }
             ImGui::EndCombo();
         }
-        // user color picker
+
         ImGui::SameLine();
         ImGui::BeginDisabled(!settings.isWireframe(COLOR_USER));
         ImGui::ColorEdit4(
@@ -749,7 +578,6 @@ private:
             ImGuiColorEditFlags_NoInputs);
         ImGui::EndDisabled();
 
-        // wireframe size
         ImGui::RowLabel("Size:");
         ImGui::SetNextItemWidth(-10);
         ImGui::SliderFloat(
@@ -762,21 +590,17 @@ private:
         ImGui::EndDisabled();
     }
 
-    static void drawMeshEdgeSettings(
-        const vcl::AbstractDrawableMesh& drawable,
-        vcl::MeshRenderSettings&         settings)
+    static void drawEdgeSettings(vcl::MeshRenderSettings& settings)
     {
         using enum vcl::MeshRenderInfo::Edges;
 
         ImGui::BeginDisabled(!settings.canEdges(VISIBLE));
 
-        // visibility
         ImGui::Checkbox(
             "Visible",
             [&] { return settings.isEdges(VISIBLE); },
             [&](bool v) { settings.setEdges(VISIBLE, v); });
 
-        // shading
         assert(
             (settings.isEdges(SHADING_SMOOTH) + settings.isEdges(SHADING_FLAT) +
              settings.isEdges(SHADING_NONE)) == 1);
@@ -811,7 +635,6 @@ private:
             });
         ImGui::EndDisabled();
 
-        // color
         ImGui::RowLabel("Color:");
         const char* edgeColorNames[] = {"Vertex", "Edge", "Mesh", "User"};
         const std::array<bool, 4> colorSelected = {
@@ -822,16 +645,16 @@ private:
         assert(
             std::accumulate(
                 std::begin(colorSelected), std::end(colorSelected), 0) == 1);
-        int idx = std::distance(
+        const int idx = static_cast<int>(std::distance(
             std::begin(colorSelected),
             std::find(
-                std::begin(colorSelected), std::end(colorSelected), true));
+                std::begin(colorSelected), std::end(colorSelected), true)));
         assert(idx >= 0 && idx < 4);
+
         ImGui::SetNextItemWidth(-40);
         if (ImGui::BeginCombo("##ComboEdgeColor", edgeColorNames[idx])) {
             for (int n = 0; n < IM_ARRAYSIZE(edgeColorNames); n++) {
                 const bool selected = (n == idx);
-
                 switch (n) {
                 case 0:
                     ImGui::BeginDisabled(!settings.canEdges(COLOR_VERTEX));
@@ -862,7 +685,7 @@ private:
             }
             ImGui::EndCombo();
         }
-        // user color picker
+
         ImGui::SameLine();
         ImGui::BeginDisabled(!settings.isEdges(COLOR_USER));
         ImGui::ColorEdit4(
@@ -872,7 +695,6 @@ private:
             ImGuiColorEditFlags_NoInputs);
         ImGui::EndDisabled();
 
-        // edge size
         ImGui::RowLabel("Size:");
         ImGui::SetNextItemWidth(-10);
         ImGui::SliderFloat(
@@ -884,54 +706,8 @@ private:
 
         ImGui::EndDisabled();
     }
-
-    static void drawMeshSettings(vcl::AbstractDrawableMesh& drawable)
-    {
-        using MRI = vcl::MeshRenderInfo;
-
-        ImGui::Separator();
-        // mesh settings
-        const auto settings    = drawable.renderSettings();
-        auto       newSettings = settings;
-
-        // points
-        ImGuiTabBarFlags tab_bar_flags = ImGuiTabBarFlags_None;
-        if (ImGui::BeginTabBar("MyTabBar", tab_bar_flags)) {
-            // points
-            if (newSettings.canPoints(MRI::Points::VISIBLE) &&
-                ImGui::BeginTabItem("Points")) {
-                drawMeshPointSettings(drawable, newSettings);
-                ImGui::EndTabItem();
-            }
-
-            // surface + wireframe
-            if (newSettings.canSurface(MRI::Surface::VISIBLE)) {
-                if (ImGui::BeginTabItem("Surface")) {
-                    drawMeshSurfaceSettings(drawable, newSettings);
-                    ImGui::EndTabItem();
-                }
-                if (ImGui::BeginTabItem("Wireframe")) {
-                    drawMeshWireframeSettings(drawable, newSettings);
-                    ImGui::EndTabItem();
-                }
-            }
-
-            // edges
-            if (newSettings.canEdges(MRI::Edges::VISIBLE) &&
-                ImGui::BeginTabItem("Edges")) {
-                drawMeshEdgeSettings(drawable, newSettings);
-                ImGui::EndTabItem();
-            }
-
-            ImGui::EndTabBar();
-        }
-
-        if (newSettings != settings) {
-            drawable.setRenderSettings(newSettings);
-        }
-    }
 };
 
 } // namespace vcl::imgui
 
-#endif // VCL_IMGUI_MESH_VIEWER_IMGUI_DRAWER_H
+#endif // VCL_IMGUI_GUI_MESH_RENDER_SETTINGS_PANEL_H
