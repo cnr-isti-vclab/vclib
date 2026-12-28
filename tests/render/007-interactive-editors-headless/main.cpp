@@ -8,6 +8,11 @@
 #include "get_drawable_mesh.h"
 #include "run_render_test.h"
 
+#include <vclib/algorithms/mesh/create.h>
+#include <vclib/algorithms/mesh/update/normal.h>
+
+#include <functional>
+
 static const std::string TEST_NAME = "007-interactive-editors-headless";
 
 static void testFaceInfo()
@@ -64,6 +69,39 @@ static void testFaceSelection()
             }
             REQUIRE(selectedFaces > 0);
         });
+}
+
+// Renders the normals of two meshes with the same number of vertices, after
+// applying a change to the viewer. The editor is activated before the change,
+// or after it: in the second case its lines are built from scratch.
+static vcl::Image renderNormals(
+    const std::function<void(vcl::HeadlessMeshViewer&)>& change,
+    bool                                                 activateBefore)
+{
+    testApplication();
+    vcl::HeadlessMeshViewer mv("normals", 400, 200);
+
+    for (double x : {-1.5, 1.5}) {
+        auto mesh = vcl::createIcosahedron<vcl::TriMesh>(true);
+        for (auto&& v : mesh.vertices())
+            v.position().x() += x;
+        vcl::updateVertexAndFaceNormals(mesh);
+        mv.pushDrawableObject(vcl::DrawableMesh<vcl::TriMesh>(mesh));
+    }
+    mv.fitScene();
+
+    auto  editor               = mv.pushEditor<vcl::ShowNormalsEditor>();
+    auto& settings             = editor->settings();
+    settings.editMode          = vcl::EditorSettings::EditMode::VISIBLE_OBJECTS;
+    settings.showFaceNormals   = true;
+    settings.normalLengthRatio = 0.4f;
+
+    if (activateBefore)
+        editor->setActive(true);
+    change(mv);
+    editor->setActive(true);
+
+    return mv.screenshot();
 }
 
 TEST_CASE("Info Editor Rendering")
@@ -203,6 +241,35 @@ TEST_CASE("Selection Editor Rendering")
     {
         runFaceSelectionOnlyVisible("face_selection_only_visible_back", true);
     }
+}
+
+TEST_CASE("The normals follow the objects that change")
+{
+    std::function<void(vcl::HeadlessMeshViewer&)> change;
+
+    SECTION("an object is removed")
+    {
+        change = [](vcl::HeadlessMeshViewer& mv) {
+            REQUIRE(mv.removeDrawableObject(0));
+        };
+    }
+    SECTION("the normals of an object are changed in place")
+    {
+        change = [](vcl::HeadlessMeshViewer& mv) {
+            auto mesh =
+                std::dynamic_pointer_cast<vcl::DrawableMesh<vcl::TriMesh>>(
+                    mv.drawableObject(0));
+            REQUIRE(mesh != nullptr);
+            for (auto&& v : mesh->vertices())
+                v.normal() = vcl::Point3d(0, 1, 0);
+            mesh->updateBuffers();
+            mv.refreshEditors();
+        };
+    }
+
+    const vcl::Image updated = renderNormals(change, true);
+    const vcl::Image rebuilt = renderNormals(change, false);
+    CHECK(updated.isAlmostEqual(rebuilt));
 }
 
 TEST_CASE("A viewer does not inherit the view settings of a closed viewer")
