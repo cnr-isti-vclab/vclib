@@ -47,6 +47,9 @@ class MeshViewerDrawerImgui : public vcl::ViewerDrawer<DerivedRenderApp>
     ToolbarPanel              mToolbarPanel;
     LoggerPanel               mLoggerPanel;
 
+protected:
+    using Base::derived;
+
 public:
     MeshViewerDrawerImgui(uint width = 1024, uint height = 768) :
             Base(width, height)
@@ -178,7 +181,7 @@ private:
             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
 
         if (ImGui::Begin("Toolbar", nullptr, flags)) {
-            mToolbarPanel.draw(*Base::derived());
+            mToolbarPanel.draw(*derived());
         }
         ImGui::End();
     }
