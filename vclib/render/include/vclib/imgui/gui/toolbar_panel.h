@@ -56,8 +56,8 @@ public:
     /**
      * @brief Draws the toolbar inside the current ImGui window.
      *
-     * @tparam ViewerAppT A viewer type exposing axis, trackball, editor event
-     * toggles, and `update()` (e.g. a `RenderApp` with `ViewerDrawer`).
+     * @tparam ViewerAppT A viewer type exposing axis, trackball and editor
+     * event toggles (e.g. a `RenderApp` with `ViewerDrawer`).
      * @param[in,out] viewer: Target viewer whose visibility/editor flags are
      * toggled.
      */
@@ -79,7 +79,6 @@ public:
         const bool axisActive = viewer.isAxisVisible();
         if (ImGui::ToggleButton(ICON_CI_COMPASS "##Axis", axisActive)) {
             viewer.toggleAxisVisibility();
-            viewer.update();
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Show Axis");
@@ -90,7 +89,6 @@ public:
         const bool trackballActive = viewer.isTrackBallVisible();
         if (ImGui::ToggleButton(ICON_CI_GLOBE "##Trackball", trackballActive)) {
             viewer.toggleTrackBallVisibility();
-            viewer.update();
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Show Trackball");
@@ -102,7 +100,6 @@ public:
         if (ImGui::ToggleButton(
                 ICON_CI_CIRCLE_SLASH "##NotEditing", notEditing)) {
             viewer.toggleEditorsEventsEnabled();
-            viewer.update();
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Not Editing Mode");
