@@ -120,6 +120,24 @@ void vertexReferencesComponentStaticAsserts()
             std::is_trivially_copyable_v<EdgeVR64Data> &&
             sizeof(EdgeVR64Data) == 2 * sizeof(uint64_t),
         "edge::VertexReferences<uint64_t>::DataType must be tightly packed");
+
+    // memory layout & SBO guarantees for dynamic PolygonVertexReferences
+    using PolyVRData   = face::PolygonVertexReferences<uint>::DataType;
+    using PolyVR64Data = face::PolygonVertexReferences<uint64_t>::DataType;
+
+    static_assert(
+        sizeof(PolyVRData) == sizeof(SmallVector<uint, 4>),
+        "PolygonVertexReferences<uint>::DataType must use SmallVector<uint, "
+        "4>");
+    static_assert(
+        sizeof(PolyVR64Data) == sizeof(SmallVector<uint64_t, 4>),
+        "PolygonVertexReferences<uint64_t>::DataType must use "
+        "SmallVector<uint64_t, 4>");
+    static_assert(
+        std::is_nothrow_move_constructible_v<PolyVRData> &&
+            std::is_nothrow_move_assignable_v<PolyVRData> &&
+            std::is_nothrow_swappable_v<PolyVRData>,
+        "PolygonVertexReferences::DataType must be nothrow movable/swappable");
 }
 
 #endif // COMP_VERTEX_RENFERENCES_H
