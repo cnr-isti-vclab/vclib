@@ -223,7 +223,8 @@ public:
      *
      * @param[in] other: The SmallVector to copy from.
      */
-    SmallVector(const SmallVector& other) requires std::is_copy_constructible_v<T>
+    SmallVector(const SmallVector& other)
+        requires std::is_copy_constructible_v<T>
             : SmallVector(other.begin(), other.end())
     {
     }
@@ -928,7 +929,8 @@ private:
 #elif defined(_MSC_VER)
     __declspec(noinline)
 #endif
-    Reference emplaceBackSlow(Args&&... args)
+    Reference
+    emplaceBackSlow(Args&&... args)
     {
         const std::size_t oldSize = mSize;
         const std::size_t newCap  = grownCapacity(capacity(), oldSize + 1);

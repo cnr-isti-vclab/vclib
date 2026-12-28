@@ -94,7 +94,8 @@ int runBenchmarks(
     try {
         if (meshPath.empty()) {
             if (quadGrid) {
-                datasetName = std::format("quad_grid_{}x{}", gridRows, gridCols);
+                datasetName =
+                    std::format("quad_grid_{}x{}", gridRows, gridCols);
                 std::println(
                     "Generating synthetic quad grid {}x{}...",
                     gridRows,

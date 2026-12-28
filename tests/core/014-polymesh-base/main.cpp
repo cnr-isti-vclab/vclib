@@ -236,8 +236,8 @@ TEMPLATE_TEST_CASE(
 
         for (vcl::uint k = 0; k < d; ++k) {
             f.setVertex(k, static_cast<IndexType>(k));
-            f.edgeSelected(k)     = (k % 2 == 0);
-            f.edgeOnBorder(k)     = (k % 3 == 0);
+            f.edgeSelected(k) = (k % 2 == 0);
+            f.edgeOnBorder(k) = (k % 3 == 0);
             f.setAdjFace(k, fi);
             f.wedge(k).texCoord() = vcl::TexCoord<Scalar>(
                 static_cast<Scalar>(fi + k), static_cast<Scalar>(d - k));
@@ -301,7 +301,7 @@ TEMPLATE_TEST_CASE(
     PolyMesh other;
     other.addVertices(20);
     {
-        IndexType fTri = other.addFace(0, 1, 2);
+        IndexType fTri                   = other.addFace(0, 1, 2);
         other.face(fTri).edgeSelected(1) = true;
         IndexType fBig                   = other.addFace();
         other.face(fBig).resizeVertices(20);

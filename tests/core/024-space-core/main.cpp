@@ -530,10 +530,10 @@ TEST_CASE("SmallVector")
         REQUIRE(fromFwd.size() == 6);
         REQUIRE(fromFwd[5] == 6);
 
-        std::istringstream            iss("11 22 33 44 55");
-        std::istream_iterator<int>    itBegin(iss);
-        std::istream_iterator<int>    itEnd;
-        vcl::SmallVector<int, 4>      fromInput(itBegin, itEnd);
+        std::istringstream         iss("11 22 33 44 55");
+        std::istream_iterator<int> itBegin(iss);
+        std::istream_iterator<int> itEnd;
+        vcl::SmallVector<int, 4>   fromInput(itBegin, itEnd);
         REQUIRE(!fromInput.isInline());
         REQUIRE(fromInput == (vcl::SmallVector<int, 4> {11, 22, 33, 44, 55}));
     }
@@ -626,8 +626,8 @@ TEST_CASE("SmallVector")
     SECTION("Aliasing safety on reallocation and in-place shift")
     {
         // pushBack(v[0]) causing inline -> heap spill
-        vcl::SmallVector<std::string, 2> v {"alpha-long-string-0123456789",
-                                            "beta-long-string-0123456789"};
+        vcl::SmallVector<std::string, 2> v {
+            "alpha-long-string-0123456789", "beta-long-string-0123456789"};
         REQUIRE(v.isInline());
         v.pushBack(v[0]);
         REQUIRE(!v.isInline());
@@ -647,8 +647,8 @@ TEST_CASE("SmallVector")
         REQUIRE(v.size() == 5);
 
         // resize(n, v[1]) triggering inline -> heap spill
-        vcl::SmallVector<std::string, 2> r {"first-long-string-0123456789",
-                                            "second-long-string-0123456789"};
+        vcl::SmallVector<std::string, 2> r {
+            "first-long-string-0123456789", "second-long-string-0123456789"};
         REQUIRE(r.isInline());
         r.resize(6, r[1]);
         REQUIRE(!r.isInline());

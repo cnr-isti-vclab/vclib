@@ -435,11 +435,13 @@ TEMPLATE_TEST_CASE(
     REQUIRE(m.vertex(0).adjVertexCount() == FAN_SIZE);
     for (vcl::uint i = 0; i < FAN_SIZE; ++i) {
         REQUIRE(m.vertex(0).containsAdjFace(static_cast<IndexType>(i)));
-        REQUIRE(m.vertex(0).indexOfAdjFace(static_cast<IndexType>(i)) !=
-                vcl::UINT_NULL);
+        REQUIRE(
+            m.vertex(0).indexOfAdjFace(static_cast<IndexType>(i)) !=
+            vcl::UINT_NULL);
         REQUIRE(m.vertex(0).containsAdjVertex(static_cast<IndexType>(1 + i)));
-        REQUIRE(m.vertex(0).indexOfAdjVertex(static_cast<IndexType>(1 + i)) !=
-                vcl::UINT_NULL);
+        REQUIRE(
+            m.vertex(0).indexOfAdjVertex(static_cast<IndexType>(1 + i)) !=
+            vcl::UINT_NULL);
     }
     REQUIRE(!m.vertex(0).containsAdjVertex(IndexType(0)));
     REQUIRE(m.vertex(0).indexOfAdjVertex(IndexType(0)) == vcl::UINT_NULL);

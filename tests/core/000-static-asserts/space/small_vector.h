@@ -96,7 +96,8 @@ inline void smallVectorStaticAsserts()
         "SmallVector of unique_ptr must be nothrow swappable");
 
     // serialization concepts
-    static_assert(Serializable<SV4>, "SmallVector<uint32_t, 4> is serializable");
+    static_assert(
+        Serializable<SV4>, "SmallVector<uint32_t, 4> is serializable");
     static_assert(
         Serializable<SmallVector<Point3d, 4>>,
         "SmallVector<Point3d, 4> is serializable");
@@ -114,8 +115,7 @@ inline void smallVectorStaticAsserts()
         "SmallVector of non-serializable T must not satisfy CanDeserialize");
 
     // 64-bit memory layout & inline capacity guarantees
-    constexpr bool IS_64_BIT =
-        (sizeof(void*) == 8 && sizeof(std::size_t) == 8);
+    constexpr bool IS_64_BIT = (sizeof(void*) == 8 && sizeof(std::size_t) == 8);
 
     static_assert(
         SV4::MIN_INLINE_CAPACITY == 4, "MIN_INLINE_CAPACITY must match K");
@@ -153,10 +153,9 @@ inline void smallVectorStaticAsserts()
         !IS_64_BIT || sizeof(SmallVector<TexCoordf, 4>) == 40,
         "SmallVector<TexCoordf, 4> must be 40 bytes on 64-bit");
     static_assert(
-        !IS_64_BIT ||
-            sizeof(SmallVector<TexCoordd, 4>) ==
-                std::max<std::size_t>(8, alignof(TexCoordd)) +
-                    4 * sizeof(TexCoordd),
+        !IS_64_BIT || sizeof(SmallVector<TexCoordd, 4>) ==
+                          std::max<std::size_t>(8, alignof(TexCoordd)) +
+                              4 * sizeof(TexCoordd),
         "SmallVector<TexCoordd, 4> must pack header + 4 inline TexCoordd");
 
     // vcl::Vector<T, N, SMALL_SIZE> storage selection & traits

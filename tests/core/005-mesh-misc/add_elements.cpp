@@ -301,14 +301,12 @@ TEST_CASE("Add Elements - Fixed-size range length validation")
         REQUIRE_THROWS_AS(m.addFace(shortVec), vcl::WrongSizeException);
         REQUIRE_THROWS_AS(m.addFace(longVec), vcl::WrongSizeException);
         REQUIRE_THROWS_AS(
-            m.addFace(src | std::views::filter([](vcl::uint x) {
-                          return x < 2;
-                      })),
+            m.addFace(
+                src | std::views::filter([](vcl::uint x) { return x < 2; })),
             vcl::WrongSizeException);
         REQUIRE_THROWS_AS(
-            m.addFace(src | std::views::filter([](vcl::uint x) {
-                          return x < 4;
-                      })),
+            m.addFace(
+                src | std::views::filter([](vcl::uint x) { return x < 4; })),
             vcl::WrongSizeException);
         REQUIRE(m.faceCount() == 1);
         REQUIRE(m.faceContainerSize() == 1);
@@ -335,14 +333,12 @@ TEST_CASE("Add Elements - Fixed-size range length validation")
         REQUIRE_THROWS_AS(m.addEdge(shortVec), vcl::WrongSizeException);
         REQUIRE_THROWS_AS(m.addEdge(longVec), vcl::WrongSizeException);
         REQUIRE_THROWS_AS(
-            m.addEdge(src | std::views::filter([](vcl::uint x) {
-                          return x < 1;
-                      })),
+            m.addEdge(
+                src | std::views::filter([](vcl::uint x) { return x < 1; })),
             vcl::WrongSizeException);
         REQUIRE_THROWS_AS(
-            m.addEdge(src | std::views::filter([](vcl::uint x) {
-                          return x < 3;
-                      })),
+            m.addEdge(
+                src | std::views::filter([](vcl::uint x) { return x < 3; })),
             vcl::WrongSizeException);
         REQUIRE(m.edgeCount() == 1);
         REQUIRE(m.edgeContainerSize() == 1);

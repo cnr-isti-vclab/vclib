@@ -377,8 +377,8 @@ public:
         if constexpr (N >= 0) {
             std::size_t n = std::min(
                 static_cast<std::size_t>(N),
-                static_cast<std::size_t>(std::distance(
-                    std::ranges::begin(r), std::ranges::end(r))));
+                static_cast<std::size_t>(
+                    std::distance(std::ranges::begin(r), std::ranges::end(r))));
             std::copy_n(std::ranges::begin(r), n, mContainer.begin());
         }
         else {
