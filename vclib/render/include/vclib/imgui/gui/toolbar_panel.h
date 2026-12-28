@@ -101,7 +101,10 @@ public:
         // Registered editor frames: wrap each in BeginGroup/EndGroup so its
         // internal SameLine() controls (e.g. toggle + settings chevron) stay
         // together in both horizontal and vertical toolbar orientations.
-        for (auto& frame : mEditorFrames) {
+        // The loop is on a copy, because a frame can add or clear the frames
+        // while it is drawn (e.g. a button that pushes a new editor).
+        const auto frames = mEditorFrames;
+        for (const auto& frame : frames) {
             nextItem(6.0f);
             ImGui::BeginGroup();
             frame->draw();
