@@ -31,42 +31,17 @@ namespace vcl::imgui {
  * DrawableObjectVector.
  *
  * This is the ImGui counterpart of vcl::qt::MeshRenderSettingsFrame.
+ *
+ * The panel does not store the list: it is passed to draw() at each frame, so
+ * the panel never keeps the drawable objects alive.
  */
 class MeshRenderSettingsPanel
 {
-    std::shared_ptr<vcl::DrawableObjectVector> mDrawList;
-    bool                                       mApplyToAll = false;
-    std::function<void()>                      mOnSettingsUpdated;
+    bool                  mApplyToAll = false;
+    std::function<void()> mOnSettingsUpdated;
 
 public:
     MeshRenderSettingsPanel() = default;
-
-    /**
-     * @brief Constructs a panel bound to the given `DrawableObjectVector`.
-     * @param[in] drawList: Shared drawable object list whose selected mesh is
-     * edited.
-     */
-    explicit MeshRenderSettingsPanel(
-        std::shared_ptr<vcl::DrawableObjectVector> drawList) :
-            mDrawList(std::move(drawList))
-    {
-    }
-
-    /**
-     * @brief Binds the panel to a `DrawableObjectVector`.
-     */
-    void setDrawableObjectVector(
-        std::shared_ptr<vcl::DrawableObjectVector> drawList)
-    {
-        mDrawList = std::move(drawList);
-    }
-
-    /// Returns the currently bound `DrawableObjectVector`.
-    const std::shared_ptr<vcl::DrawableObjectVector>& drawableObjectVector()
-        const
-    {
-        return mDrawList;
-    }
 
     /**
      * @brief Sets a callback invoked whenever render settings are modified.
@@ -76,33 +51,34 @@ public:
         mOnSettingsUpdated = std::move(callback);
     }
 
-    /// Returns true if edits are propagated to all meshes in the bound list.
+    /// Returns true if edits are propagated to all meshes in the list.
     bool applyToAll() const { return mApplyToAll; }
 
     /// Enables or disables propagating setting changes to all meshes.
     void setApplyToAll(bool applyToAll) { mApplyToAll = applyToAll; }
 
     /**
-     * @brief Draws the render settings for the selected mesh in the bound
+     * @brief Draws the render settings of the selected mesh of the given
      * DrawableObjectVector.
      *
+     * @param[in] drawList: the drawable objects whose selected mesh is edited.
      * @return true if any mesh render setting was modified.
      */
-    bool draw()
+    bool draw(vcl::DrawableObjectVector& drawList)
     {
-        if (!mDrawList || mDrawList->empty()) {
+        if (drawList.empty()) {
             ImGui::TextDisabled("No mesh selected");
             return false;
         }
 
-        const uint meshIndex = mDrawList->selectedObjectId();
-        if (meshIndex >= mDrawList->size()) {
+        const uint meshIndex = drawList.selectedObjectId();
+        if (meshIndex >= drawList.size()) {
             ImGui::TextDisabled("No mesh selected");
             return false;
         }
 
         auto drawable = std::dynamic_pointer_cast<vcl::AbstractDrawableMesh>(
-            mDrawList->at(meshIndex));
+            drawList.at(meshIndex));
         if (!drawable) {
             ImGui::TextDisabled("Selected object is not a mesh");
             return false;
@@ -119,12 +95,12 @@ public:
         // safely skipped.
         if ((changed || (applyToggled && mApplyToAll)) && mApplyToAll) {
             const auto& targetSettings = drawable->renderSettings();
-            for (uint i = 0; i < mDrawList->size(); ++i) {
+            for (uint i = 0; i < drawList.size(); ++i) {
                 if (i == meshIndex)
                     continue;
                 auto other =
                     std::dynamic_pointer_cast<vcl::AbstractDrawableMesh>(
-                        mDrawList->at(i));
+                        drawList.at(i));
                 if (other) {
                     vcl::MeshRenderSettings rs = other->renderSettings();
                     rs.updateIfCapable(targetSettings);

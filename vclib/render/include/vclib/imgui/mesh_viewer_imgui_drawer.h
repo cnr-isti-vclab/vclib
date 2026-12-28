@@ -76,14 +76,6 @@ public:
         // draw parent
         Base::onDraw(viewId);
 
-        if (mMeshListPanel.drawableObjectVector() != Base::mDrawList) {
-            mMeshListPanel.setDrawableObjectVector(Base::mDrawList);
-        }
-        if (mMeshRenderSettingsPanel.drawableObjectVector() !=
-            Base::mDrawList) {
-            mMeshRenderSettingsPanel.setDrawableObjectVector(Base::mDrawList);
-        }
-
         if constexpr (ViewerConcept<Base>) {
             ViewerSettings viewerSettings = Base::viewerSettings();
 
@@ -150,12 +142,12 @@ public:
                     ImVec2(ImGui::GetContentRegionAvail().x, 260),
                     ImGuiChildFlags_None,
                     ImGuiWindowFlags_HorizontalScrollbar)) {
-                mMeshListPanel.draw();
+                mMeshListPanel.draw(Base::drawableObjectVector());
             }
             ImGui::EndChild();
 
             ImGui::Separator();
-            mMeshRenderSettingsPanel.draw();
+            mMeshRenderSettingsPanel.draw(Base::drawableObjectVector());
         }
         ImGui::End();
 

@@ -24,42 +24,17 @@ namespace vcl::imgui {
  * visibility toggles, selection, and hover tooltips.
  *
  * This is the ImGui counterpart of vcl::qt::DrawableObjectVectorTree.
+ *
+ * The panel does not store the list: it is passed to draw() at each frame, so
+ * the panel never keeps the drawable objects alive.
  */
 class DrawableObjectVectorPanel
 {
-    std::shared_ptr<vcl::DrawableObjectVector> mDrawList;
-
     std::function<void()>     mOnVisibilityChanged;
     std::function<void(uint)> mOnSelectionChanged;
 
 public:
     DrawableObjectVectorPanel() = default;
-
-    /**
-     * @brief Constructs a panel bound to the given `DrawableObjectVector`.
-     * @param[in] drawList: Shared drawable object list to display and edit.
-     */
-    explicit DrawableObjectVectorPanel(
-        std::shared_ptr<vcl::DrawableObjectVector> drawList) :
-            mDrawList(std::move(drawList))
-    {
-    }
-
-    /**
-     * @brief Binds the panel to a `DrawableObjectVector`.
-     */
-    void setDrawableObjectVector(
-        std::shared_ptr<vcl::DrawableObjectVector> drawList)
-    {
-        mDrawList = std::move(drawList);
-    }
-
-    /// Returns the currently bound `DrawableObjectVector`.
-    const std::shared_ptr<vcl::DrawableObjectVector>& drawableObjectVector()
-        const
-    {
-        return mDrawList;
-    }
 
     /**
      * @brief Sets a callback invoked whenever an object's visibility checkbox
@@ -82,15 +57,17 @@ public:
 
     /**
      * @brief Draws the object list inside the current ImGui window.
+     *
+     * @param[in] drawList: the drawable objects to display and edit.
      */
-    void draw()
+    void draw(vcl::DrawableObjectVector& drawList)
     {
-        if (!mDrawList || mDrawList->empty()) {
+        if (drawList.empty()) {
             ImGui::TextDisabled("No objects loaded");
             return;
         }
 
-        const uint selectedId = mDrawList->selectedObjectId();
+        const uint selectedId = drawList.selectedObjectId();
 
         static constexpr ImGuiTableFlags TABLE_FLAGS =
             ImGuiTableFlags_BordersH | ImGuiTableFlags_RowBg |
@@ -101,8 +78,8 @@ public:
                 "Visible", ImGuiTableColumnFlags_WidthFixed);
             ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
 
-            for (uint i = 0; i < mDrawList->size(); ++i) {
-                auto& drawable = *(mDrawList->at(i));
+            for (uint i = 0; i < drawList.size(); ++i) {
+                auto& drawable = *(drawList.at(i));
                 ImGui::TableNextRow();
                 ImGui::PushID(static_cast<int>(i));
 
@@ -121,7 +98,7 @@ public:
                         drawable.name().c_str(),
                         isSelected,
                         ImGuiSelectableFlags_SpanAllColumns)) {
-                    mDrawList->setSelectedObjectId(i);
+                    drawList.setSelectedObjectId(i);
                     if (mOnSelectionChanged)
                         mOnSelectionChanged(i);
                 }
