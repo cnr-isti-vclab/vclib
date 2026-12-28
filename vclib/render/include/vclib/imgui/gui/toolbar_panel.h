@@ -20,11 +20,11 @@
 namespace vcl::imgui {
 
 /**
- * @brief Dockable ImGui toolbar panel containing common viewer toggles (Axis,
+ * @brief ImGui toolbar panel containing common viewer toggles (Axis,
  * Trackball, Not Editing) and registered EditorFrameImgui controls.
  *
- * Adapts automatically to horizontal (top/bottom dock) or vertical (left/right
- * dock) orientation based on the available content region.
+ * Lays out its controls in a row when the available content region is at
+ * least as wide as it is tall, and in a column otherwise.
  */
 class ToolbarPanel
 {
@@ -64,8 +64,8 @@ public:
     template<typename ViewerAppT>
     void draw(ViewerAppT& viewer)
     {
-        // Choose horizontal layout for wide strips (top/bottom) and vertical
-        // layout for tall sidebars (left/right).
+        // Lay out in a row when the region is wide, in a column when it is
+        // tall.
         const ImVec2 avail      = ImGui::GetContentRegionAvail();
         const bool   horizontal = (avail.x >= avail.y);
 

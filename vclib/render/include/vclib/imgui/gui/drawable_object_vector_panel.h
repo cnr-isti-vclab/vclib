@@ -20,7 +20,7 @@
 namespace vcl::imgui {
 
 /**
- * @brief Dockable ImGui panel displaying a DrawableObjectVector with per-object
+ * @brief ImGui panel displaying a DrawableObjectVector with per-object
  * visibility toggles, selection, and hover tooltips.
  *
  * This is the ImGui counterpart of vcl::qt::DrawableObjectVectorTree.

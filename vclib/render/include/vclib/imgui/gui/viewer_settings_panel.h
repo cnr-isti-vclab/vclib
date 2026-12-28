@@ -21,7 +21,7 @@
 namespace vcl::imgui {
 
 /**
- * @brief Dockable ImGui panel for editing ViewerSettings (render mode,
+ * @brief ImGui panel for editing ViewerSettings (render mode,
  * exposure, tone mapping, panorama, background color, IBL).
  *
  * This is the ImGui counterpart of vcl::qt::ViewerSettingsFrame.

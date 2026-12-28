@@ -24,7 +24,7 @@
 namespace vcl::imgui {
 
 /**
- * @brief Dockable ImGui logger panel implementing vcl::Logger.
+ * @brief ImGui logger panel implementing vcl::Logger.
  *
  * This is the ImGui counterpart of vcl::qt::TextEditLogger: it collects
  * log messages across threads in a bounded buffer, displays them with

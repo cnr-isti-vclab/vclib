@@ -26,7 +26,7 @@
 namespace vcl::imgui {
 
 /**
- * @brief Dockable ImGui panel for editing MeshRenderSettings (Points, Surface,
+ * @brief ImGui panel for editing MeshRenderSettings (Points, Surface,
  * Wireframe, Edges) of the currently selected mesh or all meshes in a
  * DrawableObjectVector.
  *
