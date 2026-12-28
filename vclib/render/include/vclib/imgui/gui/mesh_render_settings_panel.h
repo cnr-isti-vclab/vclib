@@ -274,6 +274,7 @@ private:
             "##PointSelectionColor",
             [&] { return settings.pointSelectionColor(); },
             [&](vcl::Color c) {
+                // alpha is always 128
                 c.alpha() = 128;
                 settings.setPointSelectionColor(c);
             },
@@ -340,6 +341,7 @@ private:
             [&](bool vis) { settings.setSurface(SPECULAR, vis); });
         ImGui::EndDisabled();
 
+        // the color options only: no shading and selection options
         constexpr uint CS_COUNT =
             toUnderlying(COLOR_USER) - toUnderlying(COLOR_VERTEX) + 1;
 
@@ -432,6 +434,7 @@ private:
             "##SurfaceSelectionColor",
             [&] { return settings.surfaceSelectionColor(); },
             [&](vcl::Color c) {
+                // alpha is always 128
                 c.alpha() = 128;
                 settings.setSurfaceSelectionColor(c);
             },
