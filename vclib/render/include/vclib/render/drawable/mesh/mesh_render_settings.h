@@ -1121,9 +1121,7 @@ private:
         defaults.setDefaultSettingsFromCapability();
 
         // nothing was set, not even the visibility: the mesh was empty
-        MeshRenderInfo nothing;
-        nothing.reset();
-        if (mDrawMode == nothing)
+        if (mDrawMode == MeshRenderInfo())
             mDrawMode = defaults.mDrawMode;
 
         setMissingOptionsToDefault<POINTS, MRI::Points>(defaults.mDrawMode);

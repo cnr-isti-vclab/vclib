@@ -94,7 +94,7 @@ private:
         sizeof(BuffersBitSetUnderlyingType) * 8 >= (uint) Buffers::COUNT,
         "BuffersBitSet is not able to store all enum Buffers values");
 
-    bool mVisible;
+    bool mVisible = false;
 
     // settings for each primitive
     std::array<BitSet16, toUnderlying(Primitive::COUNT)> mSettings;

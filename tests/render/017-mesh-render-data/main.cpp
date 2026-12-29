@@ -13,6 +13,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <cstring>
+#include <new>
 #include <vector>
 
 namespace {
@@ -742,4 +744,26 @@ TEST_CASE(
         REQUIRE(settings.isVisible());
         REQUIRE(settings.isPoints(MRI::Points::VISIBLE));
     }
+}
+
+TEST_CASE(
+    "The render settings without a mesh are not visible",
+    "[mesh-render-settings]")
+{
+    // built on memory already used, to not depend on what it contains
+    alignas(vcl::MeshRenderSettings) unsigned char
+        memory[sizeof(vcl::MeshRenderSettings)];
+    std::memset(memory, 1, sizeof(memory));
+    auto* settings = new (memory) vcl::MeshRenderSettings;
+
+    REQUIRE(!settings->isVisible());
+    REQUIRE(!settings->canBeVisible());
+    REQUIRE(*settings == vcl::MeshRenderSettings());
+
+    vcl::TriMesh tm;
+    tm.addVertices(3);
+    settings->setRenderCapabilityFrom(tm);
+
+    REQUIRE(settings->isVisible());
+    REQUIRE(*settings == vcl::MeshRenderSettings(tm));
 }
