@@ -18,6 +18,7 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <vector>
@@ -27,6 +28,10 @@
 namespace vcl {
 
 class Uniform;
+
+namespace detail {
+class ReadFromGPUBuffer;
+} // namespace detail
 
 class Context
 {
@@ -41,6 +46,7 @@ class Context
     // ordered set of views (high priority from top, low priority at the
     // bottom)
     std::set<bgfx::ViewId> mViewSet;
+    std::mutex             mViewMutex;
 
     Callback        mCallBack;
     FontManager*    mFontManager    = nullptr;
@@ -57,7 +63,9 @@ class Context
     inline static std::atomic<Context*> sInstancePtr = nullptr;
     inline static std::mutex            sMutex;
 
-    std::vector<std::reference_wrapper<vcl::Uniform>> mStaticUniforms;
+    std::vector<std::reference_wrapper<vcl::Uniform>>       mStaticUniforms;
+    std::mutex                                              mRetiredReadbacksMutex;
+    std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> mRetiredReadbacks;
 
 public:
     // default values, used for optional parameters
@@ -225,6 +233,19 @@ public:
      * @param[in] u: A reference to the uniform to register.
      */
     void registerStaticUniform(vcl::Uniform& u);
+
+    /**
+     * @brief Retains an in-flight GPU readback whose owning canvas closed
+     * without calling `bgfx::frame()`, keeping its target CPU buffer alive
+     * until the GPU finishes writing to it.
+     */
+    void retireReadback(std::unique_ptr<detail::ReadFromGPUBuffer> readback);
+
+    /**
+     * @brief Destroys any retired GPU readbacks whose data is ready by
+     * @p currentFrame.
+     */
+    void collectRetiredReadbacks(uint32_t currentFrame);
 
     /**
      * @brief Given a template type T, allocate an array of T of given size,

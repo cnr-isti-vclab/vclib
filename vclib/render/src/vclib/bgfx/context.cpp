@@ -13,6 +13,7 @@
 
 #include <vclib/base.h>
 
+#include <vclib/bgfx/read_from_gpu_buffer.h>
 #include <vclib/bgfx/uniform.h>
 
 namespace vcl {
@@ -146,7 +147,7 @@ bool Context::supportsCompute() const
 
 bgfx::ViewId Context::requestViewId(bool highPriority)
 {
-    std::lock_guard<std::mutex> lock(sMutex);
+    std::lock_guard<std::mutex> lock(mViewMutex);
     bgfx::ViewId                viewId = BGFX_INVALID_HANDLE;
     if (mViewSet.size() > 0) {
         std::set<bgfx::ViewId>::iterator it;
@@ -165,7 +166,7 @@ bgfx::ViewId Context::requestViewId(bool highPriority)
 
 void Context::releaseViewId(bgfx::ViewId viewId)
 {
-    std::lock_guard<std::mutex> lock(sMutex);
+    std::lock_guard<std::mutex> lock(mViewMutex);
     mViewSet.insert(viewId);
 }
 
@@ -352,6 +353,41 @@ void Context::registerStaticUniform(vcl::Uniform& u)
     mStaticUniforms.push_back(std::ref(u));
 }
 
+void Context::retireReadback(
+    std::unique_ptr<detail::ReadFromGPUBuffer> readback)
+{
+    if (!readback)
+        return;
+
+    std::lock_guard<std::mutex> lock(mRetiredReadbacksMutex);
+    mRetiredReadbacks.push_back(std::move(readback));
+}
+
+void Context::collectRetiredReadbacks(uint32_t currentFrame)
+{
+    std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> done;
+    {
+        std::lock_guard<std::mutex> lock(mRetiredReadbacksMutex);
+        if (mRetiredReadbacks.empty())
+            return;
+
+        std::size_t writeIdx = 0;
+        for (std::size_t i = 0; i < mRetiredReadbacks.size(); ++i) {
+            auto& r = mRetiredReadbacks[i];
+            if (!r || !r->isSubmitted() || r->isAvailable(currentFrame)) {
+                done.push_back(std::move(r));
+            }
+            else {
+                if (writeIdx != i)
+                    mRetiredReadbacks[writeIdx] = std::move(r);
+                ++writeIdx;
+            }
+        }
+        mRetiredReadbacks.resize(writeIdx);
+    }
+    // Completed readbacks are destroyed here, outside mRetiredReadbacksMutex.
+}
+
 Context::Context(
     void*                       windowHandle,
     void*                       displayHandle,
@@ -434,6 +470,13 @@ Context::Context(
 
 Context::~Context()
 {
+    if (!mRetiredReadbacks.empty()) {
+        // Wait for bgfx's render thread to complete any retired GPU readbacks
+        // before freeing their CPU buffers and GPU handles.
+        bgfx::frame();
+        bgfx::frame();
+        mRetiredReadbacks.clear();
+    }
     delete mFontManager;
     delete mProgramManager;
     for (auto& uRef : mStaticUniforms) {

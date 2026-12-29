@@ -18,6 +18,7 @@
 #include <vclib/render/read_buffer_types.h>
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 
@@ -231,6 +232,9 @@ public:
     {
         mCurrFrame = frame;
 
+        if (Context::isInitialized())
+            Context::instance().collectRetiredReadbacks(mCurrFrame);
+
         if (mReadRequest != std::nullopt && mReadRequest->isSubmitted()) {
             // read data if available
             const bool done = mReadRequest->performRead(mCurrFrame);
@@ -309,9 +313,11 @@ public:
             Context::instance().isValidViewId(mViewId) ||
             Context::instance().isValidViewId(mOffscreenViewId);
 
-        if (hadResources) {
+        if (hadResources)
             releaseResources();
-            if (ownsFrame() || hadSubmittedRead) {
+
+        if (ownsFrame()) {
+            if (hadResources || hadSubmittedRead) {
                 // Wait for the render thread to process deferred destruction
                 // and to complete a submitted read, which writes into
                 // mReadRequest
@@ -320,8 +326,13 @@ public:
             }
         }
         else if (hadSubmittedRead) {
-            bgfx::frame();
-            bgfx::frame();
+            // Never call bgfx::frame() from a non-frame-owning canvas: hand
+            // the in-flight readback to the context so its CPU buffer stays
+            // alive until the host advances enough frames (or until context
+            // shutdown).
+            mReadRequest->clearCallback();
+            Context::instance().retireReadback(
+                std::make_unique<ReadFromGPUBuffer>(std::move(*mReadRequest)));
         }
         mReadRequest = std::nullopt;
     }

@@ -522,3 +522,74 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
     bgfx::frame();
     bgfx::frame();
 }
+
+TEST_CASE(
+    "Closing a BorrowedTarget canvas with an in-flight readback does not call "
+    "bgfx::frame")
+{
+    {
+        vcl::HeadlessApplication app;
+        auto&                    ctx = vcl::Context::instance();
+
+        constexpr vcl::uint     W         = 128;
+        constexpr vcl::uint     H         = 96;
+        bgfx::FrameBufferHandle sharedFbh = ctx.createOffscreenFramebuffer(W, H);
+        REQUIRE(bgfx::isValid(sharedFbh));
+
+        vcl::Image shot;
+        const uint32_t frameBefore = bgfx::frame();
+
+        {
+            PlainViewportApp canvas("InFlight Close", 0, 0);
+            canvas.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+            canvas.setCanvasViewport({0, 0, W, H});
+            canvas.setClearColor(vcl::Color::Green);
+
+            REQUIRE(canvas.screenshot(shot));
+            // Submits the offscreen readback without calling bgfx::frame().
+            canvas.paintOnce();
+            // Canvas destructor runs onClose() with a submitted readback.
+        }
+
+        // onClose() must not have advanced bgfx's global frame counter.
+        const uint32_t frameAfter = bgfx::frame();
+        REQUIRE(frameAfter == frameBefore + 1);
+
+        // Advance enough frames for bgfx to finish writing the retired buffer
+        // and collect it cleanly; the cleared callback must not have fired.
+        uint32_t lastFrame = frameAfter;
+        for (int i = 0; i < 4; ++i) {
+            lastFrame = bgfx::frame();
+            ctx.collectRetiredReadbacks(lastFrame);
+        }
+        REQUIRE(shot.isNull());
+
+        bgfx::destroy(sharedFbh);
+        bgfx::frame();
+        bgfx::frame();
+    }
+
+    // Also verify clean Context::~Context() draining without deadlock when a
+    // retired readback is still in flight at context shutdown.
+    {
+        vcl::HeadlessApplication app;
+        auto&                    ctx = vcl::Context::instance();
+
+        constexpr vcl::uint     W         = 64;
+        constexpr vcl::uint     H         = 64;
+        bgfx::FrameBufferHandle sharedFbh = ctx.createOffscreenFramebuffer(W, H);
+        REQUIRE(bgfx::isValid(sharedFbh));
+
+        vcl::Image shot;
+        {
+            PlainViewportApp canvas("Shutdown Drain", 0, 0);
+            canvas.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+            canvas.setCanvasViewport({0, 0, W, H});
+            REQUIRE(canvas.screenshot(shot));
+            canvas.paintOnce();
+        }
+        bgfx::destroy(sharedFbh);
+        // HeadlessApplication shuts down Context immediately with the retired
+        // readback still pending.
+    }
+}
