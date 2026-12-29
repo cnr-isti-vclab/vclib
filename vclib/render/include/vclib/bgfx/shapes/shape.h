@@ -107,8 +107,8 @@ public:
 
         ProgramManager& pm = Context::instance().programManager();
 
-        ShapeUniforms::setColor(color);
-        ShapeUniforms::bind();
+        detail::ShapeUniforms::setColor(color);
+        detail::ShapeUniforms::bind();
 
         mBuffers.bindVertexBuffers(MeshRenderSettings());
         mBuffers.bindIndexBuffers(MeshRenderSettings());
@@ -134,8 +134,8 @@ public:
         mBuffers.bindVertexBuffers(MeshRenderSettings());
         mBuffers.bindIndexBuffers(MeshRenderSettings());
 
-        ShapeUniforms::setId(id);
-        ShapeUniforms::bind();
+        detail::ShapeUniforms::setId(id);
+        detail::ShapeUniforms::bind();
 
         bgfx::setState(state);
         bgfx::setTransform(transform.data());

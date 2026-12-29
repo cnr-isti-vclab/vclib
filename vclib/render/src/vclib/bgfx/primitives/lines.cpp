@@ -98,11 +98,11 @@ void Lines::draw(bgfx::ViewId viewId, uint64_t state) const
 
     checkAndUpdateProgram();
 
-    LinesUniforms::setWidth(mWidth);
-    LinesUniforms::setGeneralColor(mGeneralColor);
-    LinesUniforms::setDepthOffset(mDepthOffset);
-    LinesUniforms::setSelectionColor(mSelectionColor);
-    LinesUniforms::setVectorLength(mVectorLength);
+    detail::LinesUniforms::setWidth(mWidth);
+    detail::LinesUniforms::setGeneralColor(mGeneralColor);
+    detail::LinesUniforms::setDepthOffset(mDepthOffset);
+    detail::LinesUniforms::setSelectionColor(mSelectionColor);
+    detail::LinesUniforms::setVectorLength(mVectorLength);
 
     // Bind buffers for compute / vertex pulling
     mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
@@ -128,7 +128,7 @@ void Lines::draw(bgfx::ViewId viewId, uint64_t state) const
 
     bgfx::setVertexCount(vertexPullingInstances());
     bgfx::setState(state);
-    LinesUniforms::bind();
+    detail::LinesUniforms::bind();
     bgfx::submit(viewId, mProgram);
 }
 
@@ -140,10 +140,10 @@ void Lines::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
 
     checkAndUpdateProgram();
 
-    LinesUniforms::setWidth(mWidth);
-    LinesUniforms::setDepthOffset(mDepthOffset);
-    LinesUniforms::setId(id);
-    LinesUniforms::setVectorLength(mVectorLength);
+    detail::LinesUniforms::setWidth(mWidth);
+    detail::LinesUniforms::setDepthOffset(mDepthOffset);
+    detail::LinesUniforms::setId(id);
+    detail::LinesUniforms::setVectorLength(mVectorLength);
 
     // Bind buffers for compute / vertex pulling
     mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
@@ -154,7 +154,7 @@ void Lines::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
 
     bgfx::setVertexCount(vertexPullingInstances());
     bgfx::setState(state);
-    LinesUniforms::bind();
+    detail::LinesUniforms::bind();
     bgfx::submit(viewId, mIdProgram);
 }
 

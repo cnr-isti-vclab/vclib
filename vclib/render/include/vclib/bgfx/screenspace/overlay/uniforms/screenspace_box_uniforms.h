@@ -14,7 +14,7 @@
 
 #include <array>
 
-namespace vcl {
+namespace vcl::detail {
 
 class ScreenSpaceBoxUniforms
 {
@@ -35,6 +35,6 @@ public:
     static void bind() { sColorUniform.bind(sColor.data()); }
 };
 
-} // namespace vcl
+} // namespace vcl::detail
 
 #endif // VCL_BGFX_SCREENSPACE_OVERLAY_UNIFORMS_SCREENSPACE_BOX_UNIFORMS_H

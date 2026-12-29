@@ -11,7 +11,7 @@
 #include <vclib/bgfx/static_uniform.h>
 #include <vclib/render/settings/viewer_settings.h>
 
-namespace vcl {
+namespace vcl::detail {
 
 /**
  * @brief The EnvironmentGenerationUniforms class is responsible for managing
@@ -48,6 +48,6 @@ public:
     static void bind() { sDataUniform.bind(sData.data()); }
 };
 
-} // namespace vcl
+} // namespace vcl::detail
 
 #endif // VCL_BGFX_DRAWABLE_UNIFORMS_ENVIRONMENT_GENERATION_UNIFORMS_H

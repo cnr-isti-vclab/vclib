@@ -12,7 +12,7 @@
 
 #include <vclib/space/core.h>
 
-namespace vcl {
+namespace vcl::detail {
 
 /**
  * @brief The TrackballGizmoUniforms class is responsible for managing the
@@ -48,6 +48,6 @@ public:
     }
 };
 
-} // namespace vcl
+} // namespace vcl::detail
 
 #endif // VCL_BGFX_GIZMOS_UNIFORMS_TRACKBALL_GIZMO_UNIFORMS_H

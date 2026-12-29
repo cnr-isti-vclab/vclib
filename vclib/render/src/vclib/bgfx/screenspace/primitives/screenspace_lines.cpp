@@ -75,8 +75,8 @@ void ScreenSpaceLines::draw(bgfx::ViewId viewId) const
 
     checkAndUpdateProgram();
 
-    ScreenSpaceLinesUniforms::setWidth(mWidth);
-    ScreenSpaceLinesUniforms::setGeneralColor(mGeneralColor);
+    detail::ScreenSpaceLinesUniforms::setWidth(mWidth);
+    detail::ScreenSpaceLinesUniforms::setGeneralColor(mGeneralColor);
 
     // Bind the vertex buffer as a compute buffer (SSBO) for vertex shader
     // access (vertex pulling) - always needed
@@ -101,7 +101,7 @@ void ScreenSpaceLines::draw(bgfx::ViewId viewId) const
         0 | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
         BGFX_STATE_DEPTH_TEST_ALWAYS | BGFX_STATE_BLEND_ALPHA);
 
-    ScreenSpaceLinesUniforms::bind();
+    detail::ScreenSpaceLinesUniforms::bind();
     bgfx::submit(viewId, mProgram);
 }
 

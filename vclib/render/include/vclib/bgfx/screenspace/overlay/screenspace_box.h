@@ -143,8 +143,8 @@ public:
         mPosBuf.update(0, bgfx::copy(&temp[0], 8 * sizeof(float)));
         mPosBuf.bind(0);
 
-        ScreenSpaceBoxUniforms::setColor(mColor);
-        ScreenSpaceBoxUniforms::bind();
+        detail::ScreenSpaceBoxUniforms::setColor(mColor);
+        detail::ScreenSpaceBoxUniforms::bind();
 
         bgfx::submit(
             viewId,

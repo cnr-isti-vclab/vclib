@@ -255,8 +255,8 @@ void DrawableEnvironment::generateTextures(
     mIrradianceTexture.bindForCompute(
         1, 0, bgfx::Access::Write, bgfx::TextureFormat::RGBA32F);
 
-    EnvironmentGenerationUniforms::setCubeSideResolution(cubeSide);
-    EnvironmentGenerationUniforms::bind();
+    detail::EnvironmentGenerationUniforms::setCubeSideResolution(cubeSide);
+    detail::EnvironmentGenerationUniforms::bind();
 
     // cube side for irradiance and specular
     uint irrSpecCubeSide = ceilDiv(cubeSide, 4);
@@ -286,9 +286,9 @@ void DrawableEnvironment::generateTextures(
         mSpecularTexture.bindForCompute(
             1, mip, bgfx::Access::Write, bgfx::TextureFormat::RGBA32F);
 
-        EnvironmentGenerationUniforms::setRoughness(roughness);
-        EnvironmentGenerationUniforms::setCubeSideResolution(cubeSide);
-        EnvironmentGenerationUniforms::bind();
+        detail::EnvironmentGenerationUniforms::setRoughness(roughness);
+        detail::EnvironmentGenerationUniforms::setCubeSideResolution(cubeSide);
+        detail::EnvironmentGenerationUniforms::bind();
 
         bgfx::dispatch(
             viewId,
