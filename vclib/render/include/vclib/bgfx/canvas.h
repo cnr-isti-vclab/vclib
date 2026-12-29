@@ -55,6 +55,7 @@ private:
     CanvasTarget   mTarget;
     CanvasViewport mViewport;
     Point2<uint>   mSurfaceSize      = {0, 0};
+    Point2<uint>   mSwapChainSize    = {0, 0};
     bool           mSurfaceSuspended = false;
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
@@ -219,9 +220,9 @@ public:
         else {
             // SwapChainTarget
             const uint swapW =
-                mSurfaceSize.x() > 0 ? mSurfaceSize.x() : mViewport.width;
+                mSwapChainSize.x() > 0 ? mSwapChainSize.x() : mViewport.width;
             const uint swapH =
-                mSurfaceSize.y() > 0 ? mSurfaceSize.y() : mViewport.height;
+                mSwapChainSize.y() > 0 ? mSwapChainSize.y() : mViewport.height;
             updateSwapChain(swapW, swapH);
         }
     }
@@ -349,7 +350,7 @@ public:
         if (mSurfaceSuspended) {
             mWinId            = winId;
             mSurfaceSuspended = false;
-            updateSwapChain(mSurfaceSize.x(), mSurfaceSize.y());
+            updateSwapChain(mSwapChainSize.x(), mSwapChainSize.y());
         }
     }
 
@@ -362,6 +363,8 @@ public:
     void onResize(uint width, uint height)
     {
         mViewport = {0, 0, width, height};
+        if (mWinId != nullptr)
+            mSwapChainSize = {width, height};
 
         if (std::holds_alternative<SwapChainTarget>(mTarget)) {
             updateSwapChain(width, height);
@@ -591,7 +594,8 @@ private:
         assert(std::holds_alternative<SwapChainTarget>(mTarget));
         assert(mWinId != nullptr);
 
-        mSurfaceSize = {width, height};
+        mSwapChainSize = {width, height};
+        mSurfaceSize   = {width, height};
         if (mSurfaceSuspended)
             return;
 
