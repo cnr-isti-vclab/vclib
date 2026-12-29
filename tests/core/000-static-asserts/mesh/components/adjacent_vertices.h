@@ -78,6 +78,23 @@ void adjacentVerticesComponentStaticAsserts()
         comp::HasOptionalAdjacentVertices<TriMeshVertex&&>,
         "TriMesh Vertex&& does not satisfy the HasOptionalAdjacentVertices "
         "concept");
+
+    // SBO layout guarantees for vertex AdjacentVertices
+    using VertAVData   = vert::AdjacentVertices<uint>::DataType;
+    using VertAV64Data = vert::AdjacentVertices<uint64_t>::DataType;
+
+    static_assert(
+        sizeof(VertAVData) == sizeof(SmallVector<uint, 8>),
+        "vert::AdjacentVertices<uint>::DataType must use SmallVector<uint, 8>");
+    static_assert(
+        sizeof(VertAV64Data) == sizeof(SmallVector<uint64_t, 8>),
+        "vert::AdjacentVertices<uint64_t>::DataType must use "
+        "SmallVector<uint64_t, 8>");
+    static_assert(
+        std::is_nothrow_move_constructible_v<VertAVData> &&
+            std::is_nothrow_move_assignable_v<VertAVData> &&
+            std::is_nothrow_swappable_v<VertAVData>,
+        "vert::AdjacentVertices::DataType must be nothrow movable/swappable");
 }
 
 #endif // COMP_ADJACENT_VERTICES_H

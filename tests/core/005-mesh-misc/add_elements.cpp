@@ -9,6 +9,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <ranges>
+
 inline void testAddVertex(MyMesh& mesh)
 {
     // addVertex() and addVertex(pos)
@@ -184,4 +186,168 @@ TEST_CASE("Add Elements")
     testAddVertices(mesh);
     testAddFace(mesh);
     testAddFaces(mesh);
+}
+
+TEST_CASE("Add Elements - Self-aliasing on reallocation")
+{
+    SECTION("TriMesh self-aliasing addVertex / addFace")
+    {
+        MyMesh m;
+        m.addVertex(Point3f(1.0f, 2.0f, 3.0f));
+        for (vcl::uint k = 0; k < 32; ++k) {
+            const vcl::uint vid = m.addVertex(m.vertex(0).position());
+            REQUIRE(m.vertex(vid).position() == Point3f(1.0f, 2.0f, 3.0f));
+        }
+
+        const vcl::uint baseV =
+            m.addVertices(m.vertex(0).position(), m.vertex(1).position());
+        REQUIRE(m.vertex(baseV).position() == Point3f(1.0f, 2.0f, 3.0f));
+        REQUIRE(m.vertex(baseV + 1).position() == Point3f(1.0f, 2.0f, 3.0f));
+
+        m.addFace(0, 1, 2);
+        for (vcl::uint k = 0; k < 32; ++k) {
+            const vcl::uint f1 = m.addFace(m.face(0).vertexIndices());
+            REQUIRE(m.face(f1).vertexIndex(0) == 0);
+            REQUIRE(m.face(f1).vertexIndex(1) == 1);
+            REQUIRE(m.face(f1).vertexIndex(2) == 2);
+
+            const vcl::uint f2 = m.addFace(m.face(0).vertices());
+            REQUIRE(m.face(f2).vertexIndex(0) == 0);
+            REQUIRE(m.face(f2).vertexIndex(1) == 1);
+            REQUIRE(m.face(f2).vertexIndex(2) == 2);
+
+            auto            vi = m.face(0).vertexIndices();
+            const vcl::uint f3 = m.addFace(vi[0], vi[1], vi[2]);
+            REQUIRE(m.face(f3).vertexIndex(0) == 0);
+            REQUIRE(m.face(f3).vertexIndex(1) == 1);
+            REQUIRE(m.face(f3).vertexIndex(2) == 2);
+        }
+    }
+
+    SECTION("PolyMesh self-aliasing addFace (inline quad & heap hexagon)")
+    {
+        SimplePolyMesh m;
+        for (vcl::uint i = 0; i < 6; ++i) {
+            m.addVertex(Point3f(static_cast<float>(i), 0.0f, 0.0f));
+        }
+
+        const vcl::uint q0 = m.addFace(0, 1, 2, 3);
+        const vcl::uint h0 = m.addFace(0, 1, 2, 3, 4, 5);
+
+        for (vcl::uint k = 0; k < 32; ++k) {
+            const vcl::uint q1 = m.addFace(m.face(q0).vertexIndices());
+            REQUIRE(m.face(q1).vertexCount() == 4);
+            for (vcl::uint j = 0; j < 4; ++j) {
+                REQUIRE(m.face(q1).vertexIndex(j) == j);
+            }
+
+            const vcl::uint q2 = m.addFace(m.face(q0).vertices());
+            REQUIRE(m.face(q2).vertexCount() == 4);
+            for (vcl::uint j = 0; j < 4; ++j) {
+                REQUIRE(m.face(q2).vertexIndex(j) == j);
+            }
+
+            auto            qvi = m.face(q0).vertexIndices();
+            const vcl::uint q3  = m.addFace(qvi[0], qvi[1], qvi[2], qvi[3]);
+            REQUIRE(m.face(q3).vertexCount() == 4);
+            for (vcl::uint j = 0; j < 4; ++j) {
+                REQUIRE(m.face(q3).vertexIndex(j) == j);
+            }
+
+            const vcl::uint h1 = m.addFace(m.face(h0).vertexIndices());
+            REQUIRE(m.face(h1).vertexCount() == 6);
+            for (vcl::uint j = 0; j < 6; ++j) {
+                REQUIRE(m.face(h1).vertexIndex(j) == j);
+            }
+        }
+    }
+
+    SECTION("EdgeMesh self-aliasing addEdge")
+    {
+        MyEdgeMesh m;
+        m.addVertex(Point3f(0.0f, 0.0f, 0.0f));
+        m.addVertex(Point3f(1.0f, 0.0f, 0.0f));
+        m.addEdge(0, 1);
+
+        for (vcl::uint k = 0; k < 32; ++k) {
+            const vcl::uint e1 = m.addEdge(m.edge(0).vertexIndices());
+            REQUIRE(m.edge(e1).vertexIndex(0) == 0);
+            REQUIRE(m.edge(e1).vertexIndex(1) == 1);
+
+            const vcl::uint e2 = m.addEdge(m.edge(0).vertices());
+            REQUIRE(m.edge(e2).vertexIndex(0) == 0);
+            REQUIRE(m.edge(e2).vertexIndex(1) == 1);
+
+            auto            evi = m.edge(0).vertexIndices();
+            const vcl::uint e3  = m.addEdge(evi[0], evi[1]);
+            REQUIRE(m.edge(e3).vertexIndex(0) == 0);
+            REQUIRE(m.edge(e3).vertexIndex(1) == 1);
+        }
+    }
+}
+
+TEST_CASE("Add Elements - Fixed-size range length validation")
+{
+    SECTION("TriMesh addFace rejects wrong-length sized and unsized ranges")
+    {
+        MyMesh m;
+        m.addVertices(5);
+        m.addFace(0, 1, 2);
+
+        const std::vector<vcl::uint> shortVec = {0, 1};
+        const std::vector<vcl::uint> longVec  = {0, 1, 2, 3};
+        const std::vector<vcl::uint> src      = {0, 1, 2, 3, 4};
+
+        REQUIRE_THROWS_AS(m.addFace(shortVec), vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(m.addFace(longVec), vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(
+            m.addFace(
+                src | std::views::filter([](vcl::uint x) { return x < 2; })),
+            vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(
+            m.addFace(
+                src | std::views::filter([](vcl::uint x) { return x < 4; })),
+            vcl::WrongSizeException);
+        REQUIRE(m.faceCount() == 1);
+        REQUIRE(m.faceContainerSize() == 1);
+
+        // Valid unsized range succeeds
+        const vcl::uint fid = m.addFace(
+            src | std::views::filter([](vcl::uint x) { return x >= 2; }));
+        REQUIRE(m.faceCount() == 2);
+        REQUIRE(m.face(fid).vertexIndex(0) == 2);
+        REQUIRE(m.face(fid).vertexIndex(1) == 3);
+        REQUIRE(m.face(fid).vertexIndex(2) == 4);
+    }
+
+    SECTION("EdgeMesh addEdge rejects wrong-length sized and unsized ranges")
+    {
+        MyEdgeMesh m;
+        m.addVertices(4);
+        m.addEdge(0, 1);
+
+        const std::vector<vcl::uint> shortVec = {0};
+        const std::vector<vcl::uint> longVec  = {0, 1, 2};
+        const std::vector<vcl::uint> src      = {0, 1, 2, 3};
+
+        REQUIRE_THROWS_AS(m.addEdge(shortVec), vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(m.addEdge(longVec), vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(
+            m.addEdge(
+                src | std::views::filter([](vcl::uint x) { return x < 1; })),
+            vcl::WrongSizeException);
+        REQUIRE_THROWS_AS(
+            m.addEdge(
+                src | std::views::filter([](vcl::uint x) { return x < 3; })),
+            vcl::WrongSizeException);
+        REQUIRE(m.edgeCount() == 1);
+        REQUIRE(m.edgeContainerSize() == 1);
+
+        // Valid unsized range succeeds
+        const vcl::uint eid = m.addEdge(
+            src | std::views::filter([](vcl::uint x) { return x >= 2; }));
+        REQUIRE(m.edgeCount() == 2);
+        REQUIRE(m.edge(eid).vertexIndex(0) == 2);
+        REQUIRE(m.edge(eid).vertexIndex(1) == 3);
+    }
 }

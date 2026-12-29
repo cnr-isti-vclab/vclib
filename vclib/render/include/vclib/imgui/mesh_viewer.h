@@ -17,6 +17,7 @@
 #include <vclib/imgui/mesh_viewer_imgui_drawer.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/concepts/drawable_object.h>
+#include <vclib/render/drawable/drawable_mesh.h>
 #include <vclib/render/drawable/drawable_object_vector.h>
 #include <vclib/render/render_app.h>
 #include <vclib/render/settings/viewer_settings.h>
@@ -200,6 +201,8 @@ public:
     // automatic update... member function here to satisfy the interface, but
     // does nothing for ImGui backend
     void updateGUI() {}
+
+    LoggerPanel& logger() { return mApp.logger(); }
 
     void refreshEditors() { mApp.refreshEditors(); }
 

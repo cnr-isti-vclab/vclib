@@ -9,10 +9,13 @@
 #include <vclib/algorithms/mesh/update/normal.h>
 #include <vclib/algorithms/mesh/update/topology.h>
 #include <vclib/io/mesh/load_mesh.h>
+#include <vclib/meshes/poly_mesh.h>
 #include <vclib/meshes/tri_mesh.h>
 
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
+
+#include <sstream>
 
 TEMPLATE_TEST_CASE(
     "TriMesh Topology",
@@ -390,4 +393,108 @@ TEST_CASE("floodFacePatch returns mutable/const vector and visits once")
     auto emptyPatch =
         vcl::floodFacePatch(tm.face(0), [](const auto&) { return false; });
     REQUIRE(emptyPatch.empty());
+}
+
+TEMPLATE_TEST_CASE(
+    "Vertex adjacencies SBO boundary (valence <= 8 inline vs > 8 heap)",
+    "",
+    vcl::TriMesh,
+    vcl::TriMeshf,
+    vcl::TriMesh64,
+    vcl::TriMesh64f,
+    vcl::PolyMesh,
+    vcl::PolyMeshf,
+    vcl::PolyMesh64,
+    vcl::PolyMesh64f)
+{
+    using Mesh      = TestType;
+    using IndexType = typename Mesh::IndexType;
+
+    // Closed triangle fan with 12 triangles around hub vertex 0:
+    // - vertex 0 has valence 12 (> K=8, spills to heap)
+    // - ring vertices 1..12 have valence 3 (<= K=8, stay inline)
+    constexpr vcl::uint FAN_SIZE = 12;
+
+    Mesh m;
+    m.addVertices(FAN_SIZE + 1);
+    for (vcl::uint i = 0; i < FAN_SIZE; ++i) {
+        const IndexType v1 = static_cast<IndexType>(1 + i);
+        const IndexType v2 = static_cast<IndexType>(1 + ((i + 1) % FAN_SIZE));
+        m.addFace(IndexType(0), v1, v2);
+    }
+
+    m.enableVertexAdjacentFaces();
+    m.enableVertexAdjacentVertices();
+    m.enableFaceAdjacentFaces();
+    vcl::updateVertexAdjacentFaces(m);
+    vcl::updateVertexAdjacentVertices(m);
+    vcl::updateFaceAdjacentFaces(m);
+
+    // Hub vertex 0 (spilled > 8)
+    REQUIRE(m.vertex(0).adjFaceCount() == FAN_SIZE);
+    REQUIRE(m.vertex(0).adjVertexCount() == FAN_SIZE);
+    for (vcl::uint i = 0; i < FAN_SIZE; ++i) {
+        REQUIRE(m.vertex(0).containsAdjFace(static_cast<IndexType>(i)));
+        REQUIRE(
+            m.vertex(0).indexOfAdjFace(static_cast<IndexType>(i)) !=
+            vcl::UINT_NULL);
+        REQUIRE(m.vertex(0).containsAdjVertex(static_cast<IndexType>(1 + i)));
+        REQUIRE(
+            m.vertex(0).indexOfAdjVertex(static_cast<IndexType>(1 + i)) !=
+            vcl::UINT_NULL);
+    }
+    REQUIRE(!m.vertex(0).containsAdjVertex(IndexType(0)));
+    REQUIRE(m.vertex(0).indexOfAdjVertex(IndexType(0)) == vcl::UINT_NULL);
+
+    // Ring vertices 1..12 (inline <= 8)
+    for (vcl::uint i = 1; i <= FAN_SIZE; ++i) {
+        REQUIRE(m.vertex(i).adjFaceCount() == 2);
+        REQUIRE(m.vertex(i).adjVertexCount() == 3);
+        REQUIRE(m.vertex(i).containsAdjVertex(IndexType(0)));
+    }
+
+    // Delete 2 triangles + 1 isolated ring vertex, compact (remaps deleted
+    // entries to NULL_INDEX), then recompute adjacencies and verify hub still
+    // has valence > 8 while ring vertices stay inline (<= 8).
+    m.deleteFace(0);
+    m.deleteFace(1);
+    m.deleteVertex(2);
+    m.compact();
+
+    REQUIRE(m.vertexCount() == FAN_SIZE);
+    REQUIRE(m.faceCount() == FAN_SIZE - 2);
+    REQUIRE(m.vertex(0).adjFaceCount() == FAN_SIZE);
+    REQUIRE(m.vertex(0).adjFaceIndex(0) == Mesh::NULL_INDEX);
+    REQUIRE(m.vertex(0).adjFaceIndex(1) == Mesh::NULL_INDEX);
+    REQUIRE(m.vertex(0).adjVertexCount() == FAN_SIZE);
+    REQUIRE(m.vertex(0).containsAdjVertex(Mesh::NULL_INDEX));
+
+    vcl::updateVertexAdjacentFaces(m);
+    vcl::updateVertexAdjacentVertices(m);
+    REQUIRE(m.vertex(0).adjFaceCount() == FAN_SIZE - 2);
+    REQUIRE(m.vertex(0).adjVertexCount() == FAN_SIZE - 1);
+
+    // Binary serialization round-trip preserves both heap and inline
+    // adjacencies
+    std::stringstream ss;
+    vcl::serialize(ss, m);
+    Mesh loaded;
+    vcl::deserialize(ss, loaded);
+
+    REQUIRE(loaded.vertexCount() == m.vertexCount());
+    REQUIRE(loaded.faceCount() == m.faceCount());
+    REQUIRE(loaded.vertex(0).adjFaceCount() == FAN_SIZE - 2);
+    REQUIRE(loaded.vertex(0).adjVertexCount() == FAN_SIZE - 1);
+    for (IndexType vi = 0; vi < m.vertexCount(); ++vi) {
+        const auto vOrig = m.vertex(vi);
+        const auto vLoad = loaded.vertex(vi);
+        REQUIRE(vLoad.adjFaceCount() == vOrig.adjFaceCount());
+        REQUIRE(vLoad.adjVertexCount() == vOrig.adjVertexCount());
+        for (vcl::uint k = 0; k < vOrig.adjFaceCount(); ++k) {
+            REQUIRE(vLoad.adjFaceIndex(k) == vOrig.adjFaceIndex(k));
+        }
+        for (vcl::uint k = 0; k < vOrig.adjVertexCount(); ++k) {
+            REQUIRE(vLoad.adjVertexIndex(k) == vOrig.adjVertexIndex(k));
+        }
+    }
 }

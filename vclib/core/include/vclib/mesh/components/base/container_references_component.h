@@ -23,6 +23,14 @@
 
 namespace vcl::comp {
 
+namespace detail {
+
+template<CompId COMP_ID, int N, bool TTVC>
+inline constexpr std::size_t DEFAULT_REF_SMALL_SIZE =
+    (N >= 0) ? 0 : ((TTVC || COMP_ID == CompId::VERTEX_REFERENCES) ? 4 : 8);
+
+} // namespace detail
+
 /**
  * @brief Base class for all components that store indices representing
  * topological references to other elements in the Mesh (e.g. vertex references,
@@ -84,7 +92,10 @@ class ContainerReferencesComponent :
             N,
             TTVC,
             OPT,
-            ReferenceVector<Index, N>>
+            ReferenceVector<
+                Index,
+                N,
+                detail::DEFAULT_REF_SMALL_SIZE<COMP_ID, N, TTVC>>>
 {
     using Base = ContainerComponent<
         COMP_ID,
@@ -92,7 +103,10 @@ class ContainerReferencesComponent :
         N,
         TTVC,
         OPT,
-        ReferenceVector<Index, N>>;
+        ReferenceVector<
+            Index,
+            N,
+            detail::DEFAULT_REF_SMALL_SIZE<COMP_ID, N, TTVC>>>;
 
 public:
     using IndexType = Index;
@@ -529,6 +543,14 @@ protected:
     /**
      * @brief Returns a lightweight view over the indices stored in this
      * container.
+     *
+     * @warning The returned view holds raw iterators into this element's
+     * storage and is invalidated if the owning `ElementContainer` reallocates
+     * (e.g., via `addVertex()`, `addFace()`, `addEdge()`, `resize*()`, or
+     * `reserve*()`) or if this dynamic component itself reallocates. When
+     * adding elements to the same container inside a loop, call `reserve*()`
+     * beforehand, copy the indices, or iterate by local index.
+     *
      * @param[in] self: The component / element proxy object.
      * @return A View object exposing begin() and end() over the indices.
      */
@@ -541,6 +563,12 @@ protected:
     /**
      * @brief Returns a lazy range of element proxies for all referenced
      * elements.
+     *
+     * @warning The returned view references this element's component storage
+     * and is invalidated if the owning `ElementContainer` reallocates (e.g.,
+     * via `addVertex()`, `addFace()`, `addEdge()`, `resize*()`, or
+     * `reserve*()`) or if this dynamic component itself reallocates.
+     *
      * @param[in] self: The component / element proxy object.
      * @return A transformed range yielding ElementProxy / ConstElementProxy
      * objects.

@@ -114,6 +114,22 @@ void bitFlagsComponentStaticAsserts()
     static_assert(
         comp::HasFaceBitFlags<PolyMeshFace&&>,
         "PolyMesh Face&& does not satisfy the HasFaceBitFlags concept");
+
+    // layout guarantees for static vs dynamic PolygonBitFlags
+    using DynPolyBFData  = face::PolygonBitFlags::DataType;
+    using QuadPolyBFData = comp::PolygonBitFlags<4>::DataType;
+
+    static_assert(
+        sizeof(QuadPolyBFData) == 2 * sizeof(uint),
+        "Fixed-size PolygonBitFlags<4>::DataType must have zero SBO overhead");
+    static_assert(
+        sizeof(decltype(DynPolyBFData::edgeFlags)) ==
+            sizeof(SmallVector<BitSet<uchar>, 4>),
+        "PolygonBitFlags::edgeFlags must use SmallVector<BitSet<uchar>, 4>");
+    static_assert(
+        std::is_nothrow_move_constructible_v<DynPolyBFData> &&
+            std::is_nothrow_move_assignable_v<DynPolyBFData>,
+        "PolygonBitFlags::DataType must be nothrow movable");
 }
 
 #endif // COMP_BIT_FLAGS_H

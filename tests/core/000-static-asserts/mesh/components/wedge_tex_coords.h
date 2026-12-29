@@ -143,6 +143,17 @@ void wedgeTexCoordsComponentStaticAsserts()
         std::is_standard_layout_v<TriWedgeTCdData> &&
             sizeof(TriWedgeTCdData) == 6 * sizeof(double),
         "TriangleWedgeTexCoordsd::DataType must be tightly packed");
+
+    // SBO layout guarantees for dynamic PolygonWedgeTexCoords storage
+    using PolyWedgeTCfData = face::PolygonWedgeTexCoordsf::DataType;
+    using PolyWedgeTCdData = face::PolygonWedgeTexCoordsd::DataType;
+
+    static_assert(
+        sizeof(PolyWedgeTCfData) == sizeof(SmallVector<TexCoordf, 4>),
+        "PolygonWedgeTexCoordsf::DataType must use SmallVector<TexCoordf, 4>");
+    static_assert(
+        sizeof(PolyWedgeTCdData) == sizeof(SmallVector<TexCoordd, 4>),
+        "PolygonWedgeTexCoordsd::DataType must use SmallVector<TexCoordd, 4>");
 }
 
 #endif // COMP_WEDGE_TEX_COORDS_H

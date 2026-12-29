@@ -79,7 +79,7 @@ public:
     using Base::SIZE;
 
     // constructors
-    using Base::Vector;
+    using Base::Base;
 
     // exposing members of base class, later we will redefine the accessor
     // member functions

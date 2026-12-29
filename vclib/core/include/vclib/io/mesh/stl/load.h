@@ -54,7 +54,7 @@ inline bool isStlColored(std::istream& fp, bool& magicsMode)
 
     char buf[80];
     fp.read(buf, 80);
-    std::string s(buf);
+    std::string s(buf, static_cast<std::size_t>(fp.gcount()));
     size_t      cInd = s.rfind("COLOR=");
     size_t      mInd = s.rfind("MATERIAL=");
     if (cInd != std::string::npos && mInd != std::string::npos)
