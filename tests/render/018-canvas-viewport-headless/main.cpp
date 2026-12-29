@@ -95,6 +95,8 @@ public:
 
     vcl::Point2<vcl::uint> lastResize = {0, 0};
 
+    vcl::uint canvasViewId() const { return App::DRW::canvasViewId(derived()); }
+
     void setClearColor(const vcl::Color& color)
     {
         App::DRW::setCanvasDefaultClearColor(derived(), color);
@@ -560,7 +562,7 @@ TEST_CASE(
         uint32_t lastFrame = frameAfter;
         for (int i = 0; i < 4; ++i) {
             lastFrame = bgfx::frame();
-            ctx.collectRetiredReadbacks(lastFrame);
+            ctx.collectRetiredResources(lastFrame);
         }
         REQUIRE(shot.isNull());
 
@@ -592,4 +594,62 @@ TEST_CASE(
         // HeadlessApplication shuts down Context immediately with the retired
         // readback still pending.
     }
+}
+
+TEST_CASE(
+    "Closing a BorrowedTarget canvas mid-frame preserves queued draws and "
+    "defers view-ID recycling")
+{
+    vcl::HeadlessApplication app;
+    auto&                    ctx = vcl::Context::instance();
+
+    constexpr vcl::uint     W         = 128;
+    constexpr vcl::uint     H         = 128;
+    bgfx::FrameBufferHandle sharedFbh = ctx.createOffscreenFramebuffer(W, H);
+    REQUIRE(bgfx::isValid(sharedFbh));
+
+    // Frame 1: fill sharedFbh with Blue so we have a known baseline.
+    {
+        PlainViewportApp baseline("Baseline", 0, 0);
+        baseline.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+        baseline.setCanvasViewport({0, 0, W, H});
+        baseline.setClearColor(vcl::Color::Blue);
+        baseline.paintOnce();
+        const uint32_t f1 = bgfx::frame();
+        baseline.frameSubmitted(f1);
+    }
+    ctx.collectRetiredResources(bgfx::frame());
+
+    // Frame 2: paint Red into sharedFbh, close the canvas BEFORE bgfx::frame(),
+    // and immediately allocate a new canvas before submission.
+    vcl::uint closedViewId = BGFX_INVALID_VIEW;
+    {
+        PlainViewportApp closing("Closing Mid-Frame", 0, 0);
+        closing.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+        closing.setCanvasViewport({0, 0, W, H});
+        closing.setClearColor(vcl::Color::Red);
+        closedViewId = closing.canvasViewId();
+        closing.paintOnce();
+    }
+
+    PlainViewportApp replacement("Replacement", 0, 0);
+    // The retired view ID must NOT have been recycled before bgfx::frame().
+    REQUIRE(replacement.canvasViewId() != closedViewId);
+
+    const uint32_t f2 = bgfx::frame();
+
+    // The queued Red clear must have rendered into sharedFbh rather than being
+    // detached to the default backbuffer.
+    const auto       pixels = readBackBGRA8Texture(bgfx::getTexture(sharedFbh, 0), W, H);
+    const vcl::Color center = pixelAt(pixels, W, W / 2, H / 2);
+    REQUIRE(center.red() > 240);
+    REQUIRE(center.green() < 15);
+    REQUIRE(center.blue() < 15);
+
+    // After the host submits f2, collecting retired resources recycles the view.
+    ctx.collectRetiredResources(f2);
+
+    bgfx::destroy(sharedFbh);
+    bgfx::frame();
+    bgfx::frame();
 }

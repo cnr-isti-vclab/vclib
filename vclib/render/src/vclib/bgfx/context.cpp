@@ -359,33 +359,78 @@ void Context::retireReadback(
     if (!readback)
         return;
 
-    std::lock_guard<std::mutex> lock(mRetiredReadbacksMutex);
+    std::lock_guard<std::mutex> lock(mRetiredResourcesMutex);
     mRetiredReadbacks.push_back(std::move(readback));
 }
 
-void Context::collectRetiredReadbacks(uint32_t currentFrame)
+void Context::retireView(bgfx::ViewId viewId, bgfx::FrameBufferHandle fbh)
 {
-    std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> done;
-    {
-        std::lock_guard<std::mutex> lock(mRetiredReadbacksMutex);
-        if (mRetiredReadbacks.empty())
-            return;
+    if (!isValidViewId(viewId) && !bgfx::isValid(fbh))
+        return;
 
-        std::size_t writeIdx = 0;
-        for (std::size_t i = 0; i < mRetiredReadbacks.size(); ++i) {
-            auto& r = mRetiredReadbacks[i];
-            if (!r || !r->isSubmitted() || r->isAvailable(currentFrame)) {
-                done.push_back(std::move(r));
+    std::lock_guard<std::mutex> lock(mRetiredResourcesMutex);
+    mRetiredViews.push_back(RetiredView {
+        viewId,
+        fbh,
+        mLastFrame,
+        mHasLastFrame,
+    });
+}
+
+void Context::collectRetiredResources(uint32_t currentFrame)
+{
+    std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> doneReadbacks;
+    std::vector<RetiredView>                                doneViews;
+    {
+        std::lock_guard<std::mutex> lock(mRetiredResourcesMutex);
+        mHasLastFrame = true;
+        if (currentFrame > mLastFrame)
+            mLastFrame = currentFrame;
+
+        if (!mRetiredReadbacks.empty()) {
+            std::size_t writeIdx = 0;
+            for (std::size_t i = 0; i < mRetiredReadbacks.size(); ++i) {
+                auto& r = mRetiredReadbacks[i];
+                if (!r || !r->isSubmitted() || r->isAvailable(currentFrame)) {
+                    doneReadbacks.push_back(std::move(r));
+                }
+                else {
+                    if (writeIdx != i)
+                        mRetiredReadbacks[writeIdx] = std::move(r);
+                    ++writeIdx;
+                }
             }
-            else {
-                if (writeIdx != i)
-                    mRetiredReadbacks[writeIdx] = std::move(r);
-                ++writeIdx;
-            }
+            mRetiredReadbacks.resize(writeIdx);
         }
-        mRetiredReadbacks.resize(writeIdx);
+
+        if (!mRetiredViews.empty()) {
+            std::size_t writeIdx = 0;
+            for (std::size_t i = 0; i < mRetiredViews.size(); ++i) {
+                auto& v = mRetiredViews[i];
+                if (!v.hadLastFrame || currentFrame > v.retiredAfterFrame) {
+                    doneViews.push_back(v);
+                }
+                else {
+                    if (writeIdx != i)
+                        mRetiredViews[writeIdx] = v;
+                    ++writeIdx;
+                }
+            }
+            mRetiredViews.resize(writeIdx);
+        }
     }
-    // Completed readbacks are destroyed here, outside mRetiredReadbacksMutex.
+
+    // Completed views and readbacks are cleaned up here, outside
+    // mRetiredResourcesMutex.
+    for (const auto& v : doneViews) {
+        if (isValidViewId(v.viewId)) {
+            bgfx::setViewFrameBuffer(v.viewId, BGFX_INVALID_HANDLE);
+            releaseViewId(v.viewId);
+        }
+        if (bgfx::isValid(v.fbh)) {
+            bgfx::destroy(v.fbh);
+        }
+    }
 }
 
 Context::Context(
@@ -477,6 +522,16 @@ Context::~Context()
         bgfx::frame();
         mRetiredReadbacks.clear();
     }
+    for (const auto& v : mRetiredViews) {
+        if (isValidViewId(v.viewId)) {
+            bgfx::setViewFrameBuffer(v.viewId, BGFX_INVALID_HANDLE);
+            releaseViewId(v.viewId);
+        }
+        if (bgfx::isValid(v.fbh)) {
+            bgfx::destroy(v.fbh);
+        }
+    }
+    mRetiredViews.clear();
     delete mFontManager;
     delete mProgramManager;
     for (auto& uRef : mStaticUniforms) {

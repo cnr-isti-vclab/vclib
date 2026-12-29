@@ -63,9 +63,20 @@ class Context
     inline static std::atomic<Context*> sInstancePtr = nullptr;
     inline static std::mutex            sMutex;
 
+    struct RetiredView
+    {
+        bgfx::ViewId            viewId            = BGFX_INVALID_VIEW;
+        bgfx::FrameBufferHandle fbh               = BGFX_INVALID_HANDLE;
+        uint32_t                retiredAfterFrame = 0;
+        bool                    hadLastFrame      = false;
+    };
+
     std::vector<std::reference_wrapper<vcl::Uniform>>       mStaticUniforms;
-    std::mutex                                              mRetiredReadbacksMutex;
+    std::mutex                                              mRetiredResourcesMutex;
+    uint32_t                                                mLastFrame    = 0;
+    bool                                                    mHasLastFrame = false;
     std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> mRetiredReadbacks;
+    std::vector<RetiredView>                                mRetiredViews;
 
 public:
     // default values, used for optional parameters
@@ -242,10 +253,20 @@ public:
     void retireReadback(std::unique_ptr<detail::ReadFromGPUBuffer> readback);
 
     /**
-     * @brief Destroys any retired GPU readbacks whose data is ready by
-     * @p currentFrame.
+     * @brief Defers detachment, optional framebuffer destruction, and view-ID
+     * recycling for a non-frame-owning canvas until the host submits the
+     * current frame.
      */
-    void collectRetiredReadbacks(uint32_t currentFrame);
+    void retireView(
+        bgfx::ViewId            viewId,
+        bgfx::FrameBufferHandle fbh = BGFX_INVALID_HANDLE);
+
+    /**
+     * @brief Destroys retired GPU readbacks whose data is ready by
+     * @p currentFrame and recycles retired views/framebuffers once a frame
+     * newer than their retirement has been submitted.
+     */
+    void collectRetiredResources(uint32_t currentFrame);
 
     /**
      * @brief Given a template type T, allocate an array of T of given size,

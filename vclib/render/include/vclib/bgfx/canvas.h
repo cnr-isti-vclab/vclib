@@ -233,7 +233,7 @@ public:
         mCurrFrame = frame;
 
         if (Context::isInitialized())
-            Context::instance().collectRetiredReadbacks(mCurrFrame);
+            Context::instance().collectRetiredResources(mCurrFrame);
 
         if (mReadRequest != std::nullopt && mReadRequest->isSubmitted()) {
             // read data if available
@@ -776,20 +776,39 @@ private:
     void releaseResources()
     {
         auto& ctx = Context::instance();
-        if (ctx.isValidViewId(mViewId))
-            bgfx::setViewFrameBuffer(mViewId, BGFX_INVALID_HANDLE);
+        if (ownsFrame()) {
+            if (ctx.isValidViewId(mViewId))
+                bgfx::setViewFrameBuffer(mViewId, BGFX_INVALID_HANDLE);
 
-        if (ownsFrameBuffer() && bgfx::isValid(mFbh))
-            bgfx::destroy(mFbh);
-        mFbh = BGFX_INVALID_HANDLE;
+            if (ownsFrameBuffer() && bgfx::isValid(mFbh))
+                bgfx::destroy(mFbh);
+            mFbh = BGFX_INVALID_HANDLE;
 
-        if (ctx.isValidViewId(mOffscreenViewId))
-            ctx.releaseViewId(mOffscreenViewId);
-        mOffscreenViewId = BGFX_INVALID_VIEW;
+            if (ctx.isValidViewId(mOffscreenViewId))
+                ctx.releaseViewId(mOffscreenViewId);
+            mOffscreenViewId = BGFX_INVALID_VIEW;
 
-        if (ctx.isValidViewId(mViewId))
-            ctx.releaseViewId(mViewId);
-        mViewId = BGFX_INVALID_VIEW;
+            if (ctx.isValidViewId(mViewId))
+                ctx.releaseViewId(mViewId);
+            mViewId = BGFX_INVALID_VIEW;
+        }
+        else {
+            // Defer detachment, FBO destruction, and view-ID recycling until
+            // the host submits the current frame so queued draws on mViewId
+            // are neither redirected to the default backbuffer nor clobbered
+            // by a recycled view ID.
+            bgfx::FrameBufferHandle ownedFbh = BGFX_INVALID_HANDLE;
+            if (ownsFrameBuffer())
+                ownedFbh = mFbh;
+            if (ctx.isValidViewId(mViewId) || bgfx::isValid(ownedFbh))
+                ctx.retireView(mViewId, ownedFbh);
+            mFbh    = BGFX_INVALID_HANDLE;
+            mViewId = BGFX_INVALID_VIEW;
+
+            if (ctx.isValidViewId(mOffscreenViewId))
+                ctx.retireView(mOffscreenViewId);
+            mOffscreenViewId = BGFX_INVALID_VIEW;
+        }
     }
 };
 
