@@ -169,10 +169,8 @@ public:
      */
     void onResize(uint width, uint height)
     {
-        mViewport = {0, 0, width, height};
-        if (std::holds_alternative<SwapChainTarget>(mTarget)) {
-            mSurfaceSize = {width, height};
-        }
+        mViewport    = {0, 0, width, height};
+        mSurfaceSize = {width, height};
     }
 
     /**
