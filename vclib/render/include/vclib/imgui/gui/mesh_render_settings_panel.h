@@ -186,8 +186,8 @@ private:
             });
 
         ImGui::RowLabel("Color:");
-        const char*               pointColorNames[] = {"Vertex", "Mesh", "User"};
-        const std::array<bool, 3> colorSelected     = {
+        const char* pointColorNames[]           = {"Vertex", "Mesh", "User"};
+        const std::array<bool, 3> colorSelected = {
             settings.isPoints(COLOR_VERTEX),
             settings.isPoints(COLOR_MESH),
             settings.isPoints(COLOR_USER)};

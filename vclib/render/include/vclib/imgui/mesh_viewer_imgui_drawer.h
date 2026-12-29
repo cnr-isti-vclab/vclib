@@ -14,12 +14,12 @@
 #include <vclib/imgui/gui/editor_frame.h>
 #include <vclib/imgui/gui/logger_panel.h>
 #include <vclib/imgui/gui/mesh_render_settings_panel.h>
-#include <vclib/imgui/gui/toolbar_panel.h>
-#include <vclib/imgui/gui/viewer_settings_panel.h>
 #include <vclib/imgui/gui/toolbar_frames/bounding_box_editor_frame.h>
 #include <vclib/imgui/gui/toolbar_frames/info_editor_frame.h>
 #include <vclib/imgui/gui/toolbar_frames/selection_editor_frame.h>
 #include <vclib/imgui/gui/toolbar_frames/show_normals_editor_frame.h>
+#include <vclib/imgui/gui/toolbar_panel.h>
+#include <vclib/imgui/gui/viewer_settings_panel.h>
 #include <vclib/render/concepts/viewer.h>
 #include <vclib/render/drawers/viewer_drawer.h>
 #include <vclib/render/editors.h>
@@ -162,8 +162,7 @@ public:
         if (mShowLogger) {
             ImGui::SetNextWindowSize(
                 ImVec2(520.0f, 220.0f), ImGuiCond_FirstUseEver);
-            if (ImGui::Begin(
-                    ICON_CI_INFO " Logger###Logger", &mShowLogger)) {
+            if (ImGui::Begin(ICON_CI_INFO " Logger###Logger", &mShowLogger)) {
                 mLoggerPanel.draw();
             }
             ImGui::End();

@@ -228,6 +228,7 @@ private:
         if (onUpdated)
             onUpdated();
     }
+
     static bool pushLevelColor(LogLevel lvl)
     {
         switch (lvl) {

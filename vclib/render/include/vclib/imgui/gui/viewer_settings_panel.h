@@ -59,8 +59,7 @@ public:
         // Render Mode
         ImGui::RowLabel("Render Mode:");
         if (ImGui::RadioButton(
-                "Classic",
-                settings.renderMode == vcl::RenderMode::CLASSIC)) {
+                "Classic", settings.renderMode == vcl::RenderMode::CLASSIC)) {
             settings.renderMode = vcl::RenderMode::CLASSIC;
             changed             = true;
         }
@@ -85,8 +84,9 @@ public:
         }
 
         // Tone mapping combo box
-        const uint  toneMapping      = vcl::toUnderlying(settings.toneMapping);
-        const auto* toneMappingNames = vcl::ViewerSettings::TONE_MAPPING_STRINGS;
+        const uint  toneMapping = vcl::toUnderlying(settings.toneMapping);
+        const auto* toneMappingNames =
+            vcl::ViewerSettings::TONE_MAPPING_STRINGS;
         if (ImGui::BeginCombo("Tone mapping", toneMappingNames[toneMapping])) {
             const uint cnt =
                 vcl::toUnderlying(vcl::ViewerSettings::ToneMapping::COUNT);
