@@ -41,11 +41,14 @@ class MeshViewerDrawerImgui : public vcl::ViewerDrawer<DerivedRenderApp>
     bool mShowViewerSettings = false;
     bool mShowLogger         = false;
 
+    // Declared before the other panels, so it is destroyed after them: the
+    // toolbar frames, and the objects that their editors keep, can log in their
+    // destructors.
+    LoggerPanel               mLoggerPanel;
     DrawableObjectVectorPanel mMeshListPanel;
     MeshRenderSettingsPanel   mMeshRenderSettingsPanel;
     ViewerSettingsPanel       mViewerSettingsPanel;
     ToolbarPanel              mToolbarPanel;
-    LoggerPanel               mLoggerPanel;
 
 protected:
     using Base::derived;
