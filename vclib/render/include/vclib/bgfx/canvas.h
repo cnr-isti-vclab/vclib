@@ -355,11 +355,13 @@ public:
 
     void onSurfaceShown(void* winId)
     {
+        if (winId != nullptr)
+            mWinId = winId;
+
         if (!std::holds_alternative<SwapChainTarget>(mTarget))
             return;
 
         if (mSurfaceSuspended) {
-            mWinId            = winId;
             mSurfaceSuspended = false;
             updateSwapChain(mSwapChainSize.x(), mSwapChainSize.y());
         }
