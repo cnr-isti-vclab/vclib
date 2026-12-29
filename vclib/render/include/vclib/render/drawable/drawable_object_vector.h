@@ -31,14 +31,45 @@ class DrawableObjectVector :
 
     bool mVisible = true;
 
-    uint mSelectedObjectId = 0;
+    uint mSelectedObjectId = UINT_NULL;
 
 public:
     DrawableObjectVector() = default;
 
-    using Base::insert;
-    using Base::pushBack;
     using Base::set;
+
+    /**
+     * @brief Adds a null shared pointer to the end of the vector.
+     */
+    void pushBack()
+    {
+        Base::pushBack();
+        onPushBack();
+    }
+
+    /**
+     * @brief Adds a shared pointer to a drawable object to the end of the
+     * vector.
+     *
+     * @param[in] v: The shared pointer to add.
+     */
+    void pushBack(const std::shared_ptr<DrawableObject>& v)
+    {
+        Base::pushBack(v);
+        onPushBack();
+    }
+
+    /**
+     * @brief Moves a shared pointer to a drawable object to the end of the
+     * vector.
+     *
+     * @param[in] v: The shared pointer to move.
+     */
+    void pushBack(std::shared_ptr<DrawableObject>&& v)
+    {
+        Base::pushBack(std::move(v));
+        onPushBack();
+    }
 
     /**
      * @brief Adds a copy of the given derived drawable object to the end of the
@@ -59,6 +90,44 @@ public:
         // Create a shared_ptr of the concrete derived type to avoid object
         // slicing, and push it to the base PointerVector.
         Base::pushBack(std::make_shared<ObjType>(std::forward<U>(v)));
+        onPushBack();
+    }
+
+    /**
+     * @brief Inserts a null shared pointer at the specified position.
+     *
+     * @param[in] i: The index at which to insert.
+     */
+    void insert(uint i)
+    {
+        Base::insert(i);
+        onInsert(i);
+    }
+
+    /**
+     * @brief Inserts a shared pointer to a drawable object at the specified
+     * position.
+     *
+     * @param[in] i: The index at which to insert.
+     * @param[in] v: The shared pointer to insert.
+     */
+    void insert(uint i, const std::shared_ptr<DrawableObject>& v)
+    {
+        Base::insert(i, v);
+        onInsert(i);
+    }
+
+    /**
+     * @brief Moves a shared pointer to a drawable object into the specified
+     * position.
+     *
+     * @param[in] i: The index at which to insert.
+     * @param[in] v: The shared pointer to move.
+     */
+    void insert(uint i, std::shared_ptr<DrawableObject>&& v)
+    {
+        Base::insert(i, std::move(v));
+        onInsert(i);
     }
 
     /**
@@ -76,6 +145,59 @@ public:
     {
         using ObjType = std::remove_cvref_t<U>;
         Base::insert(i, std::make_shared<ObjType>(std::forward<U>(v)));
+        onInsert(i);
+    }
+
+    /**
+     * @brief Removes the element at the specified index, keeping
+     * `selectedObjectId()` pointing to the same object (or clamped / reset to
+     * `UINT_NULL` if empty).
+     *
+     * @param[in] i: The index of the element to remove.
+     */
+    void erase(uint i)
+    {
+        Base::erase(i);
+        onErase(i);
+    }
+
+    /**
+     * @brief Removes all elements from the vector and resets
+     * `selectedObjectId()` to `UINT_NULL`.
+     */
+    void clear()
+    {
+        Base::clear();
+        mSelectedObjectId = UINT_NULL;
+    }
+
+    /**
+     * @brief Resizes the vector to `n` elements and updates
+     * `selectedObjectId()` accordingly.
+     *
+     * @param[in] n: The new size of the vector.
+     * @param[in] v: The value to initialize new elements with.
+     */
+    void resize(uint n, const std::shared_ptr<DrawableObject>& v = nullptr)
+    {
+        Base::resize(n, v);
+        onResize();
+    }
+
+    /**
+     * @brief Swaps the contents, visibility, and selection state with another
+     * `DrawableObjectVector`.
+     */
+    void swap(DrawableObjectVector& other)
+    {
+        Base::swap(other);
+        std::swap(mVisible, other.mVisible);
+        std::swap(mSelectedObjectId, other.mSelectedObjectId);
+    }
+
+    friend void swap(DrawableObjectVector& a, DrawableObjectVector& b)
+    {
+        a.swap(b);
     }
 
     /**
@@ -138,6 +260,50 @@ public:
 
 private:
     uint firstVisibleObject() const;
+
+    void onPushBack()
+    {
+        if (mSelectedObjectId == UINT_NULL)
+            mSelectedObjectId = 0;
+    }
+
+    void onInsert(uint i)
+    {
+        if (mSelectedObjectId == UINT_NULL) {
+            mSelectedObjectId = 0;
+        }
+        else if (i <= mSelectedObjectId) {
+            ++mSelectedObjectId;
+        }
+    }
+
+    void onErase(uint i)
+    {
+        if (Base::empty()) {
+            mSelectedObjectId = UINT_NULL;
+        }
+        else if (mSelectedObjectId != UINT_NULL) {
+            if (i < mSelectedObjectId) {
+                --mSelectedObjectId;
+            }
+            else if (mSelectedObjectId >= Base::size()) {
+                mSelectedObjectId = Base::size() - 1;
+            }
+        }
+    }
+
+    void onResize()
+    {
+        if (Base::empty()) {
+            mSelectedObjectId = UINT_NULL;
+        }
+        else if (mSelectedObjectId == UINT_NULL) {
+            mSelectedObjectId = 0;
+        }
+        else if (mSelectedObjectId >= Base::size()) {
+            mSelectedObjectId = Base::size() - 1;
+        }
+    }
 };
 
 } // namespace vcl

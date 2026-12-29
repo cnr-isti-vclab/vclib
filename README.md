@@ -56,4 +56,4 @@ The output will be placed in the `docs/_doxygen/html` directory.
 
 The library is developed by the [Visual Computing Lab](https://vcg.isti.cnr.it) of the [ISTI Institute](https://www.isti.cnr.it) of the [National Research Council of Italy](https://www.cnr.it).
 
-The library is under the [MPL2 license](LICENSE).
+The library is under the [MPL2 license](LICENSE). The notices of the third-party code that it contains are in [NOTICE.md](NOTICE.md).

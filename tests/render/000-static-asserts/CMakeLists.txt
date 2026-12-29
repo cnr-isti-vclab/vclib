@@ -13,6 +13,7 @@ set(HEADERS
     directional_light.h
     drawable_object.h
     drawers.h
+    primitives.h
     render_app.h
     viewer.h
     window_manager.h

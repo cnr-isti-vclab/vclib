@@ -14,6 +14,7 @@
 #include <vclib/space/core.h>
 
 #include <algorithm>
+#include <functional>
 #include <list>
 #include <set>
 #include <type_traits>
@@ -717,6 +718,85 @@ IndexType<MeshType> verticesToDuplicateByWedgeAttribute(
         ++vi;
     }
     return count;
+}
+
+/**
+ * @brief This function counts the number of vertices that must be duplicated in
+ * a mesh to have a unique texcoord per vertex, by checking the texcoords of the
+ * wedges of the mesh faces.
+ *
+ * Two wedges can share a vertex if they have the same texcoord and their faces
+ * have the same material index (if the mesh has per-face material indices). It
+ * is verticesToDuplicateByWedgeAttribute() with this attribute and equality as
+ * the compatibility predicate: see that function for the meaning of the
+ * outputs.
+ *
+ * @param[in] mesh: The input mesh. It must satisfy the FaceMeshConcept and must
+ * have per-face wedge texcoords.
+ * @param[out] vertWedgeMap: A vector that tells, for each vertex, the pair
+ * face/wedge index in the face that must be kept for the vertex (it allows to
+ * index the texcoords of the vertex).
+ * @param[out] vertsToDuplicate: a list of vertices that must be duplicated
+ * (each element of the list is the index of the vertex to duplicate).
+ * @param[out] facesToReassign: a list of lists of pairs face/wedge index in the
+ * face that must be reassigned to the duplicated vertices (each list of pairs
+ * is the list of faces that must be reassigned to the corresponding duplicated
+ * vertex). The list contains a list for each vertex to duplicate.
+ * @return The number of vertices that must be duplicated.
+ *
+ * @ingroup algorithms_mesh
+ */
+template<
+    FaceMeshConcept MeshType,
+    typename VertWedgeMap,
+    typename VertsToDuplicate,
+    typename FacesToReassign>
+auto verticesToDuplicateByWedgeTexCoordsCount(
+    const MeshType&   mesh,
+    VertWedgeMap&     vertWedgeMap,
+    VertsToDuplicate& vertsToDuplicate,
+    FacesToReassign&  facesToReassign)
+{
+    using WedgeTexCoordType = TexCoordType<WedgeType<FaceType<MeshType>>>;
+
+    vcl::requireFaceWedgeTexCoords(mesh);
+
+    bool hasMaterials = false;
+    if constexpr (HasFaceMaterialIndex<MeshType>) {
+        hasMaterials = mesh.isFaceMaterialIndexAvailable();
+    }
+
+    // the texcoord of the wedge and the material index of its face
+    auto wedgeTexCoordAndMaterial = [&](IndexType<MeshType> fi, uint wi) {
+        const auto& f      = mesh.face(fi);
+        uint        matIdx = 0;
+        if constexpr (HasFaceMaterialIndex<MeshType>) {
+            if (hasMaterials) {
+                matIdx = f.materialIndex();
+            }
+        }
+        return std::pair<WedgeTexCoordType, uint>(
+            f.wedge(wi).texCoord(), matIdx);
+    };
+
+    return verticesToDuplicateByWedgeAttribute(
+        mesh,
+        wedgeTexCoordAndMaterial,
+        std::equal_to<>(),
+        vertWedgeMap,
+        vertsToDuplicate,
+        facesToReassign);
+}
+
+template<FaceMeshConcept MeshType>
+auto verticesToDuplicateByWedgeTexCoordsCount(const MeshType& mesh)
+{
+    using IndexType = typename MeshType::IndexType;
+    std::vector<std::pair<IndexType, uint>>          vertWedgeMap;
+    std::list<IndexType>                             vertsToDuplicate;
+    std::list<std::list<std::pair<IndexType, uint>>> facesToReassign;
+    return verticesToDuplicateByWedgeTexCoordsCount(
+        mesh, vertWedgeMap, vertsToDuplicate, facesToReassign);
 }
 
 /**

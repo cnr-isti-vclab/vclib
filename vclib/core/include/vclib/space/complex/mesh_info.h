@@ -29,11 +29,10 @@ namespace vcl {
  * getter functions:
  *
  * @code{.cpp}
- * MeshInfo info;
- * AMeshType m = vcl::load<AMeshType>("meshfile.ply", info);
+ * auto [m, info] = vcl::loadMeshWithInfo<AMeshType>("meshfile.ply");
  *
  * if (info.hasFaces()) { // the file had faces
- *     (info.hasFaceColors()) { // the file had face colors
+ *     if (info.hasFaceColor()) { // the file had face colors
  *         // ...
  *     }
  * }
@@ -47,11 +46,13 @@ namespace vcl {
  * AMeshType m;
  * MeshInfo info(m); // compute the default MeshInfo object from the Mesh
  *
- * info.setVertexPosition(true, MeshInfo::FLOAT); // force to store vertex
- *                                                // positions using floats
- * info.setVertexColors(false); // do not store vertex colors
+ * info.setVertexPosition(true, PrimitiveType::FLOAT); // force to store vertex
+ *                                                     // positions as floats
+ * info.setVertexColor(false); // do not store vertex colors
  *
- * vcl::save(m, "meshfile.ply", info);
+ * SaveSettings settings;
+ * settings.info = info;
+ * vcl::saveMesh(m, "meshfile.ply", settings);
  * @endcode
  *
  * @ingroup io_mesh

@@ -11,6 +11,10 @@
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
 #include <vclib/imgui/imgui_drawer.h>
+#include <vclib/opengl2/drawable/draw_objects2.h>
+#include <vclib/opengl2/drawable/draw_objects3.h>
+#include <vclib/opengl2/gizmos/directional_light_gizmo_opengl2.h>
+#include <vclib/opengl2/gizmos/trackball_gizmo_opengl2.h>
 #include <vclib/opengl2/shared_context.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/drawers/plain_drawer.h>
@@ -20,6 +24,10 @@
 
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
+#include <cmath>
+#include <concepts>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -268,6 +276,47 @@ int checkTexturesWithoutMaterialIndices(int& argc, char** argv)
     return 0;
 }
 
+// the colors of the points, lines and triangles drawn by a function, one for
+// each of them, read with the feedback mode of OpenGL
+struct DrawnColors
+{
+    std::vector<vcl::Point4f> points, lines, triangles;
+};
+
+DrawnColors drawnColors(std::invocable auto&& draw)
+{
+    std::vector<GLfloat> buffer(1024);
+    glFeedbackBuffer(GLsizei(buffer.size()), GL_3D_COLOR, buffer.data());
+    glRenderMode(GL_FEEDBACK);
+    draw();
+    const GLint size = glRenderMode(GL_RENDER);
+
+    DrawnColors drawn;
+    // a token, then the position and the color of each vertex
+    for (GLint i = 0; i < size;) {
+        const auto token    = GLenum(buffer[i++]);
+        uint32_t   vertices = 2;
+        auto*      colors   = &drawn.lines;
+        if (token == GL_POINT_TOKEN) {
+            vertices = 1;
+            colors   = &drawn.points;
+        }
+        else if (token == GL_POLYGON_TOKEN) {
+            vertices = uint32_t(buffer[i++]);
+            colors   = &drawn.triangles;
+        }
+        colors->emplace_back(
+            buffer[i + 3], buffer[i + 4], buffer[i + 5], buffer[i + 6]);
+        i += vertices * 7;
+    }
+    return drawn;
+}
+
+DrawnColors drawnColors(vcl::DrawableObject& mesh)
+{
+    return drawnColors([&] { mesh.draw(); });
+}
+
 // A material without a texture is drawn with its base color; the checkerboard
 // is only for the textures that cannot be loaded.
 int checkMaterialsWithoutTexture(int& argc, char** argv)
@@ -290,20 +339,20 @@ int checkMaterialsWithoutTexture(int& argc, char** argv)
         return 1;
     }
 
-    // the color set for the last triangle drawn
     const vcl::Color baseColor(255, 128, 0);
     mesh.material(0).baseColorTextureDescriptor() = vcl::TextureDescriptor();
     mesh.material(0).baseColor()                  = baseColor;
     mesh.updateBuffers({vcl::MeshRenderInfo::Buffers::TEXTURES});
-    mesh.draw();
-    vcl::Point4f drawn;
-    glGetFloatv(GL_CURRENT_COLOR, drawn.data());
-    const vcl::Point4f expected(
+    auto settings = mesh.renderSettings();
+    settings.setSurface(vcl::MeshRenderInfo::Surface::SHADING_NONE);
+    mesh.setRenderSettings(settings);
+    const std::vector<vcl::Point4f> drawn = drawnColors(mesh).triangles;
+    const vcl::Point4f              expected(
         baseColor.redF(),
         baseColor.greenF(),
         baseColor.blueF(),
         baseColor.alphaF());
-    if ((drawn - expected).norm() > 0.01f) {
+    if (drawn.size() != 1 || (drawn[0] - expected).norm() > 0.01f) {
         std::cerr << "A material without a texture was not drawn with its base "
                      "color\n";
         return 1;
@@ -339,6 +388,469 @@ int checkShadings(int& argc, char** argv)
         }
     }
     return 0;
+}
+
+// a mesh with a single face
+template<vcl::FaceMeshConcept MeshType>
+vcl::DrawableMesh<MeshType> faceMesh(const std::vector<vcl::Point3d>& points)
+{
+    MeshType               mesh;
+    std::vector<vcl::uint> ids;
+    for (const vcl::Point3d& p : points)
+        ids.push_back(mesh.addVertex(p));
+    mesh.addFace(ids);
+    vcl::updateFaceNormals(mesh);
+    vcl::updateVertexNormalsFromFaceNormals(mesh);
+    return vcl::DrawableMesh<MeshType>(mesh);
+}
+
+// The points, the surface and the wireframe are drawn once, whichever of them
+// are visible, and each one is lit only if it has a shading.
+int checkPrimitives(int& argc, char** argv)
+{
+    using MRI = vcl::MeshRenderInfo;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    // the light is behind the triangle: what is lit is black
+    const GLfloat black[] = {0, 0, 0, 1};
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, black);
+    glEnable(GL_LIGHT0);
+    glEnable(GL_COLOR_MATERIAL);
+
+    auto mesh = faceMesh<vcl::TriMesh>({
+        {0, 0, 0},
+        {0, 1, 0},
+        {1, 0, 0}
+    });
+
+    // each primitive has as many colors as expected, all black only if it is
+    // lit
+    auto check = [](const char*                      primitive,
+                    const std::vector<vcl::Point4f>& colors,
+                    std::size_t                      expectedCount,
+                    bool                             lit) {
+        bool ok = colors.size() == expectedCount;
+        for (const vcl::Point4f& c : colors)
+            ok &= (c.x() + c.y() + c.z() == 0) == lit;
+        if (!ok) {
+            std::cerr << "The " << primitive << " are not drawn once and "
+                      << (lit ? "lit" : "unlit") << '\n';
+        }
+        return ok;
+    };
+
+    bool ok = true;
+    for (unsigned visible = 1; visible < 8; ++visible) {
+        const bool points    = visible & 1;
+        const bool surface   = visible & 2;
+        const bool wireframe = visible & 4;
+        for (bool lit : {false, true}) {
+            auto settings = mesh.renderSettings();
+            settings.setPoints(MRI::Points::VISIBLE, points);
+            settings.setSurface(MRI::Surface::VISIBLE, surface);
+            settings.setWireframe(MRI::Wireframe::VISIBLE, wireframe);
+            settings.setPoints(
+                lit ? MRI::Points::SHADING_VERT : MRI::Points::SHADING_NONE);
+            settings.setSurface(
+                lit ? MRI::Surface::SHADING_SMOOTH :
+                      MRI::Surface::SHADING_NONE);
+            settings.setWireframe(
+                lit ? MRI::Wireframe::SHADING_VERT :
+                      MRI::Wireframe::SHADING_NONE);
+            settings.setWireframeUserColor(vcl::Color::White);
+            mesh.setRenderSettings(settings);
+
+            const DrawnColors drawn = drawnColors(mesh);
+            ok &= check("points", drawn.points, points ? 3 : 0, lit);
+            ok &= check("triangles", drawn.triangles, surface ? 1 : 0, lit);
+            ok &= check("lines", drawn.lines, wireframe ? 3 : 0, lit);
+        }
+    }
+    return ok ? 0 : 1;
+}
+
+// The wireframe has the edges of the polygons, and not the ones of the
+// triangles that their surface is made of; it can have the colors of the
+// vertices.
+int checkWireframe(int& argc, char** argv)
+{
+    using MRI = vcl::MeshRenderInfo;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    auto mesh = faceMesh<vcl::PolyMesh>({
+        {0,  0,  0},
+        {.5, 0,  0},
+        {.5, .5, 0},
+        {0,  .5, 0}
+    });
+    mesh.enableVertexColor();
+    for (auto v : mesh.vertices())
+        v.color() = vcl::Color::Green;
+    mesh.updateBuffers();
+
+    auto settings = mesh.renderSettings();
+    settings.setSurface(MRI::Surface::VISIBLE, false);
+    settings.setWireframe(MRI::Wireframe::VISIBLE);
+    settings.setWireframe(MRI::Wireframe::SHADING_NONE);
+    settings.setWireframe(MRI::Wireframe::COLOR_VERTEX);
+    mesh.setRenderSettings(settings);
+
+    bool              ok    = true;
+    const DrawnColors drawn = drawnColors(mesh);
+    if (drawn.lines.size() != 4) {
+        std::cerr << "The wireframe of a quad has " << drawn.lines.size()
+                  << " lines\n";
+        ok = false;
+    }
+    const auto isGreen = [](const vcl::Point4f& c) {
+        return c == vcl::Point4f(0, 1, 0, 1);
+    };
+    if (!std::ranges::all_of(drawn.lines, isGreen)) {
+        std::cerr << "The wireframe does not have the colors of the vertices\n";
+        ok = false;
+    }
+    return ok ? 0 : 1;
+}
+
+// The edges of a mesh are drawn with each color, and lit only with a shading.
+int checkEdges(int& argc, char** argv)
+{
+    using enum vcl::MeshRenderInfo::Edges;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    // the light is behind the edges: what is lit is black
+    const GLfloat black[] = {0, 0, 0, 1};
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, black);
+    glEnable(GL_LIGHT0);
+    glEnable(GL_COLOR_MATERIAL);
+
+    vcl::EdgeMesh edges;
+    edges.enableVertexColor();
+    edges.enableEdgeColor();
+    edges.enableEdgeNormal();
+    edges.addVertices(
+        vcl::Point3d(0, 0, 0), vcl::Point3d(.5, 0, 0), vcl::Point3d(.5, .5, 0));
+    edges.addEdge(0, 1);
+    edges.addEdge(1, 2);
+    edges.color() = vcl::Color::Magenta;
+    for (auto v : edges.vertices()) {
+        v.color()  = vcl::Color::Green;
+        v.normal() = vcl::Point3d(0, 0, -1);
+    }
+    for (auto e : edges.edges()) {
+        e.color()  = vcl::Color::Blue;
+        e.normal() = vcl::Point3d(0, 0, -1);
+    }
+    vcl::DrawableMesh<vcl::EdgeMesh> mesh(edges);
+
+    bool ok    = true;
+    auto check = [&](auto shading, auto color, const vcl::Color& expected) {
+        auto settings = mesh.renderSettings();
+        settings.setPoints(vcl::MeshRenderInfo::Points::VISIBLE, false);
+        ok &= settings.setEdges(VISIBLE);
+        ok &= settings.setEdges(shading);
+        ok &= settings.setEdges(color);
+        settings.setEdgesUserColor(vcl::Color::Red);
+        mesh.setRenderSettings(settings);
+
+        const auto         lines = drawnColors(mesh).lines;
+        const vcl::Point4f c(
+            expected.redF(), expected.greenF(), expected.blueF(), 1);
+        if (lines.size() != 2 || lines[0] != c || lines[1] != c) {
+            std::cerr << "Wrong edges with the shading " << int(shading)
+                      << " and the color " << int(color) << '\n';
+            ok = false;
+        }
+    };
+    check(SHADING_NONE, COLOR_USER, vcl::Color::Red);
+    check(SHADING_NONE, COLOR_MESH, vcl::Color::Magenta);
+    check(SHADING_NONE, COLOR_VERTEX, vcl::Color::Green);
+    check(SHADING_NONE, COLOR_EDGE, vcl::Color::Blue);
+    check(SHADING_SMOOTH, COLOR_USER, vcl::Color::Black);
+    check(SHADING_FLAT, COLOR_VERTEX, vcl::Color::Black);
+    return ok ? 0 : 1;
+}
+
+// Drawing a mesh, or calling the functions that draw single objects, does not
+// change the OpenGL settings, used by what is drawn next (e.g. the width of the
+// lines of the trackball).
+int checkRestoredSettings(int& argc, char** argv)
+{
+    using MRI = vcl::MeshRenderInfo;
+
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+
+    // values that are changed while drawing
+    glShadeModel(GL_FLAT);
+    glColor4f(.25f, .5f, .75f, 1);
+    glEnable(GL_CULL_FACE);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+
+    auto mesh     = faceMesh<vcl::TriMesh>({
+        {0, 0, 0},
+        {1, 0, 0},
+        {0, 1, 0}
+    });
+    auto settings = mesh.renderSettings();
+    settings.setPoints(MRI::Points::VISIBLE);
+    settings.setPoints(MRI::Points::SHADING_NONE);
+    settings.setPointsWidth(5);
+    settings.setWireframe(MRI::Wireframe::VISIBLE);
+    settings.setWireframe(MRI::Wireframe::SHADING_NONE);
+    settings.setWireframeWidth(4);
+    mesh.setRenderSettings(settings);
+
+    const vcl::Color   c = vcl::Color::Red;
+    const vcl::Point2d a2(0, 0), b2(.5, 0), c2(.5, .5), d2(0, .5);
+    const vcl::Point3d a3(0, 0, 0), b3(.5, 0, 0), c3(.5, .5, 0), d3(0, .5, 0);
+
+    const std::pair<const char*, std::function<void()>> draws[] = {
+        {"a mesh",        [&] { mesh.draw(); }                               },
+        {"a 2D point",    [&] { vcl::drawPoint2(a2, c); }                    },
+        {"a 2D line",     [&] { vcl::drawLine2(a2, b2, c); }                 },
+        {"a 2D quad",     [&] { vcl::drawQuad2(a2, b2, c2, d2, c); }         },
+        {"a 2D triangle", [&] { vcl::drawTriangle2(a2, b2, c2, c, 3, true); }},
+        {"a 3D point",    [&] { vcl::drawPoint3(a3, c); }                    },
+        {"a sphere",      [&] { vcl::drawSphere(a3, .5f, c); }               },
+        {"a cylinder",    [&] { vcl::drawCylinder(a3, b3, .5, .5, c); }      },
+        {"a 3D line",     [&] { vcl::drawLine3(a3, b3, c); }                 },
+        {"a dashed line", [&] { vcl::drawDashedLine3(a3, b3, c); }           },
+        {"a 3D triangle", [&] { vcl::drawTriangle(a3, b3, c3, c, 3, true); } },
+        {"a 3D quad",     [&] { vcl::drawQuad3(a3, b3, c3, d3); }            }
+    };
+
+    const std::pair<GLenum, const char*> names[] = {
+        {GL_LINE_WIDTH,            "line width"                },
+        {GL_LINE_STIPPLE_PATTERN,  "line pattern"              },
+        {GL_POINT_SIZE,            "point size"                },
+        {GL_POINT_SMOOTH,          "point shape"               },
+        {GL_POLYGON_MODE,          "polygon mode"              },
+        {GL_CURRENT_COLOR,         "color"                     },
+        {GL_LIGHTING,              "lighting"                  },
+        {GL_SHADE_MODEL,           "shade model"               },
+        {GL_DEPTH_FUNC,            "depth test"                },
+        {GL_POLYGON_OFFSET_FILL,   "polygon offset"            },
+        {GL_POLYGON_OFFSET_FACTOR, "size of the polygon offset"}
+    };
+    auto values = [&] {
+        std::vector<vcl::Point4f> values;
+        for (const auto& [name, _] : names)
+            glGetFloatv(name, values.emplace_back(0, 0, 0, 0).data());
+        return values;
+    };
+
+    bool ok = true;
+    for (bool lit : {true, false}) {
+        if (lit)
+            glEnable(GL_LIGHTING);
+        else
+            glDisable(GL_LIGHTING);
+
+        const auto before = values();
+        for (const auto& [object, draw] : draws) {
+            glPushAttrib(GL_ALL_ATTRIB_BITS);
+            draw();
+            const auto after = values();
+            glPopAttrib();
+            for (std::size_t i = 0; i < before.size(); ++i) {
+                if (before[i] != after[i]) {
+                    std::cerr << "Drawing " << object << " changes the "
+                              << names[i].second << '\n';
+                    ok = false;
+                }
+            }
+            if (glGetError() != GL_NO_ERROR) {
+                std::cerr << "Drawing " << object << " is an OpenGL error\n";
+                ok = false;
+            }
+        }
+    }
+    return ok ? 0 : 1;
+}
+
+// The filled triangles and quads have the color passed to the functions that
+// draw them, also without their border.
+int checkFilledObjects(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    glfwMakeContextCurrent(app.openGLShareWindow());
+    glColor3f(1, 1, 1);
+
+    const vcl::Color   c = vcl::Color::Red;
+    const vcl::Point2d a2(0, 0), b2(.5, 0), c2(.5, .5), d2(0, .5);
+    const vcl::Point3d a3(0, 0, 0), b3(.5, 0, 0), c3(.5, .5, 0);
+
+    bool ok = true;
+    for (int width : {0, 3}) {
+        const DrawnColors drawn = drawnColors([&] {
+            vcl::drawTriangle2(a2, b2, c2, c, width, true);
+            vcl::drawTriangle(a3, b3, c3, c, width, true);
+            vcl::drawQuad2(a2, b2, c2, d2, c, 3, true);
+        });
+
+        const vcl::Point4f color(c.redF(), c.greenF(), c.blueF(), 1);
+        if (drawn.triangles.size() != 4 ||
+            std::ranges::count(drawn.triangles, color) != 4) {
+            std::cerr << "Wrong color of the filled objects with a border of "
+                      << width << " pixels\n";
+            ok = false;
+        }
+    }
+    return ok ? 0 : 1;
+}
+
+// The lines of the gizmos do not depend on the width set by what was drawn
+// before them.
+int checkGizmoLines(int& argc, char** argv)
+{
+    vcl::glfw::Application app(argc, argv);
+    Viewer                 viewer("Gizmos", 200, 150);
+    viewer.show();
+    glfwPollEvents();
+    glfwMakeContextCurrent(viewer.glfwWindow());
+    int width = 0, height = 0;
+    glfwGetFramebufferSize(viewer.glfwWindow(), &width, &height);
+    glViewport(0, 0, width, height);
+    glClearColor(0, 0, 0, 1);
+
+    auto draw = [&](vcl::AbstractGizmo& gizmo, float lineWidth) {
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glLineWidth(lineWidth);
+        gizmo.draw(0);
+        std::vector<uint32_t> pixels(width * height);
+        glReadPixels(
+            0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        return pixels;
+    };
+
+    vcl::TrackballGizmoOpenGL2        trackball;
+    vcl::DirectionalLightGizmoOpenGL2 light;
+
+    // its lines are along the view direction
+    vcl::Matrix44f rotation = vcl::Matrix44f::Identity();
+    vcl::setTransformMatrixRotationDeg(rotation, vcl::Point3f(0, 1, 0), 90.f);
+    light.updateRotation(rotation);
+
+    const std::pair<vcl::AbstractGizmo*, const char*> gizmos[] = {
+        {&trackball, "trackball"},
+        {&light,     "light"    }
+    };
+
+    bool ok = true;
+    for (const auto& [gizmo, name] : gizmos) {
+        gizmo->setVisibility(true);
+        const auto pixels = draw(*gizmo, 1);
+        if (std::ranges::count(pixels, pixels[0]) == width * height) {
+            std::cerr << "The " << name << " gizmo is not drawn\n";
+            ok = false;
+        }
+        if (draw(*gizmo, 6) != pixels) {
+            std::cerr << "The lines of the " << name
+                      << " gizmo have the width set before them\n";
+            ok = false;
+        }
+    }
+    return ok ? 0 : 1;
+}
+
+// The points and the wireframe are not hidden by the surface they lie on, that
+// is moved back only as much as needed.
+int checkDepths(int& argc, char** argv)
+{
+    using MRI = vcl::MeshRenderInfo;
+
+    vcl::glfw::Application app(argc, argv);
+    Viewer                 viewer("Depths", 200, 150);
+    viewer.show();
+    glfwPollEvents();
+    glfwMakeContextCurrent(viewer.glfwWindow());
+    int width = 0, height = 0;
+    glfwGetFramebufferSize(viewer.glfwWindow(), &width, &height);
+    glViewport(0, 0, width, height);
+    glEnable(GL_DEPTH_TEST);
+
+    struct Frame
+    {
+        std::ptrdiff_t points, lines; // number of pixels
+        float          depth;         // of the center
+    };
+
+    auto draw = [&](auto& mesh, bool points, bool surface, bool wireframe) {
+        const vcl::Color pointColor = vcl::Color::Yellow;
+        const vcl::Color lineColor  = vcl::Color::Red;
+
+        auto settings = mesh.renderSettings();
+        settings.setPoints(MRI::Points::VISIBLE, points);
+        settings.setPoints(MRI::Points::SHADING_NONE);
+        settings.setPointsUserColor(pointColor);
+        settings.setPointsWidth(10);
+        settings.setSurface(MRI::Surface::VISIBLE, surface);
+        settings.setWireframe(MRI::Wireframe::VISIBLE, wireframe);
+        settings.setWireframe(MRI::Wireframe::SHADING_NONE);
+        settings.setWireframeUserColor(lineColor);
+        mesh.setRenderSettings(settings);
+
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        mesh.draw();
+
+        std::vector<uint32_t> pixels(width * height);
+        glReadPixels(
+            0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        Frame frame;
+        frame.points = std::ranges::count(pixels, pointColor.abgr());
+        frame.lines  = std::ranges::count(pixels, lineColor.abgr());
+        glReadPixels(
+            width / 2,
+            height / 2,
+            1,
+            1,
+            GL_DEPTH_COMPONENT,
+            GL_FLOAT,
+            &frame.depth);
+        return frame;
+    };
+
+    bool ok = true;
+
+    // the depth changes along the triangle
+    auto       tilted = faceMesh<vcl::TriMesh>({
+        {-.5, -.5, -.5},
+        {.5,  -.5, .5 },
+        {0,   .5,  0  }
+    });
+    const auto points = draw(tilted, true, false, false).points;
+    const auto lines  = draw(tilted, false, false, true).lines;
+    if (points == 0 || lines == 0) {
+        std::cerr << "The points or the wireframe are not drawn\n";
+        ok = false;
+    }
+    if (draw(tilted, true, true, false).points != points) {
+        std::cerr << "The surface hides its points\n";
+        ok = false;
+    }
+    if (draw(tilted, false, true, true).lines != lines) {
+        std::cerr << "The surface hides its wireframe\n";
+        ok = false;
+    }
+
+    auto        flat  = faceMesh<vcl::TriMesh>({
+        {-.5, -.5, 0},
+        {.5,  -.5, 0},
+        {0,   .5,  0}
+    });
+    const float depth = draw(flat, false, true, false).depth;
+    if (std::abs(draw(flat, true, true, true).depth - depth) > 1e-5f) {
+        std::cerr << "The surface is moved back more than needed\n";
+        ok = false;
+    }
+    return ok ? 0 : 1;
 }
 
 // A function that throws in the shared context leaves the previous context
@@ -438,6 +950,20 @@ int main(int argc, char** argv)
     if (int result = checkMaterialsWithoutTexture(argc, argv))
         return result;
     if (int result = checkShadings(argc, argv))
+        return result;
+    if (int result = checkPrimitives(argc, argv))
+        return result;
+    if (int result = checkWireframe(argc, argv))
+        return result;
+    if (int result = checkEdges(argc, argv))
+        return result;
+    if (int result = checkRestoredSettings(argc, argv))
+        return result;
+    if (int result = checkFilledObjects(argc, argv))
+        return result;
+    if (int result = checkGizmoLines(argc, argv))
+        return result;
+    if (int result = checkDepths(argc, argv))
         return result;
     if (int result = checkThrowingFunction(argc, argv))
         return result;

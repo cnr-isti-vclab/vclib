@@ -20,7 +20,6 @@
 #include <vclib/space/core.h>
 
 #include <algorithm>
-#include <cstdlib>
 #include <filesystem>
 #include <map>
 
@@ -28,18 +27,44 @@ namespace vcl {
 
 namespace detail {
 
+/**
+ * @brief Reads and tokenizes the next line of an obj or mtl file that is not
+ * empty and is not a comment, without the comment at its end.
+ *
+ * A comment starts at any #, except in the lines with the name of a material or
+ * of a file: the name is the whole rest of the line, because it may have a #
+ * (e.g. `Material #25`).
+ *
+ * @param[in] stream: the stream to read from.
+ * @return the tokens of the line, none if the stream ends before it is found.
+ */
+inline Tokenizer readNextObjLine(std::istream& stream)
+{
+    const std::vector<char> separators = {' ', '\t'};
+
+    auto hasNameFn = [](const std::string& header) {
+        return header == "newmtl" || header == "usemtl" || header == "mtllib" ||
+               header == "bump" || header.starts_with("map_");
+    };
+
+    Tokenizer tokens;
+    do {
+        const std::string line    = readNextNonEmptyLineNoThrow(stream);
+        const std::size_t comment = line.find('#');
+
+        tokens = Tokenizer(line, separators);
+        if (comment != std::string::npos && !hasNameFn(tokens[0]))
+            tokens = Tokenizer(line.substr(0, comment), separators);
+    } while (stream && tokens.size() == 0);
+    return tokens;
+}
+
 inline void loadObjMaterials(
     std::map<std::string, ObjMaterial>& materialMap,
     std::istream&                       stream)
 {
     std::string matName;
     ObjMaterial mat;
-
-    auto isNumberFn = [](const std::string& str) {
-        char* end = nullptr;
-        std::strtod(str.c_str(), &end);
-        return end != str.c_str() && *end == '\0';
-    };
 
     // the name of the texture comes after the options, and may have spaces
     auto readTextureNameFn = [&](const Tokenizer& tokens, auto& token) {
@@ -53,7 +78,7 @@ inline void loadObjMaterials(
             const uint maxValues = upTo3 ? 3 : (option == "-mm" ? 2 : 1);
 
             for (uint i = 0; i < maxValues && token != tokens.end(); ++i) {
-                if (upTo3 && !isNumberFn(*token))
+                if (double value; upTo3 && !parseNumber(*token, value))
                     break;
                 ++token;
             }
@@ -65,7 +90,7 @@ inline void loadObjMaterials(
     };
 
     do {
-        Tokenizer tokens = readAndTokenizeNextNonEmptyLineNoThrow(stream);
+        Tokenizer tokens = readNextObjLine(stream);
         if (stream) {
             // counter for texture images, used when mesh has no texture files
             uint                nt     = 0;
@@ -524,8 +549,7 @@ void loadObj(
 
     // cycle that reads line by line
     do {
-        Tokenizer tokens =
-            readAndTokenizeNextNonEmptyLineNoThrow(inputObjStream);
+        Tokenizer tokens = detail::readNextObjLine(inputObjStream);
         if (inputObjStream) {
             Tokenizer::iterator token  = tokens.begin();
             std::string         header = *token++;

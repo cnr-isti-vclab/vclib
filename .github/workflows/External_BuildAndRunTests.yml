@@ -2,7 +2,24 @@ name: External - Build and run Tests
 
 on:
   push:
+    paths: &paths
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'VERSION'
+      - 'cmake/**'
+      - '3rdparty/**'
+      - 'vclib/core/**'
+      - 'vclib/external/**'
+      - 'tests/CMakeLists.txt'
+      - 'tests/catch2.cmake'
+      - 'tests/external/**'
+      - 'examples/CMakeLists.txt'
+      - 'examples/external/**'
+      - 'assets/example_meshes/**'
+      - '.github/workflows/External_BuildAndRunTests.yml'
   pull_request:
+    paths: *paths
+  workflow_dispatch:
   workflow_call:
     inputs:
       ref:
@@ -10,9 +27,14 @@ on:
         type: string
         description: "The commit SHA or ref to checkout. Defaults to the workflow trigger ref."
 
+concurrency:
+  group: external-ci-${{ github.event_name == 'workflow_call' && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   external_build_and_run_tests:
     name: External - Build and run Tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

@@ -13,10 +13,14 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
+#include <numbers>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -667,4 +671,92 @@ TEST_CASE("glTF texture filters and wrap modes round-trip", "[io][gltf]")
             mat.baseColorTextureDescriptor() ==
             expected.baseColorTextureDescriptor());
     }
+}
+
+TEMPLATE_TEST_CASE(
+    "glTF materials of the faces round-trip",
+    "[io][gltf]",
+    vcl::TriMesh,
+    vcl::PolyMesh)
+{
+    using vcl::uint;
+    using vcl::USHORT_NULL;
+
+    // the same material for all the faces, sorted, not sorted, without
+    // materials
+    const std::vector<std::vector<vcl::ushort>> cases = {
+        {1, 1, 1, 1, 1},
+        {0, 0, 1, 2, 2},
+        {2, 0, 1, 0, 2},
+        {USHORT_NULL, USHORT_NULL, USHORT_NULL}
+    };
+
+    const bool  perFace   = GENERATE(true, false);
+    const auto& materials = cases[GENERATE(0, 1, 2, 3)];
+    CAPTURE(perFace, materials);
+
+    TestType mesh;
+    if (perFace)
+        mesh.enableFaceMaterialIndex();
+    else
+        mesh.enableVertexMaterialIndex();
+
+    for (uint i = 0; i < 3; ++i) {
+        vcl::Material mat;
+        mat.name() = std::to_string(i);
+        mesh.pushMaterial(mat);
+    }
+
+    // The i-th face is a regular polygon with center (3 * i, 0) and radius 1.
+    // The faces do not share vertices: the loader sets the materials of the
+    // vertices.
+    constexpr double SPACING = 3;
+    for (uint i = 0; i < materials.size(); ++i) {
+        const uint nSides = vcl::TriangleMeshConcept<TestType> ? 3 : 3 + i % 4;
+        std::vector<uint> face;
+        for (uint j = 0; j < nSides; ++j) {
+            const double a = 2 * std::numbers::pi * j / nSides;
+            face.push_back(mesh.addVertex(
+                vcl::Point3d(SPACING * i + std::cos(a), std::sin(a), 0)));
+            if (!perFace)
+                mesh.vertex(face.back()).materialIndex() = materials[i];
+        }
+        const uint f = mesh.addFace(face);
+        if (perFace)
+            mesh.face(f).materialIndex() = materials[i];
+    }
+
+    GltfTestTempDirGuard tmpDir("vclib_test_gltf_materials");
+    const std::string    path = (tmpDir.path / "materials.gltf").string();
+    vcl::saveMesh(mesh, path);
+
+    const auto loaded = vcl::loadMesh<TestType>(path);
+
+    // the loader adds a material for each primitive that has one: there must be
+    // a primitive for each used material
+    std::set<vcl::ushort> used(materials.begin(), materials.end());
+    used.erase(USHORT_NULL);
+    CHECK(loaded.materialCount() == used.size());
+
+    // the polygons are triangulated
+    std::vector<uint> nTriangles(materials.size(), 0);
+    for (const auto& f : loaded.faces()) {
+        const uint i = std::lround(f.vertex(0).position().x() / SPACING);
+        REQUIRE(i < materials.size());
+        ++nTriangles[i];
+        for (const auto& v : f.vertices()) {
+            CHECK(std::lround(v.position().x() / SPACING) == i);
+            if (materials[i] == USHORT_NULL) {
+                CHECK(v.materialIndex() == USHORT_NULL);
+            }
+            else {
+                REQUIRE(v.materialIndex() < loaded.materialCount());
+                CHECK(
+                    loaded.material(v.materialIndex()).name() ==
+                    std::to_string(materials[i]));
+            }
+        }
+    }
+    for (uint i = 0; i < materials.size(); ++i)
+        CHECK(nTriangles[i] == mesh.face(i).vertexCount() - 2);
 }

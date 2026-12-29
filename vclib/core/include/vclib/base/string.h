@@ -60,14 +60,18 @@ inline constexpr char toUpper(char c)
  * taking into account case sensitiveness. Returns an iterator pointing to the
  * beginning position in `input` of the substring, return an iterator `end()` if
  * the substring was not found.
+ * @tparam String: `std::string` or `std::string_view`.
  * @param input: input string.
  * @param substr: substring to look into `input`.
  * @return an iterator pointing to the substring, or an iterator pointing to
  * `end()`.
  */
-inline std::string::const_iterator findCaseInsensitive(
-    const std::string& input,
-    std::string_view   substr)
+template<typename String>
+requires (
+    std::same_as<String, std::string> || std::same_as<String, std::string_view>)
+inline constexpr auto findCaseInsensitive(
+    const String&    input,
+    std::string_view substr)
 {
     // link: https://stackoverflow.com/a/19839371/5851101
 
@@ -163,14 +167,7 @@ inline constexpr bool containsCaseInsensitive(
     std::string_view input,
     std::string_view substr)
 {
-    return std::search(
-               input.begin(),
-               input.end(),
-               substr.begin(),
-               substr.end(),
-               [](char ch1, char ch2) {
-                   return toUpper(ch1) == toUpper(ch2);
-               }) != input.end();
+    return findCaseInsensitive(input, substr) != input.end();
 }
 
 /**
@@ -217,18 +214,16 @@ inline constexpr bool endsWithCaseInsensitive(
 inline constexpr std::string toLower(std::string_view s)
 {
     std::string ret(s.size(), '\0');
-    std::transform(s.begin(), s.end(), ret.begin(), [](char c) {
-        return toLower(c);
-    });
+    std::transform(
+        s.begin(), s.end(), ret.begin(), [](char c) { return toLower(c); });
     return ret;
 }
 
 inline constexpr std::string toUpper(std::string_view s)
 {
     std::string ret(s.size(), '\0');
-    std::transform(s.begin(), s.end(), ret.begin(), [](char c) {
-        return toUpper(c);
-    });
+    std::transform(
+        s.begin(), s.end(), ret.begin(), [](char c) { return toUpper(c); });
     return ret;
 }
 
@@ -284,8 +279,8 @@ inline constexpr std::string_view nextToken(
  * @brief Parses a numeric value of type `T` from the entire `sv` without
  * dynamic allocations or exceptions.
  *
- * Leading `'+'` signs are accepted. The entire string view must be consumed for
- * parsing to succeed.
+ * One leading `'+'` sign is accepted. The entire string view must be consumed
+ * for parsing to succeed: spaces and hexadecimal numbers are not accepted.
  *
  * @tparam T: an integral (non-bool) or floating-point type.
  * @param[in] sv: input string view.
@@ -293,37 +288,37 @@ inline constexpr std::string_view nextToken(
  * @return `true` if parsing succeeded, `false` otherwise.
  */
 template<typename T>
-    requires ((std::integral<T> && !std::same_as<T, bool>) ||
-              std::floating_point<T>)
+requires (
+    (std::integral<T> && !std::same_as<T, bool>) || std::floating_point<T>)
 inline bool parseNumber(std::string_view sv, T& out)
 {
-    if (sv.empty())
-        return false;
-    if (sv.front() == '+')
+    // not all the standard libraries have std::from_chars for floating point
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+    constexpr bool USE_FROM_CHARS = true;
+#else
+    constexpr bool USE_FROM_CHARS = std::integral<T>;
+#endif
+
+    if (sv.starts_with('+')) {
         sv.remove_prefix(1);
+        if (sv.starts_with('+') || sv.starts_with('-'))
+            return false;
+    }
     if (sv.empty())
         return false;
 
-    if constexpr (std::integral<T>) {
+    if constexpr (USE_FROM_CHARS) {
         T          val = 0;
-        const auto res =
-            std::from_chars(sv.data(), sv.data() + sv.size(), val);
+        const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), val);
         if (res.ec != std::errc() || res.ptr != sv.data() + sv.size())
             return false;
         out = val;
         return true;
     }
     else {
-#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
-        T          val = 0;
-        const auto res =
-            std::from_chars(sv.data(), sv.data() + sv.size(), val);
-        if (res.ec != std::errc() || res.ptr != sv.data() + sv.size())
-            return false;
-        out = val;
-        return true;
-#else
-        if (sv.size() >= 64)
+        // strtod accepts also leading spaces and hexadecimal numbers
+        if (sv.size() >= 64 ||
+            sv.find_first_of(" \t\n\v\f\rxX") != std::string_view::npos)
             return false;
         char buf[64];
         std::memcpy(buf, sv.data(), sv.size());
@@ -334,7 +329,6 @@ inline bool parseNumber(std::string_view sv, T& out)
             return false;
         out = static_cast<T>(val);
         return true;
-#endif
     }
 }
 

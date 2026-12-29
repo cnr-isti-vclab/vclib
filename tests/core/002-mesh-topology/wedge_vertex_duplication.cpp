@@ -5,7 +5,7 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#include <vclib/algorithms/mesh/stat/topology.h>
+#include <vclib/algorithms/mesh/face_topology.h>
 #include <vclib/io/mesh/load_mesh.h>
 #include <vclib/meshes/tri_mesh.h>
 

@@ -17,6 +17,7 @@
 #include <vclib/imgui/mesh_viewer_imgui_drawer.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/concepts/drawable_object.h>
+#include <vclib/render/drawable/drawable_mesh.h>
 #include <vclib/render/drawable/drawable_object_vector.h>
 #include <vclib/render/render_app.h>
 #include <vclib/render/settings/viewer_settings.h>
@@ -94,10 +95,14 @@ public:
     /**
      * @brief Adds a drawable object to the end of the scene.
      * @param obj The drawable object to add.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return The ID assigned to the new object.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    uint pushDrawableObject(ObjType&& obj)
+    uint pushDrawableObject(
+        ObjType&&             obj,
+        [[maybe_unused]] bool applyDefaultRenderSettings = true)
     {
         return mApp.pushDrawableObject(std::forward<ObjType>(obj));
     }
@@ -105,9 +110,13 @@ public:
     /**
      * @brief Adds a shared_ptr to a drawable object to the end of the scene.
      * @param obj The drawable object to add.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return The ID assigned to the new object.
      */
-    uint pushDrawableObject(std::shared_ptr<vcl::DrawableObject> obj)
+    uint pushDrawableObject(
+        std::shared_ptr<vcl::DrawableObject> obj,
+        [[maybe_unused]] bool                applyDefaultRenderSettings = true)
     {
         return mApp.pushDrawableObject(std::move(obj));
     }
@@ -116,11 +125,15 @@ public:
      * @brief Adds a collection/range of drawable objects to the end of the
      * scene.
      * @param objs The range of objects to add.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return The starting ID assigned to the new objects.
      */
     template<typename R>
     requires std::ranges::input_range<R>
-    uint pushDrawableObjects(R&& objs)
+    uint pushDrawableObjects(
+        R&&                   objs,
+        [[maybe_unused]] bool applyDefaultRenderSettings = true)
     {
         return mApp.pushDrawableObjects(std::forward<R>(objs));
     }
@@ -136,10 +149,15 @@ public:
      * @brief Inserts a drawable object at a specific position in the scene.
      * @param pos The position to insert the object at.
      * @param obj The object to insert.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return True if the insertion was successful, false otherwise.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    bool insertDrawableObject(uint pos, ObjType&& obj)
+    bool insertDrawableObject(
+        uint                  pos,
+        ObjType&&             obj,
+        [[maybe_unused]] bool applyDefaultRenderSettings = true)
     {
         return mApp.insertDrawableObject(pos, std::forward<ObjType>(obj));
     }
@@ -149,11 +167,14 @@ public:
      * in the scene.
      * @param pos The position to insert the object at.
      * @param obj The object to insert.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return True if the insertion was successful, false otherwise.
      */
     bool insertDrawableObject(
         uint                                 pos,
-        std::shared_ptr<vcl::DrawableObject> obj)
+        std::shared_ptr<vcl::DrawableObject> obj,
+        [[maybe_unused]] bool                applyDefaultRenderSettings = true)
     {
         return mApp.insertDrawableObject(pos, std::move(obj));
     }
@@ -180,6 +201,8 @@ public:
     // automatic update... member function here to satisfy the interface, but
     // does nothing for ImGui backend
     void updateGUI() {}
+
+    LoggerPanel& logger() { return mApp.logger(); }
 
     void refreshEditors() { mApp.refreshEditors(); }
 

@@ -596,41 +596,6 @@ protected:
 
     /**
      * @brief Given the mesh and a pointer to a buffer, fills the buffer with
-     * the vertex material indices of the mesh.
-     *
-     * Although the materials are associated to the vertices, for rendering
-     * purposes the index of each vertex material is associated to the triangles
-     * (that must be triangulated accordingly).
-     *
-     * The buffer must be preallocated with the correct size: `numTris()`.
-     *
-     * @param[in] mesh: the input mesh
-     * @param[out] buffer: the buffer to fill
-     */
-    void fillVertexMaterialIndices(
-        const FaceMeshConcept auto& mesh,
-        auto*                       buffer)
-    {
-        vertexMaterialIndicesAsTriangulatedFaceMaterialIndicesToBuffer(
-            mesh, buffer, mIndexMap);
-    }
-
-    /**
-     * @brief Given the mesh and a pointer to a buffer, fills the buffer with
-     * the wedge texture indices of the mesh.
-     *
-     * The buffer must be preallocated with the correct size: `numTris()`.
-     *
-     * @param[in] mesh: the input mesh
-     * @param[out] buffer: the buffer to fill
-     */
-    void fillFaceMaterialIndices(const FaceMeshConcept auto& mesh, auto* buffer)
-    {
-        triangulatedFaceMaterialIndicesToBuffer(mesh, buffer, mIndexMap);
-    }
-
-    /**
-     * @brief Given the mesh and a pointer to a buffer, fills the buffer with
      * the edge indices of the mesh.
      *
      * The buffer must be preallocated with the correct size: `numEdges() * 2`.
@@ -917,52 +882,6 @@ protected:
     }
 
     /**
-     * @brief Function that sets the content of vertex material indices buffer
-     * and sends the data to the GPU.
-     *
-     * Although the materials are associated to the vertices, for rendering
-     * purposes the index of each material is associated to the triangles
-     * (that must be triangulated accordingly).
-     *
-     * The function should allocate and fill a cpu buffer to store the vertex
-     * material indices using the `numTris()` and `fillVertexMaterialIndices()`
-     * functions, and then send the data to the GPU using the rendering backend.
-     *
-     * There is no need to check whether the Mesh can provide per-vertex
-     * material indices since the function is called only if the mesh has them.
-     *
-     * See the @ref MeshRenderData class documentation for an example of
-     * implementation.
-     *
-     * @param[in] mesh: the input mesh from which to get the data
-     */
-    void setVertexMaterialIndicesBuffer(
-        [[maybe_unused]] const FaceMeshConcept auto& mesh)
-    {
-    }
-
-    /**
-     * @brief Function that sets the content of face material indices buffer and
-     * sends the data to the GPU.
-     *
-     * The function should allocate and fill a cpu buffer to store the face
-     * material indices using the `numTris()` and `fillFaceMaterialIndices()`
-     * functions, and then send the data to the GPU using the rendering backend.
-     *
-     * There is no need to check whether the Mesh can provide per-face material
-     * indices since the function is called only if the mesh has them.
-     *
-     * See the @ref MeshRenderData class documentation for an example of
-     * implementation.
-     *
-     * @param[in] mesh: the input mesh from which to get the data
-     */
-    void setFaceMaterialIndicesBuffer(
-        [[maybe_unused]] const FaceMeshConcept auto& mesh)
-    {
-    }
-
-    /**
      * @brief Function that sets the content of wireframe indices buffer and
      * sends the data to the GPU.
      *
@@ -1206,26 +1125,6 @@ private:
                     if (btu[toUnderlying(TRI_COLORS)]) {
                         // triangle color buffer
                         self.setTriangleColorsBuffer(mesh);
-                    }
-                }
-            }
-
-            // material indices are stored per face (each face has its own
-            // material index)
-            if constexpr (HasVertexMaterialIndex<MeshType>) {
-                if (mesh.isVertexMaterialIndexAvailable()) {
-                    if (btu[toUnderlying(VERT_TEXCOORDS)]) {
-                        // triangle vertex material indices buffer
-                        self.setVertexMaterialIndicesBuffer(mesh);
-                    }
-                }
-            }
-
-            if constexpr (HasFaceMaterialIndex<MeshType>) {
-                if (mesh.isFaceMaterialIndexAvailable()) {
-                    if (btu[toUnderlying(WEDGE_TEXCOORDS)]) {
-                        // triangle material indices buffer
-                        self.setFaceMaterialIndicesBuffer(mesh);
                     }
                 }
             }

@@ -71,6 +71,7 @@ set(HEADERS
     space/principal_curvature.h
     space/point_sampler.h
     space/segment.h
+    space/small_vector.h
     space/sphere.h
     space/tex_coord.h
     space/texture_descriptor.h

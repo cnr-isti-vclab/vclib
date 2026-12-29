@@ -23,6 +23,13 @@ void forEachMeshType(Func&& func)
     func(std::type_identity<vcl::TriMesh64> {}, std::string_view("trimesh64"));
     func(
         std::type_identity<vcl::TriMesh64f> {}, std::string_view("trimesh64f"));
+    func(std::type_identity<vcl::PolyMesh> {}, std::string_view("polymesh"));
+    func(std::type_identity<vcl::PolyMeshf> {}, std::string_view("polymeshf"));
+    func(
+        std::type_identity<vcl::PolyMesh64> {}, std::string_view("polymesh64"));
+    func(
+        std::type_identity<vcl::PolyMesh64f> {},
+        std::string_view("polymesh64f"));
 }
 
 } // namespace bench

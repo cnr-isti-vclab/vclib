@@ -156,9 +156,10 @@ inline Image loadImage(const void* buffer, std::size_t size)
  * (absolute paths are used as they are), loads the image, and sets its color
  * space according to `textureType`.
  *
- * If `texturePath` is empty, the file cannot be read, or its image format is
- * not supported, a warning is logged to `log` and a null Image is returned
- * without throwing.
+ * If the file cannot be read, or its image format is not supported, a warning
+ * is logged to `log` and a null Image is returned without throwing. If
+ * `texturePath` is empty there is no texture to load: a null Image is returned
+ * without a warning.
  *
  * @tparam LogType: The type of the logger.
  * @param[in] texturePath: The path of the texture (relative to `basePath`, or

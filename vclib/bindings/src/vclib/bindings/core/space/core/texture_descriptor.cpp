@@ -51,6 +51,11 @@ void initTextureDescriptor(pybind11::module& m)
 
     c.def(py::init<>());
 
+    c.def_property_readonly_static(
+        "EMBEDDED_PREFIX", [](py::object /* self */) {
+            return TextureDescriptor::EMBEDDED_PREFIX;
+        });
+
     c.def("is_null", &TextureDescriptor::isNull);
 
     c.def("path", [](const TextureDescriptor& t) { return t.path(); });

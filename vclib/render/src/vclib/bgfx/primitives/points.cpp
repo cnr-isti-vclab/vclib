@@ -18,72 +18,48 @@ Points::Points(
     uint                           vertexCount,
     OwnedOrRefBuffer<VertexBuffer> verts,
     OwnedOrRefBuffer<VertexBuffer> normals,
-    OwnedOrRefBuffer<VertexBuffer> vertColors) :
-        mVerPosCount(vertexCount), mVertexPositions(std::move(verts))
+    OwnedOrRefBuffer<VertexBuffer> vertColors)
 {
+    setVertices(vertexCount, std::move(verts));
     if (normals.isValid()) {
-        mVerNorCount   = vertexCount;
-        mVertexNormals = std::move(normals);
+        setVertexNormals(vertexCount, std::move(normals));
     }
     if (vertColors.isValid()) {
-        mVerColCount  = vertexCount;
-        mVertexColors = std::move(vertColors);
+        setVertexColors(vertexCount, std::move(vertColors));
     }
 }
 
-void Points::setVertices(uint vertexCount, const VertexBuffer& verts)
+void Points::setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts)
 {
-    mVerPosCount = vertexCount;
-    mVertexPositions.setReferenced(&verts);
+    mVerPosCount           = vertexCount;
+    mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
-void Points::setVertices(uint vertexCount, VertexBuffer&& verts)
+void Points::setVertexNormals(
+    uint                           vNorCount,
+    OwnedOrRefBuffer<VertexBuffer> vertNormals)
 {
-    mVerPosCount = vertexCount;
-    mVertexPositions.setOwned(std::move(verts));
+    mVerNorCount           = vNorCount;
+    mVertexNormals         = std::move(vertNormals);
     mIsUpdateProgramNeeded = true;
 }
 
-void Points::setVertexNormals(uint vNorCount, const VertexBuffer& vertNormals)
+void Points::setVertexColors(
+    uint                           vColsCount,
+    OwnedOrRefBuffer<VertexBuffer> vertColors)
 {
-    mVerNorCount = vNorCount;
-    mVertexNormals.setReferenced(&vertNormals);
+    mVerColCount           = vColsCount;
+    mVertexColors          = std::move(vertColors);
     mIsUpdateProgramNeeded = true;
 }
 
-void Points::setVertexNormals(uint vNorCount, VertexBuffer&& vertNormals)
+void Points::setVertexSelection(
+    uint                            vSelCount,
+    OwnedOrRefBuffer<BooleanBuffer> vertSels)
 {
-    mVerNorCount = vNorCount;
-    mVertexNormals.setOwned(std::move(vertNormals));
-    mIsUpdateProgramNeeded = true;
-}
-
-void Points::setVertexColors(uint vColsCount, const VertexBuffer& vertColors)
-{
-    mVerColCount = vColsCount;
-    mVertexColors.setReferenced(&vertColors);
-    mIsUpdateProgramNeeded = true;
-}
-
-void Points::setVertexColors(uint vColsCount, VertexBuffer&& vertColors)
-{
-    mVerColCount = vColsCount;
-    mVertexColors.setOwned(std::move(vertColors));
-    mIsUpdateProgramNeeded = true;
-}
-
-void Points::setVertexSelection(uint vSelCount, const BooleanBuffer& vertSels)
-{
-    mVerSelCount = vSelCount;
-    mSelectionBuffer.setReferenced(&vertSels);
-    mIsUpdateProgramNeeded = true;
-}
-
-void Points::setVertexSelection(uint vSelCount, BooleanBuffer&& vertSels)
-{
-    mVerSelCount = vSelCount;
-    mSelectionBuffer.setOwned(std::move(vertSels));
+    mVerSelCount           = vSelCount;
+    mSelectionBuffer       = std::move(vertSels);
     mIsUpdateProgramNeeded = true;
 }
 

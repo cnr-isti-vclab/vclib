@@ -507,6 +507,74 @@ TEST_CASE("OBJ texture options", "[io][obj]")
     REQUIRE(textureName("-bm").empty());
 }
 
+TEST_CASE("OBJ comments at the end of the lines", "[io][obj]")
+{
+    vcl::PolyMesh pm;
+
+    auto load = [&](const std::string& mtl, const std::string& obj) {
+        std::istringstream mtlStream(mtl);
+        std::istringstream objStream(obj);
+        vcl::MeshInfo      info;
+        vcl::loadObj(pm, objStream, {&mtlStream}, info);
+    };
+
+    // name of the material of a face, empty if it has none
+    auto materialName = [&](vcl::uint face) -> std::string {
+        if (!pm.isFaceMaterialIndexAvailable())
+            return "";
+        const vcl::uint id = pm.face(face).materialIndex();
+        return id < pm.materialCount() ? pm.material(id).name() : "";
+    };
+
+    const std::string vertices = "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+
+    // the names are the whole rest of the line, also with a #
+    SECTION("Names of the materials")
+    {
+        load(
+            "newmtl Material #25\nnewmtl Material # 26\n",
+            vertices + "usemtl Material #25\nf 1 2 3\n" +
+                "usemtl Material # 26\nf 1 2 3\n");
+        REQUIRE(pm.materialCount() == 2);
+        CHECK(materialName(0) == "Material #25");
+        CHECK(materialName(1) == "Material # 26");
+    }
+
+    SECTION("Names of the textures")
+    {
+        load("newmtl red\nmap_Kd my tex # 1.png\n", vertices);
+        REQUIRE(pm.materialCount() == 1);
+        CHECK(
+            pm.material(0).baseColorTextureDescriptor().path() ==
+            "my tex # 1.png");
+    }
+
+    SECTION("Vertices")
+    {
+        // as many words as the values of a vertex with a color
+        load(
+            "",
+            "v 1 2 3 #a longer comment\n"
+            "v 1 2 3 # a longer comment\n"
+            "v 1 2 3#a longer comment\n");
+        REQUIRE(pm.vertexCount() == 3);
+        for (const auto& v : pm.vertices())
+            CHECK(v.position() == vcl::Point3d(1, 2, 3));
+        CHECK_FALSE(pm.isVertexColorAvailable());
+    }
+
+    SECTION("Faces")
+    {
+        load(
+            "",
+            vertices + "f 1 2 3 # a comment\n" + "f 1 2 3 #a comment\n" +
+                "f 1 2 3#a comment\n");
+        REQUIRE(pm.faceCount() == 3);
+        for (const auto& f : pm.faces())
+            CHECK(f.vertexCount() == 3);
+    }
+}
+
 TEST_CASE("ObjMaterial serialization with map_Ke", "[io][obj]")
 {
     vcl::detail::ObjMaterial mat;

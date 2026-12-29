@@ -14,9 +14,10 @@
 namespace vcl {
 
 /**
- * @brief Renders a set of 2D lines as screen-space line segments (1px width).
+ * @brief Renders a set of 2D lines as screen-space line segments with variable
+ * width.
  *
- * Each line segment is rendered directly using bgfx's line primitive.
+ * Each line segment is rendered using programmable vertex pulling.
  *
  * Lines are rendered using either consecutive vertex pairs or a strip topology.
  * Optional indices can be provided to define the vertex order; if omitted,
@@ -74,14 +75,13 @@ public:
     ScreenSpaceLines() = default;
 
     /**
-     * @brief Constructs a line set from ranges of 2D coordinates and per-vertex
-     * colors.
+     * @brief Constructs a line set from a range of 2D coordinates.
      *
      * @param[in] verts: Range of elements convertible to Point2 (must
      * provide x() and y()).
      *
      * @note This constructor creates an owned buffer copy of the input data.
-     * The original ranges are not referenced after construction.
+     * The original range is not referenced after construction.
      */
     template<Range RV>
     requires Point2Concept<std::ranges::range_value_t<RV>>
@@ -95,7 +95,7 @@ public:
      *
      * @param[in] vertexCount: Number of vertices.
      * @param[in] verts: VertexBuffer containing vertex positions, with the
-     * layout described in setVertices(uint, const VertexBuffer&).
+     * layout described in setVertices(uint, OwnedOrRefBuffer<VertexBuffer>).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
@@ -193,26 +193,17 @@ public:
     }
 
     /**
-     * @brief Sets vertex positions by referencing an existing VertexBuffer.
+     * @brief Sets vertex positions from an existing VertexBuffer.
      *
      * @param[in] vertexCount: Number of vertices in the VertexBuffer.
      * @param[in] verts: VertexBuffer containing vertex positions.
      * Expected layout: an array of `float` with 2 components per vertex (x, y),
      * stored as consecutive floats: [x0, y0, x1, y1, ..., xn-1, yn-1].
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertices(uint vertexCount, const VertexBuffer& verts);
-
-    /**
-     * @brief Sets vertex positions by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vertexCount: Number of vertices in the VertexBuffer.
-     * @param[in] verts: VertexBuffer to move into this object, with the layout
-     * described in setVertices(uint, const VertexBuffer&).
-     */
-    void setVertices(uint vertexCount, VertexBuffer&& verts);
+    void setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts);
 
     /**
      * @brief Sets line indices from a range of unsigned integers.
@@ -236,7 +227,7 @@ public:
     }
 
     /**
-     * @brief Sets line indices by referencing an existing IndexBuffer.
+     * @brief Sets line indices from an existing IndexBuffer.
      *
      * @param[in] indexCount: Number of indices in the IndexBuffer.
      * @param[in] indices: IndexBuffer to use for lines.
@@ -245,17 +236,10 @@ public:
      * - For LINE_STRIP topology, each index after the first forms a line
      *   segment with the previous index.
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setIndices(uint indexCount, const IndexBuffer& indices);
-
-    /**
-     * @brief Sets line indices by taking ownership of an existing IndexBuffer.
-     *
-     * @param[in] indexCount: Number of indices in the IndexBuffer.
-     * @param[in] indices: IndexBuffer to move into this object.
-     */
-    void setIndices(uint indexCount, IndexBuffer&& indices);
+    void setIndices(uint indexCount, OwnedOrRefBuffer<IndexBuffer> indices);
 
     /**
      * @brief Sets per-vertex colors from a range of Color elements.
@@ -277,26 +261,19 @@ public:
     }
 
     /**
-     * @brief Sets per-vertex colors by referencing an existing VertexBuffer.
+     * @brief Sets per-vertex colors from an existing VertexBuffer.
      *
      * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
      * @param[in] vertexColors: VertexBuffer containing per-vertex colors.
      * Expected layout: an array of `uint` with 4 channels per color in
      * ABGR order (A, B, G, R packed as a single 32-bit integer).
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexColors(uint vColsCount, const VertexBuffer& vertexColors);
-
-    /**
-     * @brief Sets per-vertex colors by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
-     * @param[in] vertexColors: VertexBuffer to move into this object, with the
-     * layout described in setVertexColors(uint, const VertexBuffer&).
-     */
-    void setVertexColors(uint vColsCount, VertexBuffer&& vertexColors);
+    void setVertexColors(
+        uint                           vColsCount,
+        OwnedOrRefBuffer<VertexBuffer> vertexColors);
 
     /**
      * @brief Sets per-line colors from a range of Color elements.
@@ -317,25 +294,19 @@ public:
     }
 
     /**
-     * @brief Sets per-line colors by referencing an existing IndexBuffer.
+     * @brief Sets per-line colors from an existing IndexBuffer.
      *
      * @param[in] lColorCount: Number of line colors in the IndexBuffer.
      * @param[in] lineColors: IndexBuffer containing per-line colors.
      * Expected layout: an array of `uint` with 4 channels per color in
      * ABGR order (A, B, G, R packed as a single 32-bit integer).
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setLineColors(uint lColorCount, const IndexBuffer& lineColors);
-
-    /**
-     * @brief Sets per-line colors by taking ownership of an existing
-     * IndexBuffer.
-     *
-     * @param[in] lColorCount: Number of line colors in the IndexBuffer.
-     * @param[in] lineColors: IndexBuffer to move into this object.
-     */
-    void setLineColors(uint lColorCount, IndexBuffer&& lineColors);
+    void setLineColors(
+        uint                          lColorCount,
+        OwnedOrRefBuffer<IndexBuffer> lineColors);
 
     /**
      * @brief Sets the width of line segments (in screen-space pixels).
@@ -355,8 +326,8 @@ public:
 
     /**
      * @brief Sets the color mode for line rendering.
-     * @param[in] colorToUse: Whether to use per-vertex colors or a general
-     * uniform color.
+     * @param[in] colorToUse: Whether to use per-vertex colors, per-line colors,
+     * or a general uniform color.
      */
     void setColorSetting(ColorSetting colorToUse)
     {

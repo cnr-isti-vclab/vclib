@@ -117,6 +117,11 @@ inline auto meshTextureAndTexCoords()
             meshWedgeTexCoords.material(i).baseColorTextureDescriptor();
         std::cout << "     Base Color Texture " << i << ": " << texture.path()
                   << std::endl;
+        // the images embedded in the mesh file (e.g. in a glb) have no file on
+        // disk: their path is a name that starts with a prefix
+        std::cout << "       Embedded (path starts with '"
+                  << vcl::TextureDescriptor::EMBEDDED_PREFIX
+                  << "'): " << texture.embedded() << std::endl;
         // if the images are not loaded, they will be empty
         // (width and height will be 0)
         const auto& image = meshWedgeTexCoords.textureImage(texture.path());

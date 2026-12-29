@@ -48,10 +48,14 @@ int runBenchmarks(
     // Dataset: the command line has the precedence over the config file
     int         gridRows = 0;
     int         gridCols = 0;
+    bool        quadGrid = false;
     std::string meshPath;
 
     for (size_t i = 0; i < opts.extraArgs.size(); ++i) {
-        if (opts.extraArgs[i] == "--grid" && i + 2 < opts.extraArgs.size()) {
+        if ((opts.extraArgs[i] == "--grid" ||
+             opts.extraArgs[i] == "--quad-grid") &&
+            i + 2 < opts.extraArgs.size()) {
+            quadGrid = (opts.extraArgs[i] == "--quad-grid");
             gridRows = std::stoi(opts.extraArgs[i + 1]);
             gridCols = std::stoi(opts.extraArgs[i + 2]);
             i += 2;
@@ -64,6 +68,11 @@ int runBenchmarks(
     else if (gridRows == 0) {
         if (config.contains("mesh")) {
             meshPath = config["mesh"].get<std::string>();
+        }
+        else if (config.contains("quad_grid")) {
+            quadGrid = true;
+            gridRows = config["quad_grid"].at(0).get<int>();
+            gridCols = config["quad_grid"].at(1).get<int>();
         }
         else if (config.contains("grid")) {
             gridRows = config["grid"].at(0).get<int>();
@@ -84,10 +93,21 @@ int runBenchmarks(
 
     try {
         if (meshPath.empty()) {
-            datasetName = std::format("grid_{}x{}", gridRows, gridCols);
-            std::println(
-                "Generating synthetic grid {}x{}...", gridRows, gridCols);
-            bench::buildGridMesh(mesh, gridRows, gridCols);
+            if (quadGrid) {
+                datasetName =
+                    std::format("quad_grid_{}x{}", gridRows, gridCols);
+                std::println(
+                    "Generating synthetic quad grid {}x{}...",
+                    gridRows,
+                    gridCols);
+                bench::buildQuadGridMesh(mesh, gridRows, gridCols);
+            }
+            else {
+                datasetName = std::format("grid_{}x{}", gridRows, gridCols);
+                std::println(
+                    "Generating synthetic grid {}x{}...", gridRows, gridCols);
+                bench::buildGridMesh(mesh, gridRows, gridCols);
+            }
         }
         else {
             datasetName = fs::path(meshPath).filename().string();
@@ -162,6 +182,7 @@ int main(int argc, char** argv)
             argv,
             {
                 {"--grid",      2},
+                {"--quad-grid", 2},
                 {"--mesh-type", 1}
         });
 
@@ -176,19 +197,23 @@ int main(int argc, char** argv)
             bench::printCommonHelp(
                 argv[0],
                 "VCLib Core Mesh Benchmark",
-                "[mesh_path] [--grid <rows> <cols>] [--mesh-type <type>]");
+                "[mesh_path] [--grid <rows> <cols>] "
+                "[--quad-grid <rows> <cols>] [--mesh-type <type>]");
             std::println("Mesh Specific Options:");
             std::println(
-                "  --grid <rows> <cols>  Generate a synthetic triangulated "
-                "grid");
+                "  --grid <rows> <cols>       Generate a synthetic "
+                "triangulated grid");
             std::println(
-                "  --mesh-type <type>   Mesh representation (default: "
+                "  --quad-grid <rows> <cols>  Generate a synthetic quad grid "
+                "(polygonal mesh types)");
+            std::println(
+                "  --mesh-type <type>         Mesh representation (default: "
                 "trimesh)");
             std::println(
-                "                       Supported: {}", supportedTypes);
+                "                             Supported: {}", supportedTypes);
             std::println(
-                "                       Config key: \"mesh_type\"; CLI takes "
-                "precedence");
+                "                             Config key: \"mesh_type\"; CLI "
+                "takes precedence");
             return 0;
         }
 

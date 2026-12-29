@@ -9,19 +9,13 @@
 
 #include "ui_settings_dialog.h"
 
-#include <vclib/render/settings.h>
-
-#include <vclib/base.h>
+#include <vclib/render/settings/render_settings_io.h>
 
 #include <nlohmann/json.hpp>
 
-#include <QDir>
-#include <QFile>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QVBoxLayout>
-
-#include <fstream>
 
 namespace vcl::qt {
 
@@ -106,23 +100,8 @@ void SettingsDialog::onApplyClicked()
     emit applied();
 
     if (mUI->saveAsDefaultCheckBox->isChecked()) {
-        std::string filePath = mSettingsFilePath;
-
-        nlohmann::json j;
-
-        // Read existing file to preserve other settings like ViewerSettings
-        std::ifstream in(filePath);
-        if (in.is_open()) {
-            try {
-                in >> j;
-            }
-            catch (...) {
-                // Ignore parse errors and overwrite by resetting to an empty
-                // object
-                j = nlohmann::json::object();
-            }
-            in.close();
-        }
+        // Read existing file to preserve other settings like DialogDirectories
+        nlohmann::json j = vcl::loadRenderSettingsJson(mSettingsFilePath);
 
         for (const auto& tab : mData.tabs()) {
             if (tab->category() == "Editors") {
@@ -136,18 +115,7 @@ void SettingsDialog::onApplyClicked()
             }
         }
 
-        // Ensure directory exists
-        QDir dir;
-        dir.mkpath(
-            QString::fromStdString(
-                std::filesystem::path(filePath).parent_path().string()));
-
-        std::ofstream out(filePath);
-        if (out.is_open()) {
-            out << j.dump(4);
-            out.close();
-        }
-        else {
+        if (!vcl::saveRenderSettingsJson(j, mSettingsFilePath)) {
             QMessageBox::warning(
                 this,
                 "Save Failed",

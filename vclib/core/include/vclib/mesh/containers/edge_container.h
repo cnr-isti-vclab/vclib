@@ -16,6 +16,8 @@
 
 #include <vclib/base.h>
 
+#include <array>
+
 namespace vcl::mesh {
 
 /**
@@ -134,6 +136,11 @@ public:
      * @brief Adds a new edge into the Edge container, returning the index of
      * the added edge.
      *
+     * @note Reallocation of the edge container preserves existing edge indices
+     * and `Edge` handles, but invalidates direct references and component views
+     * (e.g., `vertexIndices()`, `vertices()`, `adjEdgeIndices()`) pointing into
+     * this container's storage.
+     *
      * @return The index of the new edge.
      */
     Index addEdge() { return Base::addElement(); }
@@ -142,6 +149,9 @@ public:
      * @brief Adds a new edge with the given vertices or vertex indices into the
      * Edge container, returning the index of the added edge.
      *
+     * Safe even if arguments reference storage owned by this same edge
+     * container.
+     *
      * @tparam Args: The types of the vertex arguments (references or indices).
      * @param[in] args: The vertices or vertex indices of the new edge.
      * @return The index of the new edge.
@@ -149,14 +159,22 @@ public:
     template<typename... Args>
     Index addEdge(const Args&... args) requires (sizeof...(Args) == 2)
     {
-        Index eid = addEdge();
-        edge(eid).setVertices(args...);
+        const std::array<Index, 2> indices = {toVertexIndex(args)...};
+        Index                      eid     = addEdge();
+        edge(eid).setVertices(indices);
         return eid;
     }
 
     /**
      * @brief Adds a new edge with the vertices or vertex indices contained in
      * the given range, returning the index of the added edge.
+     *
+     * Safe even if `rng` is a view into an existing edge of this same container
+     * (e.g., `m.addEdge(m.edge(0).vertexIndices())` or
+     * `m.addEdge(m.edge(0).vertices())`).
+     *
+     * @throws vcl::WrongSizeException if `rng` does not contain exactly 2
+     * elements (the mesh is left unchanged).
      *
      * @tparam Rng: An input range type containing vertices or vertex indices.
      * @param[in] rng: The range of vertices or vertex indices of the new edge.
@@ -165,8 +183,28 @@ public:
     template<std::ranges::input_range Rng>
     Index addEdge(Rng&& rng)
     {
+        if constexpr (std::ranges::sized_range<Rng>) {
+            if (std::ranges::size(rng) != 2) {
+                throw WrongSizeException(
+                    "addEdge: expected 2 vertices, got " +
+                    std::to_string(std::ranges::size(rng)) + ".");
+            }
+        }
+        std::array<Index, 2> indices;
+        std::size_t          i = 0;
+        for (auto&& v : rng) {
+            if (i == 2) {
+                throw WrongSizeException(
+                    "addEdge: range has more than 2 vertices.");
+            }
+            indices[i++] = toVertexIndex(v);
+        }
+        if (i != 2) {
+            throw WrongSizeException(
+                "addEdge: expected 2 vertices, got " + std::to_string(i) + ".");
+        }
         Index eid = addEdge();
-        edge(eid).setVertices(std::forward<Rng>(rng));
+        edge(eid).setVertices(indices);
         return eid;
     }
 
@@ -183,6 +221,9 @@ public:
      * @brief Adds an arbitrary number of edges with the vertices or vertex
      * indices contained in the given range of ranges, returning the index of
      * the first added edge.
+     *
+     * @warning `rng` must not reference storage owned by this same edge
+     * container unless sufficient capacity has been reserved beforehand.
      *
      * @tparam Rng: A range of ranges containing vertices or vertex indices.
      * @param[in] rng: A range of ranges containing the vertices or vertex
@@ -730,6 +771,17 @@ protected:
     void importFrom(const OtherMesh& m)
     {
         Base::importFrom(m);
+    }
+
+private:
+    static Index toVertexIndex(const auto& v)
+    {
+        if constexpr (requires { v.index(); }) {
+            return static_cast<Index>(v.index());
+        }
+        else {
+            return static_cast<Index>(v);
+        }
     }
 };
 

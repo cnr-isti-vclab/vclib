@@ -224,10 +224,13 @@ public:
 
     /**
      * @brief Toggles the visibility of the trackball.
+     *
+     * Flips the visibility state of the trackball and requests a viewer update.
      */
     void toggleTrackBallVisibility()
     {
         mTrackballGizmo.setVisibility(!mTrackballGizmo.isVisible());
+        requestUpdate();
     }
 
     /**

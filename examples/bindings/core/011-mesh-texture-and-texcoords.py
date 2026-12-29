@@ -97,6 +97,10 @@ def mesh_texture_and_texcoords():
         # access to the base_color texture descriptor
         texture = mesh_wedge_texcoords.material(i).base_color_texture_descriptor()
         print(f"     Base Color Texture {i}: {texture.path()}")
+        # the images embedded in the mesh file (e.g. in a glb) have no file on
+        # disk: their path is a name that starts with a prefix
+        print(f"       Embedded (path starts with '{vcl.TextureDescriptor.EMBEDDED_PREFIX}'): "
+              f"{texture.embedded()}")
         # if the images are not loaded, they will be empty
         # (width and height will be 0)
         image = mesh_wedge_texcoords.texture_image(texture.path())

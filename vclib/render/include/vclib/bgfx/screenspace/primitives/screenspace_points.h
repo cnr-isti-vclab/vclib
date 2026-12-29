@@ -68,13 +68,13 @@ public:
      * provide x() and y()). Each element contributes one screen-space point at
      * (x, y).
      * @param[in] vertColors: Optional range of Color elements. If non-empty,
-     * per-point colors are enabled; the size must match vertCoords. Default is
-     * empty (falls back to general color).
+     * its size must match the size of verts. The colors are used when the color
+     * setting is ColorSetting::PER_VERTEX.
      *
      * @note This constructor creates an owned buffer copy of the input data.
      * The original ranges are not referenced after construction.
      */
-    template<Range RV, Range RC>
+    template<Range RV, Range RC = std::vector<Color>>
     requires Point2Concept<std::ranges::range_value_t<RV>> &&
              ColorConcept<std::ranges::range_value_t<RC>>
     ScreenSpacePoints(RV&& verts, RC&& vertColors = std::vector<Color>())
@@ -90,9 +90,10 @@ public:
      *
      * @param[in] vertexCount: Number of points.
      * @param[in] verts: VertexBuffer containing point positions, with the
-     * layout described in setVertices(uint, const VertexBuffer&).
+     * layout described in setVertices(uint, OwnedOrRefBuffer<VertexBuffer>).
      * @param[in] vertColors: Optional VertexBuffer containing per-point colors,
-     * with the layout described in setVertexColors(uint, const VertexBuffer&).
+     * with the layout described in setVertexColors(uint,
+     * OwnedOrRefBuffer<VertexBuffer>).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
@@ -152,26 +153,17 @@ public:
     }
 
     /**
-     * @brief Sets point positions by referencing an existing VertexBuffer.
+     * @brief Sets point positions from an existing VertexBuffer.
      *
      * @param[in] vertexCount: Number of points in the VertexBuffer.
      * @param[in] verts: VertexBuffer containing point positions.
      * Expected layout: an array of `float` with 2 components per point (x, y),
      * stored as consecutive floats: [x0, y0, x1, y1, ..., xn-1, yn-1].
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertices(uint vertexCount, const VertexBuffer& verts);
-
-    /**
-     * @brief Sets point positions by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vertexCount: Number of points in the VertexBuffer.
-     * @param[in] verts: VertexBuffer to move into this object, with the layout
-     * described in setVertices(uint, const VertexBuffer&).
-     */
-    void setVertices(uint vertexCount, VertexBuffer&& verts);
+    void setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts);
 
     /**
      * @brief Sets per-point colors from a range of Color elements.
@@ -193,26 +185,19 @@ public:
     }
 
     /**
-     * @brief Sets per-point colors by referencing an existing VertexBuffer.
+     * @brief Sets per-point colors from an existing VertexBuffer.
      *
      * @param[in] vColsCount: Number of colors in the VertexBuffer.
      * @param[in] vertColors: VertexBuffer containing per-point colors.
      * Expected layout: an array of `uint` with 4 channels per color in
      * ABGR order (A, B, G, R packed as a single 32-bit integer).
      *
-     * @note The buffer must remain valid for the lifetime of this object.
+     * @note A temporary buffer is moved into this object, any other buffer is
+     * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexColors(uint vColsCount, const VertexBuffer& vertColors);
-
-    /**
-     * @brief Sets per-point colors by taking ownership of an existing
-     * VertexBuffer.
-     *
-     * @param[in] vColsCount: Number of colors in the VertexBuffer.
-     * @param[in] vertColors: VertexBuffer to move into this object, with the
-     * layout described in setVertexColors(uint, const VertexBuffer&).
-     */
-    void setVertexColors(uint vColsCount, VertexBuffer&& vertColors);
+    void setVertexColors(
+        uint                           vColsCount,
+        OwnedOrRefBuffer<VertexBuffer> vertColors);
 
     /**
      * @brief Sets the width of point splats (in screen-space pixels).

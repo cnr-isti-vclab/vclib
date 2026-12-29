@@ -156,6 +156,9 @@ bgfx::ViewId Context::requestViewId(bool highPriority)
             it = std::prev(mViewSet.end());
         viewId = *it;
         mViewSet.erase(it);
+
+        // bgfx keeps the settings of the views, also of the released ones
+        bgfx::resetView(viewId);
     }
     return viewId;
 }

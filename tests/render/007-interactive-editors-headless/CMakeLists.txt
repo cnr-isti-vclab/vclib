@@ -6,7 +6,7 @@
 # obtain one at https://mozilla.org/MPL/2.0/.
 
 vclib_add_test(
-    007-info-editor-headless
+    007-interactive-editors-headless
     MODULE render
     SOURCES main.cpp
 )

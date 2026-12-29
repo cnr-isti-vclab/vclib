@@ -13,6 +13,10 @@
 #include <vclib/bgfx/static_uniform.h>
 #include <vclib/space/core.h>
 
+#include <algorithm>
+#include <array>
+#include <bit>
+
 namespace vcl {
 
 /**
@@ -24,9 +28,26 @@ namespace vcl {
  */
 class SelectionUniforms
 {
-    static inline std::array<float, 4> sSelectionBox;
-    static inline std::array<float, 4> sSelectionWorkgroupSizeAndCount;
-    static inline std::array<float, 4> sMeshIDSelectionActionData;
+    static inline std::array<float, 4>  sSelectionBox;
+    static inline std::array<float, 4>  sSelectionWorkgroupSizeAndCount;
+    static inline std::array<float, 4>  sMeshIDSelectionActionData;
+    static inline std::array<float, 16> sModelViewProj = {
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        1.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        0.0f,
+        1.0f};
 
     static inline StaticUniform sSelectionBoxUniform {
         "u_selectionBox",
@@ -37,6 +58,9 @@ class SelectionUniforms
     static inline StaticUniform sMeshIDDataUniform {
         "u_meshIdSelectionActionData",
         bgfx::UniformType::Vec4};
+    static inline StaticUniform sModelViewProjUniform {
+        "u_selectionModelViewProj",
+        bgfx::UniformType::Mat4};
 
 public:
     SelectionUniforms() = delete;
@@ -52,6 +76,11 @@ public:
             sSelectionBox[2] = box.max().x();
             sSelectionBox[3] = box.max().y();
         }
+    }
+
+    static void setModelViewProj(const Matrix44f& mvp)
+    {
+        std::copy_n(mvp.data(), 16, sModelViewProj.begin());
     }
 
     static void setSelectionWorkgroupSize(const std::array<uint, 3>& size)
@@ -92,6 +121,7 @@ public:
         sSelectionWorkgroupSizeAndCountUniform.bind(
             sSelectionWorkgroupSizeAndCount.data());
         sMeshIDDataUniform.bind(sMeshIDSelectionActionData.data());
+        sModelViewProjUniform.bind(sModelViewProj.data());
     }
 };
 
