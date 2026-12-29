@@ -28,6 +28,7 @@
 
 #include <imgui/imgui.h>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -40,6 +41,9 @@ class MeshViewerDrawerImgui : public vcl::ViewerDrawer<DerivedRenderApp>
 
     bool mShowViewerSettings = false;
     bool mShowLogger         = false;
+
+    // height of the tallest mesh settings drawn so far
+    float mMeshSettingsHeight = 0.0f;
 
     // Declared before the other panels, so it is destroyed after them: the
     // toolbar frames, and the objects that their editors keep, can log in their
@@ -129,9 +133,15 @@ public:
             ImVec2(viewport->Pos.x + 10.0f, top), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_FirstUseEver);
         if (ImGui::Begin(ICON_CI_LAYERS " Meshes###Meshes")) {
+            // The list fills the height left by the settings below it, measured
+            // when they are drawn. The tallest ones count, otherwise the tabs
+            // would move when switching to a shorter one.
+            const ImVec2 avail = ImGui::GetContentRegionAvail();
+            const float  listHeight =
+                std::max(avail.y - mMeshSettingsHeight, 260.0f);
             if (ImGui::BeginChild(
                     "##ListContainer",
-                    ImVec2(ImGui::GetContentRegionAvail().x, 260),
+                    ImVec2(avail.x, listHeight),
                     ImGuiChildFlags_None,
                     ImGuiWindowFlags_HorizontalScrollbar)) {
                 if (mMeshListPanel.draw(Base::drawableObjectVector()))
@@ -139,9 +149,12 @@ public:
             }
             ImGui::EndChild();
 
+            const float settingsTop = ImGui::GetCursorPosY();
             ImGui::Separator();
             if (mMeshRenderSettingsPanel.draw(Base::drawableObjectVector()))
                 Base::requestUpdate();
+            mMeshSettingsHeight = std::max(
+                mMeshSettingsHeight, ImGui::GetCursorPosY() - settingsTop);
         }
         ImGui::End();
 
