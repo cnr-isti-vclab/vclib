@@ -5,8 +5,8 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#ifndef VCL_BGFX_DRAWABLE_UNIFORMS_DRAWABLE_ENVIRONMENT_UNIFORMS_H
-#define VCL_BGFX_DRAWABLE_UNIFORMS_DRAWABLE_ENVIRONMENT_UNIFORMS_H
+#ifndef VCL_BGFX_DRAWABLE_UNIFORMS_ENVIRONMENT_GENERATION_UNIFORMS_H
+#define VCL_BGFX_DRAWABLE_UNIFORMS_ENVIRONMENT_GENERATION_UNIFORMS_H
 
 #include <vclib/bgfx/static_uniform.h>
 #include <vclib/render/settings/viewer_settings.h>
@@ -14,13 +14,19 @@
 namespace vcl {
 
 /**
- * @brief The DrawableEnvironmentUniforms class is responsible for managing the
- * shader uniforms related to a drawable environment.
+ * @brief The EnvironmentGenerationUniforms class is responsible for managing
+ * the uniforms of the compute shaders that generate the textures of a drawable
+ * environment (irradiance and specular maps).
  *
- * It provides a static interface to set the uniform data based on the
- * current environment data and to bind the uniforms to the shader programs.
+ * It provides a static interface to set the uniform data and to bind the
+ * uniforms to the next dispatch. They must be bound before each dispatch, and
+ * not once per view: the roughness changes at each mip level of the specular
+ * map.
+ *
+ * They are not used to draw the environment as background: see
+ * vcl::ViewerDrawerUniforms.
  */
-class DrawableEnvironmentUniforms
+class EnvironmentGenerationUniforms
 {
     static inline std::array<float, 4> sData = {
         0.0, // roughness
@@ -29,11 +35,11 @@ class DrawableEnvironmentUniforms
         0.0};
 
     static inline StaticUniform sDataUniform {
-        "u_environmentSettingsPack",
+        "u_environmentGenerationPack",
         bgfx::UniformType::Vec4};
 
 public:
-    DrawableEnvironmentUniforms() = delete;
+    EnvironmentGenerationUniforms() = delete;
 
     static void setRoughness(float roughness) { sData[0] = roughness; }
 
@@ -44,4 +50,4 @@ public:
 
 } // namespace vcl
 
-#endif // VCL_BGFX_DRAWABLE_UNIFORMS_DRAWABLE_ENVIRONMENT_UNIFORMS_H
+#endif // VCL_BGFX_DRAWABLE_UNIFORMS_ENVIRONMENT_GENERATION_UNIFORMS_H
