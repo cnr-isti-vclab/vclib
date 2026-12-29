@@ -730,7 +730,7 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
         return r->CanvasType::viewport();
     }
 
-    static const CanvasTarget& canvasTarget(const RenderApp* r)
+    static decltype(auto) canvasTarget(const RenderApp* r)
     {
         return r->CanvasType::target();
     }
