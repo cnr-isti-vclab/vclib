@@ -574,15 +574,7 @@ void MeshViewer::meshRenderSettingsUpdated()
                 mUI->meshRenderSettingsFrame->meshRenderSettings();
 
             if (applyToAll) {
-                for (uint j = 0; j < mDrawableObjectVector->size(); ++j) {
-                    auto mesh = std::dynamic_pointer_cast<AbstractDrawableMesh>(
-                        mDrawableObjectVector->at(j));
-                    if (mesh) {
-                        MeshRenderSettings rs = mesh->renderSettings();
-                        rs.updateIfCapable(newSettings);
-                        mesh->setRenderSettings(rs);
-                    }
-                }
+                applyMeshRenderSettings(*mDrawableObjectVector, newSettings);
             }
             else {
                 m->setRenderSettings(newSettings);

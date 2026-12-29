@@ -118,7 +118,7 @@ public:
     {
         uint id = viewer().pushDrawableObject(std::forward<ObjType>(obj));
         if (applyDefaultRenderSettings) {
-            vcl::applyDefaultMeshRenderSettings(
+            vcl::applyMeshRenderSettings(
                 viewer().drawableObjectVector().at(id),
                 mDefaultMeshRenderSettings);
         }
@@ -139,7 +139,7 @@ public:
     {
         uint id = viewer().pushDrawableObject(std::move(obj));
         if (applyDefaultRenderSettings) {
-            vcl::applyDefaultMeshRenderSettings(
+            vcl::applyMeshRenderSettings(
                 viewer().drawableObjectVector().at(id),
                 mDefaultMeshRenderSettings);
         }
@@ -163,7 +163,7 @@ public:
         if (applyDefaultRenderSettings) {
             auto& drawList = viewer().drawableObjectVector();
             for (uint i = startId; i < drawList.size(); ++i) {
-                vcl::applyDefaultMeshRenderSettings(
+                vcl::applyMeshRenderSettings(
                     drawList.at(i), mDefaultMeshRenderSettings);
             }
         }
@@ -196,7 +196,7 @@ public:
             viewer().insertDrawableObject(pos, std::forward<ObjType>(obj));
         if (success) {
             if (applyDefaultRenderSettings) {
-                vcl::applyDefaultMeshRenderSettings(
+                vcl::applyMeshRenderSettings(
                     viewer().drawableObjectVector().at(pos),
                     mDefaultMeshRenderSettings);
             }
@@ -222,7 +222,7 @@ public:
         bool success = viewer().insertDrawableObject(pos, std::move(obj));
         if (success) {
             if (applyDefaultRenderSettings) {
-                vcl::applyDefaultMeshRenderSettings(
+                vcl::applyMeshRenderSettings(
                     viewer().drawableObjectVector().at(pos),
                     mDefaultMeshRenderSettings);
             }

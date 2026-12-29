@@ -10,6 +10,7 @@
 
 #include <vclib/render/drawable/abstract_drawable_mesh.h>
 #include <vclib/render/drawable/drawable_object.h>
+#include <vclib/render/drawable/drawable_object_vector.h>
 #include <vclib/render/drawable/mesh/mesh_render_settings.h>
 
 #include <nlohmann/json.hpp>
@@ -62,37 +63,42 @@ bool saveRenderSettingsJson(
  */
 MeshRenderSettings loadDefaultMeshRenderSettings(const nlohmann::json& j);
 
+// TODO: applyMeshRenderSettings() does not read or write settings files: it
+// should probably be moved to another header, closer to the drawable objects.
+
 /**
- * @brief Applies default MeshRenderSettings to a drawable object if it is an
- * AbstractDrawableMesh (either directly or wrapped in a `std::shared_ptr`).
+ * @brief Applies MeshRenderSettings to a drawable object (either directly or
+ * wrapped in a `std::shared_ptr`): to the object if it is an
+ * AbstractDrawableMesh, to each of its objects if it is a DrawableObjectVector.
+ * Other objects are left unchanged.
  *
  * Only settings supported by the mesh's own capabilities are updated
  * (`MeshRenderSettings::updateIfCapable`).
  *
  * @tparam ObjType: Drawable object type or `std::shared_ptr` to one.
  * @param[in,out] obj: Drawable object to update.
- * @param[in] defaults: Default mesh render settings to apply.
+ * @param[in] settings: Mesh render settings to apply.
  */
 template<typename ObjType>
-void applyDefaultMeshRenderSettings(
-    ObjType&                  obj,
-    const MeshRenderSettings& defaults)
+void applyMeshRenderSettings(ObjType& obj, const MeshRenderSettings& settings)
 {
     using ValType = std::remove_cvref_t<ObjType>;
     if constexpr (std::is_convertible_v<
                       ValType,
                       std::shared_ptr<DrawableObject>>) {
-        auto mesh = std::dynamic_pointer_cast<AbstractDrawableMesh>(obj);
-        if (mesh) {
+        if (obj)
+            applyMeshRenderSettings(*obj, settings);
+    }
+    else if constexpr (std::is_base_of_v<DrawableObject, ValType>) {
+        if (auto* mesh = dynamic_cast<AbstractDrawableMesh*>(&obj)) {
             MeshRenderSettings rs = mesh->renderSettings();
-            rs.updateIfCapable(defaults);
+            rs.updateIfCapable(settings);
             mesh->setRenderSettings(rs);
         }
-    }
-    else if constexpr (std::is_base_of_v<AbstractDrawableMesh, ValType>) {
-        MeshRenderSettings rs = obj.renderSettings();
-        rs.updateIfCapable(defaults);
-        obj.setRenderSettings(rs);
+        else if (auto* list = dynamic_cast<DrawableObjectVector*>(&obj)) {
+            for (uint i = 0; i < list->size(); ++i)
+                applyMeshRenderSettings(list->at(i), settings);
+        }
     }
 }
 
