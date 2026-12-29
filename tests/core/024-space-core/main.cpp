@@ -304,6 +304,7 @@ TEST_CASE("Toolpath basic operations and cast")
         REQUIRE(tp.layerCount() == 0);
         REQUIRE(tp.filamentCount() == 0);
         REQUIRE(tp.boundingBox().isNull());
+    }
 }
 
 TEST_CASE("Vector and PointerVector std::size_t interface")
