@@ -96,9 +96,6 @@ public:
         }
 
         mTarget = target;
-        if (const auto* bt = std::get_if<BorrowedTarget>(&mTarget)) {
-            mSurfaceSize = bt->surfaceSize;
-        }
     }
 
     void onFrameSubmitted(uint32_t) {}
