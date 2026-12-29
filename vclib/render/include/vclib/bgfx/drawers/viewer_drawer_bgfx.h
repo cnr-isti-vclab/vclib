@@ -128,7 +128,7 @@ public:
         setViewTransform(viewId);
 
         DirectionalLightUniforms::setLight(Base::light());
-        DirectionalLightUniforms::bind();
+        DirectionalLightUniforms::bindToView(viewId);
 
         ViewerDrawerUniforms::setExposure(Base::viewerSettings().exposure);
         ViewerDrawerUniforms::setToneMapping(
@@ -138,7 +138,7 @@ public:
         ViewerDrawerUniforms::setImageBasedLighting(
             settings.imageBasedLighting && mEnvironment &&
             mEnvironment->canDraw());
-        ViewerDrawerUniforms::bind();
+        ViewerDrawerUniforms::bindToView(viewId);
 
         // background will be drawn only if settings allow it
         if (mEnvironment)

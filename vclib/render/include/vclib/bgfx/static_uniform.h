@@ -35,6 +35,7 @@ class StaticUniform
     std::string             mName;
     bgfx::UniformType::Enum mType;
     uint16_t                mSize;
+    bgfx::UniformFreq::Enum mFreq;
 
 public:
     /**
@@ -42,11 +43,14 @@ public:
      * @param[in] name: The name of the uniform.
      * @param[in] type: The data type of the uniform.
      * @param[in] size: The number of elements for array uniforms.
+     * @param[in] freq: How often the uniform changes (see vcl::Uniform).
      */
     StaticUniform(
         std::string             name,
         bgfx::UniformType::Enum type,
-        uint16_t size = 1) : mName(std::move(name)), mType(type), mSize(size)
+        uint16_t                size = 1,
+        bgfx::UniformFreq::Enum freq = bgfx::UniformFreq::Draw) :
+            mName(std::move(name)), mType(type), mSize(size), mFreq(freq)
     {
     }
 
@@ -62,7 +66,7 @@ public:
     const vcl::Uniform& get()
     {
         if (!mUniform.isValid()) {
-            mUniform = vcl::Uniform(mName, mType, mSize);
+            mUniform = vcl::Uniform(mName, mType, mSize, mFreq);
             Context::instance().registerStaticUniform(mUniform);
         }
         return mUniform;
@@ -89,6 +93,17 @@ public:
     void bind(const void* data, uint16_t numElements)
     {
         get().bind(data, numElements);
+    }
+
+    /**
+     * @brief Sets the uniform data for all the draw calls of a view (see
+     * vcl::Uniform::bindToView()).
+     * @param[in] viewId: The view.
+     * @param[in] data: A pointer to the uniform data.
+     */
+    void bindToView(bgfx::ViewId viewId, const void* data)
+    {
+        get().bindToView(viewId, data);
     }
 };
 
