@@ -675,6 +675,28 @@ TEST_CASE("With an empty viewport the drawers draw, the viewer does not")
     }
 }
 
+TEST_CASE("The drawers receive only the mouse presses in the viewport")
+{
+    vcl::HeadlessApplication app;
+    MouseViewportApp         canvas("Mouse", 256, 256);
+    canvas.setCanvasViewport({100, 40, 100, 80});
+
+    canvas.mousePress(99, 60);
+    canvas.mousePress(150, 121);
+    canvas.mouseDoubleClick(201, 60);
+    REQUIRE(canvas.positions.empty());
+
+    // a drag that starts in the viewport can go on outside
+    canvas.mousePress(110, 60);
+    canvas.mouseMove(90, 60);
+    canvas.mouseRelease(90, 60);
+    REQUIRE(canvas.positions.size() == 3);
+
+    canvas.setCanvasViewport({0, 0, 0, 0});
+    canvas.mousePress(0, 0);
+    REQUIRE(canvas.positions.size() == 3);
+}
+
 // The window managers give the mouse position in canvas coordinates.
 TEST_CASE("Drawers receive the mouse position in the viewport")
 {

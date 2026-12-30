@@ -514,6 +514,8 @@ private:
     void wmMousePress(MouseButton::Enum button, double x, double y)
     {
         const Point2d p = toViewport(x, y);
+        if (!CanvasType::viewport().contains(p))
+            return;
 
         // given this object t and the type of a Drawer D, call the event member
         // function of the Drawer object
@@ -548,6 +550,8 @@ private:
     void wmMouseDoubleClick(MouseButton::Enum button, double x, double y)
     {
         const Point2d p = toViewport(x, y);
+        if (!CanvasType::viewport().contains(p))
+            return;
 
         // given this object t and the type of a Drawer D, call the event member
         // function of the Drawer object
@@ -891,7 +895,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * The event (along with the current key modifiers) is propagated to each
      * Drawer object that is a EventDrawer object, by calling the
      * `onMousePress(MouseButton::Enum, double, double, KeyModifiers)` member
-     * function.
+     * function. A press outside the viewport is ignored; the moves and the
+     * releases are not, because a drag can go on outside.
      *
      * @param button
      * @param x, y: the position in canvas coordinates: in physical pixels from
@@ -937,7 +942,7 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * The event (along with the current key modifiers) is propagated to each
      * Drawer object that is a EventDrawer object, by calling the
      * `onMouseDoubleClick(MouseButton::Enum, double, double, KeyModifiers)`
-     * member function.
+     * member function. It is ignored outside the viewport, as a press.
      *
      * @param button
      * @param x, y: the position in canvas coordinates: in physical pixels from

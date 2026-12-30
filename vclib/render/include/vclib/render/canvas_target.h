@@ -46,6 +46,16 @@ struct CanvasViewport
     bool empty() const { return width == 0 || height == 0; }
 
     /**
+     * @brief Returns true if the point, in viewport coordinates, is in the
+     * viewport or on its border.
+     */
+    bool contains(const Point2d& point) const
+    {
+        return !empty() && point.x() >= 0 && point.y() >= 0 &&
+               point.x() <= width && point.y() <= height;
+    }
+
+    /**
      * @brief Returns the part of the viewport inside a canvas of the given
      * size, `{0, 0, 0, 0}` if there is none.
      */
