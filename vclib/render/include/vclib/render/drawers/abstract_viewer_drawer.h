@@ -732,6 +732,11 @@ public:
         return DRA::DRW::canvasFrameBuffer(derived());
     }
 
+    CanvasRect canvasFrameBufferRect(const CanvasRect& rect) const
+    {
+        return DRA::DRW::canvasFrameBufferRect(derived(), rect);
+    }
+
     auto canvasSize() const { return DRA::DRW::canvasSize(derived()); }
 
     auto canvasViewport() const { return DRA::DRW::canvasViewport(derived()); }

@@ -49,7 +49,7 @@ private:
     {
         using DRW = DerivedRenderApp::DRW;
 
-        // the canvas is the whole window
+        // the canvas is the window
         const vcl::Point2<vcl::uint> window = DRW::canvasSize(Base::derived());
         const vcl::uint              side   = std::min(window.x(), window.y());
 

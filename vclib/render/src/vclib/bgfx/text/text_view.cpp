@@ -97,9 +97,9 @@ void TextView::appendTransientText(
 void TextView::frame(
     bgfx::ViewId            parentViewId,
     bgfx::FrameBufferHandle fbh,
-    const CanvasViewport&   viewport)
+    const CanvasRect&       rect)
 {
-    if (!isTextEnabled() || viewport.empty())
+    if (!isTextEnabled() || rect.empty())
         return;
 
     auto&        ctx = Context::instance();
@@ -117,13 +117,13 @@ void TextView::frame(
     bgfx::setViewFrameBuffer(myView, fbh);
     bgfx::setViewRect(
         myView,
-        uint16_t(viewport.x),
-        uint16_t(viewport.y),
-        uint16_t(viewport.width),
-        uint16_t(viewport.height));
+        uint16_t(rect.x),
+        uint16_t(rect.y),
+        uint16_t(rect.width),
+        uint16_t(rect.height));
     bgfx::touch(myView);
 
-    updateProjMatrix(viewport.width, viewport.height);
+    updateProjMatrix(rect.width, rect.height);
     bgfx::setViewTransform(myView, mTextViewMatrix, mTextProjMatrix);
 
     mTextManager.submit(myView);

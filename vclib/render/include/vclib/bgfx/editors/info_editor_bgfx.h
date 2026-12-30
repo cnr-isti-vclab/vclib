@@ -181,7 +181,10 @@ public:
             }
         }
 
-        mTextView.frame(viewId, Base::viewerCanvasFrameBuffer(), viewport);
+        mTextView.frame(
+            viewId,
+            Base::viewerCanvasFrameBuffer(),
+            Base::viewerCanvasFrameBufferRect(viewport));
     }
 
     // the text buffers, created at the first draw, are destroyed while bgfx is

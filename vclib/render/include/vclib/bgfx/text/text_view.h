@@ -160,24 +160,23 @@ public:
 
     /**
      * @brief Renders the text overlay for a given parent view, framebuffer, and
-     * viewport rectangle.
+     * rectangle.
      *
      * If an overlay view has not yet been allocated for @p parentViewId, one is
      * requested from the Context. The overlay view is configured with the
-     * target framebuffer @p fbh, the viewport rectangle @p viewport, and a
-     * 2D orthographic projection covering the viewport coordinates
-     * `[0, viewport.width] x [0, viewport.height]`, and text draw calls are
-     * submitted.
+     * target framebuffer @p fbh, the rectangle @p rect, and a 2D orthographic
+     * projection covering the coordinates `[0, rect.width] x [0, rect.height]`,
+     * and text draw calls are submitted.
      *
      * @param[in] parentViewId: The view ID of the parent view to overlay text
      * on.
      * @param[in] fbh: The framebuffer handle targeted by the parent view.
-     * @param[in] viewport: The viewport of the canvas, within @p fbh.
+     * @param[in] rect: The rectangle of @p fbh to draw in.
      */
     void frame(
         bgfx::ViewId            parentViewId,
         bgfx::FrameBufferHandle fbh,
-        const CanvasViewport&   viewport);
+        const CanvasRect&       rect);
 
 private:
     /**

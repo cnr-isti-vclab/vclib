@@ -124,11 +124,12 @@ class RenderApp :
     // the last size received before the initialization, for the drawers
     std::optional<Point2<uint>> mPendingDrawersSize;
 
-    // the viewport set by the window manager or by a drawer. If nobody sets it,
-    // the viewport is the whole canvas
+    // the viewport set by a drawer. If nobody sets it, the viewport is the
+    // whole canvas
     std::optional<CanvasViewport> mRequestedViewport;
 
     // hide CanvasType member functions
+    using CanvasType::frameBufferRect;
     using CanvasType::onClose;
     using CanvasType::onFrameSubmitted;
     using CanvasType::onInit;
@@ -362,16 +363,6 @@ private:
         updateDrawersSize();
     }
 
-    void wmSetViewport(const std::optional<CanvasViewport>& vp)
-    {
-        if (mRenderState == RenderState::CLOSED)
-            return;
-
-        mRequestedViewport = vp;
-        if (updateViewport())
-            updateDrawersSize();
-    }
-
     // Gives the canvas the requested viewport, clipped to the canvas, or the
     // whole canvas. Returns true if the size of the viewport has changed.
     bool updateViewport()
@@ -400,8 +391,12 @@ private:
         if (mRenderState == RenderState::CLOSED)
             return;
 
+        const Point2<uint> oldSize = CanvasType::size();
         CanvasType::setSurface(surface);
-        if (updateViewport())
+
+        // the drawers may choose the viewport from the size of the canvas
+        const bool canvasResized = CanvasType::size() != oldSize;
+        if (updateViewport() || canvasResized)
             updateDrawersSize();
     }
 
@@ -656,6 +651,11 @@ private:
 
     auto dCanvasFrameBuffer() const { return CanvasType::frameBuffer(); }
 
+    CanvasRect dCanvasFrameBufferRect(const CanvasRect& rect) const
+    {
+        return CanvasType::frameBufferRect(rect);
+    }
+
     [[nodiscard]] bool dReadDepth(
         const Point2i&                      point,
         ReadBufferTypes::CallbackReadBuffer callback = nullptr)
@@ -755,19 +755,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     }
 
     /**
-     * @brief Sets the viewport of the canvas (see
-     * RenderApp::DRW::setCanvasViewport()), at once: do not call it during a
-     * paint. The drawers are resized if its size changes.
-     */
-    static void setViewport(
-        RenderApp*                           r,
-        const std::optional<CanvasViewport>& vp)
-    {
-        r->wmSetViewport(vp);
-    }
-
-    /**
-     * @brief Sets what the canvas draws on (see CanvasSurface).
+     * @brief Sets what the canvas draws on (see CanvasSurface), at once: do not
+     * call it during a paint. The drawers are told if the size of the canvas
+     * changes. It does nothing if the surface is the one already set.
      */
     static void setSurface(RenderApp* r, const CanvasSurface& surface)
     {
@@ -880,7 +870,7 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * `onMouseMove(double, double, KeyModifiers)` member function.
      *
      * @param x, y: the position in canvas coordinates: in physical pixels from
-     * the top left corner of the window. The drawers receive it in viewport
+     * the top left corner of the canvas. The drawers receive it in viewport
      * coordinates.
      */
     static void mouseMove(RenderApp* r, double x, double y)
@@ -900,7 +890,7 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      *
      * @param button
      * @param x, y: the position in canvas coordinates: in physical pixels from
-     * the top left corner of the window. The drawers receive it in viewport
+     * the top left corner of the canvas. The drawers receive it in viewport
      * coordinates.
      */
     static void mousePress(
@@ -923,7 +913,7 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      *
      * @param button
      * @param x, y: the position in canvas coordinates: in physical pixels from
-     * the top left corner of the window. The drawers receive it in viewport
+     * the top left corner of the canvas. The drawers receive it in viewport
      * coordinates.
      */
     static void mouseRelease(
@@ -946,7 +936,7 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      *
      * @param button
      * @param x, y: the position in canvas coordinates: in physical pixels from
-     * the top left corner of the window. The drawers receive it in viewport
+     * the top left corner of the canvas. The drawers receive it in viewport
      * coordinates.
      */
     static void mouseDoubleClick(
@@ -1079,9 +1069,9 @@ public:
     static uint canvasViewId(const RenderApp* r) { return r->dCanvasViewId(); }
 
     /**
-     * @brief A Drawer object can request the size of the canvas: the whole
-     * surface, e.g. of the window. The Drawer objects draw in its viewport: for
-     * the size of what they draw, use canvasViewport().
+     * @brief A Drawer object can request the size of the canvas, e.g. of the
+     * whole window. The Drawer objects draw in its viewport: for the size of
+     * what they draw, use canvasViewport().
      *
      * @return The size of the canvas, in physical pixels.
      */
@@ -1103,8 +1093,8 @@ public:
     }
 
     /**
-     * @brief A Drawer object can set the viewport of the canvas, e.g. to draw
-     * only in a part of the window.
+     * @brief A Drawer object can set the viewport of the canvas, to draw only
+     * in a part of it. Only the Drawer objects change the viewport.
      *
      * The viewport changes at the next paint, that is requested by this
      * function: all the Drawer objects have the same viewport for a whole
@@ -1159,6 +1149,26 @@ public:
     static auto canvasFrameBuffer(const RenderApp* r)
     {
         return r->dCanvasFrameBuffer();
+    }
+
+    /**
+     * @brief A Drawer object can request where a rectangle of the canvas is in
+     * the frame buffer, that may be larger than the canvas.
+     *
+     * It is needed only by a Drawer object that draws in rectangles of its own,
+     * instead of in the viewport of the canvas: e.g. the two halves of a split
+     * screen, each one with its own bgfx view.
+     *
+     * @param[in] rect: The rectangle, in canvas coordinates. It must be inside
+     * the canvas.
+     * @return The rectangle to give to `bgfx::setViewRect()` or to
+     * `glViewport()`.
+     */
+    static CanvasRect canvasFrameBufferRect(
+        const RenderApp*  r,
+        const CanvasRect& rect)
+    {
+        return r->dCanvasFrameBufferRect(rect);
     }
 
     /**

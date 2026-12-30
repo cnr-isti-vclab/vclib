@@ -8,6 +8,7 @@
 #ifndef VCL_RENDER_EDITORS_EDITOR_H
 #define VCL_RENDER_EDITORS_EDITOR_H
 
+#include <vclib/render/canvas_surface.h>
 #include <vclib/render/drawable/drawable_object_vector.h>
 #include <vclib/render/input.h>
 #include <vclib/render/settings/editor_settings.h>
@@ -323,7 +324,7 @@ protected:
     std::shared_ptr<DrawableObjectVector> drawList() const { return mDrawList; }
 
     /**
-     * @brief Returns the size of the canvas of the viewer: the whole surface.
+     * @brief Returns the size of the canvas of the viewer.
      * For the size of what the viewer draws, use viewerCanvasViewport().
      * @return the canvas size as a 2D point (width, height).
      */
@@ -362,6 +363,18 @@ protected:
     {
         assert(mViewer);
         return mViewer->canvasFrameBuffer();
+    }
+
+    /**
+     * @brief Returns where a rectangle of the canvas is in the canvas frame
+     * buffer.
+     * @param[in] rect: the rectangle, in canvas coordinates.
+     * @return the rectangle of the frame buffer.
+     */
+    CanvasRect viewerCanvasFrameBufferRect(const CanvasRect& rect) const
+    {
+        assert(mViewer);
+        return mViewer->canvasFrameBufferRect(rect);
     }
 
     /**

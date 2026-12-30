@@ -77,7 +77,7 @@ public:
 
     Point2<uint> size() const
     {
-        return mSurface.isParent() ? mSurface.parentSize() : mOwnSize;
+        return mSurface.isParent() ? mSurface.area().size() : mOwnSize;
     }
 
     CanvasViewport viewport() const { return mViewport; }
@@ -87,6 +87,23 @@ public:
     bool submitsFrame() const { return mSurface.submitsFrame(); }
 
     uint viewId() const { return 0; }
+
+    /**
+     * @brief Returns the rectangle of the frame buffer that corresponds to a
+     * rectangle of the canvas, as `glViewport()` needs it: its position is from
+     * the bottom left corner.
+     */
+    CanvasRect frameBufferRect(const CanvasRect& rect) const
+    {
+        const Point2<uint> origin = mSurface.area().origin();
+        const uint         height =
+            mSurface.isParent() ? mSurface.parentSize().y() : mOwnSize.y();
+        return {
+            origin.x() + rect.x,
+            height - (origin.y() + rect.y + rect.height),
+            rect.width,
+            rect.height};
+    }
 
     void setViewport(const CanvasViewport& vp) { mViewport = vp; }
 
@@ -181,19 +198,13 @@ public:
         const Point2<uint>   canvasSize = size();
         const CanvasViewport whole = {0, 0, canvasSize.x(), canvasSize.y()};
 
-        const ScopedViewportAndScissor scope(
-            GLint(mViewport.x),
-            glViewportY(),
-            GLsizei(mViewport.width),
-            GLsizei(mViewport.height));
+        const ScopedViewportAndScissor scope(frameBufferRect(mViewport));
 
-        // what is outside the viewport is cleared too, unless the surface is of
-        // the parent
-        if (!mSurface.isParent() && mViewport != whole) {
-            glDisable(GL_SCISSOR_TEST);
+        // what is outside the viewport is cleared too
+        if (mViewport != whole) {
+            const ScopedViewportAndScissor wholeScope(frameBufferRect(whole));
             glClearColor(0.f, 0.f, 0.f, 1.f);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-            glEnable(GL_SCISSOR_TEST);
         }
         glClearColor(
             mDefaultClearColor.redF(),
@@ -254,11 +265,12 @@ public:
         std::vector<std::uint8_t> buffer(
             mViewport.width * mViewport.height * 4);
         // read pixels
+        const CanvasRect rect = frameBufferRect(mViewport);
         glReadPixels(
-            GLint(mViewport.x),
-            glViewportY(),
-            GLsizei(mViewport.width),
-            GLsizei(mViewport.height),
+            GLint(rect.x),
+            GLint(rect.y),
+            GLsizei(rect.width),
+            GLsizei(rect.height),
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             buffer.data());
@@ -297,11 +309,12 @@ public:
         std::vector<std::uint8_t> buffer(
             mViewport.width * mViewport.height * 4);
         // read pixels
+        const CanvasRect rect = frameBufferRect(mViewport);
         glReadPixels(
-            GLint(mViewport.x),
-            glViewportY(),
-            GLsizei(mViewport.width),
-            GLsizei(mViewport.height),
+            GLint(rect.x),
+            GLint(rect.y),
+            GLsizei(rect.width),
+            GLsizei(rect.height),
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             buffer.data());
@@ -343,8 +356,11 @@ private:
         GLint     prevScissorBox[4] = {0, 0, 0, 0};
         GLboolean prevScissorTest   = GL_FALSE;
 
-        ScopedViewportAndScissor(GLint x, GLint y, GLsizei w, GLsizei h)
+        ScopedViewportAndScissor(const CanvasRect& rect)
         {
+            const GLint   x = GLint(rect.x), y = GLint(rect.y);
+            const GLsizei w = GLsizei(rect.width), h = GLsizei(rect.height);
+
             glGetIntegerv(GL_VIEWPORT, prevViewport);
             glGetIntegerv(GL_SCISSOR_BOX, prevScissorBox);
             prevScissorTest = glIsEnabled(GL_SCISSOR_TEST);
@@ -372,12 +388,6 @@ private:
                 glDisable(GL_SCISSOR_TEST);
         }
     };
-
-    // the origin of OpenGL is the bottom left corner
-    GLint glViewportY() const
-    {
-        return GLint(size().y()) - GLint(mViewport.y + mViewport.height);
-    }
 
     void readDepthData()
     {

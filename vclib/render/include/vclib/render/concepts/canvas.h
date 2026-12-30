@@ -79,18 +79,18 @@ namespace vcl {
  *
  * @par Surface, coordinates and frames
  *
- * A canvas is a whole @ref vcl::CanvasSurface: its own window, an offscreen
- * image of its own, or the surface of its parent. It draws in its
- * @ref vcl::CanvasViewport, a rectangle of the surface. Both are in **canvas
- * coordinates**, in physical pixels from the top left corner.
+ * A canvas is its own window, an offscreen image of its own, or an area of the
+ * surface of its parent (see @ref vcl::CanvasSurface). It draws in its
+ * @ref vcl::CanvasViewport, a rectangle of the canvas in **canvas
+ * coordinates**: physical pixels from the top left corner of the canvas.
  *
  * Everything passed to or from the drawers is in **viewport coordinates**,
  * `[0, width) x [0, height)`, also the points of `onReadDepth` and `onReadId`.
  * RenderApp converts the mouse position to them.
  *
- * RenderApp chooses the viewport: the one set by the window manager or by a
- * drawer, clipped to the canvas, or the whole canvas. The canvas only uses it,
- * from the next paint, and never changes its size because of it.
+ * Only the drawers choose the viewport: RenderApp gives the canvas the one set
+ * by a drawer, clipped to the canvas, or the whole canvas. The canvas only uses
+ * it, from the next paint, and never changes its size because of it.
  *
  * A canvas without a parent submits its frames (`submitsFrame()`). If it has a
  * parent, the parent submits the frame, for all its canvases, and then calls
@@ -100,8 +100,9 @@ namespace vcl {
  * @par Member functions
  *
  * The class must have the following member functions:
- * - `size() -> Point2Concept`: Returns the size of the canvas (its whole
- * surface), as a Point2i object having the width as x() and height as y().
+ * - `size() -> Point2Concept`: Returns the size of the canvas (its window, its
+ * image or its area), as a Point2i object having the width as x() and height as
+ * y().
  * - `viewport() -> CanvasViewport`: Returns the rectangle of the canvas where
  * it draws.
  * - `surface() -> const CanvasSurface&` (or `CanvasSurface`): Returns what the
@@ -111,6 +112,9 @@ namespace vcl {
  * - `viewId() -> uint`: Returns an unsigned integer that represents the view
  * id of the canvas. The view id is used to identify the canvas when drawing
  * content on it, and it is passed to the Drawer objects at each draw call.
+ * - `frameBufferRect(const CanvasRect& rect) -> CanvasRect`: Returns where a
+ * rectangle of the canvas is in the frame buffer, that may be larger than the
+ * canvas, in the coordinates of the backend.
  * - `setDefaultClearColor(const Color& color) -> void`: Sets the color that
  * clears the viewport at each paint.
  * - `setViewport(const CanvasViewport& viewport) -> void`: Sets the rectangle
@@ -147,9 +151,8 @@ namespace vcl {
  * vcl::RenderApp is repainted. The function should draw the content of the
  * canvas, by calling the vcl::RenderApp::CNV::draw() member function of the
  * RenderApp class. Before, it clears the viewport with the default clear color,
- * and what is outside in black (on the surface of the parent, the parent clears
- * it). It draws also if the viewport is empty: some drawers (e.g. ImGui) draw
- * on the whole canvas.
+ * and what is outside in black. It draws also if the viewport is empty: some
+ * drawers (e.g. ImGui) draw on the whole canvas.
  * - `onReadDepth(const vcl::Point2i& point, CallbackReadBuffer callback) ->
  * bool`: Called when a Drawer object asks to read the depth value at the
  * specified point on the canvas. The function should read the depth value at
@@ -193,6 +196,7 @@ concept CanvasConcept = requires (
     { obj.viewport() } -> std::same_as<CanvasViewport>;
     { obj.surface() } -> std::convertible_to<CanvasSurface>;
     { obj.submitsFrame() } -> std::same_as<bool>;
+    { obj.frameBufferRect(vp) } -> std::same_as<CanvasRect>;
     { obj.viewId() } -> std::convertible_to<uint>;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     { obj.frameBuffer() } -> std::same_as<bgfx::FrameBufferHandle>;

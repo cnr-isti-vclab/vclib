@@ -23,6 +23,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -51,11 +52,6 @@ public:
     vcl::uint updateCount() const { return mUpdateCount; }
 
     void resetUpdateCount() { mUpdateCount = 0; }
-
-    void setCanvasViewport(const vcl::CanvasViewport& vp)
-    {
-        App::WM::setViewport(app(), vp);
-    }
 
     void resizeWindow(vcl::uint width, vcl::uint height)
     {
@@ -112,6 +108,80 @@ private:
     const App* app() const { return static_cast<const App*>(this); }
 };
 
+// Sets the viewport, that changes at the next paint.
+template<typename App>
+class ViewportDrawer : public vcl::PlainDrawer<App>
+{
+protected:
+    using vcl::PlainDrawer<App>::derived;
+
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void setCanvasViewport(const std::optional<vcl::CanvasViewport>& vp)
+    {
+        App::DRW::setCanvasViewport(derived(), vp);
+    }
+
+    vcl::Point2<vcl::uint> canvasSize() const
+    {
+        return App::DRW::canvasSize(derived());
+    }
+};
+
+// Draws two halves of the canvas in the same paint, each with its own view.
+template<typename App>
+class SplitScreenDrawer : public vcl::PlainDrawer<App>
+{
+    std::array<bgfx::ViewId, 2> mViews = {BGFX_INVALID_VIEW, BGFX_INVALID_VIEW};
+
+protected:
+    using vcl::PlainDrawer<App>::derived;
+
+public:
+    using vcl::PlainDrawer<App>::PlainDrawer;
+
+    void onInit(vcl::uint) override
+    {
+        for (bgfx::ViewId& view : mViews)
+            view = vcl::Context::instance().requestViewId();
+    }
+
+    void onClose() override
+    {
+        for (bgfx::ViewId view : mViews)
+            vcl::Context::instance().releaseViewId(view);
+    }
+
+    void onDraw(vcl::uint) override
+    {
+        using DRW = App::DRW;
+
+        const auto      size  = DRW::canvasSize(derived());
+        const vcl::uint half  = size.x() / 2;
+        const uint32_t  RED   = 0xff0000ff;
+        const uint32_t  GREEN = 0x00ff00ff;
+
+        drawHalf(mViews[0], {0, 0, half, size.y()}, RED);
+        drawHalf(mViews[1], {half, 0, size.x() - half, size.y()}, GREEN);
+    }
+
+private:
+    void drawHalf(
+        bgfx::ViewId           view,
+        const vcl::CanvasRect& half,
+        uint32_t               color)
+    {
+        const vcl::CanvasRect rect =
+            App::DRW::canvasFrameBufferRect(derived(), half);
+
+        bgfx::setViewFrameBuffer(view, App::DRW::canvasFrameBuffer(derived()));
+        bgfx::setViewRect(view, rect.x, rect.y, rect.width, rect.height);
+        bgfx::setViewClear(view, BGFX_CLEAR_COLOR, color);
+        bgfx::touch(view);
+    }
+};
+
 template<typename App>
 class ClearAndProbeDrawer : public vcl::PlainDrawer<App>
 {
@@ -122,6 +192,7 @@ public:
     using vcl::PlainDrawer<App>::PlainDrawer;
 
     vcl::Point2<vcl::uint> lastResize = {0, 0};
+    vcl::uint              resizes    = 0;
 
     // called at each onDraw
     std::function<void()> duringDraw;
@@ -130,16 +201,6 @@ public:
     {
         if (duringDraw)
             duringDraw();
-    }
-
-    void chooseViewport(const std::optional<vcl::CanvasViewport>& vp)
-    {
-        App::DRW::setCanvasViewport(derived(), vp);
-    }
-
-    vcl::Point2<vcl::uint> canvasSize() const
-    {
-        return App::DRW::canvasSize(derived());
     }
 
     vcl::uint canvasViewId() const { return App::DRW::canvasViewId(derived()); }
@@ -152,6 +213,7 @@ public:
     void onResize(vcl::uint width, vcl::uint height) override
     {
         lastResize = {width, height};
+        ++resizes;
     }
 
     bool requestDepth(
@@ -318,15 +380,19 @@ vcl::Color pixelAt(
     return pixels[size_t(y) * width + x];
 }
 
-using PlainViewportApp =
-    vcl::RenderApp<ViewportManager, vcl::Canvas, ClearAndProbeDrawer>;
+using PlainViewportApp = vcl::RenderApp<
+    ViewportManager,
+    vcl::Canvas,
+    ViewportDrawer,
+    ClearAndProbeDrawer>;
 
-using MouseViewportApp =
-    vcl::RenderApp<ViewportManager, vcl::Canvas, MouseProbeDrawer>;
+using MouseViewportApp = vcl::
+    RenderApp<ViewportManager, vcl::Canvas, ViewportDrawer, MouseProbeDrawer>;
 
 using OverlayViewportApp = vcl::RenderApp<
     ViewportManager,
     vcl::Canvas,
+    ViewportDrawer,
     ScreenSpaceBoxDrawer,
     vcl::TextDrawer>;
 
@@ -334,7 +400,12 @@ using ViewerViewportApp = vcl::RenderApp<
     ViewportManager,
     vcl::Canvas,
     vcl::ViewerDrawer,
+    ViewportDrawer,
+    vcl::TextDrawer,
     ClearAndProbeDrawer>;
+
+using SplitScreenApp =
+    vcl::RenderApp<ViewportManager, vcl::Canvas, SplitScreenDrawer>;
 
 // The viewer shows a sphere on the given background.
 void setSphereScene(ViewerViewportApp& viewer, const vcl::Color& background)
@@ -381,7 +452,8 @@ TEST_CASE("CanvasSurface state transitions, ownership, and error handling")
     bgfx::FrameBufferHandle extFbh = ctx.createOffscreenFramebuffer(256, 128);
     REQUIRE(bgfx::isValid(extFbh));
 
-    canvas.setCanvasSurface(vcl::CanvasSurface::parent({256, 128}, extFbh));
+    canvas.setCanvasSurface(
+        vcl::CanvasSurface::parent({256, 128}, extFbh, {0, 0, 256, 128}));
     REQUIRE_FALSE(canvas.canvasSubmitsFrame());
     REQUIRE_FALSE(bgfx::isValid(canvas.colorTexture()));
     REQUIRE(canvas.frameBuffer().idx == extFbh.idx);
@@ -418,11 +490,11 @@ TEST_CASE("Two canvases share the surface of a parent in a single frame")
         PlainViewportApp left("Left", 0, 0);
         PlainViewportApp right("Right", 0, 0);
 
-        left.setCanvasSurface(vcl::CanvasSurface::parent({W, H}, sharedFbh));
-        right.setCanvasSurface(vcl::CanvasSurface::parent({W, H}, sharedFbh));
-
-        left.setCanvasViewport({0, 0, W / 2, H});
-        right.setCanvasViewport({W / 2, 0, W / 2, H});
+        left.setCanvasSurface(
+            vcl::CanvasSurface::parent({W, H}, sharedFbh, {0, 0, W / 2, H}));
+        right.setCanvasSurface(
+            vcl::CanvasSurface::parent(
+                {W, H}, sharedFbh, {W / 2, 0, W / 2, H}));
 
         REQUIRE_FALSE(left.canvasSubmitsFrame());
         REQUIRE_FALSE(right.canvasSubmitsFrame());
@@ -546,12 +618,18 @@ TEST_CASE("The size of the canvas does not depend on the viewport")
     {
         const bgfx::TextureHandle texture = canvas.colorTexture();
 
-        canvas.setCanvasViewport({0, 0, 50, 40});
+        canvas.setCanvasViewport({
+            {0, 0, 50, 40}
+        });
+        canvas.paintOnce();
         REQUIRE(canvas.canvasSize() == Size(200, 100));
         REQUIRE(canvas.colorTexture().idx == texture.idx);
 
         // only the part of the viewport inside the canvas is used
-        canvas.setCanvasViewport({150, 20, 100, 200});
+        canvas.setCanvasViewport({
+            {150, 20, 100, 200}
+        });
+        canvas.paintOnce();
         REQUIRE(
             canvas.canvasViewport() == vcl::CanvasViewport {150, 20, 50, 80});
         REQUIRE(canvas.lastResize == Size(50, 80));
@@ -564,24 +642,145 @@ TEST_CASE("The size of the canvas does not depend on the viewport")
         auto&                   ctx = vcl::Context::instance();
         bgfx::FrameBufferHandle fbh = ctx.createOffscreenFramebuffer(256, 128);
 
-        // if nobody sets it, the viewport is the whole canvas
-        canvas.setCanvasSurface(vcl::CanvasSurface::parent({256, 128}, fbh));
-        REQUIRE(canvas.canvasSize() == Size(256, 128));
-        REQUIRE(
-            canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 256, 128});
-        REQUIRE(canvas.lastResize == Size(256, 128));
+        // the canvas is only its area: if nobody sets the viewport, all of it
+        canvas.setCanvasSurface(
+            vcl::CanvasSurface::parent({256, 128}, fbh, {50, 20, 150, 90}));
+        REQUIRE(canvas.canvasSize() == Size(150, 90));
+        REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 150, 90});
+        REQUIRE(canvas.lastResize == Size(150, 90));
+
+        // only the part of the area inside the surface is used
+        canvas.setCanvasSurface(
+            vcl::CanvasSurface::parent({256, 128}, fbh, {200, 20, 150, 200}));
+        REQUIRE(canvas.canvasSize() == Size(56, 108));
 
         // the window of the canvas is another surface
         canvas.resizeWindow(300, 50);
-        REQUIRE(canvas.canvasSize() == Size(256, 128));
-        REQUIRE(
-            canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 256, 128});
+        REQUIRE(canvas.canvasSize() == Size(56, 108));
 
         canvas.setCanvasSurface(vcl::CanvasSurface::offscreen());
         REQUIRE(canvas.canvasSize() == Size(300, 50));
         REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 300, 50});
 
         bgfx::destroy(fbh);
+    }
+}
+
+TEST_CASE("The drawers know when the area of the canvas changes")
+{
+    vcl::HeadlessApplication app;
+    auto&                    ctx = vcl::Context::instance();
+    bgfx::FrameBufferHandle  fbh = ctx.createOffscreenFramebuffer(256, 128);
+
+    auto surface = [&](const vcl::CanvasRect& area) {
+        return vcl::CanvasSurface::parent({256, 128}, fbh, area);
+    };
+
+    {
+        PlainViewportApp canvas("Area", 0, 0);
+        canvas.setCanvasSurface(surface({0, 0, 100, 100}));
+        canvas.setCanvasViewport({
+            {0, 0, 10, 10}
+        });
+        canvas.paintOnce();
+
+        // also if the viewport is the same: it may depend on the canvas
+        canvas.resizes = 0;
+        canvas.setCanvasSurface(surface({0, 0, 120, 100}));
+        REQUIRE(canvas.resizes == 1);
+
+        // moving it is not a resize
+        canvas.setCanvasSurface(surface({30, 20, 120, 100}));
+        canvas.setCanvasSurface(surface({30, 20, 120, 100}));
+        REQUIRE(canvas.resizes == 1);
+    }
+
+    bgfx::destroy(fbh);
+}
+
+// The drawers draw the same picture in a canvas on its own and in a canvas that
+// is a part of the surface of its parent, and nothing outside it.
+template<typename App>
+void requireSamePictureInAnArea(auto&& setScene)
+{
+    vcl::HeadlessApplication  app;
+    constexpr vcl::uint       W = 320;
+    constexpr vcl::uint       H = 200;
+    constexpr vcl::CanvasRect AREA {90, 30, 180, 130};
+    const vcl::Color          PARENT_COLOR = vcl::Color::Magenta;
+
+    auto&                   ctx = vcl::Context::instance();
+    bgfx::FrameBufferHandle fbh = ctx.createOffscreenFramebuffer(W, H);
+
+    {
+        // the parent draws first
+        PlainViewportApp parent("Parent", 0, 0);
+        parent.setCanvasSurface(
+            vcl::CanvasSurface::parent({W, H}, fbh, {0, 0, W, H}));
+        parent.setClearColor(PARENT_COLOR);
+
+        App inArea("In an area", 0, 0);
+        inArea.setCanvasSurface(vcl::CanvasSurface::parent({W, H}, fbh, AREA));
+        App alone("Alone", AREA.width, AREA.height);
+        setScene(inArea);
+        setScene(alone);
+
+        parent.paintOnce();
+        inArea.paintOnce();
+        alone.paintOnce(); // it submits the frame
+
+        const auto all = readBackBGRA8Texture(bgfx::getTexture(fbh, 0), W, H);
+        const auto expected =
+            readBackBGRA8Texture(alone.colorTexture(), AREA.width, AREA.height);
+
+        // there is something to compare
+        REQUIRE(
+            std::count(expected.begin(), expected.end(), expected[0]) <
+            0.9 * expected.size());
+
+        vcl::uint different = 0, touchedOutside = 0;
+        for (vcl::uint y = 0; y < H; ++y) {
+            for (vcl::uint x = 0; x < W; ++x) {
+                const vcl::Color c = pixelAt(all, W, x, y);
+                if (x >= AREA.x && x < AREA.x + AREA.width && y >= AREA.y &&
+                    y < AREA.y + AREA.height) {
+                    different +=
+                        c !=
+                        pixelAt(expected, AREA.width, x - AREA.x, y - AREA.y);
+                }
+                else {
+                    touchedOutside += c != PARENT_COLOR;
+                }
+            }
+        }
+        // a line or an edge exactly between two pixels can be rounded
+        // differently
+        REQUIRE(different < 20);
+        REQUIRE(touchedOutside == 0);
+    }
+
+    bgfx::destroy(fbh);
+    bgfx::frame();
+    bgfx::frame();
+}
+
+TEST_CASE("A canvas in an area of its parent draws as on its own")
+{
+    SECTION("A viewer with a text, in its viewport")
+    {
+        requireSamePictureInAnArea<ViewerViewportApp>([](auto& viewer) {
+            setSphereScene(viewer, vcl::Color::Blue);
+            viewer.enableText(true);
+            viewer.appendStaticText({5, 5}, "AREA", vcl::Color::White);
+            viewer.setCanvasViewport({
+                {40, 10, 110, 100}
+            });
+        });
+    }
+
+    SECTION("A split screen")
+    {
+        requireSamePictureInAnArea<SplitScreenApp>([](auto&) {});
     }
 }
 
@@ -592,6 +791,7 @@ TEST_CASE("A chosen viewport is kept when the window is resized")
     constexpr vcl::CanvasViewport vp {50, 20, 100, 60};
 
     canvas.setCanvasViewport(vp);
+    canvas.paintOnce();
     canvas.resizeWindow(300, 200);
     REQUIRE(canvas.canvasViewport() == vp);
     REQUIRE(canvas.lastResize == vp.size());
@@ -614,7 +814,7 @@ TEST_CASE("A drawer sets the viewport from the next paint")
 
     // the viewport does not change during the paint that sets it
     canvas.duringDraw = [&] {
-        canvas.chooseViewport(vp);
+        canvas.setCanvasViewport(vp);
         REQUIRE(canvas.canvasViewport() == whole);
     };
     canvas.resetUpdateCount();
@@ -626,7 +826,7 @@ TEST_CASE("A drawer sets the viewport from the next paint")
     canvas.duringDraw = [&] {
         REQUIRE(canvas.canvasViewport() == vp);
         REQUIRE(canvas.lastResize == vp.size());
-        canvas.chooseViewport(vp);
+        canvas.setCanvasViewport(vp);
     };
     canvas.paintOnce();
     REQUIRE(canvas.canvasViewport() == vp);
@@ -634,7 +834,7 @@ TEST_CASE("A drawer sets the viewport from the next paint")
 
     // back to the whole canvas
     canvas.duringDraw = nullptr;
-    canvas.chooseViewport(std::nullopt);
+    canvas.setCanvasViewport(std::nullopt);
     REQUIRE(canvas.canvasViewport() == vp);
     REQUIRE(canvas.updateCount() == 2);
     canvas.paintOnce();
@@ -712,8 +912,8 @@ TEST_CASE("With an empty viewport the drawers draw, the viewer does not")
     }) {
         draws = 0;
         viewer.setCanvasViewport(vp);
-        REQUIRE(viewer.lastResize == vcl::Point2<vcl::uint>(0, 0));
         viewer.paintOnce();
+        REQUIRE(viewer.lastResize == vcl::Point2<vcl::uint>(0, 0));
         REQUIRE(draws == 1);
         REQUIRE(countPixels(vcl::Color::Black) == W * H);
     }
@@ -723,7 +923,10 @@ TEST_CASE("The drawers receive only the mouse presses in the viewport")
 {
     vcl::HeadlessApplication app;
     MouseViewportApp         canvas("Mouse", 256, 256);
-    canvas.setCanvasViewport({100, 40, 100, 80});
+    canvas.setCanvasViewport({
+        {100, 40, 100, 80}
+    });
+    canvas.paintOnce();
 
     canvas.mousePress(99, 60);
     canvas.mousePress(150, 121);
@@ -736,7 +939,10 @@ TEST_CASE("The drawers receive only the mouse presses in the viewport")
     canvas.mouseRelease(90, 60);
     REQUIRE(canvas.positions.size() == 3);
 
-    canvas.setCanvasViewport({0, 0, 0, 0});
+    canvas.setCanvasViewport({
+        {0, 0, 0, 0}
+    });
+    canvas.paintOnce();
     canvas.mousePress(0, 0);
     REQUIRE(canvas.positions.size() == 3);
 }
@@ -746,7 +952,10 @@ TEST_CASE("Drawers receive the mouse position in the viewport")
 {
     vcl::HeadlessApplication app;
     MouseViewportApp         canvas("Mouse", 256, 256);
-    canvas.setCanvasViewport({100, 40, 100, 80});
+    canvas.setCanvasViewport({
+        {100, 40, 100, 80}
+    });
+    canvas.paintOnce();
 
     canvas.mouseMove(100, 40);
     canvas.mousePress(110.5, 60);
@@ -771,7 +980,8 @@ TEST_CASE("Readbacks on the surface of a parent with an offset viewport")
 
     constexpr vcl::uint           PARENT_W  = 320;
     constexpr vcl::uint           PARENT_H  = 160;
-    constexpr vcl::CanvasViewport VP        = {120, 20, 160, 120};
+    constexpr vcl::CanvasRect     AREA      = {100, 10, 200, 140};
+    constexpr vcl::CanvasViewport VP        = {20, 10, 160, 120};
     bgfx::FrameBufferHandle       sharedFbh =
         ctx.createOffscreenFramebuffer(PARENT_W, PARENT_H);
     REQUIRE(bgfx::isValid(sharedFbh));
@@ -779,8 +989,9 @@ TEST_CASE("Readbacks on the surface of a parent with an offset viewport")
     {
         ViewerViewportApp viewer("Parent Readbacks", 0, 0);
         viewer.setCanvasSurface(
-            vcl::CanvasSurface::parent({PARENT_W, PARENT_H}, sharedFbh));
+            vcl::CanvasSurface::parent({PARENT_W, PARENT_H}, sharedFbh, AREA));
         viewer.setCanvasViewport(VP);
+        viewer.paintOnce(); // from now on, the viewport is VP
         setSphereScene(viewer, vcl::Color(10, 20, 60, 255));
 
         auto stepParentUntil = [&](auto&& donePred) {
@@ -878,8 +1089,7 @@ TEST_CASE(
         {
             PlainViewportApp canvas("InFlight Close", 0, 0);
             canvas.setCanvasSurface(
-                vcl::CanvasSurface::parent({W, H}, sharedFbh));
-            canvas.setCanvasViewport({0, 0, W, H});
+                vcl::CanvasSurface::parent({W, H}, sharedFbh, {0, 0, W, H}));
             canvas.setClearColor(vcl::Color::Green);
 
             REQUIRE(canvas.screenshot(shot));
@@ -921,8 +1131,7 @@ TEST_CASE(
         {
             PlainViewportApp canvas("Shutdown Drain", 0, 0);
             canvas.setCanvasSurface(
-                vcl::CanvasSurface::parent({W, H}, sharedFbh));
-            canvas.setCanvasViewport({0, 0, W, H});
+                vcl::CanvasSurface::parent({W, H}, sharedFbh, {0, 0, W, H}));
             REQUIRE(canvas.screenshot(shot));
             canvas.paintOnce();
         }
@@ -948,8 +1157,7 @@ TEST_CASE(
     {
         PlainViewportApp baseline("Baseline", 0, 0);
         baseline.setCanvasSurface(
-            vcl::CanvasSurface::parent({W, H}, sharedFbh));
-        baseline.setCanvasViewport({0, 0, W, H});
+            vcl::CanvasSurface::parent({W, H}, sharedFbh, {0, 0, W, H}));
         baseline.setClearColor(vcl::Color::Blue);
         baseline.paintOnce();
         const uint32_t f1 = bgfx::frame();
@@ -962,8 +1170,8 @@ TEST_CASE(
     vcl::uint closedViewId = BGFX_INVALID_VIEW;
     {
         PlainViewportApp closing("Closing Mid-Frame", 0, 0);
-        closing.setCanvasSurface(vcl::CanvasSurface::parent({W, H}, sharedFbh));
-        closing.setCanvasViewport({0, 0, W, H});
+        closing.setCanvasSurface(
+            vcl::CanvasSurface::parent({W, H}, sharedFbh, {0, 0, W, H}));
         closing.setClearColor(vcl::Color::Red);
         closedViewId = closing.canvasViewId();
         closing.paintOnce();

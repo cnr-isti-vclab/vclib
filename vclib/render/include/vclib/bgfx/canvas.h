@@ -55,6 +55,9 @@ private:
     // surface and viewport of the canvas
     CanvasSurface  mSurface;
     CanvasViewport mViewport;
+    // position of the canvas in the frame buffer mFbh: the one of its area, on
+    // the surface of the parent
+    Point2<uint> mOrigin = {0, 0};
     // size of the window, or of the image
     Point2<uint>   mOwnSize          = {0, 0};
     bool           mSurfaceSuspended = false;
@@ -98,7 +101,7 @@ public:
 
     Point2<uint> size() const
     {
-        return mSurface.isParent() ? mSurface.parentSize() : mOwnSize;
+        return mSurface.isParent() ? mSurface.area().size() : mOwnSize;
     }
 
     CanvasViewport viewport() const { return mViewport; }
@@ -110,6 +113,19 @@ public:
     bgfx::ViewId viewId() const { return mViewId; }
 
     bgfx::FrameBufferHandle frameBuffer() const { return mFbh; }
+
+    /**
+     * @brief Returns the rectangle of the frame buffer that corresponds to a
+     * rectangle of the canvas, as `bgfx::setViewRect()` needs it.
+     */
+    CanvasRect frameBufferRect(const CanvasRect& rect) const
+    {
+        return {
+            mOrigin.x() + rect.x,
+            mOrigin.y() + rect.y,
+            rect.width,
+            rect.height};
+    }
 
     /**
      * @brief Returns the texture of the offscreen image that the canvas draws
@@ -155,6 +171,7 @@ public:
         }
 
         mFbh              = BGFX_INVALID_HANDLE;
+        mOrigin           = surface.area().origin();
         mSurface          = surface;
         mSurfaceSuspended = false;
 
@@ -342,8 +359,8 @@ public:
         }
 
         // a view clears only its rectangle: what is outside the viewport is
-        // cleared by another view, unless the surface is of the parent
-        if (ownsSurface() && mViewport != whole)
+        // cleared by another view
+        if (mViewport != whole)
             clearView(mClearViewId, whole, Color::Black);
         clearView(mViewId, mViewport, mDefaultClearColor);
 
@@ -516,12 +533,15 @@ private:
         bgfx::setViewFrameBuffer(mViewId, fbh);
     }
 
-    // sets the view to draw in the given rectangle, after clearing it
+    // sets the view to draw in the given rectangle of the canvas, after
+    // clearing it
     void clearView(
-        bgfx::ViewId          viewId,
-        const CanvasViewport& rect,
-        const Color&          color)
+        bgfx::ViewId      viewId,
+        const CanvasRect& canvasRect,
+        const Color&      color)
     {
+        const CanvasRect rect = frameBufferRect(canvasRect);
+
         bgfx::setViewFrameBuffer(viewId, mFbh);
         bgfx::touch(viewId);
         // bgfx would clear a pixel also if the rectangle is empty
@@ -607,6 +627,7 @@ private:
 
         const CanvasViewport originalViewport = mViewport;
         const auto           originalFbh      = mFbh;
+        const auto           originalOrigin   = mOrigin;
         const auto           originalViewId   = mViewId;
 
         // Use a permanent view ID for offscreen rendering.
@@ -633,7 +654,8 @@ private:
         DerivedRenderApp::CNV::resizeDrawers(
             derived(), mViewport.width, mViewport.height);
 
-        mFbh = mReadRequest->frameBuffer();
+        mFbh    = mReadRequest->frameBuffer();
+        mOrigin = {0, 0};
 
         bgfx::setViewFrameBuffer(mViewId, mFbh);
 
@@ -670,6 +692,7 @@ private:
         // Restore view state for the main view now that the frame has been
         // submitted
         mFbh      = originalFbh;
+        mOrigin   = originalOrigin;
         mViewport = originalViewport;
         mViewId   = originalViewId;
 

@@ -20,17 +20,10 @@
 namespace vcl {
 
 /**
- * @brief The rectangle of a canvas where its drawers draw, in physical pixels
- * from the top left corner of the canvas.
- *
- * There are two systems of coordinates:
- * - the canvas coordinates are global: the canvas is the whole surface, e.g. of
- *   a window. The viewport is given in them;
- * - the viewport coordinates are local, `[0, width) x [0, height)`. Everything
- *   that a drawer receives or asks for is in them, so it never needs the
- *   position of the viewport.
+ * @brief A rectangle in physical pixels. Its position is from the top left
+ * corner of what contains it.
  */
-struct CanvasViewport
+struct CanvasRect
 {
     uint x      = 0;
     uint y      = 0;
@@ -44,8 +37,8 @@ struct CanvasViewport
     bool empty() const { return width == 0 || height == 0; }
 
     /**
-     * @brief Returns true if the point, in viewport coordinates, is in the
-     * viewport or on its border.
+     * @brief Returns true if the point, given from the top left corner of the
+     * rectangle, is in the rectangle or on its border.
      */
     bool contains(const Point2d& point) const
     {
@@ -54,27 +47,40 @@ struct CanvasViewport
     }
 
     /**
-     * @brief Returns the part of the viewport inside a canvas of the given
+     * @brief Returns the part of the rectangle inside a container of the given
      * size, `{0, 0, 0, 0}` if there is none.
      */
-    CanvasViewport clippedTo(const Point2<uint>& canvasSize) const
+    CanvasRect clippedTo(const Point2<uint>& containerSize) const
     {
-        if (empty() || x >= canvasSize.x() || y >= canvasSize.y())
+        if (empty() || x >= containerSize.x() || y >= containerSize.y())
             return {};
 
         return {
             x,
             y,
-            std::min(width, canvasSize.x() - x),
-            std::min(height, canvasSize.y() - y)};
+            std::min(width, containerSize.x() - x),
+            std::min(height, containerSize.y() - y)};
     }
 
-    bool operator==(const CanvasViewport&) const = default;
+    bool operator==(const CanvasRect&) const = default;
 };
 
 /**
+ * @brief The rectangle of a canvas where its drawers draw. Only the drawers
+ * choose it; if they don't, it is the whole canvas.
+ *
+ * There are two systems of coordinates:
+ * - the canvas coordinates are global for the drawers: the viewport is given in
+ *   them;
+ * - the viewport coordinates are local, `[0, width) x [0, height)`. Everything
+ *   that a drawer receives or asks for is in them, so it never needs the
+ *   position of the viewport.
+ */
+using CanvasViewport = CanvasRect;
+
+/**
  * @brief What a canvas draws on: its own window, an offscreen image of its own,
- * or the surface of its parent.
+ * or an area of the surface of its parent.
  *
  * The parent of a canvas is the window that shows it together with something
  * else (e.g. other canvases), and that submits the frame for all of them. A
@@ -83,13 +89,13 @@ struct CanvasViewport
  *
  * |                   | window() | offscreen() | offscreen(false) | parent() |
  * |-------------------|----------|-------------|------------------|----------|
- * | Size              | window   | last resize | last resize      | given    |
+ * | Size              | window   | last resize | last resize      | its area |
  * | Owner             | canvas   | canvas      | canvas           | parent   |
  * | Submits the frame | canvas   | canvas      | parent           | parent   |
  * | Backends          | all      | bgfx        | bgfx             | all      |
  *
- * The owner of the surface clears it, and destroys its frame buffer. On the
- * surface of its parent, the canvas clears only its viewport.
+ * The owner of the surface destroys its frame buffer. The canvas always clears
+ * all that is its own: on the surface of its parent, only its area.
  */
 class CanvasSurface
 {
@@ -100,6 +106,7 @@ class CanvasSurface
 
     // only for the surface of the parent
     Point2<uint> mParentSize = {0, 0};
+    CanvasRect   mArea;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     bgfx::FrameBufferHandle mParentFrameBuffer = BGFX_INVALID_HANDLE;
 #endif
@@ -134,36 +141,43 @@ public:
     }
 
     /**
-     * @brief The canvas is the surface of its parent, that other canvases may
-     * share: each one draws in its CanvasViewport.
+     * @brief The canvas is an area of the surface of its parent. Other canvases
+     * may have other areas of it.
      *
-     * The parent clears its surface before the canvases draw, destroys it, and
-     * submits the frame: the canvas does none of them. With bgfx, the view that
-     * clears the surface must have a lower id than the views of the canvases.
+     * The canvas doesn't draw outside its area, and its drawers don't know that
+     * the surface is larger. The parent submits the frame. It draws on its
+     * surface before the canvases, or it would erase them: with bgfx, its view
+     * must have a lower id than the ones of the canvases.
      *
-     * @param[in] size: The size of the whole surface, in physical pixels: it is
-     * the size of the canvas.
+     * @param[in] size: The size of the whole surface, in physical pixels.
      * @param[in] frameBuffer: The frame buffer of the surface. Only with bgfx,
      * that draws on the frame buffer it is told, while OpenGL draws on the
      * current context. The parent has created it, so it must be given here:
      * `BGFX_INVALID_HANDLE` if the parent is the default window of the Context,
      * that has none.
+     * @param[in] area: The rectangle of the surface that is the canvas. Only
+     * its part inside the surface is used.
      */
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     static CanvasSurface parent(
         const Point2<uint>&     size,
-        bgfx::FrameBufferHandle frameBuffer)
+        bgfx::FrameBufferHandle frameBuffer,
+        const CanvasRect&       area)
     {
         CanvasSurface s(Type::PARENT, false);
         s.mParentSize        = size;
+        s.mArea              = area.clippedTo(size);
         s.mParentFrameBuffer = frameBuffer;
         return s;
     }
 #else
-    static CanvasSurface parent(const Point2<uint>& size)
+    static CanvasSurface parent(
+        const Point2<uint>& size,
+        const CanvasRect&   area)
     {
         CanvasSurface s(Type::PARENT, false);
         s.mParentSize = size;
+        s.mArea       = area.clippedTo(size);
         return s;
     }
 #endif
@@ -185,6 +199,12 @@ public:
      */
     const Point2<uint>& parentSize() const { return mParentSize; }
 
+    /**
+     * @brief Returns the area of the surface of the parent that is the canvas,
+     * if isParent().
+     */
+    const CanvasRect& area() const { return mArea; }
+
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     /**
      * @brief Returns the frame buffer of the surface of the parent, if
@@ -202,7 +222,7 @@ public:
 #ifdef VCLIB_RENDER_BACKEND_BGFX
                mParentFrameBuffer.idx == other.mParentFrameBuffer.idx &&
 #endif
-               mParentSize == other.mParentSize;
+               mParentSize == other.mParentSize && mArea == other.mArea;
     }
 };
 

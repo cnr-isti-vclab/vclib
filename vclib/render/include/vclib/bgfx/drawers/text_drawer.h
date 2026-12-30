@@ -37,9 +37,12 @@ public:
 
     void onDraw(uint viewId) override final
     {
-        const auto fbh      = DerivedRenderApp::DRW::canvasFrameBuffer(derived());
-        const auto viewport = DerivedRenderApp::DRW::canvasViewport(derived());
-        mTextView.frame(viewId, fbh, viewport);
+        using DRW = DerivedRenderApp::DRW;
+
+        const auto fbh  = DRW::canvasFrameBuffer(derived());
+        const auto rect = DRW::canvasFrameBufferRect(
+            derived(), DRW::canvasViewport(derived()));
+        mTextView.frame(viewId, fbh, rect);
     }
 
     // text
