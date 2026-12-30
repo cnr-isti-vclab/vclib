@@ -14,7 +14,7 @@
 #include <array>
 #include <bit>
 
-namespace vcl {
+namespace vcl::detail {
 
 /**
  * @brief Manages the uniform variables required by the Points shaders.
@@ -100,6 +100,6 @@ public:
     }
 };
 
-} // namespace vcl
+} // namespace vcl::detail
 
 #endif // VCL_BGFX_PRIMITIVES_UNIFORMS_POINTS_UNIFORMS_H

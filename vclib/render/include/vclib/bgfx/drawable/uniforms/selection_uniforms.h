@@ -17,7 +17,7 @@
 #include <array>
 #include <bit>
 
-namespace vcl {
+namespace vcl::detail {
 
 /**
  * @brief The SelectionUniforms class is responsible for managing the shader
@@ -125,6 +125,6 @@ public:
     }
 };
 
-} // namespace vcl
+} // namespace vcl::detail
 
 #endif // VCL_BGFX_DRAWABLE_UNIFORMS_SELECTION_UNIFORMS_H

@@ -9,7 +9,7 @@
 
 #include <vclib/bgfx/context.h>
 #include <vclib/bgfx/drawable/mesh/mesh_render_buffers_macros.h>
-#include <vclib/bgfx/drawable/uniforms/drawable_environment_uniforms.h>
+#include <vclib/bgfx/drawable/uniforms/environment_generation_uniforms.h>
 
 #include <bimg/bimg.h>
 #include <bimg/decode.h>
@@ -255,8 +255,8 @@ void DrawableEnvironment::generateTextures(
     mIrradianceTexture.bindForCompute(
         1, 0, bgfx::Access::Write, bgfx::TextureFormat::RGBA32F);
 
-    DrawableEnvironmentUniforms::setCubeSideResolution(cubeSide);
-    DrawableEnvironmentUniforms::bind();
+    detail::EnvironmentGenerationUniforms::setCubeSideResolution(cubeSide);
+    detail::EnvironmentGenerationUniforms::bind();
 
     // cube side for irradiance and specular
     uint irrSpecCubeSide = ceilDiv(cubeSide, 4);
@@ -286,9 +286,9 @@ void DrawableEnvironment::generateTextures(
         mSpecularTexture.bindForCompute(
             1, mip, bgfx::Access::Write, bgfx::TextureFormat::RGBA32F);
 
-        DrawableEnvironmentUniforms::setRoughness(roughness);
-        DrawableEnvironmentUniforms::setCubeSideResolution(cubeSide);
-        DrawableEnvironmentUniforms::bind();
+        detail::EnvironmentGenerationUniforms::setRoughness(roughness);
+        detail::EnvironmentGenerationUniforms::setCubeSideResolution(cubeSide);
+        detail::EnvironmentGenerationUniforms::bind();
 
         bgfx::dispatch(
             viewId,

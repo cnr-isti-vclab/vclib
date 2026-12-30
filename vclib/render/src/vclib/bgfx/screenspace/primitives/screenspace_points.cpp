@@ -61,8 +61,8 @@ void ScreenSpacePoints::draw(bgfx::ViewId viewId) const
 
     checkAndUpdateProgram();
 
-    ScreenSpacePointsUniforms::setWidth(mWidth);
-    ScreenSpacePointsUniforms::setGeneralColor(mGeneralColor);
+    detail::ScreenSpacePointsUniforms::setWidth(mWidth);
+    detail::ScreenSpacePointsUniforms::setGeneralColor(mGeneralColor);
 
     // Bind the points buffer as a compute buffer (SSBO) for vertex shader
     // access
@@ -82,7 +82,7 @@ void ScreenSpacePoints::draw(bgfx::ViewId viewId) const
         0 | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
         BGFX_STATE_DEPTH_TEST_ALWAYS | BGFX_STATE_BLEND_ALPHA);
 
-    ScreenSpacePointsUniforms::bind();
+    detail::ScreenSpacePointsUniforms::bind();
     bgfx::submit(viewId, mProgram);
 }
 

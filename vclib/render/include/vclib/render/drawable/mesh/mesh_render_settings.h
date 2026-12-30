@@ -790,6 +790,17 @@ public:
         }
     }
 
+    /**
+     * @brief Updates the capabilities from the given mesh, and the current
+     * settings to satisfy them.
+     *
+     * The options that are still possible do not change. The ones that are no
+     * longer possible are replaced by the default ones, and a primitive that
+     * has no options set (e.g. the surface of a mesh that had no faces) gets
+     * its default ones.
+     *
+     * @param[in] m: the mesh from which to get the capabilities.
+     */
     template<MeshConcept MeshType>
     void setRenderCapabilityFrom(const MeshType& m)
     {
@@ -961,6 +972,7 @@ public:
 
         // make sure that the previous draw mode satisfies the new capabilites
         mDrawMode &= mCapability;
+        setMissingOptionsToDefault();
     }
 
     void setDefaultSettingsFromCapability()
@@ -1096,6 +1108,53 @@ public:
     }
 
 private:
+    /**
+     * @brief Sets the default options where the current settings have none: in
+     * a primitive without options, and in each group of exclusive options (e.g.
+     * COLOR_*) without a selected one.
+     */
+    void setMissingOptionsToDefault()
+    {
+        using enum MRI::Primitive;
+
+        MeshRenderSettings defaults = *this;
+        defaults.setDefaultSettingsFromCapability();
+
+        // nothing was set, not even the visibility: the mesh was empty
+        if (mDrawMode == MeshRenderInfo())
+            mDrawMode = defaults.mDrawMode;
+
+        setMissingOptionsToDefault<POINTS, MRI::Points>(defaults.mDrawMode);
+        setMissingOptionsToDefault<SURFACE, MRI::Surface>(defaults.mDrawMode);
+        setMissingOptionsToDefault<WIREFRAME, MRI::Wireframe>(
+            defaults.mDrawMode);
+        setMissingOptionsToDefault<EDGES, MRI::Edges>(defaults.mDrawMode);
+    }
+
+    template<MeshRenderInfo::Primitive PRIMITIVE, typename Enum>
+    void setMissingOptionsToDefault(const MeshRenderInfo& defaults)
+    {
+        BitSet16&      options        = mDrawMode.settings<PRIMITIVE>();
+        const BitSet16 defaultOptions = defaults.settings<PRIMITIVE>();
+
+        if (options.none()) {
+            options = defaultOptions;
+            return;
+        }
+
+        for (uint i = 0; i < toUnderlying(Enum::COUNT); ++i) {
+            const auto [first, last] =
+                MRI::exclusiveRange<PRIMITIVE>(static_cast<Enum>(i));
+            if (first == last || !defaultOptions[i])
+                continue;
+            bool selected = false;
+            for (auto j = first; j <= last; ++j)
+                selected = selected || options[j];
+            if (!selected)
+                options[i] = true;
+        }
+    }
+
     template<MeshRenderInfo::Primitive PRIMITIVE, typename Enum>
     void setCapability(Enum val, bool b = true)
     {

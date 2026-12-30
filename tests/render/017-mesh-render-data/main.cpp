@@ -7,11 +7,14 @@
 
 #include <vclib/meshes.h>
 #include <vclib/render/drawable/mesh/mesh_render_data.h>
+#include <vclib/render/drawable/mesh/mesh_render_settings.h>
 
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <cstring>
+#include <new>
 #include <vector>
 
 namespace {
@@ -614,4 +617,153 @@ TEST_CASE(
         REQUIRE(rdNc.edgeColors[0] == vcl::Color(vcl::Color::Red).abgr());
         REQUIRE(rdNc.edgeColors[1] == vcl::Color(vcl::Color::Blue).abgr());
     }
+}
+
+namespace {
+
+using MRI = vcl::MeshRenderInfo;
+
+// Returns true if, for a primitive that can be drawn, one option of each group
+// of exclusive options (e.g. COLOR_*) is selected.
+template<MRI::Primitive PRIMITIVE, typename Enum>
+bool hasOneOptionPerGroup(const vcl::MeshRenderSettings& settings)
+{
+    if (!settings.can<PRIMITIVE>(Enum::VISIBLE))
+        return true;
+    for (vcl::uint i = 0; i < vcl::toUnderlying(Enum::COUNT); ++i) {
+        const auto [first, last] =
+            MRI::exclusiveRange<PRIMITIVE>(static_cast<Enum>(i));
+        if (first == last)
+            continue;
+        vcl::uint selected = 0;
+        for (auto j = first; j <= last; ++j)
+            selected += settings.is<PRIMITIVE>(static_cast<Enum>(j));
+        if (selected != 1)
+            return false;
+    }
+    return true;
+}
+
+bool hasOneOptionPerGroup(const vcl::MeshRenderSettings& settings)
+{
+    using enum MRI::Primitive;
+    return hasOneOptionPerGroup<POINTS, MRI::Points>(settings) &&
+           hasOneOptionPerGroup<SURFACE, MRI::Surface>(settings) &&
+           hasOneOptionPerGroup<WIREFRAME, MRI::Wireframe>(settings) &&
+           hasOneOptionPerGroup<EDGES, MRI::Edges>(settings);
+}
+
+} // namespace
+
+TEST_CASE(
+    "The render settings follow the changes of the mesh",
+    "[mesh-render-settings]")
+{
+    vcl::TriMesh tm;
+    tm.addVertices(3);
+
+    SECTION("The lost options are replaced by the default ones")
+    {
+        tm.addFace(0, 1, 2);
+        tm.enableVertexColor();
+        vcl::MeshRenderSettings settings(tm);
+        settings.setWireframe(MRI::Wireframe::VISIBLE, true);
+        settings.setWireframe(MRI::Wireframe::COLOR_VERTEX);
+        REQUIRE(settings.isPoints(MRI::Points::COLOR_VERTEX));
+        REQUIRE(settings.isSurface(MRI::Surface::COLOR_VERTEX));
+        REQUIRE(hasOneOptionPerGroup(settings));
+
+        tm.disableVertexColor();
+        settings.setRenderCapabilityFrom(tm);
+
+        REQUIRE(settings.isPoints(MRI::Points::COLOR_USER));
+        REQUIRE(settings.isSurface(MRI::Surface::COLOR_USER));
+        REQUIRE(settings.isWireframe(MRI::Wireframe::COLOR_USER));
+        REQUIRE(settings.isWireframe(MRI::Wireframe::VISIBLE));
+        REQUIRE(hasOneOptionPerGroup(settings));
+    }
+
+    SECTION("The options that are still possible do not change")
+    {
+        tm.addFace(0, 1, 2);
+        tm.enableVertexColor();
+        vcl::MeshRenderSettings settings(tm);
+        settings.setSurface(MRI::Surface::VISIBLE, false);
+        settings.setSurface(MRI::Surface::SPECULAR, false);
+        settings.setSurface(MRI::Surface::SHADING_FLAT);
+        settings.setSurface(MRI::Surface::COLOR_MESH);
+        settings.setPoints(MRI::Points::SHAPE_CIRCLE);
+        const vcl::MeshRenderInfo surfaceBefore = settings.drawMode();
+
+        tm.disableVertexColor();
+        tm.enableFaceColor();
+        settings.setRenderCapabilityFrom(tm);
+
+        REQUIRE(settings.drawMode().surface() == surfaceBefore.surface());
+        REQUIRE(settings.isPoints(MRI::Points::SHAPE_CIRCLE));
+        REQUIRE(hasOneOptionPerGroup(settings));
+    }
+
+    SECTION("A new primitive gets the default options")
+    {
+        vcl::MeshRenderSettings settings(tm);
+        REQUIRE(!settings.canSurface(MRI::Surface::VISIBLE));
+
+        tm.addFace(0, 1, 2);
+        settings.setRenderCapabilityFrom(tm);
+
+        REQUIRE(
+            settings.drawMode().surface() ==
+            vcl::MeshRenderSettings(tm).drawMode().surface());
+        REQUIRE(hasOneOptionPerGroup(settings));
+    }
+
+    SECTION(
+        "The settings read from a file, that have no capabilities, are kept")
+    {
+        tm.addFace(0, 1, 2);
+        vcl::MeshRenderSettings saved(tm);
+        saved.setSurface(MRI::Surface::VISIBLE, false);
+        saved.setWireframe(MRI::Wireframe::VISIBLE, true);
+        saved.setVisibility(false);
+        const nlohmann::json j = saved;
+
+        vcl::MeshRenderSettings settings = j.get<vcl::MeshRenderSettings>();
+        settings.setRenderCapabilityFrom(tm);
+
+        REQUIRE(settings == saved);
+    }
+
+    SECTION("An empty mesh that is filled is visible")
+    {
+        vcl::MeshRenderSettings settings((vcl::TriMesh()));
+        REQUIRE(!settings.isVisible());
+
+        settings.setRenderCapabilityFrom(tm);
+
+        REQUIRE(settings.isVisible());
+        REQUIRE(settings.isPoints(MRI::Points::VISIBLE));
+    }
+}
+
+TEST_CASE(
+    "The render settings without a mesh are not visible",
+    "[mesh-render-settings]")
+{
+    // built on memory already used, to not depend on what it contains
+    alignas(vcl::MeshRenderSettings) unsigned char
+        memory[sizeof(vcl::MeshRenderSettings)];
+    std::memset(memory, 1, sizeof(memory));
+    auto* settings = new (memory) vcl::MeshRenderSettings;
+
+    REQUIRE(!settings->isVisible());
+    REQUIRE(!settings->canBeVisible());
+    REQUIRE(*settings == vcl::MeshRenderSettings());
+
+    vcl::TriMesh tm;
+    tm.addVertices(3);
+    settings->setRenderCapabilityFrom(tm);
+
+    REQUIRE(settings->isVisible());
+    REQUIRE(*settings == vcl::MeshRenderSettings(tm));
 }

@@ -83,10 +83,10 @@ void Points::draw(bgfx::ViewId viewId, uint64_t state) const
     checkAndUpdateProgram();
 
     // Upload rendering settings to the shader via uniform.
-    PointsUniforms::setWidth(mSettings.width);
-    PointsUniforms::setGeneralColor(mSettings.generalColor);
-    PointsUniforms::setDepthOffset(mSettings.depthOffset);
-    PointsUniforms::setSelectionColor(mSettings.selectionColor);
+    detail::PointsUniforms::setWidth(mSettings.width);
+    detail::PointsUniforms::setGeneralColor(mSettings.generalColor);
+    detail::PointsUniforms::setDepthOffset(mSettings.depthOffset);
+    detail::PointsUniforms::setSelectionColor(mSettings.selectionColor);
 
     // Bind the position buffer as a compute buffer (SSBO) for vertex shader
     // access. The point positions are read by the vertex pulling mechanism.
@@ -112,7 +112,7 @@ void Points::draw(bgfx::ViewId viewId, uint64_t state) const
     bgfx::setState(state);
 
     // Bind the updated uniforms to the shader stage.
-    PointsUniforms::bind();
+    detail::PointsUniforms::bind();
 
     bgfx::submit(viewId, mProgram);
 }
@@ -133,9 +133,9 @@ void Points::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
     checkAndUpdateProgram();
 
     // Upload rendering settings to the shader via uniform.
-    PointsUniforms::setWidth(mSettings.width);
-    PointsUniforms::setDepthOffset(mSettings.depthOffset);
-    PointsUniforms::setId(id);
+    detail::PointsUniforms::setWidth(mSettings.width);
+    detail::PointsUniforms::setDepthOffset(mSettings.depthOffset);
+    detail::PointsUniforms::setId(id);
 
     // Bind the position buffer as a compute buffer (SSBO) for vertex shader
     // access. The point positions are read by the vertex pulling mechanism.
@@ -147,7 +147,7 @@ void Points::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
     bgfx::setState(state);
 
     // Bind the updated uniforms to the shader stage.
-    PointsUniforms::bind();
+    detail::PointsUniforms::bind();
 
     bgfx::submit(viewId, mIdProgram);
 }

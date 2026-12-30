@@ -15,7 +15,7 @@
 #include <array>
 #include <bit>
 
-namespace vcl {
+namespace vcl::detail {
 
 /**
  * @brief Manages the uniform variables required by the Lines shaders.
@@ -101,6 +101,6 @@ public:
     }
 };
 
-} // namespace vcl
+} // namespace vcl::detail
 
 #endif // VCL_BGFX_PRIMITIVES_UNIFORMS_LINES_UNIFORMS_H

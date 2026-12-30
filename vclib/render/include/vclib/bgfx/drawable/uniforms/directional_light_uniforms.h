@@ -20,7 +20,8 @@ namespace vcl {
  * uniforms which describe a directional light that can be used by bgfx shaders.
  *
  * It provides a static interface to set the uniform data based on the current
- * directional light data and to bind the uniforms to the shader programs.
+ * directional light data and to bind the uniforms to a view, for all its draw
+ * calls.
  *
  * The uniforms of this class can be used by including the shader header
  * <vclib/bgfx/drawable/uniforms/directional_light_uniforms.sh> in the shader.
@@ -43,10 +44,14 @@ class DirectionalLightUniforms
 
     inline static StaticUniform sLightDirUniform {
         "u_lightDirPack",
-        bgfx::UniformType::Vec4};
+        bgfx::UniformType::Vec4,
+        1,
+        bgfx::UniformFreq::View};
     inline static StaticUniform sLightColorUniform {
         "u_lightColorPack",
-        bgfx::UniformType::Vec4};
+        bgfx::UniformType::Vec4,
+        1,
+        bgfx::UniformFreq::View};
 
 public:
     DirectionalLightUniforms() = delete;
@@ -68,10 +73,10 @@ public:
         // light color alpha is not used
     }
 
-    static void bind()
+    static void bindToView(bgfx::ViewId viewId)
     {
-        sLightDirUniform.bind(sDir.data());
-        sLightColorUniform.bind(sCol.data());
+        sLightDirUniform.bindToView(viewId, sDir.data());
+        sLightColorUniform.bindToView(viewId, sCol.data());
     }
 };
 

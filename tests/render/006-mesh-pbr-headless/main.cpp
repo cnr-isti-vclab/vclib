@@ -8,6 +8,10 @@
 #include "run_render_test.h"
 #include "shared_objects.h"
 
+#include <vclib/algorithms/mesh.h>
+
+#include <optional>
+
 static const std::string TEST_NAME = "006-mesh-pbr-headless";
 
 TEST_CASE("PBR Rendering")
@@ -139,4 +143,76 @@ TEST_CASE("PBR Environment Sharing")
             CHECK(mv.viewerSettings().panoramaPath.empty());
         });
     }
+}
+
+// A viewer sets its light and its settings once for all its objects, which bgfx
+// can draw in another order: they must not get the ones of another viewer.
+TEST_CASE("Two viewers keep their own light and settings")
+{
+    testApplication();
+
+    auto sphere = [](double radius) {
+        auto mesh = vcl::createSphereSpherifiedCube<vcl::TriMesh>(
+            vcl::Sphered(vcl::Point3d(0, 0, 0), radius), 8);
+        vcl::updateFaceNormals(mesh);
+        vcl::updateVertexNormalsFromFaceNormals(mesh);
+        vcl::updateBoundingBox(mesh);
+        return vcl::makeDrawable(std::move(mesh));
+    };
+
+    auto setup = [](vcl::HeadlessMeshViewer& mv) {
+        auto settings       = mv.viewerSettings();
+        settings.renderMode = vcl::RenderMode::PBR;
+        mv.setViewerSettings(settings);
+        mv.fitScene();
+    };
+
+    auto screenshot = [](vcl::HeadlessMeshViewer& mv) {
+        vcl::Image image;
+        mv.screenshot(image);
+        REQUIRE_FALSE(image.isNull());
+        return image;
+    };
+
+    vcl::HeadlessMeshViewer first("First", 320, 240);
+    first.pushDrawableObject(sphere(1.0));
+    setup(first);
+    screenshot(first);
+
+    // The screenshots of the second viewer use the lowest free view id, the one
+    // of the closed viewer: bgfx draws them before the canvas, which would set
+    // the right values.
+    std::optional<vcl::HeadlessMeshViewer> closed;
+    closed.emplace("Closed", 320, 240);
+    vcl::HeadlessMeshViewer second("Second", 320, 240);
+    closed.reset();
+
+    // The first object is a wireframe, hidden inside the second one: bgfx draws
+    // it last, because it is blended.
+    auto wireframe = sphere(0.5);
+    auto settings  = wireframe.renderSettings();
+    settings.setSurface(vcl::MeshRenderInfo::Surface::VISIBLE, false);
+    settings.setWireframe(vcl::MeshRenderInfo::Wireframe::VISIBLE);
+    wireframe.setRenderSettings(settings);
+    second.pushDrawableObject(std::move(wireframe));
+    second.pushDrawableObject(sphere(1.0));
+    setup(second);
+
+    const vcl::Image expected = screenshot(second);
+
+    SECTION("Light")
+    {
+        first.setLightDirection(vcl::Point3f(1.0f, 0.0f, 0.0f));
+    }
+
+    SECTION("Exposure")
+    {
+        auto viewerSettings     = first.viewerSettings();
+        viewerSettings.exposure = 4.0f;
+        first.setViewerSettings(viewerSettings);
+    }
+
+    screenshot(first);
+
+    CHECK(screenshot(second).isAlmostEqual(expected, 2, 0.0f));
 }

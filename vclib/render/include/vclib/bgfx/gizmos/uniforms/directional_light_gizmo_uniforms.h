@@ -12,7 +12,7 @@
 
 #include <vclib/space/core.h>
 
-namespace vcl {
+namespace vcl::detail {
 
 class DirectionalLightGizmoUniforms
 {
@@ -36,6 +36,6 @@ public:
     static void bind() { sLightColorUniform.bind(sLightColor.data()); }
 };
 
-} // namespace vcl
+} // namespace vcl::detail
 
 #endif // VCL_BGFX_GIZMOS_UNIFORMS_DIRECTIONAL_LIGHT_GIZMO_UNIFORMS_H

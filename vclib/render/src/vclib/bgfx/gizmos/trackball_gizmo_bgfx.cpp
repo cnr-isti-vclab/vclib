@@ -140,8 +140,8 @@ void TrackballGizmoBGFX::draw(uint viewId)
 
         bgfx::setTransform(mTransform.data());
 
-        TrackballGizmoUniforms::setDragging(mIsDragging);
-        TrackballGizmoUniforms::bind();
+        detail::TrackballGizmoUniforms::setDragging(mIsDragging);
+        detail::TrackballGizmoUniforms::bind();
 
         bgfx::submit(viewId, pm.getProgram<DRAWABLE_TRACKBALL>());
     }
