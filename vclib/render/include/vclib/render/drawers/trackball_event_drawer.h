@@ -455,13 +455,6 @@ private:
             return;
         }
 
-        // ignore spurious single-click press events emitted by some systems
-        // immediately after a double-click event
-        if (mCurrentMouseButton == input.button && mIsDoubleClick &&
-            !input.isDoubleClick) {
-            return;
-        }
-
         mCurrentMouseButton = input.button;
         mIsDoubleClick      = input.isDoubleClick;
 
