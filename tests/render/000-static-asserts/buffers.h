@@ -136,6 +136,24 @@ inline void buffersStaticAsserts()
         !std::swappable_with<VertexBuffer&, IndexBuffer&>,
         "VertexBuffer and IndexBuffer must not be swappable with each other");
 
+    // IndexBuffer::bind must not silently accept bgfx::Access::Enum as numIndices
+    []<typename IB>() {
+        static_assert(
+            requires(const IB& ib) {
+                ib.bind();
+                ib.bind(0u, 3u);
+                ib.bindCompute(0u);
+                ib.bindCompute(0u, bgfx::Access::Read);
+            },
+            "IndexBuffer graphics bind and compute bindCompute must be valid");
+        static_assert(
+            !requires(const IB& ib) { ib.bind(0u); },
+            "IndexBuffer::bind(stage) must not compile");
+        static_assert(
+            !requires(const IB& ib) { ib.bind(0u, bgfx::Access::Read); },
+            "IndexBuffer::bind(stage, bgfx::Access::Enum) must be deleted");
+    }.template operator()<IndexBuffer>();
+
     // OwnedOrRefRawBuffer (= OwnedOrRefBuffer<RawBuffer, ComputeBuffer>)
     static_assert(
         std::default_initializable<OwnedOrRefRawBuffer>,

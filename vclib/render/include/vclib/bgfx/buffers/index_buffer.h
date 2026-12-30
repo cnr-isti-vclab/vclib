@@ -181,6 +181,11 @@ public:
             bgfx::setIndexBuffer(handle(), firstIndex, numIndices);
         }
     }
+
+    // Prevent legacy compute-binding calls like `bind(stage, bgfx::Access::Read)`
+    // from silently converting the unscoped enum to `uint` and selecting
+    // `bind(firstIndex, numIndices)`. Use `bindCompute(stage, access)` instead.
+    void bind(uint stage, bgfx::Access::Enum access) const = delete;
 };
 
 } // namespace vcl
