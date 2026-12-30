@@ -100,6 +100,7 @@ public:
         bgfx::ReleaseFn    releaseFn = nullptr)
     {
         if (elementNum != 0) {
+            Context::instance(); // creates the context, if not done yet
             const uint sizeInBytes = elementNum * sizeOf(type);
             assert(sizeInBytes % 4 == 0);
             create(bgfx::makeRef(bufferData, sizeInBytes, releaseFn), access);

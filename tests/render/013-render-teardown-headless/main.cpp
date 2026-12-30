@@ -7,6 +7,7 @@
 
 #include "get_drawable_mesh.h"
 
+#include <vclib/bgfx/buffers/raw_buffer.h>
 #include <vclib/bgfx/context.h>
 #include <vclib/bgfx/drawers/text_drawer.h>
 #include <vclib/render/application.h>
@@ -21,10 +22,35 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+// Creating a RawBuffer before bgfx has ever been initialized must initialize
+// the context before calling bgfx::makeRef, and destroying it after shutdown
+// must neither crash nor recreate the context.
+TEST_CASE("RawBuffer cold-start creation initializes context")
+{
+    REQUIRE_FALSE(vcl::Context::isInitialized());
+
+    std::optional<vcl::RawBuffer> rawBuf;
+    {
+        vcl::HeadlessApplication app;
+        REQUIRE_FALSE(vcl::Context::isInitialized());
+
+        const std::array<float, 4> data = {1.0f, 2.0f, 3.0f, 4.0f};
+        rawBuf.emplace();
+        rawBuf->create(data.data(), data.size(), vcl::PrimitiveType::FLOAT);
+        REQUIRE(vcl::Context::isInitialized());
+        REQUIRE(rawBuf->isValid());
+    }
+    REQUIRE_FALSE(vcl::Context::isInitialized());
+
+    rawBuf.reset();
+    REQUIRE_FALSE(vcl::Context::isInitialized());
+}
 
 // Render objects can be created before any viewer, and destroyed before or
 // after the application that shuts down the context.
