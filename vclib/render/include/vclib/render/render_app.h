@@ -124,8 +124,8 @@ class RenderApp :
     // the last size received before the initialization, for the drawers
     std::optional<Point2<uint>> mPendingDrawersSize;
 
-    // the viewport set by the window manager. If it is not set, the viewport is
-    // the whole canvas
+    // the viewport set by the window manager or by a drawer. If nobody sets it,
+    // the viewport is the whole canvas
     std::optional<CanvasViewport> mRequestedViewport;
 
     // hide CanvasType member functions
@@ -413,8 +413,13 @@ private:
 
     void wmPaint()
     {
-        if (mRenderState == RenderState::INITIALIZED)
-            CanvasType::onPaint();
+        if (mRenderState != RenderState::INITIALIZED)
+            return;
+
+        // a drawer may have set the viewport
+        if (updateViewport())
+            updateDrawersSize();
+        CanvasType::onPaint();
     }
 
     void wmSurfaceHidden()
@@ -630,6 +635,16 @@ private:
         return CanvasType::viewport();
     }
 
+    // the viewport changes at the next paint (see wmPaint())
+    void dSetCanvasViewport(const std::optional<CanvasViewport>& vp)
+    {
+        if (vp == mRequestedViewport)
+            return;
+
+        mRequestedViewport = vp;
+        WindowManagerType::update();
+    }
+
     void dSetCanvasDefaultClearColor(const Color& color)
     {
         CanvasType::setDefaultClearColor(color);
@@ -736,13 +751,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     }
 
     /**
-     * @brief Sets the viewport of the canvas, at once: do not call it during a
+     * @brief Sets the viewport of the canvas (see
+     * RenderApp::DRW::setCanvasViewport()), at once: do not call it during a
      * paint. The drawers are resized if its size changes.
-     *
-     * The viewport is kept when the window is resized. If a part of it is
-     * outside the canvas, only the part inside is used.
-     *
-     * @param[in] vp: The viewport, or std::nullopt for the whole canvas.
      */
     static void setViewport(
         RenderApp*                           r,
@@ -1084,6 +1095,27 @@ public:
     static CanvasViewport canvasViewport(const RenderApp* r)
     {
         return r->dCanvasViewport();
+    }
+
+    /**
+     * @brief A Drawer object can set the viewport of the canvas, e.g. to leave
+     * a part of the window to a panel.
+     *
+     * The viewport changes at the next paint, that is requested by this
+     * function: all the Drawer objects have the same viewport for a whole
+     * paint. It can be called at each paint: it does nothing if the viewport is
+     * the one already set.
+     *
+     * The viewport is kept when the window is resized. If a part of it is
+     * outside the canvas, only the part inside is used.
+     *
+     * @param[in] vp: The viewport, or std::nullopt for the whole canvas.
+     */
+    static void setCanvasViewport(
+        RenderApp*                           r,
+        const std::optional<CanvasViewport>& vp)
+    {
+        r->dSetCanvasViewport(vp);
     }
 
     /**

@@ -23,6 +23,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -117,6 +118,20 @@ public:
     using vcl::PlainDrawer<App>::PlainDrawer;
 
     vcl::Point2<vcl::uint> lastResize = {0, 0};
+
+    // called at each onDraw
+    std::function<void()> duringDraw;
+
+    void onDraw(vcl::uint) override
+    {
+        if (duringDraw)
+            duringDraw();
+    }
+
+    void chooseViewport(const std::optional<vcl::CanvasViewport>& vp)
+    {
+        App::DRW::setCanvasViewport(derived(), vp);
+    }
 
     vcl::Point2<vcl::uint> canvasSize() const
     {
@@ -572,6 +587,43 @@ TEST_CASE("A chosen viewport is kept when the window is resized")
     canvas.resizeWindow(300, 200);
     REQUIRE(canvas.canvasViewport() == vp);
     REQUIRE(canvas.lastResize == vp.size());
+}
+
+TEST_CASE("A drawer sets the viewport from the next paint")
+{
+    vcl::HeadlessApplication      app;
+    PlainViewportApp              canvas("Drawer", 200, 100);
+    constexpr vcl::CanvasViewport whole {0, 0, 200, 100};
+    constexpr vcl::CanvasViewport vp {50, 20, 100, 60};
+
+    // the viewport does not change during the paint that sets it
+    canvas.duringDraw = [&] {
+        canvas.chooseViewport(vp);
+        REQUIRE(canvas.canvasViewport() == whole);
+    };
+    canvas.resetUpdateCount();
+    canvas.paintOnce();
+    REQUIRE(canvas.canvasViewport() == whole);
+    REQUIRE(canvas.updateCount() == 1); // it asks for the next paint
+
+    // setting the same viewport at each paint does not ask for other paints
+    canvas.duringDraw = [&] {
+        REQUIRE(canvas.canvasViewport() == vp);
+        REQUIRE(canvas.lastResize == vp.size());
+        canvas.chooseViewport(vp);
+    };
+    canvas.paintOnce();
+    REQUIRE(canvas.canvasViewport() == vp);
+    REQUIRE(canvas.updateCount() == 1);
+
+    // back to the whole canvas
+    canvas.duringDraw = nullptr;
+    canvas.chooseViewport(std::nullopt);
+    REQUIRE(canvas.canvasViewport() == vp);
+    REQUIRE(canvas.updateCount() == 2);
+    canvas.paintOnce();
+    REQUIRE(canvas.canvasViewport() == whole);
+    REQUIRE(canvas.lastResize == whole.size());
 }
 
 // The window managers give the mouse position in canvas coordinates.

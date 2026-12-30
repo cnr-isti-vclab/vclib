@@ -89,9 +89,9 @@ namespace vcl {
  * **viewport coordinates**, `[0, width) x [0, height)`. RenderApp converts the
  * mouse position to them.
  *
- * RenderApp chooses the viewport: the one set by the window manager, clipped to
- * the canvas, or the whole canvas. The canvas only uses it, from the next
- * paint, and never changes its size because of it.
+ * RenderApp chooses the viewport: the one set by the window manager or by a
+ * drawer, clipped to the canvas, or the whole canvas. The canvas only uses it,
+ * from the next paint, and never changes its size because of it.
  *
  * Frame submission ownership follows the target (`ownsFrame()`): a canvas on a
  * `SwapChainTarget` (or a standalone `OffscreenTarget`) submits frames itself,
