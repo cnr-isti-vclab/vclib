@@ -14,6 +14,7 @@
 #include <vclib/render/canvas.h>
 #include <vclib/render/drawable/drawable_mesh.h>
 #include <vclib/render/drawable/drawable_object_vector.h>
+#include <vclib/render/drawers/event_drawer.h>
 #include <vclib/render/drawers/plain_drawer.h>
 #include <vclib/render/drawers/viewer_drawer.h>
 #include <vclib/render/headless_manager.h>
@@ -77,6 +78,23 @@ public:
     }
 
     bool canvasOwnsFrame() const { return App::WM::canvasOwnsFrame(app()); }
+
+    void mouseMove(double x, double y) { App::WM::mouseMove(app(), x, y); }
+
+    void mousePress(double x, double y)
+    {
+        App::WM::mousePress(app(), vcl::MouseButton::LEFT, x, y);
+    }
+
+    void mouseRelease(double x, double y)
+    {
+        App::WM::mouseRelease(app(), vcl::MouseButton::LEFT, x, y);
+    }
+
+    void mouseDoubleClick(double x, double y)
+    {
+        App::WM::mouseDoubleClick(app(), vcl::MouseButton::LEFT, x, y);
+    }
 
 private:
     App* app() { return static_cast<App*>(this); }
@@ -147,6 +165,55 @@ public:
     void setClearColor(const vcl::Color& color)
     {
         App::DRW::setCanvasDefaultClearColor(derived(), color);
+    }
+};
+
+// Stores the mouse positions received, in order.
+template<typename App>
+class MouseProbeDrawer : public vcl::EventDrawer<App>
+{
+public:
+    using vcl::EventDrawer<App>::EventDrawer;
+
+    std::vector<vcl::Point2d> positions;
+
+    bool onMouseMove(double x, double y, const vcl::KeyModifiers&) override
+    {
+        return store(x, y);
+    }
+
+    bool onMousePress(
+        vcl::MouseButton::Enum,
+        double x,
+        double y,
+        const vcl::KeyModifiers&) override
+    {
+        return store(x, y);
+    }
+
+    bool onMouseRelease(
+        vcl::MouseButton::Enum,
+        double x,
+        double y,
+        const vcl::KeyModifiers&) override
+    {
+        return store(x, y);
+    }
+
+    bool onMouseDoubleClick(
+        vcl::MouseButton::Enum,
+        double x,
+        double y,
+        const vcl::KeyModifiers&) override
+    {
+        return store(x, y);
+    }
+
+private:
+    bool store(double x, double y)
+    {
+        positions.push_back({x, y});
+        return false;
     }
 };
 
@@ -224,6 +291,9 @@ vcl::Color pixelAt(
 
 using PlainViewportApp =
     vcl::RenderApp<ViewportManager, vcl::Canvas, ClearAndProbeDrawer>;
+
+using MouseViewportApp =
+    vcl::RenderApp<ViewportManager, vcl::Canvas, MouseProbeDrawer>;
 
 using OverlayViewportApp = vcl::RenderApp<
     ViewportManager,
@@ -419,6 +489,29 @@ TEST_CASE("Offset CanvasViewport renders ScreenSpaceBox and TextView locally")
         }
     }
     REQUIRE(brightLeftOfViewport == 0);
+}
+
+// The window managers give the mouse position in the window.
+TEST_CASE("Drawers receive the mouse position in the viewport")
+{
+    vcl::HeadlessApplication app;
+    MouseViewportApp         canvas("Mouse", 256, 256);
+    canvas.setCanvasViewport({100, 40, 100, 80});
+
+    canvas.mouseMove(100, 40);
+    canvas.mousePress(110.5, 60);
+    canvas.mouseRelease(200, 120);
+    canvas.mouseDoubleClick(150, 80);
+    canvas.mouseMove(90, 0); // outside the viewport
+
+    const std::vector<vcl::Point2d> expected = {
+        {0,    0  },
+        {10.5, 20 },
+        {100,  80 },
+        {50,   40 },
+        {-10,  -40}
+    };
+    REQUIRE(canvas.positions == expected);
 }
 
 TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")

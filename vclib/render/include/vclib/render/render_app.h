@@ -461,14 +461,24 @@ private:
         dispatchEvent(lambda);
     }
 
+    // The window managers give the mouse position in the window, the drawers
+    // receive it in the viewport.
+    Point2d toViewport(double x, double y) const
+    {
+        const CanvasViewport vp = CanvasType::viewport();
+        return Point2d(x - vp.x, y - vp.y);
+    }
+
     void wmMouseMove(double x, double y)
     {
+        const Point2d p = toViewport(x, y);
+
         // given this object t and the type of a Drawer D, call the event member
         // function of the Drawer object
         auto lambda = [&]<typename D>(auto* t) {
             // NOTE: use static_cast<Drawers*>(this)->function() to call the
             // right VIRTUAL function of the Drawer object.
-            return static_cast<D*>(t)->onMouseMove(x, y, mKeyModifiers);
+            return static_cast<D*>(t)->onMouseMove(p.x(), p.y(), mKeyModifiers);
         };
 
         // call the lambda for all the drawers
@@ -477,13 +487,15 @@ private:
 
     void wmMousePress(MouseButton::Enum button, double x, double y)
     {
+        const Point2d p = toViewport(x, y);
+
         // given this object t and the type of a Drawer D, call the event member
         // function of the Drawer object
         auto lambda = [&]<typename D>(auto* t) {
             // NOTE: use static_cast<Drawers*>(this)->function() to call the
             // right VIRTUAL function of the Drawer object.
             return static_cast<D*>(t)->onMousePress(
-                button, x, y, mKeyModifiers);
+                button, p.x(), p.y(), mKeyModifiers);
         };
 
         // call the lambda for all the drawers
@@ -492,13 +504,15 @@ private:
 
     void wmMouseRelease(MouseButton::Enum button, double x, double y)
     {
+        const Point2d p = toViewport(x, y);
+
         // given this object t and the type of a Drawer D, call the event member
         // function of the Drawer object
         auto lambda = [&]<typename D>(auto* t) {
             // NOTE: use static_cast<Drawers*>(this)->function() to call the
             // right VIRTUAL function of the Drawer object.
             return static_cast<D*>(t)->onMouseRelease(
-                button, x, y, mKeyModifiers);
+                button, p.x(), p.y(), mKeyModifiers);
         };
 
         // call the lambda for all the drawers
@@ -507,13 +521,15 @@ private:
 
     void wmMouseDoubleClick(MouseButton::Enum button, double x, double y)
     {
+        const Point2d p = toViewport(x, y);
+
         // given this object t and the type of a Drawer D, call the event member
         // function of the Drawer object
         auto lambda = [&]<typename D>(auto* t) {
             // NOTE: use static_cast<Drawers*>(this)->function() to call the
             // right VIRTUAL function of the Drawer object.
             return static_cast<D*>(t)->onMouseDoubleClick(
-                button, x, y, mKeyModifiers);
+                button, p.x(), p.y(), mKeyModifiers);
         };
 
         // call the lambda for all the drawers
@@ -821,8 +837,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * Drawer object that is a EventDrawer object, by calling the
      * `onMouseMove(double, double, KeyModifiers)` member function.
      *
-     * @param x
-     * @param y
+     * @param x, y: the position in the window, in physical pixels from the
+     * top left corner. The drawers receive it in the viewport of the canvas.
      */
     static void mouseMove(RenderApp* r, double x, double y)
     {
@@ -839,8 +855,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * function.
      *
      * @param button
-     * @param x
-     * @param y
+     * @param x, y: the position in the window, in physical pixels from the
+     * top left corner. The drawers receive it in the viewport of the canvas.
      */
     static void mousePress(
         RenderApp*        r,
@@ -861,8 +877,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * function.
      *
      * @param button
-     * @param x
-     * @param y
+     * @param x, y: the position in the window, in physical pixels from the
+     * top left corner. The drawers receive it in the viewport of the canvas.
      */
     static void mouseRelease(
         RenderApp*        r,
@@ -883,8 +899,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * member function.
      *
      * @param button
-     * @param x
-     * @param y
+     * @param x, y: the position in the window, in physical pixels from the
+     * top left corner. The drawers receive it in the viewport of the canvas.
      */
     static void mouseDoubleClick(
         RenderApp*        r,

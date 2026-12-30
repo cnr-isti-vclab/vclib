@@ -208,8 +208,8 @@ public:
      * If the event is consumed by the editor, the function should return
      * `true` to prevent further propagation to other editors or the viewer.
      *
-     * @param[in] x: the x coordinate of the cursor, in window pixels.
-     * @param[in] y: the y coordinate of the cursor, in window pixels.
+     * @param[in] x: the x coordinate of the cursor, in canvas pixels.
+     * @param[in] y: the y coordinate of the cursor, in canvas pixels.
      * @param[in] modifiers: the currently active key modifiers.
      * @return true if the event is consumed, false otherwise.
      */
@@ -226,8 +226,8 @@ public:
      * `true` to prevent further propagation to other editors or the viewer.
      *
      * @param[in] button: the mouse button that was pressed.
-     * @param[in] x: the x coordinate of the cursor, in window pixels.
-     * @param[in] y: the y coordinate of the cursor, in window pixels.
+     * @param[in] x: the x coordinate of the cursor, in canvas pixels.
+     * @param[in] y: the y coordinate of the cursor, in canvas pixels.
      * @param[in] modifiers: the currently active key modifiers.
      * @return true if the event is consumed, false otherwise.
      */
@@ -248,8 +248,8 @@ public:
      * `true` to prevent further propagation to other editors or the viewer.
      *
      * @param[in] button: the mouse button that was released.
-     * @param[in] x: the x coordinate of the cursor, in window pixels.
-     * @param[in] y: the y coordinate of the cursor, in window pixels.
+     * @param[in] x: the x coordinate of the cursor, in canvas pixels.
+     * @param[in] y: the y coordinate of the cursor, in canvas pixels.
      * @param[in] modifiers: the currently active key modifiers.
      * @return true if the event is consumed, false otherwise.
      */
@@ -271,8 +271,8 @@ public:
      * viewer.
      *
      * @param[in] button: the mouse button that was double-clicked.
-     * @param[in] x: the x coordinate of the cursor, in window pixels.
-     * @param[in] y: the y coordinate of the cursor, in window pixels.
+     * @param[in] x: the x coordinate of the cursor, in canvas pixels.
+     * @param[in] y: the y coordinate of the cursor, in canvas pixels.
      * @param[in] modifiers: the currently active key modifiers.
      * @return true if the event is consumed, false otherwise.
      */
@@ -388,8 +388,8 @@ protected:
      *
      * The result is delivered asynchronously via the provided callback.
      *
-     * @param[in] x: the x coordinate of the point, in window pixels.
-     * @param[in] y: the y coordinate of the point, in window pixels.
+     * @param[in] x: the x coordinate of the point, in canvas pixels.
+     * @param[in] y: the y coordinate of the point, in canvas pixels.
      * @param[in] idCallback: callback invoked with the objectId, customId,
      * and elementId
      * @param[in] radius: the radius of the pixel neighborhood to consider when

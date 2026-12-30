@@ -86,7 +86,7 @@ namespace vcl {
  * Everything passed to or from drawers, editors, shaders, text overlays,
  * picking requests (`onReadDepth`, `onReadId`), and screenshots is expressed in
  * **canvas-local coordinates** `[0, width) x [0, height)` relative to that
- * viewport rectangle.
+ * viewport rectangle. RenderApp converts the mouse position to them.
  *
  * Frame submission ownership follows the target (`ownsFrame()`): a canvas on a
  * `SwapChainTarget` (or a standalone `OffscreenTarget`) submits frames itself,
