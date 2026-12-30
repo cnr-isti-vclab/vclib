@@ -11,6 +11,8 @@
 #include <vclib/render/canvas.h>
 #include <vclib/render/render_app.h>
 
+#include <concepts>
+
 #ifdef VCLIB_WITH_QT
 #include <vclib/qt/widget_manager.h>
 #elif defined(VCLIB_WITH_GLFW)
@@ -48,11 +50,8 @@ void canvasStaticAsserts()
         "Canvas&& does not satisfy the CanvasConcept");
 
     static_assert(
-        std::is_same_v<
-            CanvasSurface,
-            std::variant<WindowSurface, OffscreenSurface, ParentSurface>>,
-        "CanvasSurface must be a variant of WindowSurface, OffscreenSurface, "
-        "and ParentSurface");
+        std::regular<CanvasSurface>,
+        "CanvasSurface must be copyable and comparable");
 }
 
 #endif // CANVAS_H

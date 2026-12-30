@@ -77,8 +77,8 @@ public:
             vcl::NativeWindowHandleType::DEFAULT) :
             mWinId(winId),
             mSurface(
-                winId != nullptr ? CanvasSurface(WindowSurface {}) :
-                                   CanvasSurface(OffscreenSurface {true})),
+                winId != nullptr ? CanvasSurface::window() :
+                                   CanvasSurface::offscreen()),
             mViewport {0, 0, width, height}
     {
         static_assert(
@@ -96,26 +96,28 @@ public:
 
     ~CanvasBGFX() { onClose(); }
 
-    Point2<uint> size() const { return canvasSurfaceSize(mSurface, mOwnSize); }
+    Point2<uint> size() const
+    {
+        return mSurface.isParent() ? mSurface.parentSize() : mOwnSize;
+    }
 
     CanvasViewport viewport() const { return mViewport; }
 
     const CanvasSurface& surface() const { return mSurface; }
 
-    bool submitsFrame() const { return canvasSurfaceSubmitsFrame(mSurface); }
+    bool submitsFrame() const { return mSurface.submitsFrame(); }
 
     bgfx::ViewId viewId() const { return mViewId; }
 
     bgfx::FrameBufferHandle frameBuffer() const { return mFbh; }
 
     /**
-     * @brief Returns the texture of the image that the canvas draws on
-     * (`OffscreenSurface`), or `BGFX_INVALID_HANDLE` if there is none.
+     * @brief Returns the texture of the offscreen image that the canvas draws
+     * on, or `BGFX_INVALID_HANDLE` if there is none.
      */
     bgfx::TextureHandle colorTexture() const
     {
-        if (std::holds_alternative<OffscreenSurface>(mSurface) &&
-            bgfx::isValid(mFbh)) {
+        if (mSurface.isOffscreen() && bgfx::isValid(mFbh)) {
             return bgfx::getTexture(mFbh, 0);
         }
         return BGFX_INVALID_HANDLE;
@@ -128,15 +130,14 @@ public:
         if (mSurface == surface)
             return;
 
-        if (std::holds_alternative<WindowSurface>(surface) &&
-            mWinId == nullptr) {
+        if (surface.isWindow() && mWinId == nullptr) {
             throw std::runtime_error(
-                "CanvasBGFX: WindowSurface requires a native window handle.");
+                "CanvasBGFX: a window surface requires a native window "
+                "handle.");
         }
 
-        // Switching only OffscreenSurface::submitsFrame keeps the existing FBO.
-        if (std::holds_alternative<OffscreenSurface>(mSurface) &&
-            std::holds_alternative<OffscreenSurface>(surface)) {
+        // Changing only who submits the frame keeps the existing FBO.
+        if (mSurface.isOffscreen() && surface.isOffscreen()) {
             mSurface = surface;
             return;
         }
@@ -157,8 +158,8 @@ public:
         mSurface          = surface;
         mSurfaceSuspended = false;
 
-        if (const auto* parent = std::get_if<ParentSurface>(&mSurface)) {
-            mFbh = parent->frameBuffer;
+        if (mSurface.isParent()) {
+            mFbh = mSurface.parentFrameBuffer();
             if (validView)
                 setViewsFrameBuffer(mFbh);
         }
@@ -277,7 +278,7 @@ public:
 
     void onSurfaceHidden()
     {
-        if (!std::holds_alternative<WindowSurface>(mSurface))
+        if (!mSurface.isWindow())
             return;
 
         if (mWinId && bgfx::isValid(mFbh)) {
@@ -296,7 +297,7 @@ public:
         if (winId != nullptr)
             mWinId = winId;
 
-        if (!std::holds_alternative<WindowSurface>(mSurface))
+        if (!mSurface.isWindow())
             return;
 
         if (mSurfaceSuspended) {
@@ -329,8 +330,7 @@ public:
 
         // A window without size (minimized) is painted all the same: the loop
         // of glfw::Application::exec() waits only in bgfx::frame().
-        const bool isWindow = std::holds_alternative<WindowSurface>(mSurface);
-        if (mSurfaceSuspended || (whole.empty() && !isWindow))
+        if (mSurfaceSuspended || (whole.empty() && !mSurface.isWindow()))
             return;
 
         const bool newReadRequested =
@@ -508,10 +508,7 @@ public:
     }
 
 private:
-    bool ownsSurface() const
-    {
-        return !std::holds_alternative<ParentSurface>(mSurface);
-    }
+    bool ownsSurface() const { return !mSurface.isParent(); }
 
     void setViewsFrameBuffer(bgfx::FrameBufferHandle fbh)
     {
@@ -545,7 +542,7 @@ private:
     // gives the size mOwnSize to the window or to the image
     void updateOwnSurface()
     {
-        if (std::holds_alternative<WindowSurface>(mSurface))
+        if (mSurface.isWindow())
             updateSwapChain();
         else
             updateOffscreenFramebuffer();
@@ -553,7 +550,7 @@ private:
 
     void updateSwapChain()
     {
-        assert(std::holds_alternative<WindowSurface>(mSurface));
+        assert(mSurface.isWindow());
         assert(mWinId != nullptr);
 
         if (mSurfaceSuspended)
@@ -587,7 +584,7 @@ private:
 
     void updateOffscreenFramebuffer()
     {
-        assert(std::holds_alternative<OffscreenSurface>(mSurface));
+        assert(mSurface.isOffscreen());
 
         if (mOwnSize.x() == 0 || mOwnSize.y() == 0)
             return;

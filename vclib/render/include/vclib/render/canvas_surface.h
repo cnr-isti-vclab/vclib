@@ -16,8 +16,6 @@
 #endif
 
 #include <algorithm>
-#include <type_traits>
-#include <variant>
 
 namespace vcl {
 
@@ -75,101 +73,124 @@ struct CanvasViewport
 };
 
 /**
- * @brief The canvas is its own window: the viewer covers the whole window, and
- * the canvas submits its frames.
- */
-struct WindowSurface
-{
-    bool operator==(const WindowSurface&) const = default;
-};
-
-/**
- * @brief The canvas is an offscreen image of its own, that no window shows by
- * itself.
- *
- * - without a parent (e.g. headless rendering, thumbnails), the canvas submits
- *   its frames: `submitsFrame = true`, the default;
- * - with a parent that shows the image (e.g. in a floating panel), the image is
- *   a part of the frame of the parent: `submitsFrame = false`.
- */
-struct OffscreenSurface
-{
-    bool submitsFrame = true;
-
-    bool operator==(const OffscreenSurface&) const = default;
-};
-
-/**
- * @brief The canvas is the surface of its parent, that other canvases may
- * share: each one draws in its CanvasViewport.
- *
- * The parent clears its surface before the canvases draw, destroys it, and
- * submits the frame: the canvas does none of them. With bgfx, the view that
- * clears the surface must have a lower id than the views of the canvases.
- *
- * `size` is the size of the whole surface, in physical pixels: it is the size
- * of the canvas.
- */
-struct ParentSurface
-{
-    Point2<uint> size = {0, 0};
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-    bgfx::FrameBufferHandle frameBuffer = BGFX_INVALID_HANDLE;
-#endif
-
-    bool operator==(const ParentSurface& other) const
-    {
-        return size == other.size
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-               && frameBuffer.idx == other.frameBuffer.idx
-#endif
-            ;
-    }
-};
-
-/**
  * @brief What a canvas draws on: its own window, an offscreen image of its own,
  * or the surface of its parent.
  *
- * The parent of a canvas is the window that contains the viewer together with
- * other things, and that submits the frame for all of them (e.g. a main window
- * with the viewers in its panels). A viewer that is a Qt widget has no parent
- * in this sense: it submits its own frames.
+ * The parent of a canvas is the window that shows it together with something
+ * else (e.g. other canvases), and that submits the frame for all of them. A
+ * canvas that covers its whole window has no parent in this sense, even if the
+ * window has one (e.g. a Qt widget): it submits its frames.
  */
-using CanvasSurface =
-    std::variant<WindowSurface, OffscreenSurface, ParentSurface>;
-
-/**
- * @brief Returns `true` if a canvas on @p surface submits its frames (with
- * bgfx, it calls `bgfx::frame()`), or `false` if its parent does it.
- */
-inline bool canvasSurfaceSubmitsFrame(const CanvasSurface& surface)
+class CanvasSurface
 {
-    return std::visit(
-        []<typename T>(const T& t) -> bool {
-            if constexpr (std::is_same_v<T, WindowSurface>)
-                return true;
-            else if constexpr (std::is_same_v<T, OffscreenSurface>)
-                return t.submitsFrame;
-            else
-                return false;
-        },
-        surface);
-}
+    enum class Type { WINDOW, OFFSCREEN, PARENT };
 
-/**
- * @brief Returns the size of a canvas on @p surface, in physical pixels: the
- * size of the surface of the parent or, for the other surfaces, @p ownSize, the
- * one of the window or of the offscreen image.
- */
-inline Point2<uint> canvasSurfaceSize(
-    const CanvasSurface& surface,
-    const Point2<uint>&  ownSize)
-{
-    if (const auto* parent = std::get_if<ParentSurface>(&surface))
-        return parent->size;
-    return ownSize;
-}
+    Type mType         = Type::WINDOW;
+    bool mSubmitsFrame = true;
+
+    // only for the surface of the parent
+    Point2<uint> mParentSize = {0, 0};
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    bgfx::FrameBufferHandle mParentFrameBuffer = BGFX_INVALID_HANDLE;
+#endif
+
+    CanvasSurface(Type type, bool submitsFrame) :
+            mType(type), mSubmitsFrame(submitsFrame)
+    {
+    }
+
+public:
+    /**
+     * @brief The default surface is the window of the canvas, see window().
+     */
+    CanvasSurface() = default;
+
+    /**
+     * @brief The canvas is its own window, and submits its frames.
+     */
+    static CanvasSurface window() { return CanvasSurface(); }
+
+    /**
+     * @brief The canvas is an offscreen image of its own, that no window shows
+     * by itself.
+     *
+     * @param[in] submitsFrame: true if the canvas has no parent (e.g. headless
+     * rendering), so it submits its frames. false if a parent shows the image:
+     * then the image is a part of the frame of the parent.
+     */
+    static CanvasSurface offscreen(bool submitsFrame = true)
+    {
+        return CanvasSurface(Type::OFFSCREEN, submitsFrame);
+    }
+
+    /**
+     * @brief The canvas is the surface of its parent, that other canvases may
+     * share: each one draws in its CanvasViewport.
+     *
+     * The parent clears its surface before the canvases draw, destroys it, and
+     * submits the frame: the canvas does none of them. With bgfx, the view that
+     * clears the surface must have a lower id than the views of the canvases.
+     *
+     * @param[in] size: The size of the whole surface, in physical pixels: it is
+     * the size of the canvas.
+     * @param[in] frameBuffer: The frame buffer of the surface (bgfx only).
+     */
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    static CanvasSurface parent(
+        const Point2<uint>&     size,
+        bgfx::FrameBufferHandle frameBuffer)
+    {
+        CanvasSurface s(Type::PARENT, false);
+        s.mParentSize        = size;
+        s.mParentFrameBuffer = frameBuffer;
+        return s;
+    }
+#else
+    static CanvasSurface parent(const Point2<uint>& size)
+    {
+        CanvasSurface s(Type::PARENT, false);
+        s.mParentSize = size;
+        return s;
+    }
+#endif
+
+    bool isWindow() const { return mType == Type::WINDOW; }
+
+    bool isOffscreen() const { return mType == Type::OFFSCREEN; }
+
+    bool isParent() const { return mType == Type::PARENT; }
+
+    /**
+     * @brief Returns `true` if the canvas submits its frames (with bgfx, it
+     * calls `bgfx::frame()`), or `false` if its parent does it.
+     */
+    bool submitsFrame() const { return mSubmitsFrame; }
+
+    /**
+     * @brief Returns the size of the surface of the parent, if isParent().
+     */
+    const Point2<uint>& parentSize() const { return mParentSize; }
+
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    /**
+     * @brief Returns the frame buffer of the surface of the parent, if
+     * isParent().
+     */
+    bgfx::FrameBufferHandle parentFrameBuffer() const
+    {
+        return mParentFrameBuffer;
+    }
+#endif
+
+    bool operator==(const CanvasSurface& other) const
+    {
+        return mType == other.mType && mSubmitsFrame == other.mSubmitsFrame &&
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+               mParentFrameBuffer.idx == other.mParentFrameBuffer.idx &&
+#endif
+               mParentSize == other.mParentSize;
+    }
+};
 
 } // namespace vcl
 

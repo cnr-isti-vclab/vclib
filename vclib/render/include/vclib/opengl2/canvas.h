@@ -50,7 +50,7 @@ public:
     static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;
 
 private:
-    CanvasSurface  mSurface = WindowSurface {};
+    CanvasSurface  mSurface;
     CanvasViewport mViewport;
     Point2<uint>   mOwnSize = {0, 0}; // size of the window
 
@@ -75,13 +75,16 @@ public:
 
     ~CanvasOpenGL2() {}
 
-    Point2<uint> size() const { return canvasSurfaceSize(mSurface, mOwnSize); }
+    Point2<uint> size() const
+    {
+        return mSurface.isParent() ? mSurface.parentSize() : mOwnSize;
+    }
 
     CanvasViewport viewport() const { return mViewport; }
 
     const CanvasSurface& surface() const { return mSurface; }
 
-    bool submitsFrame() const { return canvasSurfaceSubmitsFrame(mSurface); }
+    bool submitsFrame() const { return mSurface.submitsFrame(); }
 
     uint viewId() const { return 0; }
 
@@ -89,9 +92,9 @@ public:
 
     void setSurface(const CanvasSurface& surface)
     {
-        if (std::holds_alternative<OffscreenSurface>(surface)) {
+        if (surface.isOffscreen()) {
             throw std::runtime_error(
-                "CanvasOpenGL2: OffscreenSurface is not supported in the "
+                "CanvasOpenGL2: an offscreen surface is not supported in the "
                 "OpenGL2 backend.");
         }
 
@@ -186,8 +189,7 @@ public:
 
         // what is outside the viewport is cleared too, unless the surface is of
         // the parent
-        if (!std::holds_alternative<ParentSurface>(mSurface) &&
-            mViewport != whole) {
+        if (!mSurface.isParent() && mViewport != whole) {
             glDisable(GL_SCISSOR_TEST);
             glClearColor(0.f, 0.f, 0.f, 1.f);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);

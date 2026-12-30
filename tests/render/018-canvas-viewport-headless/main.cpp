@@ -358,16 +358,14 @@ TEST_CASE("CanvasSurface state transitions, ownership, and error handling")
     vcl::HeadlessApplication app;
     PlainViewportApp         canvas("Surface Transitions", 128, 96);
 
-    REQUIRE(
-        std::holds_alternative<vcl::OffscreenSurface>(canvas.canvasSurface()));
+    REQUIRE(canvas.canvasSurface().isOffscreen());
     REQUIRE(canvas.canvasSubmitsFrame());
     REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 128, 96});
     const bgfx::TextureHandle initialTex = canvas.colorTexture();
     REQUIRE(bgfx::isValid(initialTex));
 
-    // Toggling only OffscreenSurface::submitsFrame keeps the existing FBO
-    // intact.
-    canvas.setCanvasSurface(vcl::OffscreenSurface {false});
+    // Changing only who submits the frame keeps the existing FBO intact.
+    canvas.setCanvasSurface(vcl::CanvasSurface::offscreen(false));
     REQUIRE_FALSE(canvas.canvasSubmitsFrame());
     REQUIRE(canvas.colorTexture().idx == initialTex.idx);
 
@@ -377,23 +375,25 @@ TEST_CASE("CanvasSurface state transitions, ownership, and error handling")
     REQUIRE(canvas.lastResize == vcl::Point2<vcl::uint>(200, 100));
     REQUIRE(bgfx::isValid(canvas.colorTexture()));
 
-    // Switching to ParentSurface binds its FBO and clears colorTexture().
+    // Switching to the surface of the parent binds its FBO and clears
+    // colorTexture().
     auto& ctx = vcl::Context::instance();
     bgfx::FrameBufferHandle extFbh = ctx.createOffscreenFramebuffer(256, 128);
     REQUIRE(bgfx::isValid(extFbh));
 
-    canvas.setCanvasSurface(vcl::ParentSurface {{256, 128}, extFbh});
+    canvas.setCanvasSurface(vcl::CanvasSurface::parent({256, 128}, extFbh));
     REQUIRE_FALSE(canvas.canvasSubmitsFrame());
     REQUIRE_FALSE(bgfx::isValid(canvas.colorTexture()));
     REQUIRE(canvas.frameBuffer().idx == extFbh.idx);
 
-    // WindowSurface on a headless canvas (no native window handle) throws.
+    // A window surface on a headless canvas (no native window handle) throws.
     REQUIRE_THROWS_AS(
-        canvas.setCanvasSurface(vcl::WindowSurface {}), std::runtime_error);
+        canvas.setCanvasSurface(vcl::CanvasSurface::window()),
+        std::runtime_error);
 
-    // Switching back to OffscreenSurface does not destroy the FBO of the
+    // Switching back to an offscreen surface does not destroy the FBO of the
     // parent.
-    canvas.setCanvasSurface(vcl::OffscreenSurface {true});
+    canvas.setCanvasSurface(vcl::CanvasSurface::offscreen());
     REQUIRE(canvas.canvasSubmitsFrame());
     REQUIRE(bgfx::isValid(canvas.colorTexture()));
     REQUIRE(canvas.frameBuffer().idx != extFbh.idx);
@@ -403,7 +403,7 @@ TEST_CASE("CanvasSurface state transitions, ownership, and error handling")
     bgfx::frame();
 }
 
-TEST_CASE("Two ParentSurface canvases share one framebuffer in a single frame")
+TEST_CASE("Two canvases share the surface of a parent in a single frame")
 {
     vcl::HeadlessApplication app;
     auto&                    ctx = vcl::Context::instance();
@@ -418,8 +418,8 @@ TEST_CASE("Two ParentSurface canvases share one framebuffer in a single frame")
         PlainViewportApp left("Left", 0, 0);
         PlainViewportApp right("Right", 0, 0);
 
-        left.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
-        right.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
+        left.setCanvasSurface(vcl::CanvasSurface::parent({W, H}, sharedFbh));
+        right.setCanvasSurface(vcl::CanvasSurface::parent({W, H}, sharedFbh));
 
         left.setCanvasViewport({0, 0, W / 2, H});
         right.setCanvasViewport({W / 2, 0, W / 2, H});
@@ -565,10 +565,7 @@ TEST_CASE("The size of the canvas does not depend on the viewport")
         bgfx::FrameBufferHandle fbh = ctx.createOffscreenFramebuffer(256, 128);
 
         // if nobody sets it, the viewport is the whole canvas
-        vcl::ParentSurface parent;
-        parent.size        = {256, 128};
-        parent.frameBuffer = fbh;
-        canvas.setCanvasSurface(parent);
+        canvas.setCanvasSurface(vcl::CanvasSurface::parent({256, 128}, fbh));
         REQUIRE(canvas.canvasSize() == Size(256, 128));
         REQUIRE(
             canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 256, 128});
@@ -580,7 +577,7 @@ TEST_CASE("The size of the canvas does not depend on the viewport")
         REQUIRE(
             canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 256, 128});
 
-        canvas.setCanvasSurface(vcl::OffscreenSurface {});
+        canvas.setCanvasSurface(vcl::CanvasSurface::offscreen());
         REQUIRE(canvas.canvasSize() == Size(300, 50));
         REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 300, 50});
 
@@ -767,7 +764,7 @@ TEST_CASE("Drawers receive the mouse position in the viewport")
     REQUIRE(canvas.positions == expected);
 }
 
-TEST_CASE("Readbacks on a ParentSurface with an offset viewport")
+TEST_CASE("Readbacks on the surface of a parent with an offset viewport")
 {
     vcl::HeadlessApplication app;
     auto&                    ctx = vcl::Context::instance();
@@ -782,7 +779,7 @@ TEST_CASE("Readbacks on a ParentSurface with an offset viewport")
     {
         ViewerViewportApp viewer("Parent Readbacks", 0, 0);
         viewer.setCanvasSurface(
-            vcl::ParentSurface {{PARENT_W, PARENT_H}, sharedFbh});
+            vcl::CanvasSurface::parent({PARENT_W, PARENT_H}, sharedFbh));
         viewer.setCanvasViewport(VP);
         setSphereScene(viewer, vcl::Color(10, 20, 60, 255));
 
@@ -863,7 +860,7 @@ TEST_CASE("Readbacks on a ParentSurface with an offset viewport")
 }
 
 TEST_CASE(
-    "Closing a ParentSurface canvas with an in-flight readback does not call "
+    "Closing a canvas of a parent with an in-flight readback does not call "
     "bgfx::frame")
 {
     {
@@ -880,7 +877,8 @@ TEST_CASE(
 
         {
             PlainViewportApp canvas("InFlight Close", 0, 0);
-            canvas.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
+            canvas.setCanvasSurface(
+                vcl::CanvasSurface::parent({W, H}, sharedFbh));
             canvas.setCanvasViewport({0, 0, W, H});
             canvas.setClearColor(vcl::Color::Green);
 
@@ -922,7 +920,8 @@ TEST_CASE(
         vcl::Image shot;
         {
             PlainViewportApp canvas("Shutdown Drain", 0, 0);
-            canvas.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
+            canvas.setCanvasSurface(
+                vcl::CanvasSurface::parent({W, H}, sharedFbh));
             canvas.setCanvasViewport({0, 0, W, H});
             REQUIRE(canvas.screenshot(shot));
             canvas.paintOnce();
@@ -934,7 +933,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Closing a ParentSurface canvas mid-frame preserves queued draws and "
+    "Closing a canvas of a parent mid-frame preserves queued draws and "
     "defers view-ID recycling")
 {
     vcl::HeadlessApplication app;
@@ -948,7 +947,8 @@ TEST_CASE(
     // Frame 1: fill sharedFbh with Blue so we have a known baseline.
     {
         PlainViewportApp baseline("Baseline", 0, 0);
-        baseline.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
+        baseline.setCanvasSurface(
+            vcl::CanvasSurface::parent({W, H}, sharedFbh));
         baseline.setCanvasViewport({0, 0, W, H});
         baseline.setClearColor(vcl::Color::Blue);
         baseline.paintOnce();
@@ -962,7 +962,7 @@ TEST_CASE(
     vcl::uint closedViewId = BGFX_INVALID_VIEW;
     {
         PlainViewportApp closing("Closing Mid-Frame", 0, 0);
-        closing.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
+        closing.setCanvasSurface(vcl::CanvasSurface::parent({W, H}, sharedFbh));
         closing.setCanvasViewport({0, 0, W, H});
         closing.setClearColor(vcl::Color::Red);
         closedViewId = closing.canvasViewId();

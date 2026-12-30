@@ -79,9 +79,8 @@ namespace vcl {
  *
  * @par Surface, coordinates and frames
  *
- * A canvas is a whole @ref vcl::CanvasSurface: its own window
- * (`WindowSurface`), an offscreen image of its own (`OffscreenSurface`) or the
- * surface of its parent (`ParentSurface`). It draws in its
+ * A canvas is a whole @ref vcl::CanvasSurface: its own window, an offscreen
+ * image of its own, or the surface of its parent. It draws in its
  * @ref vcl::CanvasViewport, a rectangle of the surface. Both are in **canvas
  * coordinates**, in physical pixels from the top left corner.
  *
@@ -149,9 +148,9 @@ namespace vcl {
  * vcl::RenderApp is repainted. The function should draw the content of the
  * canvas, by calling the vcl::RenderApp::CNV::draw() member function of the
  * RenderApp class. Before, it clears the viewport with the default clear color,
- * and what is outside in black (on a `ParentSurface`, the parent clears it). It
- * draws also if the viewport is empty: some drawers (e.g. ImGui) draw on the
- * whole canvas.
+ * and what is outside in black (on the surface of the parent, the parent clears
+ * it). It draws also if the viewport is empty: some drawers (e.g. ImGui) draw
+ * on the whole canvas.
  * - `onReadDepth(const vcl::Point2i& point, CallbackReadBuffer callback) ->
  * bool`: Called when a Drawer object asks to read the depth value at the
  * specified point on the canvas. The function should read the depth value at
