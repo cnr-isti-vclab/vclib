@@ -9,6 +9,7 @@
 #define VCL_BGFX_BUFFERS_RAW_BUFFER_H
 
 #include "compute_buffer.h"
+#include "owned_or_ref_buffer.h"
 
 namespace vcl {
 
@@ -169,6 +170,13 @@ public:
         bindCompute(stage, access);
     }
 };
+
+/**
+ * @brief Alias for an @ref OwnedOrRefBuffer that either owns a @ref RawBuffer
+ * (including move-converted `VertexBuffer`/`IndexBuffer`/etc.) or references
+ * any @ref ComputeBuffer without taking ownership.
+ */
+using OwnedOrRefRawBuffer = OwnedOrRefBuffer<RawBuffer, ComputeBuffer>;
 
 } // namespace vcl
 

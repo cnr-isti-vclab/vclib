@@ -179,7 +179,6 @@ protected:
         swap(mHandle, other.mHandle);
     }
 
-protected:
     static uint64_t flagsForAccess(bgfx::Access::Enum access)
     {
         switch (access) {
@@ -221,6 +220,7 @@ protected:
 
         return flags;
     }
+
 private:
     void invalidateInPlace() noexcept
     {

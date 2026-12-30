@@ -135,6 +135,67 @@ inline void buffersStaticAsserts()
     static_assert(
         !std::swappable_with<VertexBuffer&, IndexBuffer&>,
         "VertexBuffer and IndexBuffer must not be swappable with each other");
+
+    // OwnedOrRefRawBuffer (= OwnedOrRefBuffer<RawBuffer, ComputeBuffer>)
+    static_assert(
+        std::default_initializable<OwnedOrRefRawBuffer>,
+        "OwnedOrRefRawBuffer must be default-initializable");
+    static_assert(
+        !std::copy_constructible<OwnedOrRefRawBuffer>,
+        "OwnedOrRefRawBuffer must not be copy-constructible");
+    static_assert(
+        std::movable<OwnedOrRefRawBuffer>,
+        "OwnedOrRefRawBuffer must be movable");
+    static_assert(
+        std::same_as<
+            decltype(std::declval<const OwnedOrRefRawBuffer&>().get()),
+            const ComputeBuffer&>,
+        "OwnedOrRefRawBuffer::get() must return const ComputeBuffer&");
+    static_assert(
+        std::convertible_to<const ComputeBuffer&, OwnedOrRefRawBuffer>,
+        "OwnedOrRefRawBuffer must accept const ComputeBuffer&");
+    static_assert(
+        !std::constructible_from<OwnedOrRefRawBuffer, const ComputeBuffer&&>,
+        "OwnedOrRefRawBuffer must reject const ComputeBuffer&&");
+
+    auto checkOwnedOrRefRawCompatible = []<typename T>() {
+        static_assert(
+            std::convertible_to<T&&, OwnedOrRefRawBuffer>,
+            "OwnedOrRefRawBuffer must accept T&& (as owned)");
+        static_assert(
+            std::convertible_to<T&, OwnedOrRefRawBuffer>,
+            "OwnedOrRefRawBuffer must accept T& (as reference)");
+        static_assert(
+            std::convertible_to<const T&, OwnedOrRefRawBuffer>,
+            "OwnedOrRefRawBuffer must accept const T& (as reference)");
+        static_assert(
+            !std::constructible_from<OwnedOrRefRawBuffer, const T&&>,
+            "OwnedOrRefRawBuffer must reject const T&& (dangling prevention)");
+    };
+
+    checkOwnedOrRefRawCompatible.template operator()<RawBuffer>();
+    checkOwnedOrRefRawCompatible.template operator()<VertexBuffer>();
+    checkOwnedOrRefRawCompatible.template operator()<IndexBuffer>();
+    checkOwnedOrRefRawCompatible.template operator()<DynamicVertexBuffer>();
+    checkOwnedOrRefRawCompatible.template operator()<DynamicIndexBuffer>();
+
+    // Backward compatibility for single-parameter OwnedOrRefBuffer<T>
+    using OwnedOrRefBool = OwnedOrRefBuffer<BooleanBuffer>;
+    static_assert(
+        std::convertible_to<BooleanBuffer&&, OwnedOrRefBool>,
+        "OwnedOrRefBuffer<BooleanBuffer> must accept BooleanBuffer&&");
+    static_assert(
+        std::convertible_to<const BooleanBuffer&, OwnedOrRefBool>,
+        "OwnedOrRefBuffer<BooleanBuffer> must accept const BooleanBuffer&");
+    static_assert(
+        !std::constructible_from<OwnedOrRefBool, const BooleanBuffer&&>,
+        "OwnedOrRefBuffer<BooleanBuffer> must reject const BooleanBuffer&&");
+    static_assert(
+        std::same_as<
+            decltype(std::declval<const OwnedOrRefBool&>().get()),
+            const BooleanBuffer&>,
+        "OwnedOrRefBuffer<BooleanBuffer>::get() must return const "
+        "BooleanBuffer&");
 #endif
 }
 
