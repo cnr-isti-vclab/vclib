@@ -305,8 +305,7 @@ public:
 
     /**
      * @brief Clears any stored completion callback without altering GPU
-     * readback state (used when retiring an in-flight readback whose owner is
-     * closing).
+     * readback state (used when the owner of an in-flight readback is closing).
      */
     void clearCallback() { mReadCallback = nullptr; }
 

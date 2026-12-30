@@ -49,10 +49,10 @@ void canvasStaticAsserts()
 
     static_assert(
         std::is_same_v<
-            CanvasTarget,
-            std::variant<SwapChainTarget, OffscreenTarget, BorrowedTarget>>,
-        "CanvasTarget must be a variant of SwapChainTarget, OffscreenTarget, "
-        "and BorrowedTarget");
+            CanvasSurface,
+            std::variant<WindowSurface, OffscreenSurface, ParentSurface>>,
+        "CanvasSurface must be a variant of WindowSurface, OffscreenSurface, "
+        "and ParentSurface");
 }
 
 #endif // CANVAS_H

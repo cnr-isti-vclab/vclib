@@ -12,7 +12,7 @@
 #include <vclib/bgfx/context.h>
 #include <vclib/bgfx/read_from_gpu_buffer.h>
 #include <vclib/io/image.h>
-#include <vclib/render/canvas_target.h>
+#include <vclib/render/canvas_surface.h>
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/input.h>
 #include <vclib/render/read_buffer_types.h>
@@ -52,10 +52,10 @@ private:
     bgfx::ViewId            mOffscreenViewId = BGFX_INVALID_VIEW;
     bgfx::FrameBufferHandle mFbh             = BGFX_INVALID_HANDLE;
 
-    // target and viewport of the canvas
-    CanvasTarget   mTarget;
+    // surface and viewport of the canvas
+    CanvasSurface  mSurface;
     CanvasViewport mViewport;
-    // size of the window, or of the offscreen framebuffer
+    // size of the window, or of the image
     Point2<uint>   mOwnSize          = {0, 0};
     bool           mSurfaceSuspended = false;
 
@@ -76,9 +76,9 @@ public:
         vcl::NativeWindowHandleType windowType =
             vcl::NativeWindowHandleType::DEFAULT) :
             mWinId(winId),
-            mTarget(
-                winId != nullptr ? CanvasTarget(SwapChainTarget {}) :
-                                   CanvasTarget(OffscreenTarget {true})),
+            mSurface(
+                winId != nullptr ? CanvasSurface(WindowSurface {}) :
+                                   CanvasSurface(OffscreenSurface {true})),
             mViewport {0, 0, width, height}
     {
         static_assert(
@@ -96,26 +96,25 @@ public:
 
     ~CanvasBGFX() { onClose(); }
 
-    Point2<uint> size() const { return canvasTargetSize(mTarget, mOwnSize); }
+    Point2<uint> size() const { return canvasSurfaceSize(mSurface, mOwnSize); }
 
     CanvasViewport viewport() const { return mViewport; }
 
-    const CanvasTarget& target() const { return mTarget; }
+    const CanvasSurface& surface() const { return mSurface; }
 
-    bool ownsFrame() const { return canvasTargetOwnsFrame(mTarget); }
+    bool submitsFrame() const { return canvasSurfaceSubmitsFrame(mSurface); }
 
     bgfx::ViewId viewId() const { return mViewId; }
 
     bgfx::FrameBufferHandle frameBuffer() const { return mFbh; }
 
     /**
-     * @brief Returns the color attachment texture when targeting an
-     * `OffscreenTarget` with a valid framebuffer, or `BGFX_INVALID_HANDLE`
-     * otherwise.
+     * @brief Returns the texture of the image that the canvas draws on
+     * (`OffscreenSurface`), or `BGFX_INVALID_HANDLE` if there is none.
      */
     bgfx::TextureHandle colorTexture() const
     {
-        if (std::holds_alternative<OffscreenTarget>(mTarget) &&
+        if (std::holds_alternative<OffscreenSurface>(mSurface) &&
             bgfx::isValid(mFbh)) {
             return bgfx::getTexture(mFbh, 0);
         }
@@ -124,21 +123,21 @@ public:
 
     void setViewport(const CanvasViewport& vp) { mViewport = vp; }
 
-    void setTarget(const CanvasTarget& target)
+    void setSurface(const CanvasSurface& surface)
     {
-        if (mTarget == target)
+        if (mSurface == surface)
             return;
 
-        if (std::holds_alternative<SwapChainTarget>(target) &&
+        if (std::holds_alternative<WindowSurface>(surface) &&
             mWinId == nullptr) {
             throw std::runtime_error(
-                "CanvasBGFX: SwapChainTarget requires a native window handle.");
+                "CanvasBGFX: WindowSurface requires a native window handle.");
         }
 
-        // Switching only OffscreenTarget::ownsFrame keeps the existing FBO.
-        if (std::holds_alternative<OffscreenTarget>(mTarget) &&
-            std::holds_alternative<OffscreenTarget>(target)) {
-            mTarget = target;
+        // Switching only OffscreenSurface::submitsFrame keeps the existing FBO.
+        if (std::holds_alternative<OffscreenSurface>(mSurface) &&
+            std::holds_alternative<OffscreenSurface>(surface)) {
+            mSurface = surface;
             return;
         }
 
@@ -146,8 +145,8 @@ public:
         const bool validView =
             ctxInitialized && Context::instance().isValidViewId(mViewId);
 
-        // Release any framebuffer owned by the previous target.
-        if (ownsFrameBuffer() && bgfx::isValid(mFbh)) {
+        // Release the framebuffer of the previous surface.
+        if (ownsSurface() && bgfx::isValid(mFbh)) {
             if (validView)
                 setViewsFrameBuffer(BGFX_INVALID_HANDLE);
             if (ctxInitialized)
@@ -155,11 +154,11 @@ public:
         }
 
         mFbh              = BGFX_INVALID_HANDLE;
-        mTarget           = target;
+        mSurface          = surface;
         mSurfaceSuspended = false;
 
-        if (const auto* bt = std::get_if<BorrowedTarget>(&mTarget)) {
-            mFbh = bt->frameBuffer;
+        if (const auto* parent = std::get_if<ParentSurface>(&mSurface)) {
+            mFbh = parent->frameBuffer;
             if (validView)
                 setViewsFrameBuffer(mFbh);
         }
@@ -173,7 +172,7 @@ public:
         mCurrFrame = frame;
 
         if (Context::isInitialized())
-            Context::instance().collectRetiredResources(mCurrFrame);
+            Context::instance().releaseWaitingResources(mCurrFrame);
 
         if (mReadRequest != std::nullopt && mReadRequest->isSubmitted()) {
             // read data if available
@@ -249,14 +248,14 @@ public:
         const bool hadSubmittedRead =
             mReadRequest != std::nullopt && mReadRequest->isSubmitted();
         const bool hadResources =
-            (ownsFrameBuffer() && bgfx::isValid(mFbh)) ||
+            (ownsSurface() && bgfx::isValid(mFbh)) ||
             Context::instance().isValidViewId(mViewId) ||
             Context::instance().isValidViewId(mOffscreenViewId);
 
         if (hadResources)
             releaseResources();
 
-        if (ownsFrame()) {
+        if (submitsFrame()) {
             if (hadResources || hadSubmittedRead) {
                 // Wait for the render thread to process deferred destruction
                 // and to complete a submitted read, which writes into
@@ -266,12 +265,11 @@ public:
             }
         }
         else if (hadSubmittedRead) {
-            // Never call bgfx::frame() from a non-frame-owning canvas: hand
-            // the in-flight readback to the context so its CPU buffer stays
-            // alive until the host advances enough frames (or until context
-            // shutdown).
+            // The parent submits the frames: hand the in-flight readback to the
+            // context so its CPU buffer stays alive until the parent advances
+            // enough frames (or until context shutdown).
             mReadRequest->clearCallback();
-            Context::instance().retireReadback(
+            Context::instance().releaseReadbackAfterFrame(
                 std::make_unique<ReadFromGPUBuffer>(std::move(*mReadRequest)));
         }
         mReadRequest = std::nullopt;
@@ -279,7 +277,7 @@ public:
 
     void onSurfaceHidden()
     {
-        if (!std::holds_alternative<SwapChainTarget>(mTarget))
+        if (!std::holds_alternative<WindowSurface>(mSurface))
             return;
 
         if (mWinId && bgfx::isValid(mFbh)) {
@@ -298,7 +296,7 @@ public:
         if (winId != nullptr)
             mWinId = winId;
 
-        if (!std::holds_alternative<SwapChainTarget>(mTarget))
+        if (!std::holds_alternative<WindowSurface>(mSurface))
             return;
 
         if (mSurfaceSuspended) {
@@ -316,7 +314,7 @@ public:
     void onResize(uint width, uint height)
     {
         mOwnSize = {width, height};
-        if (ownsFrameBuffer())
+        if (ownsSurface())
             updateOwnSurface();
     }
 
@@ -331,7 +329,7 @@ public:
 
         // A window without size (minimized) is painted all the same: the loop
         // of glfw::Application::exec() waits only in bgfx::frame().
-        const bool isWindow = std::holds_alternative<SwapChainTarget>(mTarget);
+        const bool isWindow = std::holds_alternative<WindowSurface>(mSurface);
         if (mSurfaceSuspended || (whole.empty() && !isWindow))
             return;
 
@@ -344,8 +342,8 @@ public:
         }
 
         // a view clears only its rectangle: the rest of the surface is cleared
-        // by another view, unless the surface is of a host
-        if (ownsFrameBuffer() && mViewport != whole)
+        // by another view, unless the surface is of the parent
+        if (ownsSurface() && mViewport != whole)
             clearView(mClearViewId, whole);
         clearView(mViewId, mViewport);
 
@@ -353,12 +351,12 @@ public:
         DerivedRenderApp::CNV::draw(derived());
         DerivedRenderApp::CNV::postDraw(derived());
 
-        if (ownsFrame()) {
+        if (submitsFrame()) {
             mCurrFrame = bgfx::frame();
             onFrameSubmitted(mCurrFrame);
         }
         else if (solicit) {
-            // solicit new frame from host
+            // solicit new frame from the parent
             derived()->update();
         }
     }
@@ -510,9 +508,9 @@ public:
     }
 
 private:
-    bool ownsFrameBuffer() const
+    bool ownsSurface() const
     {
-        return !std::holds_alternative<BorrowedTarget>(mTarget);
+        return !std::holds_alternative<ParentSurface>(mSurface);
     }
 
     void setViewsFrameBuffer(bgfx::FrameBufferHandle fbh)
@@ -538,10 +536,10 @@ private:
             uint16_t(rect.height));
     }
 
-    // gives the size mOwnSize to the window or to the offscreen framebuffer
+    // gives the size mOwnSize to the window or to the image
     void updateOwnSurface()
     {
-        if (std::holds_alternative<SwapChainTarget>(mTarget))
+        if (std::holds_alternative<WindowSurface>(mSurface))
             updateSwapChain();
         else
             updateOffscreenFramebuffer();
@@ -549,7 +547,7 @@ private:
 
     void updateSwapChain()
     {
-        assert(std::holds_alternative<SwapChainTarget>(mTarget));
+        assert(std::holds_alternative<WindowSurface>(mSurface));
         assert(mWinId != nullptr);
 
         if (mSurfaceSuspended)
@@ -583,7 +581,7 @@ private:
 
     void updateOffscreenFramebuffer()
     {
-        assert(std::holds_alternative<OffscreenTarget>(mTarget));
+        assert(std::holds_alternative<OffscreenSurface>(mSurface));
 
         if (mOwnSize.x() == 0 || mOwnSize.y() == 0)
             return;
@@ -689,11 +687,11 @@ private:
     void releaseResources()
     {
         auto& ctx = Context::instance();
-        if (ownsFrame()) {
+        if (submitsFrame()) {
             if (ctx.isValidViewId(mViewId))
                 setViewsFrameBuffer(BGFX_INVALID_HANDLE);
 
-            if (ownsFrameBuffer() && bgfx::isValid(mFbh))
+            if (ownsSurface() && bgfx::isValid(mFbh))
                 bgfx::destroy(mFbh);
             mFbh = BGFX_INVALID_HANDLE;
 
@@ -711,23 +709,23 @@ private:
         }
         else {
             // Defer detachment, FBO destruction, and view-ID recycling until
-            // the host submits the current frame so queued draws on mViewId
+            // the parent submits the current frame so queued draws on mViewId
             // are neither redirected to the default backbuffer nor clobbered
             // by a recycled view ID.
             bgfx::FrameBufferHandle ownedFbh = BGFX_INVALID_HANDLE;
-            if (ownsFrameBuffer())
+            if (ownsSurface())
                 ownedFbh = mFbh;
             if (ctx.isValidViewId(mViewId) || bgfx::isValid(ownedFbh))
-                ctx.retireView(mViewId, ownedFbh);
+                ctx.releaseViewAfterFrame(mViewId, ownedFbh);
             mFbh    = BGFX_INVALID_HANDLE;
             mViewId = BGFX_INVALID_VIEW;
 
             if (ctx.isValidViewId(mClearViewId))
-                ctx.retireView(mClearViewId);
+                ctx.releaseViewAfterFrame(mClearViewId);
             mClearViewId = BGFX_INVALID_VIEW;
 
             if (ctx.isValidViewId(mOffscreenViewId))
-                ctx.retireView(mOffscreenViewId);
+                ctx.releaseViewAfterFrame(mOffscreenViewId);
             mOffscreenViewId = BGFX_INVALID_VIEW;
         }
     }

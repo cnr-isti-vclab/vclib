@@ -61,9 +61,9 @@ public:
         App::WM::resize(app(), width, height);
     }
 
-    void setCanvasTarget(const vcl::CanvasTarget& target)
+    void setCanvasSurface(const vcl::CanvasSurface& surface)
     {
-        App::WM::setTarget(app(), target);
+        App::WM::setSurface(app(), surface);
     }
 
     void frameSubmitted(uint32_t frame)
@@ -78,12 +78,15 @@ public:
         return App::WM::canvasViewport(app());
     }
 
-    const vcl::CanvasTarget& canvasTarget() const
+    const vcl::CanvasSurface& canvasSurface() const
     {
-        return App::WM::canvasTarget(app());
+        return App::WM::canvasSurface(app());
     }
 
-    bool canvasOwnsFrame() const { return App::WM::canvasOwnsFrame(app()); }
+    bool canvasSubmitsFrame() const
+    {
+        return App::WM::canvasSubmitsFrame(app());
+    }
 
     void mouseMove(double x, double y) { App::WM::mouseMove(app(), x, y); }
 
@@ -334,20 +337,22 @@ using ViewerViewportApp = vcl::RenderApp<
 
 } // namespace
 
-TEST_CASE("CanvasTarget state transitions, ownership, and error handling")
+TEST_CASE("CanvasSurface state transitions, ownership, and error handling")
 {
     vcl::HeadlessApplication app;
-    PlainViewportApp         canvas("Target Transitions", 128, 96);
+    PlainViewportApp         canvas("Surface Transitions", 128, 96);
 
-    REQUIRE(std::holds_alternative<vcl::OffscreenTarget>(canvas.canvasTarget()));
-    REQUIRE(canvas.canvasOwnsFrame());
+    REQUIRE(
+        std::holds_alternative<vcl::OffscreenSurface>(canvas.canvasSurface()));
+    REQUIRE(canvas.canvasSubmitsFrame());
     REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 128, 96});
     const bgfx::TextureHandle initialTex = canvas.colorTexture();
     REQUIRE(bgfx::isValid(initialTex));
 
-    // Toggling only OffscreenTarget::ownsFrame keeps the existing FBO intact.
-    canvas.setCanvasTarget(vcl::OffscreenTarget {false});
-    REQUIRE_FALSE(canvas.canvasOwnsFrame());
+    // Toggling only OffscreenSurface::submitsFrame keeps the existing FBO
+    // intact.
+    canvas.setCanvasSurface(vcl::OffscreenSurface {false});
+    REQUIRE_FALSE(canvas.canvasSubmitsFrame());
     REQUIRE(canvas.colorTexture().idx == initialTex.idx);
 
     // Resizing the canvas resizes the offscreen FBO.
@@ -356,23 +361,24 @@ TEST_CASE("CanvasTarget state transitions, ownership, and error handling")
     REQUIRE(canvas.lastResize == vcl::Point2<vcl::uint>(200, 100));
     REQUIRE(bgfx::isValid(canvas.colorTexture()));
 
-    // Switching to BorrowedTarget binds host FBO and clears colorTexture().
+    // Switching to ParentSurface binds its FBO and clears colorTexture().
     auto& ctx = vcl::Context::instance();
     bgfx::FrameBufferHandle extFbh = ctx.createOffscreenFramebuffer(256, 128);
     REQUIRE(bgfx::isValid(extFbh));
 
-    canvas.setCanvasTarget(vcl::BorrowedTarget {{256, 128}, extFbh});
-    REQUIRE_FALSE(canvas.canvasOwnsFrame());
+    canvas.setCanvasSurface(vcl::ParentSurface {{256, 128}, extFbh});
+    REQUIRE_FALSE(canvas.canvasSubmitsFrame());
     REQUIRE_FALSE(bgfx::isValid(canvas.colorTexture()));
     REQUIRE(canvas.frameBuffer().idx == extFbh.idx);
 
-    // SwapChainTarget on a headless canvas (no native window handle) throws.
+    // WindowSurface on a headless canvas (no native window handle) throws.
     REQUIRE_THROWS_AS(
-        canvas.setCanvasTarget(vcl::SwapChainTarget {}), std::runtime_error);
+        canvas.setCanvasSurface(vcl::WindowSurface {}), std::runtime_error);
 
-    // Switching back to OffscreenTarget does not destroy the borrowed FBO.
-    canvas.setCanvasTarget(vcl::OffscreenTarget {true});
-    REQUIRE(canvas.canvasOwnsFrame());
+    // Switching back to OffscreenSurface does not destroy the FBO of the
+    // parent.
+    canvas.setCanvasSurface(vcl::OffscreenSurface {true});
+    REQUIRE(canvas.canvasSubmitsFrame());
     REQUIRE(bgfx::isValid(canvas.colorTexture()));
     REQUIRE(canvas.frameBuffer().idx != extFbh.idx);
 
@@ -381,7 +387,7 @@ TEST_CASE("CanvasTarget state transitions, ownership, and error handling")
     bgfx::frame();
 }
 
-TEST_CASE("Two BorrowedTarget canvases share one framebuffer in a single frame")
+TEST_CASE("Two ParentSurface canvases share one framebuffer in a single frame")
 {
     vcl::HeadlessApplication app;
     auto&                    ctx = vcl::Context::instance();
@@ -396,21 +402,21 @@ TEST_CASE("Two BorrowedTarget canvases share one framebuffer in a single frame")
         PlainViewportApp left("Left", 0, 0);
         PlainViewportApp right("Right", 0, 0);
 
-        left.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
-        right.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+        left.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
+        right.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
 
         left.setCanvasViewport({0, 0, W / 2, H});
         right.setCanvasViewport({W / 2, 0, W / 2, H});
 
-        REQUIRE_FALSE(left.canvasOwnsFrame());
-        REQUIRE_FALSE(right.canvasOwnsFrame());
+        REQUIRE_FALSE(left.canvasSubmitsFrame());
+        REQUIRE_FALSE(right.canvasSubmitsFrame());
         REQUIRE(left.lastResize == vcl::Point2<vcl::uint>(W / 2, H));
         REQUIRE(right.lastResize == vcl::Point2<vcl::uint>(W / 2, H));
 
         left.setClearColor(vcl::Color::Red);
         right.setClearColor(vcl::Color::Blue);
 
-        // Both canvases record into sharedFbh; the host submits one frame.
+        // Both canvases record into sharedFbh; the parent submits one frame.
         left.paintOnce();
         right.paintOnce();
         bgfx::frame();
@@ -430,7 +436,7 @@ TEST_CASE("Two BorrowedTarget canvases share one framebuffer in a single frame")
         REQUIRE(rightPixel.green() < 15);
     }
 
-    // Children closed without destroying sharedFbh; host can still destroy it.
+    // Children closed without destroying sharedFbh; the parent can still do it.
     bgfx::destroy(sharedFbh);
     bgfx::frame();
     bgfx::frame();
@@ -538,16 +544,16 @@ TEST_CASE("The size of the canvas does not depend on the viewport")
         REQUIRE(canvas.colorTexture().idx == texture.idx);
     }
 
-    SECTION("Borrowed surface")
+    SECTION("Surface of the parent")
     {
         auto&                   ctx = vcl::Context::instance();
         bgfx::FrameBufferHandle fbh = ctx.createOffscreenFramebuffer(256, 128);
 
         // if nobody sets it, the viewport is the whole canvas
-        vcl::BorrowedTarget target;
-        target.surfaceSize = {256, 128};
-        target.frameBuffer = fbh;
-        canvas.setCanvasTarget(target);
+        vcl::ParentSurface parent;
+        parent.size        = {256, 128};
+        parent.frameBuffer = fbh;
+        canvas.setCanvasSurface(parent);
         REQUIRE(canvas.canvasSize() == Size(256, 128));
         REQUIRE(
             canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 256, 128});
@@ -559,7 +565,7 @@ TEST_CASE("The size of the canvas does not depend on the viewport")
         REQUIRE(
             canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 256, 128});
 
-        canvas.setCanvasTarget(vcl::OffscreenTarget {});
+        canvas.setCanvasSurface(vcl::OffscreenSurface {});
         REQUIRE(canvas.canvasSize() == Size(300, 50));
         REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 300, 50});
 
@@ -720,22 +726,22 @@ TEST_CASE("Drawers receive the mouse position in the viewport")
     REQUIRE(canvas.positions == expected);
 }
 
-TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
+TEST_CASE("Readbacks on a ParentSurface with an offset viewport")
 {
     vcl::HeadlessApplication app;
     auto&                    ctx = vcl::Context::instance();
 
-    constexpr vcl::uint           HOST_W    = 320;
-    constexpr vcl::uint           HOST_H    = 160;
+    constexpr vcl::uint           PARENT_W  = 320;
+    constexpr vcl::uint           PARENT_H  = 160;
     constexpr vcl::CanvasViewport VP        = {120, 20, 160, 120};
     bgfx::FrameBufferHandle       sharedFbh =
-        ctx.createOffscreenFramebuffer(HOST_W, HOST_H);
+        ctx.createOffscreenFramebuffer(PARENT_W, PARENT_H);
     REQUIRE(bgfx::isValid(sharedFbh));
 
     {
-        ViewerViewportApp viewer("Borrowed Readbacks", 0, 0);
-        viewer.setCanvasTarget(
-            vcl::BorrowedTarget {{HOST_W, HOST_H}, sharedFbh});
+        ViewerViewportApp viewer("Parent Readbacks", 0, 0);
+        viewer.setCanvasSurface(
+            vcl::ParentSurface {{PARENT_W, PARENT_H}, sharedFbh});
         viewer.setCanvasViewport(VP);
         viewer.setBackgroundColor(vcl::Color(10, 20, 60, 255));
 
@@ -749,7 +755,7 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
         viewer.setDrawableObjectVector(drawList);
         viewer.fitScene();
 
-        auto stepHostUntil = [&](auto&& donePred) {
+        auto stepParentUntil = [&](auto&& donePred) {
             for (int i = 0; i < 16 && !donePred(); ++i) {
                 viewer.paintOnce();
                 const uint32_t f = bgfx::frame();
@@ -767,7 +773,7 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
         viewer.frameSubmitted(preFrame);
         REQUIRE(viewer.updateCount() == 0);
 
-        stepHostUntil([&] { return !shot.isNull(); });
+        stepParentUntil([&] { return !shot.isNull(); });
         REQUIRE_FALSE(shot.isNull());
         REQUIRE(shot.width() == VP.width);
         REQUIRE(shot.height() == VP.height);
@@ -789,7 +795,7 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
                 centerDepth =
                     std::get<vcl::ReadBufferTypes::FloatData>(data).at(0);
             }));
-        stepHostUntil([&] { return centerDepth.has_value(); });
+        stepParentUntil([&] { return centerDepth.has_value(); });
         REQUIRE(centerDepth.has_value());
         REQUIRE(*centerDepth < 1.0f);
 
@@ -799,7 +805,7 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
                 cornerDepth =
                     std::get<vcl::ReadBufferTypes::FloatData>(data).at(0);
             }));
-        stepHostUntil([&] { return cornerDepth.has_value(); });
+        stepParentUntil([&] { return cornerDepth.has_value(); });
         REQUIRE(cornerDepth.has_value());
         REQUIRE(*cornerDepth == 1.0f);
 
@@ -815,7 +821,7 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
                     vcl::Color(bytes[0], bytes[1], bytes[2], bytes[3]).abgr();
                 hitObjectId = objCustom;
             }));
-        stepHostUntil([&] { return hitObjectId.has_value(); });
+        stepParentUntil([&] { return hitObjectId.has_value(); });
         REQUIRE(hitObjectId.has_value());
         REQUIRE(*hitObjectId != vcl::UINT_NULL);
     }
@@ -826,7 +832,7 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
 }
 
 TEST_CASE(
-    "Closing a BorrowedTarget canvas with an in-flight readback does not call "
+    "Closing a ParentSurface canvas with an in-flight readback does not call "
     "bgfx::frame")
 {
     {
@@ -843,7 +849,7 @@ TEST_CASE(
 
         {
             PlainViewportApp canvas("InFlight Close", 0, 0);
-            canvas.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+            canvas.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
             canvas.setCanvasViewport({0, 0, W, H});
             canvas.setClearColor(vcl::Color::Green);
 
@@ -857,12 +863,12 @@ TEST_CASE(
         const uint32_t frameAfter = bgfx::frame();
         REQUIRE(frameAfter == frameBefore + 1);
 
-        // Advance enough frames for bgfx to finish writing the retired buffer
+        // Advance enough frames for bgfx to finish writing the waiting buffer
         // and collect it cleanly; the cleared callback must not have fired.
         uint32_t lastFrame = frameAfter;
         for (int i = 0; i < 4; ++i) {
             lastFrame = bgfx::frame();
-            ctx.collectRetiredResources(lastFrame);
+            ctx.releaseWaitingResources(lastFrame);
         }
         REQUIRE(shot.isNull());
 
@@ -872,7 +878,7 @@ TEST_CASE(
     }
 
     // Also verify clean Context::~Context() draining without deadlock when a
-    // retired readback is still in flight at context shutdown.
+    // waiting readback is still in flight at context shutdown.
     {
         vcl::HeadlessApplication app;
         auto&                    ctx = vcl::Context::instance();
@@ -885,19 +891,19 @@ TEST_CASE(
         vcl::Image shot;
         {
             PlainViewportApp canvas("Shutdown Drain", 0, 0);
-            canvas.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+            canvas.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
             canvas.setCanvasViewport({0, 0, W, H});
             REQUIRE(canvas.screenshot(shot));
             canvas.paintOnce();
         }
         bgfx::destroy(sharedFbh);
-        // HeadlessApplication shuts down Context immediately with the retired
+        // HeadlessApplication shuts down Context immediately with the waiting
         // readback still pending.
     }
 }
 
 TEST_CASE(
-    "Closing a BorrowedTarget canvas mid-frame preserves queued draws and "
+    "Closing a ParentSurface canvas mid-frame preserves queued draws and "
     "defers view-ID recycling")
 {
     vcl::HeadlessApplication app;
@@ -911,21 +917,21 @@ TEST_CASE(
     // Frame 1: fill sharedFbh with Blue so we have a known baseline.
     {
         PlainViewportApp baseline("Baseline", 0, 0);
-        baseline.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+        baseline.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
         baseline.setCanvasViewport({0, 0, W, H});
         baseline.setClearColor(vcl::Color::Blue);
         baseline.paintOnce();
         const uint32_t f1 = bgfx::frame();
         baseline.frameSubmitted(f1);
     }
-    ctx.collectRetiredResources(bgfx::frame());
+    ctx.releaseWaitingResources(bgfx::frame());
 
     // Frame 2: paint Red into sharedFbh, close the canvas BEFORE bgfx::frame(),
     // and immediately allocate a new canvas before submission.
     vcl::uint closedViewId = BGFX_INVALID_VIEW;
     {
         PlainViewportApp closing("Closing Mid-Frame", 0, 0);
-        closing.setCanvasTarget(vcl::BorrowedTarget {{W, H}, sharedFbh});
+        closing.setCanvasSurface(vcl::ParentSurface {{W, H}, sharedFbh});
         closing.setCanvasViewport({0, 0, W, H});
         closing.setClearColor(vcl::Color::Red);
         closedViewId = closing.canvasViewId();
@@ -933,7 +939,7 @@ TEST_CASE(
     }
 
     PlainViewportApp replacement("Replacement", 0, 0);
-    // The retired view ID must NOT have been recycled before bgfx::frame().
+    // The waiting view ID must NOT have been recycled before bgfx::frame().
     REQUIRE(replacement.canvasViewId() != closedViewId);
 
     const uint32_t f2 = bgfx::frame();
@@ -946,8 +952,8 @@ TEST_CASE(
     REQUIRE(center.green() < 15);
     REQUIRE(center.blue() < 15);
 
-    // After the host submits f2, collecting retired resources recycles the view.
-    ctx.collectRetiredResources(f2);
+    // After the parent submits f2, the view ID can be recycled.
+    ctx.releaseWaitingResources(f2);
 
     bgfx::destroy(sharedFbh);
     bgfx::frame();

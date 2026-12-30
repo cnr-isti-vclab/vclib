@@ -138,12 +138,12 @@ class RenderApp :
     using CanvasType::onScreenshot;
     using CanvasType::onSurfaceHidden;
     using CanvasType::onSurfaceShown;
-    using CanvasType::ownsFrame;
     using CanvasType::setDefaultClearColor;
-    using CanvasType::setTarget;
+    using CanvasType::setSurface;
     using CanvasType::setViewport;
     using CanvasType::size;
-    using CanvasType::target;
+    using CanvasType::submitsFrame;
+    using CanvasType::surface;
     using CanvasType::viewport;
 
     // hide WindowManagerType member functions
@@ -395,12 +395,12 @@ private:
             mPendingDrawersSize = size;
     }
 
-    void wmSetTarget(const CanvasTarget& target)
+    void wmSetSurface(const CanvasSurface& surface)
     {
         if (mRenderState == RenderState::CLOSED)
             return;
 
-        CanvasType::setTarget(target);
+        CanvasType::setSurface(surface);
         if (updateViewport())
             updateDrawersSize();
     }
@@ -767,16 +767,16 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     }
 
     /**
-     * @brief Sets the explicit render target of the canvas.
+     * @brief Sets what the canvas draws on (see CanvasSurface).
      */
-    static void setTarget(RenderApp* r, const CanvasTarget& target)
+    static void setSurface(RenderApp* r, const CanvasSurface& surface)
     {
-        r->wmSetTarget(target);
+        r->wmSetSurface(surface);
     }
 
     /**
-     * @brief Notifies a non-frame-owning canvas that its host has submitted
-     * @p frame, allowing pending GPU readbacks to complete.
+     * @brief Tells a canvas that doesn't submit its frames that its parent has
+     * submitted @p frame, so that the pending reads can complete.
      */
     static void frameSubmitted(RenderApp* r, uint32_t frame)
     {
@@ -788,14 +788,14 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
         return r->CanvasType::viewport();
     }
 
-    static decltype(auto) canvasTarget(const RenderApp* r)
+    static decltype(auto) canvasSurface(const RenderApp* r)
     {
-        return r->CanvasType::target();
+        return r->CanvasType::surface();
     }
 
-    static bool canvasOwnsFrame(const RenderApp* r)
+    static bool canvasSubmitsFrame(const RenderApp* r)
     {
-        return r->CanvasType::ownsFrame();
+        return r->CanvasType::submitsFrame();
     }
 
     /**

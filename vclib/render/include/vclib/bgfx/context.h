@@ -63,20 +63,20 @@ class Context
     inline static std::atomic<Context*> sInstancePtr = nullptr;
     inline static std::mutex            sMutex;
 
-    struct RetiredView
+    struct WaitingView
     {
         bgfx::ViewId            viewId            = BGFX_INVALID_VIEW;
         bgfx::FrameBufferHandle fbh               = BGFX_INVALID_HANDLE;
-        uint32_t                retiredAfterFrame = 0;
-        bool                    hadLastFrame      = false;
+        uint32_t                lastFrame         = 0;
+        bool                    hasLastFrame      = false;
     };
 
     std::vector<std::reference_wrapper<vcl::Uniform>>       mStaticUniforms;
-    std::mutex                                              mRetiredResourcesMutex;
+    std::mutex mWaitingResourcesMutex;
     uint32_t                                                mLastFrame    = 0;
     bool                                                    mHasLastFrame = false;
-    std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> mRetiredReadbacks;
-    std::vector<RetiredView>                                mRetiredViews;
+    std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> mWaitingReadbacks;
+    std::vector<WaitingView>                                mWaitingViews;
 
 public:
     // default values, used for optional parameters
@@ -245,27 +245,28 @@ public:
     void registerStaticUniform(vcl::Uniform& u);
 
     /**
-     * @brief Retains an in-flight GPU readback whose owning canvas closed
-     * without calling `bgfx::frame()`, keeping its target CPU buffer alive
-     * until the GPU finishes writing to it.
+     * @brief Keeps an in-flight GPU readback, whose canvas has been closed
+     * without calling `bgfx::frame()`, until the GPU has finished writing to
+     * its CPU buffer; then destroys it.
      */
-    void retireReadback(std::unique_ptr<detail::ReadFromGPUBuffer> readback);
+    void releaseReadbackAfterFrame(
+        std::unique_ptr<detail::ReadFromGPUBuffer> readback);
 
     /**
-     * @brief Defers detachment, optional framebuffer destruction, and view-ID
-     * recycling for a non-frame-owning canvas until the host submits the
-     * current frame.
+     * @brief Releases the view id, and destroys the framebuffer if it is valid,
+     * once the current frame has been submitted. For a canvas that doesn't
+     * submit its frames: its parent does it, after the canvas has been closed.
      */
-    void retireView(
+    void releaseViewAfterFrame(
         bgfx::ViewId            viewId,
         bgfx::FrameBufferHandle fbh = BGFX_INVALID_HANDLE);
 
     /**
-     * @brief Destroys retired GPU readbacks whose data is ready by
-     * @p currentFrame and recycles retired views/framebuffers once a frame
-     * newer than their retirement has been submitted.
+     * @brief Releases what releaseReadbackAfterFrame() and
+     * releaseViewAfterFrame() have left waiting, if @p currentFrame, the last
+     * submitted frame, is recent enough.
      */
-    void collectRetiredResources(uint32_t currentFrame);
+    void releaseWaitingResources(uint32_t currentFrame);
 
     /**
      * @brief Given a template type T, allocate an array of T of given size,

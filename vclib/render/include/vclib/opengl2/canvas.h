@@ -8,7 +8,7 @@
 #ifndef VCL_OPENGL2_CANVAS_H
 #define VCL_OPENGL2_CANVAS_H
 
-#include <vclib/render/canvas_target.h>
+#include <vclib/render/canvas_surface.h>
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/read_buffer_types.h>
 #include <vclib/render/window_managers.h>
@@ -50,7 +50,7 @@ public:
     static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;
 
 private:
-    CanvasTarget   mTarget = SwapChainTarget {};
+    CanvasSurface  mSurface = WindowSurface {};
     CanvasViewport mViewport;
     Point2<uint>   mOwnSize = {0, 0}; // size of the window
 
@@ -75,27 +75,27 @@ public:
 
     ~CanvasOpenGL2() {}
 
-    Point2<uint> size() const { return canvasTargetSize(mTarget, mOwnSize); }
+    Point2<uint> size() const { return canvasSurfaceSize(mSurface, mOwnSize); }
 
     CanvasViewport viewport() const { return mViewport; }
 
-    const CanvasTarget& target() const { return mTarget; }
+    const CanvasSurface& surface() const { return mSurface; }
 
-    bool ownsFrame() const { return canvasTargetOwnsFrame(mTarget); }
+    bool submitsFrame() const { return canvasSurfaceSubmitsFrame(mSurface); }
 
     uint viewId() const { return 0; }
 
     void setViewport(const CanvasViewport& vp) { mViewport = vp; }
 
-    void setTarget(const CanvasTarget& target)
+    void setSurface(const CanvasSurface& surface)
     {
-        if (std::holds_alternative<OffscreenTarget>(target)) {
+        if (std::holds_alternative<OffscreenSurface>(surface)) {
             throw std::runtime_error(
-                "CanvasOpenGL2: OffscreenTarget is not supported in the "
+                "CanvasOpenGL2: OffscreenSurface is not supported in the "
                 "OpenGL2 backend.");
         }
 
-        mTarget = target;
+        mSurface = surface;
     }
 
     void onFrameSubmitted(uint32_t) {}
@@ -186,8 +186,8 @@ public:
             mDefaultClearColor.greenF(),
             mDefaultClearColor.blueF(),
             mDefaultClearColor.alphaF());
-        // the whole surface is cleared, unless it is of a host
-        if (!std::holds_alternative<BorrowedTarget>(mTarget))
+        // the whole surface is cleared, unless it is of the parent
+        if (!std::holds_alternative<ParentSurface>(mSurface))
             glDisable(GL_SCISSOR_TEST);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glEnable(GL_SCISSOR_TEST);

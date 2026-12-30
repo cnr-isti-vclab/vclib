@@ -11,7 +11,7 @@
 #include "../context.h"
 #include "text_manager.h"
 
-#include <vclib/render/canvas_target.h>
+#include <vclib/render/canvas_surface.h>
 
 #include <unordered_map>
 

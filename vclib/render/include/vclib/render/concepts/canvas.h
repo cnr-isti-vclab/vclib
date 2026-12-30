@@ -8,7 +8,7 @@
 #ifndef VCL_RENDER_CONCEPTS_CANVAS_H
 #define VCL_RENDER_CONCEPTS_CANVAS_H
 
-#include <vclib/render/canvas_target.h>
+#include <vclib/render/canvas_surface.h>
 #include <vclib/render/window_managers.h>
 
 #include <vclib/space/core.h>
@@ -77,11 +77,12 @@ namespace vcl {
  * current graphics context), RenderApp passes `nullptr` for `winId` without
  * asking the window manager for a handle.
  *
- * @par Coordinate system, target, and frame ownership
+ * @par Surface, coordinates and frames
  *
- * A canvas is the whole surface of its @ref vcl::CanvasTarget
- * (`SwapChainTarget`, `OffscreenTarget`, or `BorrowedTarget`), and draws in its
- * @ref vcl::CanvasViewport, a rectangle of the surface: both are in **canvas
+ * A canvas is a whole @ref vcl::CanvasSurface: its own window
+ * (`WindowSurface`), an offscreen image of its own (`OffscreenSurface`) or the
+ * surface of its parent (`ParentSurface`). It draws in its
+ * @ref vcl::CanvasViewport, a rectangle of the surface. Both are in **canvas
  * coordinates**, in physical pixels from the top left corner.
  *
  * Everything passed to or from drawers, editors, shaders, text overlays,
@@ -93,24 +94,22 @@ namespace vcl {
  * drawer, clipped to the canvas, or the whole canvas. The canvas only uses it,
  * from the next paint, and never changes its size because of it.
  *
- * Frame submission ownership follows the target (`ownsFrame()`): a canvas on a
- * `SwapChainTarget` (or a standalone `OffscreenTarget`) submits frames itself,
- * whereas a canvas on a `BorrowedTarget` (or host-driven `OffscreenTarget`)
- * does not; its host calls `onFrameSubmitted(frame)` after submitting the
- * frame so deferred GPU readbacks can complete.
+ * A canvas without a parent submits its frames (`submitsFrame()`). If it has a
+ * parent, the parent submits the frame, for all its canvases, and then calls
+ * `onFrameSubmitted(frame)`, so that the pending reads (screenshots, depth,
+ * ids) can complete.
  *
  * @par Member functions
  *
  * The class must have the following member functions:
- * - `size() -> Point2Concept`: Returns the size of the canvas (the whole
- * surface of its target), as a Point2i object having the width as x() and
- * height as y().
+ * - `size() -> Point2Concept`: Returns the size of the canvas (its whole
+ * surface), as a Point2i object having the width as x() and height as y().
  * - `viewport() -> CanvasViewport`: Returns the rectangle of the canvas where
  * it draws.
- * - `target() -> const CanvasTarget&` (or `CanvasTarget`): Returns the current
- * render target of the canvas.
- * - `ownsFrame() -> bool`: Returns `true` if the canvas submits frames itself,
- * or `false` when a host owns frame submission.
+ * - `surface() -> const CanvasSurface&` (or `CanvasSurface`): Returns what the
+ * canvas draws on.
+ * - `submitsFrame() -> bool`: Returns `true` if the canvas submits its frames,
+ * or `false` if its parent does it.
  * - `viewId() -> uint`: Returns an unsigned integer that represents the view
  * id of the canvas. The view id is used to identify the canvas when drawing
  * content on it, and it is passed to the Drawer objects at each draw call.
@@ -118,11 +117,11 @@ namespace vcl {
  * color of the canvas to the specified color.
  * - `setViewport(const CanvasViewport& viewport) -> void`: Sets the rectangle
  * of the canvas where it draws. RenderApp calls it, before a paint.
- * - `setTarget(const CanvasTarget& target) -> void`: Changes the explicit
- * render target of the canvas.
- * - `onFrameSubmitted(uint32_t frame) -> void`: Called by a host after
- * submitting a frame when `ownsFrame()` is `false`, to advance any deferred GPU
- * readbacks. Can be a no-op on synchronous backends.
+ * - `setSurface(const CanvasSurface& surface) -> void`: Changes what the canvas
+ * draws on (e.g. when a panel of the parent starts or stops floating).
+ * - `onFrameSubmitted(uint32_t frame) -> void`: Called after the parent has
+ * submitted a frame, when `submitsFrame()` is `false`, to complete the pending
+ * reads. Can be a no-op on synchronous backends.
  * - `onInit() -> void`: Called once, when the rendering context is ready. This
  * function should contain all the initialization calls that cannot be done in
  * the constructor (e.g. because the WindowManager could not guarantee the
@@ -150,7 +149,7 @@ namespace vcl {
  * vcl::RenderApp is repainted. The function should draw the content of the
  * canvas, by calling the vcl::RenderApp::CNV::draw() member function of the
  * RenderApp class. Before, it clears the whole canvas, or only the viewport on
- * a `BorrowedTarget`. It draws also if the viewport is empty: some drawers
+ * a `ParentSurface`. It draws also if the viewport is empty: some drawers
  * (e.g. ImGui) draw on the whole canvas.
  * - `onReadDepth(const vcl::Point2i& point, CallbackReadBuffer callback) ->
  * bool`: Called when a Drawer object asks to read the depth value at the
@@ -181,7 +180,7 @@ concept CanvasConcept = requires (
     vcl::Point2i                              p,
     vcl::Color                                c,
     vcl::CanvasViewport                       vp,
-    vcl::CanvasTarget                         tgt,
+    vcl::CanvasSurface                        srf,
     typename RemoveRef<T>::CallbackReadBuffer cbrb,
     std::string                               str,
     vcl::Image&                               img) {
@@ -193,8 +192,8 @@ concept CanvasConcept = requires (
 
     { obj.size() } -> Point2Concept;
     { obj.viewport() } -> std::same_as<CanvasViewport>;
-    { obj.target() } -> std::convertible_to<CanvasTarget>;
-    { obj.ownsFrame() } -> std::same_as<bool>;
+    { obj.surface() } -> std::convertible_to<CanvasSurface>;
+    { obj.submitsFrame() } -> std::same_as<bool>;
     { obj.viewId() } -> std::convertible_to<uint>;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     { obj.frameBuffer() } -> std::same_as<bgfx::FrameBufferHandle>;
@@ -204,7 +203,7 @@ concept CanvasConcept = requires (
     requires IsConst<T> || requires {
         { obj.setDefaultClearColor(c) } -> std::same_as<void>;
         { obj.setViewport(vp) } -> std::same_as<void>;
-        { obj.setTarget(tgt) } -> std::same_as<void>;
+        { obj.setSurface(srf) } -> std::same_as<void>;
         { obj.onFrameSubmitted(frame) } -> std::same_as<void>;
 
         { obj.onInit() } -> std::same_as<void>; // qt+opengl requires init
