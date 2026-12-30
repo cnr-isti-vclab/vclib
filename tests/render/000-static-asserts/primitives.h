@@ -15,6 +15,7 @@
 #include <vclib/bgfx/screenspace/primitives/screenspace_points.h>
 
 #include <concepts>
+#include <ranges>
 #include <vector>
 #endif
 
@@ -82,6 +83,28 @@ void primitivesStaticAsserts()
     checkPrimitiveBufferCtors.template operator()<Lines>();
     checkPrimitiveBufferCtors.template operator()<ScreenSpacePoints>();
     checkPrimitiveBufferCtors.template operator()<ScreenSpaceLines>();
+
+    // Move-only color views (e.g. std::ranges::owning_view) must instantiate
+    // cleanly through setVertexColors / setLineColors -> detail::colorRawBuffer.
+    // A `requires` expression would only check the template signature without
+    // instantiating the body; an uninvoked lambda forces full instantiation at
+    // compile time without touching bgfx/GPU at runtime.
+    [[maybe_unused]] auto checkMoveOnlyColorViews = []() {
+        using MoveOnlyColors = std::ranges::owning_view<Colors>;
+        MoveOnlyColors    lv(Colors {});
+        Points            p;
+        Lines             l;
+        ScreenSpacePoints sp;
+        ScreenSpaceLines  sl;
+        p.setVertexColors(lv);
+        p.setVertexColors(MoveOnlyColors(Colors {}));
+        l.setVertexColors(lv);
+        l.setLineColors(lv);
+        sp.setVertexColors(lv);
+        sp.setVertexColors(MoveOnlyColors(Colors {}));
+        sl.setVertexColors(lv);
+        sl.setLineColors(lv);
+    };
 #endif
 }
 

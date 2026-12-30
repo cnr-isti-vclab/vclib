@@ -110,13 +110,37 @@ TEST_CASE("ComputeBuffer access tracking and validation")
 
     // Zero-byte upload (e.g. PrimitiveType::NONE) invokes releaseFn and stays
     // invalid without calling bgfx::makeRef
-    bool            released = false;
-    auto            relFn    = [](void* ptr, void*) {
-        *static_cast<bool*>(ptr) = true;
-    };
+    bool released = false;
+    auto relFn    = [](void* ptr, void*) { *static_cast<bool*>(ptr) = true; };
     vcl::RawBuffer emptyBuf;
     emptyBuf.create(
         &released, 4, vcl::PrimitiveType::NONE, bgfx::Access::Read, relFn);
+    REQUIRE(released);
+    REQUIRE_FALSE(emptyBuf.isValid());
+
+    // Misaligned or oversized (> UINT32_MAX bytes) uploads invoke releaseFn
+    // and throw std::invalid_argument instead of truncating in Release
+    released = false;
+    REQUIRE_THROWS_AS(
+        emptyBuf.create(
+            &released,
+            3,
+            vcl::PrimitiveType::UCHAR,
+            bgfx::Access::Read,
+            relFn),
+        std::invalid_argument);
+    REQUIRE(released);
+    REQUIRE_FALSE(emptyBuf.isValid());
+
+    released = false;
+    REQUIRE_THROWS_AS(
+        emptyBuf.create(
+            &released,
+            0x40000001u,
+            vcl::PrimitiveType::UINT,
+            bgfx::Access::Read,
+            relFn),
+        std::invalid_argument);
     REQUIRE(released);
     REQUIRE_FALSE(emptyBuf.isValid());
 

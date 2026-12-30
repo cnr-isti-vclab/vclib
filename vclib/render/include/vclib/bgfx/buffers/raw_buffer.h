@@ -11,6 +11,8 @@
 #include "compute_buffer.h"
 #include "owned_or_ref_buffer.h"
 
+#include <stdexcept>
+
 namespace vcl {
 
 /**
@@ -102,8 +104,14 @@ public:
         const uint64_t sizeInBytes =
             static_cast<uint64_t>(elementNum) * sizeOf(type);
         if (sizeInBytes != 0) {
-            assert(sizeInBytes <= UINT32_MAX);
-            assert(sizeInBytes % 4 == 0);
+            if (sizeInBytes > UINT32_MAX || sizeInBytes % 4 != 0) {
+                if (releaseFn)
+                    releaseFn((void*) bufferData, nullptr);
+                destroy();
+                throw std::invalid_argument(
+                    "RawBuffer::create: buffer byte size must be a multiple of "
+                    "4 and at most UINT32_MAX bytes.");
+            }
             Context::instance(); // creates the context, if not done yet
             create(
                 bgfx::makeRef(

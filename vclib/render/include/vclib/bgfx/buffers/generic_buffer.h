@@ -149,8 +149,6 @@ protected:
 
     friend void swap(GenericBuffer& a, GenericBuffer& b) { a.swap(b); }
 
-    BufferHandleType& handle() { return std::get<BufferHandleType>(mHandle); }
-
     const BufferHandleType& handle() const
     {
         return std::get<BufferHandleType>(mHandle);

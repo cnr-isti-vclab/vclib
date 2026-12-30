@@ -86,7 +86,8 @@ requires ColorConcept<std::ranges::range_value_t<R>>
 RawBuffer colorRawBuffer(R&& colors)
 {
     return uintRawBuffer(
-        colors | std::views::transform([](const auto& c) { return c.abgr(); }));
+        std::ranges::ref_view(colors) |
+        std::views::transform([](const auto& c) { return c.abgr(); }));
 }
 
 // A boolean buffer of a range of values convertible to bool.
