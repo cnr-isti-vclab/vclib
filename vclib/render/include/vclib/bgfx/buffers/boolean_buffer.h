@@ -8,7 +8,7 @@
 #ifndef VCL_BGFX_BUFFERS_BOOLEAN_BUFFER_H
 #define VCL_BGFX_BUFFERS_BOOLEAN_BUFFER_H
 
-#include <vclib/bgfx/buffers/index_buffer.h>
+#include <vclib/bgfx/buffers/raw_buffer.h>
 #include <vclib/bgfx/context.h>
 #include <vclib/bgfx/read_from_gpu_buffer.h>
 
@@ -28,7 +28,7 @@ namespace vcl {
  */
 class BooleanBuffer
 {
-    IndexBuffer               mGpuBuffer;
+    RawBuffer                 mGpuBuffer;
     vcl::BitVector<true>      mBackup;
     detail::ReadFromGPUBuffer mReadbackHandler;
 
