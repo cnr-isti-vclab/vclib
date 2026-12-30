@@ -91,14 +91,12 @@ public:
                                 "Classic", nullptr, &classicChecked)) {
                             viewerSettings.renderMode = RenderMode::CLASSIC;
                             Base::setViewerSettings(viewerSettings);
-                            Base::requestUpdate();
                         }
                         bool pbrChecked =
                             (viewerSettings.renderMode == RenderMode::PBR);
                         if (ImGui::MenuItem("PBR", nullptr, &pbrChecked)) {
                             viewerSettings.renderMode = RenderMode::PBR;
                             Base::setViewerSettings(viewerSettings);
-                            Base::requestUpdate();
                         }
                         ImGui::EndMenu();
                     }
@@ -119,7 +117,6 @@ public:
                         &mShowViewerSettings)) {
                     if (mViewerSettingsPanel.draw(viewerSettings)) {
                         Base::setViewerSettings(viewerSettings);
-                        Base::requestUpdate();
                     }
                 }
                 ImGui::End();

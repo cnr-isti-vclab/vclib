@@ -109,11 +109,13 @@ public:
     {
         mTrackball.reset(
             mDefaultTrackBallCenter, 1.5 / mDefaultTrackBallRadius);
+        requestUpdate();
     }
 
     void focus(const Point3<Scalar>& center)
     {
         mTrackball.applyAtomicMotion(TrackballMotionType::FOCUS, center);
+        requestUpdate();
     }
 
     void fitScene(const Point3<Scalar>& center, Scalar radius)
@@ -127,11 +129,16 @@ public:
     void fitView(const Point3<Scalar>& center)
     {
         mTrackball.adaptCurrentViewToCenter(center);
+        requestUpdate();
     }
 
     Camera<Scalar> camera() const { return mTrackball.camera(); }
 
-    void setCamera(const Camera<Scalar>& cam) { mTrackball.setCamera(cam); }
+    void setCamera(const Camera<Scalar>& cam)
+    {
+        mTrackball.setCamera(cam);
+        requestUpdate();
+    }
 
     DirectionalLight<Scalar> light() const { return mTrackball.light(); }
 

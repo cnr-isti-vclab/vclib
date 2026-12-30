@@ -231,6 +231,7 @@ public:
         mViewerSettings = settings;
         DRA::DRW::setCanvasDefaultClearColor(
             derived(), settings.backgroundColor);
+        requestUpdate();
     }
 
     void loadSettings(const nlohmann::json& j)
@@ -245,6 +246,7 @@ public:
                 if (editor)
                     editor->loadSettings(j["Editors"]);
             }
+            requestUpdate();
         }
     }
 
@@ -287,11 +289,16 @@ public:
         return editor;
     }
 
+    /**
+     * @brief Tells the editors that the drawable objects have changed, and asks
+     * for a paint.
+     */
     void refreshEditors()
     {
         for (std::shared_ptr<EditorType>& editor : mEditors) {
             editor->refresh();
         }
+        requestUpdate();
     }
 
     /**
@@ -388,7 +395,6 @@ public:
             return false;
         mDrawList->erase(id);
         refreshEditors();
-        requestUpdate();
         return true;
     }
 
@@ -433,7 +439,6 @@ public:
     {
         mDrawList->clear();
         refreshEditors();
-        requestUpdate();
     }
 
     /**
@@ -507,6 +512,7 @@ public:
     {
         mViewerSettings.backgroundColor = color;
         DRA::DRW::setCanvasDefaultClearColor(derived(), color);
+        requestUpdate();
     }
 
     void onInit(uint) override
@@ -771,7 +777,6 @@ public:
                 winPos, MatrixType(proj * view), vp, homogeneousNDC);
 
             this->focus(unproj);
-            requestUpdate();
         };
 
         mReadRequested =
