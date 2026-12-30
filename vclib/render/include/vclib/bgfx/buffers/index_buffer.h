@@ -157,24 +157,12 @@ public:
     /**
      * @brief Bind the index buffer to the rendering pipeline.
      *
-     * If the stage is not specified, the index buffer is bound to the rendering
-     * pipeline. Otherwise, it is bound to the compute shader with the specified
-     * stage and the given access type (Read, Write, ReadWrite).
-     *
-     * @param[in] stage: the stage to which the buffer is bound.
-     * @param[in] access: the access type for the buffer.
+     * If the buffer is invalid, it is not bound.
      */
-    void bind(
-        uint               stage  = UINT_NULL,
-        bgfx::Access::Enum access = bgfx::Access::Read) const
+    void bind() const
     {
         if (bgfx::isValid(handle())) {
-            if (stage == UINT_NULL) {
-                bgfx::setIndexBuffer(handle());
-            }
-            else {
-                bindCompute(stage, access);
-            }
+            bgfx::setIndexBuffer(handle());
         }
     }
 
