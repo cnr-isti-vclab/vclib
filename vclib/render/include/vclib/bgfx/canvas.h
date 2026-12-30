@@ -20,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
 namespace vcl {
 
@@ -252,37 +253,35 @@ public:
      */
     void onClose()
     {
-        if (!Context::isInitialized())
+        if (!Context::isInitialized() || mViewId == BGFX_INVALID_VIEW)
             return;
 
-        const bool hadSubmittedRead =
-            mReadRequest != std::nullopt && mReadRequest->isSubmitted();
-        const bool hadResources =
-            (ownsSurface() && bgfx::isValid(mFbh)) ||
-            Context::instance().isValidViewId(mViewId) ||
-            Context::instance().isValidViewId(mOffscreenViewId);
-
-        if (hadResources)
-            releaseResources();
-
-        if (submitsFrame()) {
-            if (hadResources || hadSubmittedRead) {
-                // Wait for the render thread to process deferred destruction
-                // and to complete a submitted read, which writes into
-                // mReadRequest
-                bgfx::frame();
-                bgfx::frame();
-            }
-        }
-        else if (hadSubmittedRead) {
-            // The parent submits the frames: hand the in-flight readback to the
-            // context so its CPU buffer stays alive until the parent advances
-            // enough frames (or until context shutdown).
+        // The context keeps what the current frame, and a read, are using until
+        // they are finished, whoever submits the frames.
+        auto& ctx = Context::instance();
+        if (mReadRequest && mReadRequest->isSubmitted()) {
             mReadRequest->clearCallback();
-            Context::instance().releaseReadbackAfterFrame(
+            ctx.releaseReadbackAfterFrame(
                 std::make_unique<ReadFromGPUBuffer>(std::move(*mReadRequest)));
         }
-        mReadRequest = std::nullopt;
+        mReadRequest.reset();
+
+        bgfx::FrameBufferHandle ownFbh = BGFX_INVALID_HANDLE;
+        if (ownsSurface())
+            ownFbh = mFbh;
+        mFbh = BGFX_INVALID_HANDLE;
+        ctx.releaseViewAfterFrame(
+            std::exchange(mOffscreenViewId, BGFX_INVALID_VIEW));
+        ctx.releaseViewAfterFrame(
+            std::exchange(mClearViewId, BGFX_INVALID_VIEW));
+        ctx.releaseViewAfterFrame(
+            std::exchange(mViewId, BGFX_INVALID_VIEW), ownFbh);
+
+        // the native window must live until bgfx has stopped using it
+        if (submitsFrame()) {
+            for (int i = 0; i < 3; ++i)
+                ctx.releaseWaitingResources(bgfx::frame());
+        }
     }
 
     void onSurfaceHidden()
@@ -704,52 +703,6 @@ private:
     const auto* derived() const
     {
         return static_cast<const DerivedRenderApp*>(this);
-    }
-
-    void releaseResources()
-    {
-        auto& ctx = Context::instance();
-        if (submitsFrame()) {
-            if (ctx.isValidViewId(mViewId))
-                setViewsFrameBuffer(BGFX_INVALID_HANDLE);
-
-            if (ownsSurface() && bgfx::isValid(mFbh))
-                bgfx::destroy(mFbh);
-            mFbh = BGFX_INVALID_HANDLE;
-
-            if (ctx.isValidViewId(mClearViewId))
-                ctx.releaseViewId(mClearViewId);
-            mClearViewId = BGFX_INVALID_VIEW;
-
-            if (ctx.isValidViewId(mOffscreenViewId))
-                ctx.releaseViewId(mOffscreenViewId);
-            mOffscreenViewId = BGFX_INVALID_VIEW;
-
-            if (ctx.isValidViewId(mViewId))
-                ctx.releaseViewId(mViewId);
-            mViewId = BGFX_INVALID_VIEW;
-        }
-        else {
-            // Defer detachment, FBO destruction, and view-ID recycling until
-            // the parent submits the current frame so queued draws on mViewId
-            // are neither redirected to the default backbuffer nor clobbered
-            // by a recycled view ID.
-            bgfx::FrameBufferHandle ownedFbh = BGFX_INVALID_HANDLE;
-            if (ownsSurface())
-                ownedFbh = mFbh;
-            if (ctx.isValidViewId(mViewId) || bgfx::isValid(ownedFbh))
-                ctx.releaseViewAfterFrame(mViewId, ownedFbh);
-            mFbh    = BGFX_INVALID_HANDLE;
-            mViewId = BGFX_INVALID_VIEW;
-
-            if (ctx.isValidViewId(mClearViewId))
-                ctx.releaseViewAfterFrame(mClearViewId);
-            mClearViewId = BGFX_INVALID_VIEW;
-
-            if (ctx.isValidViewId(mOffscreenViewId))
-                ctx.releaseViewAfterFrame(mOffscreenViewId);
-            mOffscreenViewId = BGFX_INVALID_VIEW;
-        }
     }
 };
 
