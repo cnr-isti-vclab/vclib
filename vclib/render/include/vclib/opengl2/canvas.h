@@ -52,7 +52,7 @@ public:
 private:
     CanvasTarget   mTarget = SwapChainTarget {};
     CanvasViewport mViewport;
-    Point2<uint>   mSurfaceSize = {0, 0};
+    Point2<uint>   mOwnSize = {0, 0}; // size of the window
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
 
@@ -66,7 +66,7 @@ public:
         uint height,
         void*                       = nullptr,
         vcl::NativeWindowHandleType = vcl::NativeWindowHandleType::DEFAULT) :
-            mViewport {0, 0, width, height}, mSurfaceSize(width, height)
+            mViewport {0, 0, width, height}, mOwnSize(width, height)
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
@@ -75,7 +75,7 @@ public:
 
     ~CanvasOpenGL2() {}
 
-    Point2<uint> size() const { return mViewport.size(); }
+    Point2<uint> size() const { return canvasTargetSize(mTarget, mOwnSize); }
 
     CanvasViewport viewport() const { return mViewport; }
 
@@ -167,11 +167,7 @@ public:
      * @param width
      * @param height
      */
-    void onResize(uint width, uint height)
-    {
-        mViewport    = {0, 0, width, height};
-        mSurfaceSize = {width, height};
-    }
+    void onResize(uint width, uint height) { mOwnSize = {width, height}; }
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window asks
@@ -366,16 +362,10 @@ private:
         }
     };
 
+    // the origin of OpenGL is the bottom left corner
     GLint glViewportY() const
     {
-        uint surfaceH = mSurfaceSize.y();
-        if (const auto* bt = std::get_if<BorrowedTarget>(&mTarget)) {
-            surfaceH = bt->surfaceSize.y();
-        }
-        const uint bottom = mViewport.y + mViewport.height;
-        if (surfaceH == 0)
-            surfaceH = bottom;
-        return GLint(surfaceH) - GLint(bottom);
+        return GLint(size().y()) - GLint(mViewport.y + mViewport.height);
     }
 
     void readDepthData()
@@ -389,7 +379,7 @@ private:
         GLint viewport[4];
         glGetIntegerv(GL_VIEWPORT, viewport);
 
-        // read depth at canvas-local point mapped into the active viewport
+        // read the depth at the point, that is in viewport coordinates
         GLfloat depth = depthRange[1];
         if (mReadDepthPoint.x() >= 0 && mReadDepthPoint.y() >= 0 &&
             mReadDepthPoint.x() < viewport[2] &&

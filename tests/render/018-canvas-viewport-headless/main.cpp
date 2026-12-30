@@ -55,6 +55,11 @@ public:
         App::WM::setViewport(app(), vp);
     }
 
+    void resizeWindow(vcl::uint width, vcl::uint height)
+    {
+        App::WM::resize(app(), width, height);
+    }
+
     void setCanvasTarget(const vcl::CanvasTarget& target)
     {
         App::WM::setTarget(app(), target);
@@ -112,6 +117,11 @@ public:
     using vcl::PlainDrawer<App>::PlainDrawer;
 
     vcl::Point2<vcl::uint> lastResize = {0, 0};
+
+    vcl::Point2<vcl::uint> canvasSize() const
+    {
+        return App::DRW::canvasSize(derived());
+    }
 
     vcl::uint canvasViewId() const { return App::DRW::canvasViewId(derived()); }
 
@@ -325,8 +335,8 @@ TEST_CASE("CanvasTarget state transitions, ownership, and error handling")
     REQUIRE_FALSE(canvas.canvasOwnsFrame());
     REQUIRE(canvas.colorTexture().idx == initialTex.idx);
 
-    // Resizing via setViewport at (0, 0) resizes the offscreen FBO.
-    canvas.setCanvasViewport({0, 0, 200, 100});
+    // Resizing the canvas resizes the offscreen FBO.
+    canvas.resizeWindow(200, 100);
     REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 200, 100});
     REQUIRE(canvas.lastResize == vcl::Point2<vcl::uint>(200, 100));
     REQUIRE(bgfx::isValid(canvas.colorTexture()));
@@ -432,12 +442,12 @@ TEST_CASE("Offset CanvasViewport renders ScreenSpaceBox and TextView locally")
     canvas.setCanvasViewport(vp);
     canvas.setClearColor(vcl::Color(20, 20, 20, 255));
 
-    // ScreenSpaceBox in canvas-local coordinates [10, 50] x [10, 50]
+    // ScreenSpaceBox in viewport coordinates [10, 50] x [10, 50]
     // -> framebuffer coordinates [74, 114) x [42, 82).
     canvas.setBox(vcl::Box2d(vcl::Point2d(10, 10), vcl::Point2d(50, 50)));
     canvas.setBoxColor(vcl::Color(0, 255, 0, 255));
 
-    // Text in canvas-local coordinates (10, 60)
+    // Text in viewport coordinates (10, 60)
     // -> lower half of [64, 224) x [32, 128).
     canvas.enableText(true);
     canvas.setTextFont(vcl::VclFont::DROID_SANS, 20);
@@ -491,7 +501,80 @@ TEST_CASE("Offset CanvasViewport renders ScreenSpaceBox and TextView locally")
     REQUIRE(brightLeftOfViewport == 0);
 }
 
-// The window managers give the mouse position in the window.
+TEST_CASE("The size of the canvas does not depend on the viewport")
+{
+    using Size = vcl::Point2<vcl::uint>;
+
+    vcl::HeadlessApplication app;
+    PlainViewportApp         canvas("Size", 200, 100);
+
+    SECTION("Offscreen surface")
+    {
+        const bgfx::TextureHandle texture = canvas.colorTexture();
+
+        canvas.setCanvasViewport({0, 0, 50, 40});
+        REQUIRE(canvas.canvasSize() == Size(200, 100));
+        REQUIRE(canvas.colorTexture().idx == texture.idx);
+
+        // only the part of the viewport inside the canvas is used
+        canvas.setCanvasViewport({150, 20, 100, 200});
+        REQUIRE(
+            canvas.canvasViewport() == vcl::CanvasViewport {150, 20, 50, 80});
+        REQUIRE(canvas.lastResize == Size(50, 80));
+        REQUIRE(canvas.canvasSize() == Size(200, 100));
+        REQUIRE(canvas.colorTexture().idx == texture.idx);
+    }
+
+    SECTION("Borrowed surface")
+    {
+        auto&                   ctx = vcl::Context::instance();
+        bgfx::FrameBufferHandle fbh = ctx.createOffscreenFramebuffer(256, 128);
+
+        // if nobody sets it, the viewport is the whole canvas
+        vcl::BorrowedTarget target;
+        target.surfaceSize = {256, 128};
+        target.frameBuffer = fbh;
+        canvas.setCanvasTarget(target);
+        REQUIRE(canvas.canvasSize() == Size(256, 128));
+        REQUIRE(
+            canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 256, 128});
+        REQUIRE(canvas.lastResize == Size(256, 128));
+
+        // the window of the canvas is another surface
+        canvas.resizeWindow(300, 50);
+        REQUIRE(canvas.canvasSize() == Size(256, 128));
+        REQUIRE(
+            canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 256, 128});
+
+        canvas.setCanvasTarget(vcl::OffscreenTarget {});
+        REQUIRE(canvas.canvasSize() == Size(300, 50));
+        REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 300, 50});
+
+        bgfx::destroy(fbh);
+    }
+}
+
+TEST_CASE("A chosen viewport is kept when the window is resized")
+{
+    vcl::HeadlessApplication      app;
+    PlainViewportApp              canvas("Resize", 200, 100);
+    constexpr vcl::CanvasViewport vp {50, 20, 100, 60};
+
+    canvas.setCanvasViewport(vp);
+    canvas.resizeWindow(300, 200);
+    REQUIRE(canvas.canvasViewport() == vp);
+    REQUIRE(canvas.lastResize == vp.size());
+
+    // clipped while the window is too small, then as it was
+    canvas.resizeWindow(100, 200);
+    REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {50, 20, 50, 60});
+    REQUIRE(canvas.lastResize == vcl::Point2<vcl::uint>(50, 60));
+    canvas.resizeWindow(300, 200);
+    REQUIRE(canvas.canvasViewport() == vp);
+    REQUIRE(canvas.lastResize == vp.size());
+}
+
+// The window managers give the mouse position in canvas coordinates.
 TEST_CASE("Drawers receive the mouse position in the viewport")
 {
     vcl::HeadlessApplication app;
@@ -551,8 +634,9 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
             }
         };
 
-        // 1. Screenshot in canvas-local size; unsubmitted pending read must not
-        // trigger update() in frameSubmitted() before paintOnce() runs.
+        // 1. Screenshot of the size of the viewport; unsubmitted pending read
+        // must not trigger update() in frameSubmitted() before paintOnce()
+        // runs.
         vcl::Image shot;
         REQUIRE(viewer.screenshot(shot));
         viewer.resetUpdateCount();
@@ -571,7 +655,7 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
         REQUIRE(cornerPx.blue() >= 50);
         REQUIRE(centerPx != cornerPx);
 
-        // 2. Depth readback in canvas-local coordinates (bounds + hit/miss).
+        // 2. Depth readback in viewport coordinates (bounds + hit/miss).
         REQUIRE_FALSE(
             viewer.requestDepth({int(VP.width), int(VP.height / 2)}, nullptr));
 
@@ -596,7 +680,7 @@ TEST_CASE("Host-driven readbacks on an offset BorrowedTarget viewport")
         REQUIRE(cornerDepth.has_value());
         REQUIRE(*cornerDepth == 1.0f);
 
-        // 3. ID readback in canvas-local coordinates (hit at center).
+        // 3. ID readback in viewport coordinates (hit at center).
         std::optional<vcl::uint> hitObjectId;
         REQUIRE(viewer.requestId(
             {int(VP.width / 2), int(VP.height / 2)},

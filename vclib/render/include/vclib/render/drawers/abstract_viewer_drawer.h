@@ -751,7 +751,7 @@ public:
         const auto proj = Base::projectionMatrix();
         const auto view = Base::viewMatrix();
         // viewport
-        auto size = DRA::DRW::canvasSize(derived());
+        const auto size = DRA::DRW::canvasViewport(derived()).size();
 
         const Point4f vp = {.0f, .0f, float(size.x()), float(size.y())};
 
@@ -767,7 +767,7 @@ public:
                 return;
             }
 
-            // unproject the point (p is in canvas coordinates, top-left origin)
+            // unproject the point, given in viewport coordinates
             const Point3f winPos(p.x(), p.y(), depth);
             auto          unproj = unprojectWindowPosition(
                 winPos, MatrixType(proj * view), vp, homogeneousNDC);
@@ -784,10 +784,10 @@ public:
 
     /**
      * @brief Requests the canvas to read the Object ID, Custom ID, and Element
-     * ID at the given canvas coordinates.
+     * ID at the given point.
      *
-     * @param[in] x: The x coordinate of the point, in canvas pixels.
-     * @param[in] y: The y coordinate of the point, in canvas pixels.
+     * @param[in] x: The x coordinate of the point, in the viewport.
+     * @param[in] y: The y coordinate of the point, in the viewport.
      * @param[in] idCallback: Callback invoked asynchronously with
      * `(objectId, customId, elementId)`, where `objectId` is unpacked from the
      * lower 16 bits and `customId` from the upper 16 bits of the first 32-bit
@@ -809,18 +809,16 @@ public:
         // get point
         const Point2i p(static_cast<int>(x), static_cast<int>(y));
 
-        const auto canvasSize = DRA::DRW::canvasSize(derived());
+        const auto size = DRA::DRW::canvasViewport(derived()).size();
 
         // Compute the exact clamped window dimensions matching
         // ReadFromGPUBuffer
         const int startX = std::max(0, p.x() - static_cast<int>(radius));
         const int endX   = std::min(
-            static_cast<int>(canvasSize.x()) - 1,
-            p.x() + static_cast<int>(radius));
+            static_cast<int>(size.x()) - 1, p.x() + static_cast<int>(radius));
         const int startY = std::max(0, p.y() - static_cast<int>(radius));
         const int endY   = std::min(
-            static_cast<int>(canvasSize.y()) - 1,
-            p.y() + static_cast<int>(radius));
+            static_cast<int>(size.y()) - 1, p.y() + static_cast<int>(radius));
 
         const int winWidth  = endX - startX + 1;
         const int winHeight = endY - startY + 1;

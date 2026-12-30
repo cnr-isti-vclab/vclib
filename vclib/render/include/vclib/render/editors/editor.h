@@ -208,8 +208,8 @@ public:
      * If the event is consumed by the editor, the function should return
      * `true` to prevent further propagation to other editors or the viewer.
      *
-     * @param[in] x: the x coordinate of the cursor, in canvas pixels.
-     * @param[in] y: the y coordinate of the cursor, in canvas pixels.
+     * @param[in] x: the x coordinate of the cursor, in the viewport.
+     * @param[in] y: the y coordinate of the cursor, in the viewport.
      * @param[in] modifiers: the currently active key modifiers.
      * @return true if the event is consumed, false otherwise.
      */
@@ -226,8 +226,8 @@ public:
      * `true` to prevent further propagation to other editors or the viewer.
      *
      * @param[in] button: the mouse button that was pressed.
-     * @param[in] x: the x coordinate of the cursor, in canvas pixels.
-     * @param[in] y: the y coordinate of the cursor, in canvas pixels.
+     * @param[in] x: the x coordinate of the cursor, in the viewport.
+     * @param[in] y: the y coordinate of the cursor, in the viewport.
      * @param[in] modifiers: the currently active key modifiers.
      * @return true if the event is consumed, false otherwise.
      */
@@ -248,8 +248,8 @@ public:
      * `true` to prevent further propagation to other editors or the viewer.
      *
      * @param[in] button: the mouse button that was released.
-     * @param[in] x: the x coordinate of the cursor, in canvas pixels.
-     * @param[in] y: the y coordinate of the cursor, in canvas pixels.
+     * @param[in] x: the x coordinate of the cursor, in the viewport.
+     * @param[in] y: the y coordinate of the cursor, in the viewport.
      * @param[in] modifiers: the currently active key modifiers.
      * @return true if the event is consumed, false otherwise.
      */
@@ -271,8 +271,8 @@ public:
      * viewer.
      *
      * @param[in] button: the mouse button that was double-clicked.
-     * @param[in] x: the x coordinate of the cursor, in canvas pixels.
-     * @param[in] y: the y coordinate of the cursor, in canvas pixels.
+     * @param[in] x: the x coordinate of the cursor, in the viewport.
+     * @param[in] y: the y coordinate of the cursor, in the viewport.
      * @param[in] modifiers: the currently active key modifiers.
      * @return true if the event is consumed, false otherwise.
      */
@@ -323,7 +323,8 @@ protected:
     std::shared_ptr<DrawableObjectVector> drawList() const { return mDrawList; }
 
     /**
-     * @brief Returns the canvas size from the viewer.
+     * @brief Returns the size of the canvas of the viewer: the whole surface.
+     * For the size of what the viewer draws, use viewerCanvasViewport().
      * @return the canvas size as a 2D point (width, height).
      */
     auto viewerCanvasSize() const
@@ -333,8 +334,9 @@ protected:
     }
 
     /**
-     * @brief Returns the canvas viewport rectangle from the viewer.
-     * @return the canvas viewport rectangle in physical pixels.
+     * @brief Returns the rectangle of the canvas where the viewer draws, that
+     * defines the coordinates used by the editors (see CanvasViewport).
+     * @return the viewport of the canvas of the viewer.
      */
     auto viewerCanvasViewport() const
     {
@@ -388,8 +390,8 @@ protected:
      *
      * The result is delivered asynchronously via the provided callback.
      *
-     * @param[in] x: the x coordinate of the point, in canvas pixels.
-     * @param[in] y: the y coordinate of the point, in canvas pixels.
+     * @param[in] x: the x coordinate of the point, in the viewport.
+     * @param[in] y: the y coordinate of the point, in the viewport.
      * @param[in] idCallback: callback invoked with the objectId, customId,
      * and elementId
      * @param[in] radius: the radius of the pixel neighborhood to consider when

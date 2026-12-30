@@ -79,14 +79,19 @@ namespace vcl {
  *
  * @par Coordinate system, target, and frame ownership
  *
- * A canvas renders into an explicit @ref vcl::CanvasTarget (`SwapChainTarget`,
- * `OffscreenTarget`, or `BorrowedTarget`) within a @ref vcl::CanvasViewport
- * rectangle `(x, y, width, height)` in physical pixels (top-left origin).
+ * A canvas is the whole surface of its @ref vcl::CanvasTarget
+ * (`SwapChainTarget`, `OffscreenTarget`, or `BorrowedTarget`), and draws in its
+ * @ref vcl::CanvasViewport, a rectangle of the surface: both are in **canvas
+ * coordinates**, in physical pixels from the top left corner.
  *
  * Everything passed to or from drawers, editors, shaders, text overlays,
- * picking requests (`onReadDepth`, `onReadId`), and screenshots is expressed in
- * **canvas-local coordinates** `[0, width) x [0, height)` relative to that
- * viewport rectangle. RenderApp converts the mouse position to them.
+ * picking requests (`onReadDepth`, `onReadId`), and screenshots is in
+ * **viewport coordinates**, `[0, width) x [0, height)`. RenderApp converts the
+ * mouse position to them.
+ *
+ * RenderApp chooses the viewport: the one set by the window manager, clipped to
+ * the canvas, or the whole canvas. The canvas only uses it, from the next
+ * paint, and never changes its size because of it.
  *
  * Frame submission ownership follows the target (`ownsFrame()`): a canvas on a
  * `SwapChainTarget` (or a standalone `OffscreenTarget`) submits frames itself,
@@ -97,10 +102,11 @@ namespace vcl {
  * @par Member functions
  *
  * The class must have the following member functions:
- * - `size() -> Point2Concept`: Returns the size of the canvas, as a Point2i
- * object having the width as x() and height as y().
- * - `viewport() -> CanvasViewport`: Returns the canvas viewport rectangle in
- * physical pixels (top-left origin) within its render target.
+ * - `size() -> Point2Concept`: Returns the size of the canvas (the whole
+ * surface of its target), as a Point2i object having the width as x() and
+ * height as y().
+ * - `viewport() -> CanvasViewport`: Returns the rectangle of the canvas where
+ * it draws.
  * - `target() -> const CanvasTarget&` (or `CanvasTarget`): Returns the current
  * render target of the canvas.
  * - `ownsFrame() -> bool`: Returns `true` if the canvas submits frames itself,
@@ -110,8 +116,8 @@ namespace vcl {
  * content on it, and it is passed to the Drawer objects at each draw call.
  * - `setDefaultClearColor(const Color& color) -> void`: Sets the default clear
  * color of the canvas to the specified color.
- * - `setViewport(const CanvasViewport& viewport) -> void`: Sets the viewport
- * rectangle of the canvas within its render target.
+ * - `setViewport(const CanvasViewport& viewport) -> void`: Sets the rectangle
+ * of the canvas where it draws. RenderApp calls it, before a paint.
  * - `setTarget(const CanvasTarget& target) -> void`: Changes the explicit
  * render target of the canvas.
  * - `onFrameSubmitted(uint32_t frame) -> void`: Called by a host after

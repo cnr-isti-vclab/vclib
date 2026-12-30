@@ -165,15 +165,14 @@ public:
      * If an overlay view has not yet been allocated for @p parentViewId, one is
      * requested from the Context. The overlay view is configured with the
      * target framebuffer @p fbh, the viewport rectangle @p viewport, and a
-     * canvas-local 2D orthographic projection covering
+     * 2D orthographic projection covering the viewport coordinates
      * `[0, viewport.width] x [0, viewport.height]`, and text draw calls are
      * submitted.
      *
      * @param[in] parentViewId: The view ID of the parent view to overlay text
      * on.
      * @param[in] fbh: The framebuffer handle targeted by the parent view.
-     * @param[in] viewport: The canvas viewport rectangle (in physical pixels,
-     * top-left origin) within @p fbh.
+     * @param[in] viewport: The viewport of the canvas, within @p fbh.
      */
     void frame(
         bgfx::ViewId            parentViewId,
@@ -183,7 +182,7 @@ public:
 private:
     /**
      * @brief Recalculates the 2D orthographic projection matrix for the given
-     * canvas-local dimensions and bgfx depth capabilities.
+     * viewport dimensions and bgfx depth capabilities.
      */
     void updateProjMatrix(uint width, uint height);
 };

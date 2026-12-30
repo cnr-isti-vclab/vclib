@@ -17,7 +17,6 @@
 #include <vclib/render/input.h>
 #include <vclib/render/read_buffer_types.h>
 
-#include <algorithm>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -55,8 +54,8 @@ private:
     // target and viewport of the canvas
     CanvasTarget   mTarget;
     CanvasViewport mViewport;
-    Point2<uint>   mSurfaceSize      = {0, 0};
-    Point2<uint>   mSwapChainSize    = {0, 0};
+    // size of the window, or of the offscreen framebuffer
+    Point2<uint>   mOwnSize          = {0, 0};
     bool           mSurfaceSuspended = false;
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
@@ -78,7 +77,8 @@ public:
             mWinId(winId),
             mTarget(
                 winId != nullptr ? CanvasTarget(SwapChainTarget {}) :
-                                   CanvasTarget(OffscreenTarget {true}))
+                                   CanvasTarget(OffscreenTarget {true})),
+            mViewport {0, 0, width, height}
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
@@ -94,7 +94,7 @@ public:
 
     ~CanvasBGFX() { onClose(); }
 
-    Point2<uint> size() const { return mViewport.size(); }
+    Point2<uint> size() const { return canvasTargetSize(mTarget, mOwnSize); }
 
     CanvasViewport viewport() const { return mViewport; }
 
@@ -120,34 +120,7 @@ public:
         return BGFX_INVALID_HANDLE;
     }
 
-    void setViewport(const CanvasViewport& vp)
-    {
-        mViewport = vp;
-
-        if (std::holds_alternative<OffscreenTarget>(mTarget) && !vp.empty()) {
-            if (vp.x == 0 && vp.y == 0) {
-                recreateOffscreenFramebuffer(vp.width, vp.height);
-            }
-            else if (
-                !bgfx::isValid(mFbh) ||
-                mSurfaceSize.x() < vp.x + vp.width ||
-                mSurfaceSize.y() < vp.y + vp.height) {
-                recreateOffscreenFramebuffer(
-                    std::max(mSurfaceSize.x(), vp.x + vp.width),
-                    std::max(mSurfaceSize.y(), vp.y + vp.height));
-            }
-        }
-
-        if (Context::isInitialized() &&
-            Context::instance().isValidViewId(mViewId)) {
-            bgfx::setViewRect(
-                mViewId,
-                int16_t(mViewport.x),
-                int16_t(mViewport.y),
-                uint16_t(mViewport.width),
-                uint16_t(mViewport.height));
-        }
-    }
+    void setViewport(const CanvasViewport& vp) { mViewport = vp; }
 
     void setTarget(const CanvasTarget& target)
     {
@@ -164,11 +137,6 @@ public:
         if (std::holds_alternative<OffscreenTarget>(mTarget) &&
             std::holds_alternative<OffscreenTarget>(target)) {
             mTarget = target;
-            if (!mViewport.empty() && !bgfx::isValid(mFbh)) {
-                recreateOffscreenFramebuffer(
-                    mViewport.x + mViewport.width,
-                    mViewport.y + mViewport.height);
-            }
             return;
         }
 
@@ -188,43 +156,13 @@ public:
         mTarget           = target;
         mSurfaceSuspended = false;
 
-        if (!ctxInitialized || !validView) {
-            if (const auto* bt = std::get_if<BorrowedTarget>(&mTarget)) {
-                mFbh         = bt->frameBuffer;
-                mSurfaceSize = bt->surfaceSize;
-            }
-            else {
-                mSurfaceSize = {0, 0};
-            }
-            return;
-        }
-
         if (const auto* bt = std::get_if<BorrowedTarget>(&mTarget)) {
-            mFbh         = bt->frameBuffer;
-            mSurfaceSize = bt->surfaceSize;
-            bgfx::setViewFrameBuffer(mViewId, mFbh);
-            bgfx::setViewRect(
-                mViewId,
-                int16_t(mViewport.x),
-                int16_t(mViewport.y),
-                uint16_t(mViewport.width),
-                uint16_t(mViewport.height));
+            mFbh = bt->frameBuffer;
+            if (validView)
+                bgfx::setViewFrameBuffer(mViewId, mFbh);
         }
-        else if (std::holds_alternative<OffscreenTarget>(mTarget)) {
-            mSurfaceSize = {0, 0};
-            if (!mViewport.empty()) {
-                recreateOffscreenFramebuffer(
-                    mViewport.x + mViewport.width,
-                    mViewport.y + mViewport.height);
-            }
-        }
-        else {
-            // SwapChainTarget
-            const uint swapW =
-                mSwapChainSize.x() > 0 ? mSwapChainSize.x() : mViewport.width;
-            const uint swapH =
-                mSwapChainSize.y() > 0 ? mSwapChainSize.y() : mViewport.height;
-            updateSwapChain(swapW, swapH);
+        else if (validView) {
+            updateOwnSurface();
         }
     }
 
@@ -363,7 +301,7 @@ public:
 
         if (mSurfaceSuspended) {
             mSurfaceSuspended = false;
-            updateSwapChain(mSwapChainSize.x(), mSwapChainSize.y());
+            updateSwapChain();
         }
     }
 
@@ -375,28 +313,9 @@ public:
      */
     void onResize(uint width, uint height)
     {
-        mViewport = {0, 0, width, height};
-        if (mWinId != nullptr)
-            mSwapChainSize = {width, height};
-
-        if (std::holds_alternative<SwapChainTarget>(mTarget)) {
-            updateSwapChain(width, height);
-        }
-        else if (std::holds_alternative<OffscreenTarget>(mTarget)) {
-            recreateOffscreenFramebuffer(width, height);
-        }
-        else {
-            // BorrowedTarget: host owns the framebuffer; only update viewport.
-            if (Context::isInitialized() &&
-                Context::instance().isValidViewId(mViewId)) {
-                bgfx::setViewRect(
-                    mViewId,
-                    int16_t(mViewport.x),
-                    int16_t(mViewport.y),
-                    uint16_t(mViewport.width),
-                    uint16_t(mViewport.height));
-            }
-        }
+        mOwnSize = {width, height};
+        if (ownsFrameBuffer())
+            updateOwnSurface();
     }
 
     /**
@@ -407,13 +326,6 @@ public:
     {
         if (mSurfaceSuspended || mViewport.empty())
             return;
-
-        if (std::holds_alternative<OffscreenTarget>(mTarget) &&
-            !bgfx::isValid(mFbh)) {
-            recreateOffscreenFramebuffer(
-                std::max(mSurfaceSize.x(), mViewport.x + mViewport.width),
-                std::max(mSurfaceSize.y(), mViewport.y + mViewport.height));
-        }
 
         const bool newReadRequested =
             (mReadRequest != std::nullopt && mReadRequest->isPending());
@@ -602,13 +514,20 @@ private:
         return !std::holds_alternative<BorrowedTarget>(mTarget);
     }
 
-    void updateSwapChain(uint width, uint height)
+    // gives the size mOwnSize to the window or to the offscreen framebuffer
+    void updateOwnSurface()
+    {
+        if (std::holds_alternative<SwapChainTarget>(mTarget))
+            updateSwapChain();
+        else
+            updateOffscreenFramebuffer();
+    }
+
+    void updateSwapChain()
     {
         assert(std::holds_alternative<SwapChainTarget>(mTarget));
         assert(mWinId != nullptr);
 
-        mSwapChainSize = {width, height};
-        mSurfaceSize   = {width, height};
         if (mSurfaceSuspended)
             return;
 
@@ -618,74 +537,42 @@ private:
             // destroy the old native surface before its queued destruction.
             bgfx::SwapChain swapChain;
             swapChain.nwh                = mWinId;
-            swapChain.width              = width;
-            swapChain.height             = height;
+            swapChain.width              = mOwnSize.x();
+            swapChain.height             = mOwnSize.y();
             swapChain.formatColor        = Context::DEFAULT_COLOR_FORMAT;
             swapChain.formatDepthStencil = Context::defaultDepthFormat();
             bgfx::updateSwapChain(mFbh, swapChain);
-            bgfx::setViewRect(
-                mViewId,
-                int16_t(mViewport.x),
-                int16_t(mViewport.y),
-                uint16_t(mViewport.width),
-                uint16_t(mViewport.height));
             bgfx::touch(mViewId);
         }
         else {
             mFbh = ctx.createFramebufferAndInitView(
                 mWinId,
                 mViewId,
-                width,
-                height,
+                mOwnSize.x(),
+                mOwnSize.y(),
                 true,
                 mDefaultClearColor.rgba());
-            bgfx::setViewRect(
-                mViewId,
-                int16_t(mViewport.x),
-                int16_t(mViewport.y),
-                uint16_t(mViewport.width),
-                uint16_t(mViewport.height));
         }
         // the canvas framebuffer is non valid for the default window
         assert(ctx.isDefaultWindow(mWinId) == !bgfx::isValid(mFbh));
     }
 
-    void recreateOffscreenFramebuffer(uint width, uint height)
+    void updateOffscreenFramebuffer()
     {
         assert(std::holds_alternative<OffscreenTarget>(mTarget));
 
-        if (width == 0 || height == 0)
+        if (mOwnSize.x() == 0 || mOwnSize.y() == 0)
             return;
 
-        if (bgfx::isValid(mFbh) && mSurfaceSize == Point2<uint>(width, height))
-            return;
+        const bgfx::FrameBufferHandle oldFbh = mFbh;
 
-        auto& ctx = Context::instance();
-        if (bgfx::isValid(mFbh)) {
-            if (ctx.isValidViewId(mViewId))
-                bgfx::setViewFrameBuffer(mViewId, BGFX_INVALID_HANDLE);
-            bgfx::destroy(mFbh);
-            mFbh = BGFX_INVALID_HANDLE;
-        }
-
-        mFbh =
-            ctx.createOffscreenFramebuffer(uint16_t(width), uint16_t(height));
+        mFbh = Context::instance().createOffscreenFramebuffer(
+            mOwnSize.x(), mOwnSize.y());
         assert(bgfx::isValid(mFbh));
-        mSurfaceSize = {width, height};
 
-        if (ctx.isValidViewId(mViewId)) {
-            bgfx::setViewFrameBuffer(mViewId, mFbh);
-            bgfx::setViewClear(
-                mViewId,
-                BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
-                mDefaultClearColor.rgba());
-            bgfx::setViewRect(
-                mViewId,
-                int16_t(mViewport.x),
-                int16_t(mViewport.y),
-                uint16_t(mViewport.width),
-                uint16_t(mViewport.height));
-        }
+        bgfx::setViewFrameBuffer(mViewId, mFbh);
+        if (bgfx::isValid(oldFbh))
+            bgfx::destroy(oldFbh);
     }
 
     // draw offscreen frame

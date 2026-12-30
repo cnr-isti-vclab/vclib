@@ -93,7 +93,7 @@ void main()
         // Final position in screenspace
         vec2 finalPos = linePos + offsetScreen;
 
-        // Convert from canvas-local screen space (0..viewRect.zw) to clip space (-1..1)
+        // Convert from viewport coordinates (0..viewRect.zw) to clip space (-1..1)
         gl_Position = vec4(
             finalPos.x / u_viewRect.z * 2.0 - 1.0,
             1.0 - finalPos.y / u_viewRect.w * 2.0,

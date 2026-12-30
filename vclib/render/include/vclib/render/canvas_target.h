@@ -15,19 +15,22 @@
 #include <bgfx/bgfx.h>
 #endif
 
+#include <algorithm>
 #include <type_traits>
 #include <variant>
 
 namespace vcl {
 
 /**
- * @brief Axis-aligned rectangle locating a canvas inside its render target, in
- * physical pixels with top-left origin `(0, 0)`.
+ * @brief The rectangle of a canvas where its drawers draw, in physical pixels
+ * from the top left corner of the canvas.
  *
- * Throughout VCLib's render module, all drawers, editors, shaders, text
- * overlays, picking requests, and screenshots operate in canvas-local
- * coordinates `[0, width) x [0, height)` relative to this rectangle. The canvas
- * maps those local coordinates onto the target surface.
+ * There are two systems of coordinates:
+ * - the canvas coordinates are global: the canvas is the whole surface, e.g. of
+ *   a window. The viewport is given in them;
+ * - the viewport coordinates are local, `[0, width) x [0, height)`. Drawers,
+ *   editors, shaders, text overlays, picking requests, mouse events and
+ *   screenshots use them, and never need the position of the viewport.
  */
 struct CanvasViewport
 {
@@ -41,6 +44,21 @@ struct CanvasViewport
     Point2<uint> size() const { return {width, height}; }
 
     bool empty() const { return width == 0 || height == 0; }
+
+    /**
+     * @brief Returns the part of the viewport inside a canvas of the given
+     * size.
+     */
+    CanvasViewport clippedTo(const Point2<uint>& canvasSize) const
+    {
+        const uint cx = std::min(x, canvasSize.x());
+        const uint cy = std::min(y, canvasSize.y());
+        return {
+            cx,
+            cy,
+            std::min(width, canvasSize.x() - cx),
+            std::min(height, canvasSize.y() - cy)};
+    }
 
     bool operator==(const CanvasViewport&) const = default;
 };
@@ -78,9 +96,8 @@ struct OffscreenTarget
  * never submits the frame (`ownsFrame() == false`): the host owns both the
  * surface and frame submission.
  *
- * `surfaceSize` is the full size in physical pixels of the borrowed surface
- * (used by OpenGL backends to convert the top-left `CanvasViewport` origin to
- * OpenGL's bottom-left coordinates).
+ * `surfaceSize` is the full size of the borrowed surface, in physical pixels:
+ * it is the size of the canvas.
  */
 struct BorrowedTarget
 {
@@ -122,6 +139,20 @@ inline bool canvasTargetOwnsFrame(const CanvasTarget& target)
                 return false;
         },
         target);
+}
+
+/**
+ * @brief Returns the size of the canvas that renders to @p target, in physical
+ * pixels: the size of the borrowed surface or, for the other targets,
+ * @p ownSize, the one of the window or of the offscreen framebuffer.
+ */
+inline Point2<uint> canvasTargetSize(
+    const CanvasTarget& target,
+    const Point2<uint>& ownSize)
+{
+    if (const auto* bt = std::get_if<BorrowedTarget>(&target))
+        return bt->surfaceSize;
+    return ownSize;
 }
 
 } // namespace vcl

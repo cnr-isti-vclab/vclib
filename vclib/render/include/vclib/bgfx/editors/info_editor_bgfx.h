@@ -151,7 +151,8 @@ public:
             }
         }
 
-        auto size = Base::viewerCanvasSize();
+        const CanvasViewport viewport = Base::viewerCanvasViewport();
+        const Point2<uint>   size     = viewport.size();
         if (!mTextViewInitialized) {
             mTextView.init();
             auto dpi = Base::viewerDpiScale();
@@ -180,10 +181,7 @@ public:
             }
         }
 
-        mTextView.frame(
-            viewId,
-            Base::viewerCanvasFrameBuffer(),
-            Base::viewerCanvasViewport());
+        mTextView.frame(viewId, Base::viewerCanvasFrameBuffer(), viewport);
     }
 
     // the text buffers, created at the first draw, are destroyed while bgfx is

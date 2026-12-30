@@ -473,15 +473,15 @@ private:
     }
 
     /**
-     * @brief Converts a window-space box (top-left origin, in pixels) to NDC
-     * space ([-1, 1] x [-1, 1], bottom-left origin).
+     * @brief Converts a box in viewport coordinates (top-left origin, in
+     * pixels) to NDC space ([-1, 1] x [-1, 1], bottom-left origin).
      */
     Box2d windowBoxToNDC(const Box2d& box) const
     {
         if (box.isNull()) {
             return Box2d();
         }
-        auto s = Base::viewerCanvasSize();
+        const auto s = Base::viewerCanvasViewport().size();
         if (s.x() == 0 || s.y() == 0) {
             return Box2d();
         }
@@ -697,7 +697,7 @@ private:
         if (totalBB.isNull()) {
             return box;
         }
-        auto    s         = Base::viewerCanvasSize();
+        auto    s         = Base::viewerCanvasViewport().size();
         uint    width     = s.x();
         uint    height    = s.y();
         Point3d boxPts[2] = {totalBB.min(), totalBB.max()};

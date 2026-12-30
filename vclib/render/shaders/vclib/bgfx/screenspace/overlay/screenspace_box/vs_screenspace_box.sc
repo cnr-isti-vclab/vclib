@@ -7,7 +7,7 @@
 
 $input a_position
 
-// a_position vec2 in canvas-local screen space: (0, 0) top-left to
+// a_position vec2 in viewport coordinates: (0, 0) top-left to
 // (u_viewRect.z, u_viewRect.w) bottom-right.
 
 #include <vclib/bgfx/shaders_common.sh>

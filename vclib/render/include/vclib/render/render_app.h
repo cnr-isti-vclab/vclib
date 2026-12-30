@@ -124,6 +124,10 @@ class RenderApp :
     // the last size received before the initialization, for the drawers
     std::optional<Point2<uint>> mPendingDrawersSize;
 
+    // the viewport set by the window manager. If it is not set, the viewport is
+    // the whole canvas
+    std::optional<CanvasViewport> mRequestedViewport;
+
     // hide CanvasType member functions
     using CanvasType::onClose;
     using CanvasType::onFrameSubmitted;
@@ -354,25 +358,41 @@ private:
             return;
 
         CanvasType::onResize(width, height);
-        if (mRenderState == RenderState::INITIALIZED)
-            cnvResizeDrawers(width, height);
-        else
-            mPendingDrawersSize = Point2<uint>(width, height);
+        updateViewport();
+        updateDrawersSize();
     }
 
-    void wmSetViewport(const CanvasViewport& vp)
+    void wmSetViewport(const std::optional<CanvasViewport>& vp)
     {
         if (mRenderState == RenderState::CLOSED)
             return;
 
-        const Point2<uint> oldSize = CanvasType::size();
+        mRequestedViewport = vp;
+        if (updateViewport())
+            updateDrawersSize();
+    }
+
+    // Gives the canvas the requested viewport, clipped to the canvas, or the
+    // whole canvas. Returns true if the size of the viewport has changed.
+    bool updateViewport()
+    {
+        const Point2<uint>   canvasSize = CanvasType::size();
+        const CanvasViewport whole = {0, 0, canvasSize.x(), canvasSize.y()};
+        const CanvasViewport vp =
+            mRequestedViewport.value_or(whole).clippedTo(canvasSize);
+
+        const Point2<uint> oldSize = CanvasType::viewport().size();
         CanvasType::setViewport(vp);
-        if (vp.size() != oldSize) {
-            if (mRenderState == RenderState::INITIALIZED)
-                cnvResizeDrawers(vp.width, vp.height);
-            else
-                mPendingDrawersSize = vp.size();
-        }
+        return vp.size() != oldSize;
+    }
+
+    void updateDrawersSize()
+    {
+        const Point2<uint> size = CanvasType::viewport().size();
+        if (mRenderState == RenderState::INITIALIZED)
+            cnvResizeDrawers(size.x(), size.y());
+        else
+            mPendingDrawersSize = size;
     }
 
     void wmSetTarget(const CanvasTarget& target)
@@ -381,6 +401,8 @@ private:
             return;
 
         CanvasType::setTarget(target);
+        if (updateViewport())
+            updateDrawersSize();
     }
 
     void wmFrameSubmitted(uint32_t frame)
@@ -461,8 +483,7 @@ private:
         dispatchEvent(lambda);
     }
 
-    // The window managers give the mouse position in the window, the drawers
-    // receive it in the viewport.
+    // from canvas (global) to viewport (local) coordinates
     Point2d toViewport(double x, double y) const
     {
         const CanvasViewport vp = CanvasType::viewport();
@@ -715,11 +736,17 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     }
 
     /**
-     * @brief Sets the canvas viewport rectangle (in physical pixels, top-left
-     * origin) inside its render target and notifies drawers when the viewport
-     * size changes.
+     * @brief Sets the viewport of the canvas, at once: do not call it during a
+     * paint. The drawers are resized if its size changes.
+     *
+     * The viewport is kept when the window is resized. If a part of it is
+     * outside the canvas, only the part inside is used.
+     *
+     * @param[in] vp: The viewport, or std::nullopt for the whole canvas.
      */
-    static void setViewport(RenderApp* r, const CanvasViewport& vp)
+    static void setViewport(
+        RenderApp*                           r,
+        const std::optional<CanvasViewport>& vp)
     {
         r->wmSetViewport(vp);
     }
@@ -837,8 +864,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * Drawer object that is a EventDrawer object, by calling the
      * `onMouseMove(double, double, KeyModifiers)` member function.
      *
-     * @param x, y: the position in the window, in physical pixels from the
-     * top left corner. The drawers receive it in the viewport of the canvas.
+     * @param x, y: the position in canvas coordinates: in physical pixels from
+     * the top left corner of the window. The drawers receive it in viewport
+     * coordinates.
      */
     static void mouseMove(RenderApp* r, double x, double y)
     {
@@ -855,8 +883,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * function.
      *
      * @param button
-     * @param x, y: the position in the window, in physical pixels from the
-     * top left corner. The drawers receive it in the viewport of the canvas.
+     * @param x, y: the position in canvas coordinates: in physical pixels from
+     * the top left corner of the window. The drawers receive it in viewport
+     * coordinates.
      */
     static void mousePress(
         RenderApp*        r,
@@ -877,8 +906,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * function.
      *
      * @param button
-     * @param x, y: the position in the window, in physical pixels from the
-     * top left corner. The drawers receive it in the viewport of the canvas.
+     * @param x, y: the position in canvas coordinates: in physical pixels from
+     * the top left corner of the window. The drawers receive it in viewport
+     * coordinates.
      */
     static void mouseRelease(
         RenderApp*        r,
@@ -899,8 +929,9 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * member function.
      *
      * @param button
-     * @param x, y: the position in the window, in physical pixels from the
-     * top left corner. The drawers receive it in the viewport of the canvas.
+     * @param x, y: the position in canvas coordinates: in physical pixels from
+     * the top left corner of the window. The drawers receive it in viewport
+     * coordinates.
      */
     static void mouseDoubleClick(
         RenderApp*        r,
@@ -983,11 +1014,12 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::CNV
     static void postDraw(RenderApp* r) { r->cnvPostDraw(); }
 
     /**
-     * @brief The CanvasType has been resized, and asks the RenderApp to call
-     * the `onResize(uint, uint)` function for every Drawer object.
+     * @brief The CanvasType has changed the size of its viewport, and asks the
+     * RenderApp to call the `onResize(uint, uint)` function for every Drawer
+     * object.
      *
-     * @param width The new width of the canvas.
-     * @param height The new height of the canvas.
+     * @param width The new width of the viewport.
+     * @param height The new height of the viewport.
      */
     static void resizeDrawers(RenderApp* r, uint width, uint height)
     {
@@ -1031,10 +1063,11 @@ public:
     static uint canvasViewId(const RenderApp* r) { return r->dCanvasViewId(); }
 
     /**
-     * @brief A Drawer object can request the size of the canvas. This function
-     * is called by the Drawer object to request the size of the canvas.
+     * @brief A Drawer object can request the size of the canvas: the whole
+     * surface, e.g. of the window. The Drawer objects draw in its viewport: for
+     * the size of what they draw, use canvasViewport().
      *
-     * @return The size of the canvas.
+     * @return The size of the canvas, in physical pixels.
      */
     static Point2<uint> canvasSize(const RenderApp* r)
     {
@@ -1042,10 +1075,11 @@ public:
     }
 
     /**
-     * @brief A Drawer object can request the viewport rectangle of the canvas
-     * within its render target (in physical pixels, top-left origin).
+     * @brief A Drawer object can request the viewport: the rectangle of the
+     * canvas where the Drawer objects draw. It defines their local coordinates
+     * (see CanvasViewport).
      *
-     * @return The viewport rectangle of the canvas.
+     * @return The viewport of the canvas.
      */
     static CanvasViewport canvasViewport(const RenderApp* r)
     {
@@ -1094,8 +1128,8 @@ public:
      * on the canvas. This function is called by the Drawer object to request
      * the depth value at the specified point.
      *
-     * @param[in] point: The point on the canvas where the depth value must be
-     * read.
+     * @param[in] point: The point where the depth value must be read, in
+     * viewport coordinates.
      * @param[in] callback: The callback function that will be called when the
      * depth value is read. The callback function should have the following
      * signature: `void callback(const ReadData& value)`, where `value` float
@@ -1117,7 +1151,8 @@ public:
      * canvas. This function is called by the Drawer object to request the ID at
      * the specified point.
      *
-     * @param[in] point: The point on the canvas where the ID must be read.
+     * @param[in] point: The point where the ID must be read, in viewport
+     * coordinates.
      * @param[in] callback: The callback function that will be called when the
      * ID is read. The callback function should have the following signature:
      * `void callback(const ReadData& value)`, where `value` is a `ByteData`
@@ -1143,7 +1178,7 @@ public:
     /**
      * @brief A Drawer object can request a screenshot of the canvas. This
      * function is called by the Drawer object to request a screenshot of the
-     * canvas.
+     * viewport of the canvas.
      *
      * @param[in] filename: The filename where the screenshot will be saved.
      * @param[in] multiplier: The multiplier that will be applied to the
