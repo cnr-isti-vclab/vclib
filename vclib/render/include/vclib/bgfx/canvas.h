@@ -39,21 +39,19 @@ public:
     static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = true;
 
 private:
-    // where the drawers draw
+    // where the drawers draw: an area of a frame buffer
     struct Target
     {
         bgfx::ViewId            viewId      = BGFX_INVALID_VIEW;
         bgfx::FrameBufferHandle frameBuffer = BGFX_INVALID_HANDLE;
-        CanvasRect              area; // of the frame buffer: the canvas
-        CanvasViewport          viewport;
+        CanvasRect              area;
     };
 
-    SurfaceBGFX  mOwnSurface;
-    bool         mHasParent = false;
-    Target       mTarget;
-    bgfx::ViewId mClearViewId = BGFX_INVALID_VIEW;
-    Color        mClearColor  = Color::Black;
-    Reads        mReads;
+    SurfaceBGFX mOwnSurface;
+    bool        mHasParent = false;
+    Target      mTarget;
+    Color       mClearColor = Color::Black;
+    Reads       mReads;
 
 public:
     CanvasBGFX(
@@ -68,11 +66,8 @@ public:
             RenderAppConcept<DerivedRenderApp>,
             "The DerivedRenderApp must satisfy the RenderAppConcept.");
 
-        // the views are drawn in the order they are requested
-        auto& ctx        = Context::instance(winId, displayId, windowType);
-        mClearViewId     = ctx.requestViewId();
-        mTarget.viewId   = ctx.requestViewId();
-        mTarget.viewport = {0, 0, width, height};
+        auto& ctx      = Context::instance(winId, displayId, windowType);
+        mTarget.viewId = ctx.requestViewId();
         onResize(width, height);
     }
 
@@ -80,19 +75,11 @@ public:
 
     Point2<uint> size() const { return mTarget.area.size(); }
 
-    CanvasViewport viewport() const { return mTarget.viewport; }
-
     bgfx::ViewId viewId() const { return mTarget.viewId; }
 
     bgfx::FrameBufferHandle frameBuffer() const { return mTarget.frameBuffer; }
 
-    CanvasRect frameBufferRect(const CanvasRect& rect) const
-    {
-        const CanvasRect& area = mTarget.area;
-        return {area.x + rect.x, area.y + rect.y, rect.width, rect.height};
-    }
-
-    void setViewport(const CanvasViewport& vp) { mTarget.viewport = vp; }
+    CanvasRect frameBufferRect() const { return mTarget.area; }
 
     void setDefaultClearColor(const Color& color) { mClearColor = color; }
 
@@ -104,7 +91,7 @@ public:
         mHasParent                        = true;
         mTarget.frameBuffer               = surface.frameBuffer;
         mTarget.area = surface.area.clippedTo(surface.size);
-        bindViews(mTarget.frameBuffer);
+        bgfx::setViewFrameBuffer(mTarget.viewId, mTarget.frameBuffer);
         if (bgfx::isValid(own))
             bgfx::destroy(own);
     }
@@ -121,8 +108,6 @@ public:
         ctx.releaseViewAfterFrame(
             std::exchange(mTarget.viewId, BGFX_INVALID_VIEW),
             mOwnSurface.release());
-        ctx.releaseViewAfterFrame(
-            std::exchange(mClearViewId, BGFX_INVALID_VIEW));
 
         // the native window must live until bgfx has stopped using it
         if (!mHasParent) {
@@ -135,7 +120,7 @@ public:
     {
         if (mHasParent)
             return;
-        bindViews(BGFX_INVALID_HANDLE);
+        bgfx::setViewFrameBuffer(mTarget.viewId, BGFX_INVALID_HANDLE);
         mOwnSurface.hide();
         mTarget.frameBuffer = mOwnSurface.frameBuffer();
     }
@@ -161,22 +146,15 @@ public:
 
     void onPaint()
     {
-        const CanvasRect whole = {0, 0, size().x(), size().y()};
-
         // A window without size (minimized) is painted all the same: its event
         // loop may wait only in bgfx::frame().
         if (mOwnSurface.isHidden() ||
-            (whole.empty() && !mOwnSurface.isWindow()))
+            (mTarget.area.empty() && !mOwnSurface.isWindow()))
             return;
 
         const bool reading = mReads.isPending() && drawReadRequest();
 
-        // a view clears only its rectangle: what is outside the viewport is
-        // cleared by another view
-        if (mTarget.viewport != whole)
-            clearView(mClearViewId, whole, Color::Black);
-        clearView(mTarget.viewId, mTarget.viewport, mClearColor);
-
+        clearTarget(mClearColor);
         DerivedRenderApp::CNV::draw(derived());
         DerivedRenderApp::CNV::postDraw(derived());
 
@@ -197,7 +175,7 @@ public:
     {
         return mReads.request(
             Reads::Target::DEPTH,
-            mTarget.viewport.size(),
+            size(),
             mClearColor,
             point,
             std::move(callback));
@@ -210,7 +188,7 @@ public:
     {
         return mReads.request(
             Reads::Target::ID,
-            mTarget.viewport.size(),
+            size(),
             Color::White, // UINT_NULL
             point,
             std::move(callback),
@@ -220,55 +198,37 @@ public:
     bool onScreenshot(CallbackImage callback, uint multiplier)
     {
         return mReads.requestImage(
-            mTarget.viewport.size() * multiplier,
-            mClearColor,
-            std::move(callback));
+            size() * multiplier, mClearColor, std::move(callback));
     }
 
 private:
-    void bindViews(bgfx::FrameBufferHandle fbh)
+    // sets the view to draw on the target, after clearing it
+    void clearTarget(const Color& color)
     {
-        bgfx::setViewFrameBuffer(mClearViewId, fbh);
-        bgfx::setViewFrameBuffer(mTarget.viewId, fbh);
-    }
-
-    // sets the view to draw in a rectangle of the canvas, after clearing it
-    void clearView(
-        bgfx::ViewId      view,
-        const CanvasRect& rect,
-        const Color&      color)
-    {
-        const CanvasRect r = frameBufferRect(rect);
-        bgfx::setViewFrameBuffer(view, mTarget.frameBuffer);
-        bgfx::setViewRect(view, r.x, r.y, r.width, r.height);
-        // bgfx would clear a pixel also if the rectangle is empty
+        const auto& [view, fbh, area] = mTarget;
+        bgfx::setViewFrameBuffer(view, fbh);
+        bgfx::setViewRect(view, area.x, area.y, area.width, area.height);
         bgfx::setViewClear(
             view,
-            rect.empty() ?
-                BGFX_CLEAR_NONE :
-                BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
+            BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
             color.rgba());
         bgfx::touch(view);
     }
 
-    // draws the content of the viewport in the frame buffer of the request
+    // draws the content of the canvas in the frame buffer of the request
     bool drawReadRequest()
     {
         const auto&  request = mReads.current();
         const Target read    = {
             mReads.begin(),
             request.frameBuffer(),
-            {0, 0, size().x(),         size().y()        },
             {0, 0, request.size().x(), request.size().y()}
         };
         const bool   isId   = request.target() == Reads::Target::ID;
         const Target canvas = std::exchange(mTarget, read);
 
         resizeDrawers();
-        clearView(
-            read.viewId,
-            read.viewport,
-            isId ? Color(Color::White) : mClearColor);
+        clearTarget(isId ? Color(Color::White) : mClearColor);
         if (isId)
             DerivedRenderApp::CNV::drawId(derived());
         else
@@ -282,8 +242,7 @@ private:
 
     void resizeDrawers()
     {
-        DerivedRenderApp::CNV::resizeDrawers(
-            derived(), mTarget.viewport.width, mTarget.viewport.height);
+        DerivedRenderApp::CNV::resizeDrawers(derived(), size().x(), size().y());
     }
 
     auto* derived() { return static_cast<DerivedRenderApp*>(this); }

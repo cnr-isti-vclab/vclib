@@ -30,7 +30,7 @@ namespace vcl {
 /**
  * @brief Canvas that draws into the window manager's current OpenGL context.
  *
- * Construction stores the initial viewport size. RenderApp calls onInit()
+ * Construction stores the initial size. RenderApp calls onInit()
  * when the context is ready and onPaint() to draw each frame.
  */
 template<typename DerivedRenderApp>
@@ -48,10 +48,9 @@ public:
     static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;
 
 private:
-    CanvasRect     mArea; // where the canvas is in the frame buffer
-    CanvasViewport mViewport;
-    bool           mHasParent    = false;
-    uint           mParentHeight = 0;
+    CanvasRect mArea; // of the surface
+    bool       mHasParent    = false;
+    uint       mParentHeight = 0;
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
 
@@ -65,7 +64,7 @@ public:
         uint height,
         void*                       = nullptr,
         vcl::NativeWindowHandleType = vcl::NativeWindowHandleType::DEFAULT) :
-            mViewport {0, 0, width, height}, mArea {0, 0, width, height}
+            mArea {0, 0, width, height}
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
@@ -76,26 +75,21 @@ public:
 
     Point2<uint> size() const { return mArea.size(); }
 
-    CanvasViewport viewport() const { return mViewport; }
-
     uint viewId() const { return 0; }
 
     /**
-     * @brief Returns the rectangle of the frame buffer that corresponds to a
-     * rectangle of the canvas, as `glViewport()` needs it: its position is from
-     * the bottom left corner.
+     * @brief Returns where the canvas is in the frame buffer, as `glViewport()`
+     * needs it: its position is from the bottom left corner.
      */
-    CanvasRect frameBufferRect(const CanvasRect& rect) const
+    CanvasRect frameBufferRect() const
     {
         const uint surfaceHeight = mHasParent ? mParentHeight : mArea.height;
         return {
-            mArea.x + rect.x,
-            surfaceHeight - (mArea.y + rect.y + rect.height),
-            rect.width,
-            rect.height};
+            mArea.x,
+            surfaceHeight - (mArea.y + mArea.height),
+            mArea.width,
+            mArea.height};
     }
-
-    void setViewport(const CanvasViewport& vp) { mViewport = vp; }
 
     void setParentSurface(const ParentSurface& surface)
     {
@@ -164,17 +158,8 @@ public:
      */
     void onPaint()
     {
-        const Point2<uint>   canvasSize = size();
-        const CanvasViewport whole = {0, 0, canvasSize.x(), canvasSize.y()};
+        const ScopedViewportAndScissor scope(frameBufferRect());
 
-        const ScopedViewportAndScissor scope(frameBufferRect(mViewport));
-
-        // what is outside the viewport is cleared too
-        if (mViewport != whole) {
-            const ScopedViewportAndScissor wholeScope(frameBufferRect(whole));
-            glClearColor(0.f, 0.f, 0.f, 1.f);
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        }
         glClearColor(
             mDefaultClearColor.redF(),
             mDefaultClearColor.greenF(),
@@ -210,12 +195,12 @@ public:
     }
 
     /**
-     * @brief Automatically called by the DerivedRenderApp when a screenshot of
-     * the viewport is requested. The multiplier is not supported.
+     * @brief Automatically called by the DerivedRenderApp when a screenshot is
+     * requested. The multiplier is not supported.
      */
     bool onScreenshot(CallbackImage callback, uint)
     {
-        const CanvasRect          rect = frameBufferRect(mViewport);
+        const CanvasRect          rect = frameBufferRect();
         std::vector<std::uint8_t> buffer(rect.width * rect.height * 4);
         glReadPixels(
             GLint(rect.x),
@@ -303,7 +288,7 @@ private:
         GLint viewport[4];
         glGetIntegerv(GL_VIEWPORT, viewport);
 
-        // read the depth at the point, that is in viewport coordinates
+        // read the depth at the point, given from the top left corner
         GLfloat depth = depthRange[1];
         if (mReadDepthPoint.x() >= 0 && mReadDepthPoint.y() >= 0 &&
             mReadDepthPoint.x() < viewport[2] &&

@@ -82,17 +82,10 @@ namespace vcl {
  * @par Surface, coordinates and frames
  *
  * A canvas has a surface of its own, a window or an offscreen image, or an area
- * of the surface of its parent (see @ref vcl::ParentSurface). It draws in its
- * @ref vcl::CanvasViewport, a rectangle of the canvas in **canvas
- * coordinates**: physical pixels from the top left corner of the canvas.
- *
- * Everything passed to or from the drawers is in **viewport coordinates**,
- * `[0, width) x [0, height)`, also the points of `onReadDepth` and `onReadId`.
- * RenderApp converts the mouse position to them.
- *
- * Only the drawers choose the viewport: RenderApp gives the canvas the one set
- * by a drawer, clipped to the canvas, or the whole canvas. The canvas only uses
- * it, from the next paint, and never changes its size because of it.
+ * of the surface of its parent (see @ref vcl::ParentSurface). In both cases the
+ * canvas is all that its drawers know: every point given to them, or received
+ * from them (also by `onReadDepth` and `onReadId`), is in physical pixels from
+ * the top left corner of the canvas.
  *
  * A canvas on its own surface submits its frames. Otherwise the parent submits
  * the frame, for all its canvases, and then calls `onFrameSubmitted(frame)`, so
@@ -104,18 +97,13 @@ namespace vcl {
  * - `size() -> Point2Concept`: Returns the size of the canvas (its window, its
  * image or its area), as a Point2i object having the width as x() and height as
  * y().
- * - `viewport() -> CanvasViewport`: Returns the rectangle of the canvas where
- * it draws.
  * - `viewId() -> uint`: Returns an unsigned integer that represents the view
  * id of the canvas. The view id is used to identify the canvas when drawing
  * content on it, and it is passed to the Drawer objects at each draw call.
- * - `frameBufferRect(const CanvasRect& rect) -> CanvasRect`: Returns where a
- * rectangle of the canvas is in the frame buffer, that may be larger than the
- * canvas, in the coordinates of the backend.
+ * - `frameBufferRect() -> CanvasRect`: Returns where the canvas is in the frame
+ * buffer, that may be larger, in the coordinates of the backend.
  * - `setDefaultClearColor(const Color& color) -> void`: Sets the color that
- * clears the viewport at each paint.
- * - `setViewport(const CanvasViewport& viewport) -> void`: Sets the rectangle
- * of the canvas where it draws. RenderApp calls it, before a paint.
+ * clears the canvas at each paint.
  * - `setParentSurface(const ParentSurface& surface) -> void`: Makes the canvas
  * draw on an area of the surface of its parent, instead of on its own.
  * - `onFrameSubmitted(uint32_t frame) -> void`: Called after the parent has
@@ -147,17 +135,15 @@ namespace vcl {
  * function is called by the RenderApp class when the WindowManager of the
  * vcl::RenderApp is repainted. The function should draw the content of the
  * canvas, by calling the vcl::RenderApp::CNV::draw() member function of the
- * RenderApp class. Before, it clears the viewport with the default clear color,
- * and what is outside in black. It draws also if the viewport is empty: some
- * drawers (e.g. ImGui) draw on the whole canvas.
+ * RenderApp class. Before, it clears the canvas with the default clear color.
  * - `onReadDepth(const Point2i& point, CallbackReadBuffer callback) -> bool`:
- * Called to read the depth at a point of the viewport, that is given to the
+ * Called to read the depth at a point of the canvas, that is given to the
  * callback, now or some frames later. Returns `false` if it can't be read.
  * - `onReadId(const Point2i& point, CallbackReadBuffer callback, uint radius)
  * -> bool`: The same for the id of the object drawn at the point (within
  * `radius` pixels). A canvas that cannot read ids returns `false`.
  * - `onScreenshot(CallbackImage callback, uint multiplier) -> bool`: The same
- * for the image of the viewport, with its size multiplied.
+ * for the image of the canvas, with its size multiplied.
  *
  * With the bgfx backend, the class must also have:
  * - `frameBuffer() -> bgfx::FrameBufferHandle`: Returns the frame buffer of
@@ -172,7 +158,6 @@ concept CanvasConcept = requires (
     uint32_t                                  frame,
     vcl::Point2i                              p,
     vcl::Color                                c,
-    vcl::CanvasViewport                       vp,
     vcl::ParentSurface                        srf,
     typename RemoveRef<T>::CallbackReadBuffer cbrb,
     typename RemoveRef<T>::CallbackImage      cbi) {
@@ -183,8 +168,7 @@ concept CanvasConcept = requires (
     RemoveRef<T>(vPtr, u, u, vPtr, NativeWindowHandleType::DEFAULT);
 
     { obj.size() } -> Point2Concept;
-    { obj.viewport() } -> std::same_as<CanvasViewport>;
-    { obj.frameBufferRect(vp) } -> std::same_as<CanvasRect>;
+    { obj.frameBufferRect() } -> std::same_as<CanvasRect>;
     { obj.viewId() } -> std::convertible_to<uint>;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     { obj.frameBuffer() } -> std::same_as<bgfx::FrameBufferHandle>;
@@ -193,7 +177,6 @@ concept CanvasConcept = requires (
     // non const requirements
     requires IsConst<T> || requires {
         { obj.setDefaultClearColor(c) } -> std::same_as<void>;
-        { obj.setViewport(vp) } -> std::same_as<void>;
         { obj.setParentSurface(srf) } -> std::same_as<void>;
         { obj.onFrameSubmitted(frame) } -> std::same_as<void>;
 

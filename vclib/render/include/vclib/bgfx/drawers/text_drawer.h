@@ -40,8 +40,7 @@ public:
         using DRW = DerivedRenderApp::DRW;
 
         const auto fbh  = DRW::canvasFrameBuffer(derived());
-        const auto rect = DRW::canvasFrameBufferRect(
-            derived(), DRW::canvasViewport(derived()));
+        const auto rect = DRW::canvasFrameBufferRect(derived());
         mTextView.frame(viewId, fbh, rect);
     }
 

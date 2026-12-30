@@ -541,9 +541,6 @@ public:
 
     void onDraw(uint viewId) override
     {
-        if (DRA::DRW::canvasViewport(derived()).empty())
-            return;
-
         Base::onDraw(viewId);
 
         if (mDrawAxis.isVisible()) {
@@ -732,14 +729,12 @@ public:
         return DRA::DRW::canvasFrameBuffer(derived());
     }
 
-    CanvasRect canvasFrameBufferRect(const CanvasRect& rect) const
+    auto canvasFrameBufferRect() const
     {
-        return DRA::DRW::canvasFrameBufferRect(derived(), rect);
+        return DRA::DRW::canvasFrameBufferRect(derived());
     }
 
     auto canvasSize() const { return DRA::DRW::canvasSize(derived()); }
-
-    auto canvasViewport() const { return DRA::DRW::canvasViewport(derived()); }
 
     auto dpiScale() const { return DRA::DRW::dpiScale(derived()); }
 
@@ -759,7 +754,7 @@ public:
         const auto proj = Base::projectionMatrix();
         const auto view = Base::viewMatrix();
         // viewport
-        const auto size = DRA::DRW::canvasViewport(derived()).size();
+        auto size = DRA::DRW::canvasSize(derived());
 
         const Point4f vp = {.0f, .0f, float(size.x()), float(size.y())};
 
@@ -775,7 +770,7 @@ public:
                 return;
             }
 
-            // unproject the point, given in viewport coordinates
+            // unproject the point, given from the top left corner
             const Point3f winPos(p.x(), p.y(), depth);
             auto          unproj = unprojectWindowPosition(
                 winPos, MatrixType(proj * view), vp, homogeneousNDC);
@@ -794,8 +789,8 @@ public:
      * @brief Requests the canvas to read the Object ID, Custom ID, and Element
      * ID at the given point.
      *
-     * @param[in] x: The x coordinate of the point, in the viewport.
-     * @param[in] y: The y coordinate of the point, in the viewport.
+     * @param[in] x: The x coordinate of the point, in the canvas.
+     * @param[in] y: The y coordinate of the point, in the canvas.
      * @param[in] idCallback: Callback invoked asynchronously with
      * `(objectId, customId, elementId)`, where `objectId` is unpacked from the
      * lower 16 bits and `customId` from the upper 16 bits of the first 32-bit
@@ -817,16 +812,18 @@ public:
         // get point
         const Point2i p(static_cast<int>(x), static_cast<int>(y));
 
-        const auto size = DRA::DRW::canvasViewport(derived()).size();
+        const auto canvasSize = DRA::DRW::canvasSize(derived());
 
         // Compute the exact clamped window dimensions matching
         // ReadFromGPUBuffer
         const int startX = std::max(0, p.x() - static_cast<int>(radius));
         const int endX   = std::min(
-            static_cast<int>(size.x()) - 1, p.x() + static_cast<int>(radius));
+            static_cast<int>(canvasSize.x()) - 1,
+            p.x() + static_cast<int>(radius));
         const int startY = std::max(0, p.y() - static_cast<int>(radius));
         const int endY   = std::min(
-            static_cast<int>(size.y()) - 1, p.y() + static_cast<int>(radius));
+            static_cast<int>(canvasSize.y()) - 1,
+            p.y() + static_cast<int>(radius));
 
         const int winWidth  = endX - startX + 1;
         const int winHeight = endY - startY + 1;

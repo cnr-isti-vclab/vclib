@@ -30,21 +30,9 @@ struct CanvasRect
     uint width  = 0;
     uint height = 0;
 
-    Point2<uint> origin() const { return {x, y}; }
-
     Point2<uint> size() const { return {width, height}; }
 
     bool empty() const { return width == 0 || height == 0; }
-
-    /**
-     * @brief Returns true if the point, given from the top left corner of the
-     * rectangle, is in the rectangle or on its border.
-     */
-    bool contains(const Point2d& point) const
-    {
-        return !empty() && point.x() >= 0 && point.y() >= 0 &&
-               point.x() <= width && point.y() <= height;
-    }
 
     /**
      * @brief Returns the part of the rectangle inside a container of the given
@@ -64,19 +52,6 @@ struct CanvasRect
 
     bool operator==(const CanvasRect&) const = default;
 };
-
-/**
- * @brief The rectangle of a canvas where its drawers draw. Only the drawers
- * choose it; if they don't, it is the whole canvas.
- *
- * There are two systems of coordinates:
- * - the canvas coordinates are global for the drawers: the viewport is given in
- *   them;
- * - the viewport coordinates are local, `[0, width) x [0, height)`. Everything
- *   that a drawer receives or asks for is in them, so it never needs the
- *   position of the viewport.
- */
-using CanvasViewport = CanvasRect;
 
 /**
  * @brief The surface of the parent of a canvas, and the area of it that is the
