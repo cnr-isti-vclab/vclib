@@ -15,6 +15,8 @@
 #include <vclib/mesh.h>
 #include <vclib/space/complex.h>
 
+#include <algorithm>
+
 namespace vcl {
 
 /**
@@ -112,6 +114,8 @@ private:
     MRI::BuffersBitSet mBuffersToFill = MRI::BUFFERS_ALL;
 
     std::vector<TriangleMaterialChunk> mMaterialChunks;
+    bool                               mHasVertMaterial = false;
+    bool                               mHasFaceMaterial = false;
 
 public:
     /**
@@ -274,10 +278,18 @@ public:
     {
         using enum MeshRenderInfo::Surface;
 
-        if (mrs.isSurface(COLOR_FACE) || mrs.isSurface(COLOR_WEDGE_TEX))
-            return mMaterialChunks[chunkNumber].faceMaterialId;
-        else
-            return mMaterialChunks[chunkNumber].vertMaterialId;
+        const auto& chunk = mMaterialChunks[chunkNumber];
+        if (mHasFaceMaterial && mHasVertMaterial) {
+            if (mrs.isSurface(COLOR_FACE) || mrs.isSurface(COLOR_WEDGE_TEX))
+                return chunk.faceMaterialId;
+            else
+                return chunk.vertMaterialId;
+        }
+        if (mHasFaceMaterial)
+            return chunk.faceMaterialId;
+        if (mHasVertMaterial)
+            return chunk.vertMaterialId;
+        return USHORT_NULL;
     }
 
 protected:
@@ -301,6 +313,8 @@ protected:
         swap(mIndexMap, other.mIndexMap);
         swap(mBuffersToFill, other.mBuffersToFill);
         swap(mMaterialChunks, other.mMaterialChunks);
+        swap(mHasVertMaterial, other.mHasVertMaterial);
+        swap(mHasFaceMaterial, other.mHasFaceMaterial);
     }
 
     /**
@@ -472,41 +486,25 @@ protected:
         replaceTriangulatedFaceVertexIndicesByVertexDuplicationToBuffer(
             mesh, mVertsToDuplicate, mFacesToReassign, mIndexMap, buffer);
 
+        mHasVertMaterial = false;
+        mHasFaceMaterial = false;
         if (mNumTris == 0) {
             mMaterialChunks.clear();
             return;
         }
 
-        bool hasVertMat = false;
         if constexpr (HasVertexMaterialIndex<MeshType>) {
-            hasVertMat = mesh.isVertexMaterialIndexAvailable();
+            mHasVertMaterial = mesh.isVertexMaterialIndexAvailable();
         }
-        bool hasFaceMat = false;
         if constexpr (HasFaceMaterialIndex<MeshType>) {
-            hasFaceMat = mesh.isFaceMaterialIndexAvailable();
+            mHasFaceMaterial = mesh.isFaceMaterialIndexAvailable();
         }
 
-        if (!hasVertMat && !hasFaceMat) {
+        if (!mHasVertMaterial && !mHasFaceMaterial) {
             mMaterialChunks.clear();
             mMaterialChunks.push_back({0, mNumTris, USHORT_NULL, USHORT_NULL});
             return;
         }
-
-        auto faceMatIds = [&]([[maybe_unused]] FaceType f) {
-            ushort vMatId = USHORT_NULL;
-            if constexpr (HasVertexMaterialIndex<MeshType>) {
-                if (hasVertMat) {
-                    vMatId = f.vertex(0).materialIndex();
-                }
-            }
-            ushort fMatId = USHORT_NULL;
-            if constexpr (HasFaceMaterialIndex<MeshType>) {
-                if (hasFaceMat) {
-                    fMatId = f.materialIndex();
-                }
-            }
-            return std::pair<ushort, ushort>(vMatId, fMatId);
-        };
 
         bool                      isSorted = true;
         bool                      allSame  = true;
@@ -514,7 +512,7 @@ protected:
         std::pair<ushort, ushort> prevIds  = {USHORT_NULL, USHORT_NULL};
 
         for (const auto& f : mesh.faces()) {
-            auto curIds = faceMatIds(f);
+            auto curIds = faceMaterialIds<MeshType>(f);
             if (!hasFirst) {
                 prevIds  = curIds;
                 hasFirst = true;
@@ -533,6 +531,8 @@ protected:
             mMaterialChunks.clear();
             mMaterialChunks.push_back(
                 {0, mNumTris, prevIds.first, prevIds.second});
+            mHasVertMaterial = prevIds.first != USHORT_NULL;
+            mHasFaceMaterial = prevIds.second != USHORT_NULL;
             return;
         }
 
@@ -541,8 +541,8 @@ protected:
             // ordering first by per-vertex material index (if available),
             // then by per-face material index (if available)
             auto faceComp = [&](FaceType f1, FaceType f2) {
-                auto ids1 = faceMatIds(f1);
-                auto ids2 = faceMatIds(f2);
+                auto ids1 = faceMaterialIds<MeshType>(f1);
+                auto ids2 = faceMaterialIds<MeshType>(f2);
                 if (ids1 != ids2) {
                     return ids1 < ids2;
                 }
@@ -561,6 +561,15 @@ protected:
         }
 
         fillChunks(mesh);
+
+        mHasVertMaterial =
+            std::ranges::any_of(mMaterialChunks, [](const auto& c) {
+                return c.vertMaterialId != USHORT_NULL;
+            });
+        mHasFaceMaterial =
+            std::ranges::any_of(mMaterialChunks, [](const auto& c) {
+                return c.faceMaterialId != USHORT_NULL;
+            });
     }
 
     /**
@@ -1202,6 +1211,26 @@ private:
         }
     }
 
+    template<FaceMeshConcept MeshType>
+    std::pair<ushort, ushort> faceMaterialIds(const auto& face) const
+    {
+        ushort vMatId = USHORT_NULL;
+        if constexpr (HasVertexMaterialIndex<MeshType>) {
+            if (mHasVertMaterial && face.vertexCount() > 0) {
+                vMatId = face.vertex(0).materialIndex();
+            }
+        }
+
+        ushort fMatId = USHORT_NULL;
+        if constexpr (HasFaceMaterialIndex<MeshType>) {
+            if (mHasFaceMaterial) {
+                fMatId = face.materialIndex();
+            }
+        }
+
+        return {vMatId, fMatId};
+    }
+
     void fillChunks(const FaceMeshConcept auto& mesh)
     {
         using MeshType = std::decay_t<decltype(mesh)>;
@@ -1210,15 +1239,6 @@ private:
         if (mIndexMap.triangleCount() == 0)
             return;
 
-        bool hasVertMat = false;
-        if constexpr (HasVertexMaterialIndex<MeshType>) {
-            hasVertMat = mesh.isVertexMaterialIndexAvailable();
-        }
-        bool hasFaceMat = false;
-        if constexpr (HasFaceMaterialIndex<MeshType>) {
-            hasFaceMat = mesh.isFaceMaterialIndexAvailable();
-        }
-
         uint first = 0;
         uint n     = 0;
 
@@ -1226,21 +1246,8 @@ private:
         ushort currentFaceMatID = USHORT_NULL;
 
         for (uint i = 0; i < mIndexMap.triangleCount(); ++i) {
-            uint fIndex = mIndexMap.polygon(i);
-
-            ushort vMatId = USHORT_NULL;
-            if constexpr (HasVertexMaterialIndex<MeshType>) {
-                if (hasVertMat) {
-                    vMatId = mesh.face(fIndex).vertex(0).materialIndex();
-                }
-            }
-
-            ushort fMatId = USHORT_NULL;
-            if constexpr (HasFaceMaterialIndex<MeshType>) {
-                if (hasFaceMat) {
-                    fMatId = mesh.face(fIndex).materialIndex();
-                }
-            }
+            const auto [vMatId, fMatId] =
+                faceMaterialIds<MeshType>(mesh.face(mIndexMap.polygon(i)));
 
             if (i == 0) {
                 currentVertMatID = vMatId;
