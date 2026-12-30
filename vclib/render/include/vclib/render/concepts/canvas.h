@@ -67,6 +67,8 @@ namespace vcl {
  * - `CallbackReadBuffer`: A type that represents the signature of the callback
  * function that will be called when the depth value is read from the depth
  * buffer of the Canvas. See the `onReadDepth` member function for more details.
+ * - `CallbackImage`: The type of the callback function that receives the image
+ * asked to the `onScreenshot` member function.
  *
  * @par Static constants
  *
@@ -153,20 +155,14 @@ namespace vcl {
  * RenderApp class. Before, it clears the viewport with the default clear color,
  * and what is outside in black. It draws also if the viewport is empty: some
  * drawers (e.g. ImGui) draw on the whole canvas.
- * - `onReadDepth(const vcl::Point2i& point, CallbackReadBuffer callback) ->
- * bool`: Called when a Drawer object asks to read the depth value at the
- * specified point on the canvas. The function should read the depth value at
- * the specified point and call the callback function with the depth value.
- * - `onReadId(const vcl::Point2i& point, CallbackReadBuffer callback, uint
- * radius) -> bool`: Called when a Drawer object asks to read the id of the
- * object drawn at the specified point (within `radius` pixels) on the canvas.
- * A canvas that cannot read ids returns `false`.
- * - `onScreenshot(const std::string& filename, uint multiplier = 1)
- * -> bool`: Called when a Drawer object asks for a screenshot of the canvas.
- * The function should take a screenshot of the canvas and save it to the
- * specified filename.
- * - `onScreenshot(vcl::Image& image, uint multiplier = 1) -> bool`:
- * Called when a Drawer object asks for a screenshot of the canvas in memory.
+ * - `onReadDepth(const Point2i& point, CallbackReadBuffer callback) -> bool`:
+ * Called to read the depth at a point of the viewport, that is given to the
+ * callback, now or some frames later. Returns `false` if it can't be read.
+ * - `onReadId(const Point2i& point, CallbackReadBuffer callback, uint radius)
+ * -> bool`: The same for the id of the object drawn at the point (within
+ * `radius` pixels). A canvas that cannot read ids returns `false`.
+ * - `onScreenshot(CallbackImage callback, uint multiplier) -> bool`: The same
+ * for the image of the viewport, with its size multiplied.
  *
  * With the bgfx backend, the class must also have:
  * - `frameBuffer() -> bgfx::FrameBufferHandle`: Returns the frame buffer of
@@ -184,8 +180,7 @@ concept CanvasConcept = requires (
     vcl::CanvasViewport                       vp,
     vcl::CanvasSurface                        srf,
     typename RemoveRef<T>::CallbackReadBuffer cbrb,
-    std::string                               str,
-    vcl::Image&                               img) {
+    typename RemoveRef<T>::CallbackImage      cbi) {
     typename RemoveRef<T>::CallbackReadBuffer;
 
     { RemoveRef<T>::NEEDS_NATIVE_WINDOW_HANDLE } -> std::same_as<const bool&>;
@@ -218,10 +213,7 @@ concept CanvasConcept = requires (
 
         { obj.onReadDepth(p, cbrb) } -> std::same_as<bool>;
         { obj.onReadId(p, cbrb, u) } -> std::same_as<bool>;
-        { obj.onScreenshot(str) } -> std::same_as<bool>;
-        { obj.onScreenshot(str, u) } -> std::same_as<bool>;
-        { obj.onScreenshot(img) } -> std::same_as<bool>;
-        { obj.onScreenshot(img, u) } -> std::same_as<bool>;
+        { obj.onScreenshot(cbi, u) } -> std::same_as<bool>;
     };
 };
 

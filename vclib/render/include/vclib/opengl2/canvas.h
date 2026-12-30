@@ -14,7 +14,6 @@
 #include <vclib/render/window_managers.h>
 
 #include <vclib/base.h>
-#include <vclib/io.h>
 #include <vclib/space/core.h>
 
 #ifdef __APPLE__
@@ -46,6 +45,7 @@ protected:
 
 public:
     using CallbackReadBuffer = ReadBufferTypes::CallbackReadBuffer;
+    using CallbackImage      = ReadBufferTypes::CallbackImage;
 
     static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;
 
@@ -129,28 +129,6 @@ public:
     void setDefaultClearColor(const Color& color)
     {
         mDefaultClearColor = color;
-    }
-
-    /**
-     * @brief Request a screenshot of the canvas.
-     * @param[in] filename: The filename where the screenshot will be saved.
-     * @param[in] multiplier: The multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     */
-    bool screenshot(const std::string& filename, uint multiplier = 1)
-    {
-        return onScreenshot(filename, multiplier);
-    }
-
-    /**
-     * @brief Request a screenshot of the canvas in memory.
-     * @param[in] image: The image where the screenshot will be saved.
-     * @param[in] multiplier: The multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     */
-    bool screenshot(vcl::Image& image, uint multiplier = 1)
-    {
-        return onScreenshot(image, multiplier);
     }
 
     /// Functions called by the DerivedRenderApp.
@@ -246,37 +224,19 @@ public:
         const Point2i&     point,
         CallbackReadBuffer callback = nullptr)
     {
-        if (mViewport.empty() || point.x() < 0 || point.y() < 0 ||
-            uint(point.x()) >= mViewport.width ||
-            uint(point.y()) >= mViewport.height) {
-            return false;
-        }
-
         mReadDepthPoint     = point;
         mReadBufferCallback = callback;
         return true;
     }
 
     /**
-     * @brief Automatically called by the DerivedRenderApp when a drawer asks
-     * for a screenshot.
-     *
-     * @param filename
-     * @param width
-     * @param height
-     * @return
+     * @brief Automatically called by the DerivedRenderApp when a screenshot of
+     * the viewport is requested. The multiplier is not supported.
      */
-    bool onScreenshot(const std::string& filename, uint multiplier = 1)
+    bool onScreenshot(CallbackImage callback, uint)
     {
-        (void) multiplier; // not used
-
-        if (mViewport.empty())
-            return false;
-
-        std::vector<std::uint8_t> buffer(
-            mViewport.width * mViewport.height * 4);
-        // read pixels
-        const CanvasRect rect = frameBufferRect(mViewport);
+        const CanvasRect          rect = frameBufferRect(mViewport);
+        std::vector<std::uint8_t> buffer(rect.width * rect.height * 4);
         glReadPixels(
             GLint(rect.x),
             GLint(rect.y),
@@ -286,57 +246,9 @@ public:
             GL_UNSIGNED_BYTE,
             buffer.data());
 
-        // write image using stb
-        bool ret = true;
-        stbi_flip_vertically_on_write(1);
-        try {
-            saveImageData(
-                filename, mViewport.width, mViewport.height, buffer.data());
-        }
-        catch (const std::exception& e) {
-            ret = false;
-        }
-        stbi_flip_vertically_on_write(0);
-
-        return ret;
-    }
-
-    /**
-     * @brief Automatically called by the DerivedRenderApp when a drawer asks
-     * for a screenshot in memory. Also called by the public member function
-     * screenshot().
-     *
-     * @param image
-     * @param multiplier multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     */
-    bool onScreenshot(vcl::Image& image, uint multiplier = 1)
-    {
-        (void) multiplier; // not used
-
-        if (mViewport.empty())
-            return false;
-
-        std::vector<std::uint8_t> buffer(
-            mViewport.width * mViewport.height * 4);
-        // read pixels
-        const CanvasRect rect = frameBufferRect(mViewport);
-        glReadPixels(
-            GLint(rect.x),
-            GLint(rect.y),
-            GLsizei(rect.width),
-            GLsizei(rect.height),
-            GL_RGBA,
-            GL_UNSIGNED_BYTE,
-            buffer.data());
-
-        image = vcl::Image(
-            buffer.data(),
-            mViewport.width,
-            mViewport.height,
-            true, // flip vertically since opengl origin is bottom-left
-            vcl::Color::Format::ABGR);
-
+        // the first row is the bottom one
+        callback(Image(
+            buffer.data(), rect.width, rect.height, true, Color::Format::ABGR));
         return true;
     }
 

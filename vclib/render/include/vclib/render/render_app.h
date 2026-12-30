@@ -15,9 +15,11 @@
 #include "input.h"
 #include "read_buffer_types.h"
 
+#include <vclib/io/image.h>
 #include <vclib/space/core/point.h>
 
 #include <exception>
+#include <iostream>
 #include <optional>
 
 namespace vcl {
@@ -204,6 +206,42 @@ public:
     {
         if (mRenderState == RenderState::INITIALIZED)
             WindowManagerType::runInRenderContext([this] { wmClose(); });
+    }
+
+    /**
+     * @brief Requests a screenshot of the viewport of the canvas, saved to a
+     * file as soon as it is ready: it may take some frames.
+     *
+     * @param[in] filename: The file where the screenshot will be saved.
+     * @param[in] multiplier: The multiplier applied to the size of the image.
+     * @return true if the screenshot is requested, false otherwise.
+     */
+    bool screenshot(const std::string& filename, uint multiplier = 1)
+    {
+        auto save = [filename](Image&& image) {
+            try {
+                saveImage(image, filename);
+            }
+            catch (const std::exception& e) {
+                std::cerr << "Error saving image: " << e.what() << std::endl;
+            }
+        };
+        return requestScreenshot(save, multiplier);
+    }
+
+    /**
+     * @brief Requests a screenshot of the viewport of the canvas in memory. It
+     * may take some frames: the image must live until then.
+     *
+     * @param[out] image: The image that will be set.
+     * @param[in] multiplier: The multiplier applied to the size of the image.
+     * @return true if the screenshot is requested, false otherwise.
+     */
+    bool screenshot(Image& image, uint multiplier = 1)
+    {
+        return requestScreenshot(
+            [&image](Image&& result) { image = std::move(result); },
+            multiplier);
     }
 
 private:
@@ -660,7 +698,7 @@ private:
         const Point2i&                      point,
         ReadBufferTypes::CallbackReadBuffer callback = nullptr)
     {
-        return CanvasType::onReadDepth(point, callback);
+        return isInViewport(point) && CanvasType::onReadDepth(point, callback);
     }
 
     [[nodiscard]] bool dReadId(
@@ -668,12 +706,23 @@ private:
         ReadBufferTypes::CallbackReadBuffer callback = nullptr,
         uint                                radius   = 0)
     {
-        return CanvasType::onReadId(point, callback, radius);
+        return isInViewport(point) &&
+               CanvasType::onReadId(point, callback, radius);
     }
 
-    void dScreenshot(const std::string& filename, uint multiplier = 1)
+    bool isInViewport(const Point2i& point) const
     {
-        CanvasType::onScreenshot(filename, multiplier);
+        const Point2<uint> size = CanvasType::viewport().size();
+        return point.x() >= 0 && point.y() >= 0 && uint(point.x()) < size.x() &&
+               uint(point.y()) < size.y();
+    }
+
+    bool requestScreenshot(
+        ReadBufferTypes::CallbackImage callback,
+        uint                           multiplier)
+    {
+        return !CanvasType::viewport().empty() && multiplier > 0 &&
+               CanvasType::onScreenshot(std::move(callback), multiplier);
     }
 
     void dSetContinuousRedraw(bool enabled)
@@ -1244,7 +1293,7 @@ public:
         const std::string& filename,
         uint               multiplier = 1)
     {
-        r->dScreenshot(filename, multiplier);
+        r->screenshot(filename, multiplier);
     }
 
     /**
