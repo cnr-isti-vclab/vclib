@@ -8,7 +8,7 @@
 #ifndef VCL_BGFX_BUFFERS_VERTEX_BUFFER_H
 #define VCL_BGFX_BUFFERS_VERTEX_BUFFER_H
 
-#include "generic_buffer.h"
+#include "compute_buffer.h"
 
 namespace vcl {
 
@@ -24,19 +24,35 @@ namespace vcl {
  * to the data). Any class that contains a VertexBuffer should implement the
  * copy constructor and the copy assignment operator.
  */
-class VertexBuffer : public GenericBuffer<bgfx::VertexBufferHandle>
+class VertexBuffer : public ComputeBuffer
 {
-    using Base = GenericBuffer<bgfx::VertexBufferHandle>;
-
 public:
-    using Base::swap;
-
     /**
      * @brief Empty constructor.
      *
      * It creates an invalid VertexBuffer object.
      */
-    VertexBuffer() = default;
+    VertexBuffer() :
+            ComputeBuffer(bgfx::VertexBufferHandle BGFX_INVALID_HANDLE)
+    {
+    }
+
+    VertexBuffer(const VertexBuffer& other) = delete;
+
+    VertexBuffer(VertexBuffer&& other) noexcept = default;
+
+    VertexBuffer& operator=(const VertexBuffer& other) = delete;
+
+    VertexBuffer& operator=(VertexBuffer&& other) noexcept = default;
+
+    /**
+     * @brief Swap the content of this object with another VertexBuffer object.
+     *
+     * @param[in] other: the other VertexBuffer object.
+     */
+    void swap(VertexBuffer& other) { ComputeBuffer::swap(other); }
+
+    friend void swap(VertexBuffer& a, VertexBuffer& b) { a.swap(b); }
 
     /**
      * @brief Creates the vertex buffer and sets the data for rendering or
@@ -202,7 +218,7 @@ public:
 
         Context::instance(); // creates the context, if not done yet
         mHandle = bgfx::createVertexBuffer(data, layout, flags);
-        assert(bgfx::isValid(mHandle));
+        assert(isValid());
     }
 
     /**
@@ -210,33 +226,13 @@ public:
      *
      * If the buffer is invalid, it is not bound.
      *
-     * @param[in] stream: the stream (or stage, in case of compute) to which the
-     * vertex buffer is bound.
+     * @param[in] stream: the stream to which the vertex buffer is bound.
      */
     void bind(uint stream) const
     {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::setVertexBuffer(stream, mHandle);
-        }
-    }
-
-    /**
-     * @brief Bind the vertex buffer to the compute shader.
-     *
-     * If the buffer is invalid, it is not bound.
-     *
-     * @param[in] stage: the stage to which the vertex buffer is bound.
-     * @param[in] access: the access type for the buffer.
-     *
-     * @note This function is used to bind the vertex buffer to a compute
-     * shader. It is similar to the bind function, but it uses the
-     * bgfx::setBuffer function to bind the buffer.
-     */
-    void bindCompute(uint stage, bgfx::Access::Enum access = bgfx::Access::Read)
-        const
-    {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::setBuffer(stage, mHandle, access);
+        const auto& handle = std::get<bgfx::VertexBufferHandle>(mHandle);
+        if (bgfx::isValid(handle)) {
+            bgfx::setVertexBuffer(stream, handle);
         }
     }
 };

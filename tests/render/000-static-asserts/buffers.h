@@ -66,6 +66,75 @@ inline void buffersStaticAsserts()
     static_assert(
         !std::constructible_from<RawBuffer, const RawBuffer&&>,
         "RawBuffer must not be constructible from const RawBuffer&&");
+
+    // VertexBuffer, IndexBuffer, DynamicVertexBuffer, DynamicIndexBuffer
+    auto checkDerivedComputeBuffer = []<typename T>() {
+        static_assert(
+            sizeof(T) <= 4,
+            "ComputeBuffer subclasses should remain lightweight 4-byte "
+            "wrappers");
+        static_assert(
+            std::derived_from<T, ComputeBuffer>,
+            "Buffer must derive from ComputeBuffer");
+        static_assert(
+            std::default_initializable<T>,
+            "Buffer must be default-initializable");
+        static_assert(
+            !std::copy_constructible<T>,
+            "Buffer must not be copy-constructible");
+        static_assert(
+            !std::is_copy_assignable_v<T>,
+            "Buffer must not be copy-assignable");
+        static_assert(std::movable<T>, "Buffer must be movable");
+        static_assert(std::swappable<T>, "Buffer must be swappable");
+
+        // Unidirectional move-conversion to RawBuffer
+        static_assert(
+            std::constructible_from<RawBuffer, T&&>,
+            "RawBuffer must be move-constructible from T&&");
+        static_assert(
+            std::is_assignable_v<RawBuffer&, T&&>,
+            "RawBuffer must be move-assignable from T&&");
+
+        // Reverse conversion is forbidden
+        static_assert(
+            !std::constructible_from<T, RawBuffer&&>,
+            "T must not be constructible from RawBuffer&&");
+        static_assert(
+            !std::constructible_from<T, ComputeBuffer&&>,
+            "T must not be constructible from ComputeBuffer&&");
+
+        // Const rvalue / lvalue conversion to RawBuffer is forbidden
+        static_assert(
+            !std::constructible_from<RawBuffer, const T&&>,
+            "RawBuffer must not be constructible from const T&&");
+        static_assert(
+            !std::constructible_from<RawBuffer, const T&>,
+            "RawBuffer must not be constructible from const T&");
+        static_assert(
+            !std::constructible_from<RawBuffer, T&>,
+            "RawBuffer must not be constructible from T&");
+
+        // Cross-type swap is forbidden
+        static_assert(
+            !std::swappable_with<RawBuffer&, T&>,
+            "RawBuffer and T must not be swappable with each other");
+    };
+
+    checkDerivedComputeBuffer.template operator()<VertexBuffer>();
+    checkDerivedComputeBuffer.template operator()<IndexBuffer>();
+    checkDerivedComputeBuffer.template operator()<DynamicVertexBuffer>();
+    checkDerivedComputeBuffer.template operator()<DynamicIndexBuffer>();
+
+    static_assert(
+        !std::constructible_from<VertexBuffer, IndexBuffer&&>,
+        "VertexBuffer must not be constructible from IndexBuffer&&");
+    static_assert(
+        !std::constructible_from<IndexBuffer, VertexBuffer&&>,
+        "IndexBuffer must not be constructible from VertexBuffer&&");
+    static_assert(
+        !std::swappable_with<VertexBuffer&, IndexBuffer&>,
+        "VertexBuffer and IndexBuffer must not be swappable with each other");
 #endif
 }
 

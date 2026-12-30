@@ -111,49 +111,6 @@ protected:
     }
 
     friend void swap(GenericBuffer& a, GenericBuffer& b) { a.swap(b); }
-
-protected:
-    static uint64_t flagsForAccess(bgfx::Access::Enum access)
-    {
-        switch (access) {
-        case bgfx::Access::Read: return BGFX_BUFFER_COMPUTE_READ;
-        case bgfx::Access::Write: return BGFX_BUFFER_COMPUTE_WRITE;
-        case bgfx::Access::ReadWrite: return BGFX_BUFFER_COMPUTE_READ_WRITE;
-        default: return BGFX_BUFFER_NONE;
-        }
-    }
-
-    static bgfx::AttribType::Enum attributeType(PrimitiveType type)
-    {
-        switch (type) {
-        case PrimitiveType::CHAR:
-        case PrimitiveType::UCHAR: return bgfx::AttribType::Uint8;
-        case PrimitiveType::SHORT:
-        case PrimitiveType::USHORT: return bgfx::AttribType::Int16;
-        case PrimitiveType::FLOAT: return bgfx::AttribType::Float;
-        default:
-            assert(0); // not supported
-            return bgfx::AttribType::Count;
-        }
-    }
-
-    static uint64_t flagsForType(PrimitiveType type, uint numPerVertex = 1)
-    {
-        using enum PrimitiveType;
-
-        uint64_t flags = BGFX_BUFFER_NONE;
-
-        if (type == DOUBLE) {
-            assert(0); // not supported
-            return flags;
-        }
-
-        // for index buffers
-        if (type == INT || type == UINT)
-            flags |= BGFX_BUFFER_INDEX32;
-
-        return flags;
-    }
 };
 
 } // namespace vcl

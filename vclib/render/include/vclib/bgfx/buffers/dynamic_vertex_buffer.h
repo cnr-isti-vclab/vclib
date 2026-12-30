@@ -8,7 +8,7 @@
 #ifndef VCL_BGFX_BUFFERS_DYNAMIC_VERTEX_BUFFER_H
 #define VCL_BGFX_BUFFERS_DYNAMIC_VERTEX_BUFFER_H
 
-#include "generic_buffer.h"
+#include "compute_buffer.h"
 
 namespace vcl {
 
@@ -28,20 +28,40 @@ namespace vcl {
  * access to the data). Any class that contains a DynamicVertexBuffer should
  * implement the copy constructor and the copy assignment operator.
  */
-class DynamicVertexBuffer :
-        public GenericBuffer<bgfx::DynamicVertexBufferHandle>
+class DynamicVertexBuffer : public ComputeBuffer
 {
-    using Base = GenericBuffer<bgfx::DynamicVertexBufferHandle>;
-
 public:
-    using Base::swap;
-
     /**
      * @brief Empty constructor.
      *
      * It creates an invalid DynamicVertexBuffer object.
      */
-    DynamicVertexBuffer() = default;
+    DynamicVertexBuffer() :
+            ComputeBuffer(bgfx::DynamicVertexBufferHandle BGFX_INVALID_HANDLE)
+    {
+    }
+
+    DynamicVertexBuffer(const DynamicVertexBuffer& other) = delete;
+
+    DynamicVertexBuffer(DynamicVertexBuffer&& other) noexcept = default;
+
+    DynamicVertexBuffer& operator=(const DynamicVertexBuffer& other) = delete;
+
+    DynamicVertexBuffer& operator=(DynamicVertexBuffer&& other) noexcept =
+        default;
+
+    /**
+     * @brief Swap the content of this object with another DynamicVertexBuffer
+     * object.
+     *
+     * @param[in] other: the other DynamicVertexBuffer object.
+     */
+    void swap(DynamicVertexBuffer& other) { ComputeBuffer::swap(other); }
+
+    friend void swap(DynamicVertexBuffer& a, DynamicVertexBuffer& b)
+    {
+        a.swap(b);
+    }
 
     /**
      * @brief Creates the dynamic vertex buffer data for rendering, with the
@@ -186,8 +206,10 @@ public:
 
     void update(uint startIndex, const bgfx::Memory* data)
     {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::update(mHandle, startIndex, data);
+        const auto& handle =
+            std::get<bgfx::DynamicVertexBufferHandle>(mHandle);
+        if (bgfx::isValid(handle)) {
+            bgfx::update(handle, startIndex, data);
         }
     }
 
@@ -199,28 +221,10 @@ public:
      */
     void bind(uint stream) const
     {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::setVertexBuffer(stream, mHandle);
-        }
-    }
-
-    /**
-     * @brief Bind the vertex buffer to the compute shader.
-     *
-     * If the buffer is invalid, it is not bound.
-     *
-     * @param[in] stage: the stage to which the vertex buffer is bound.
-     * @param[in] access: the access type for the buffer.
-     *
-     * @note This function is used to bind the vertex buffer to a compute
-     * shader. It is similar to the bind function, but it uses the
-     * bgfx::setBuffer function to bind the buffer.
-     */
-    void bindCompute(uint stage, bgfx::Access::Enum access = bgfx::Access::Read)
-        const
-    {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::setBuffer(stage, mHandle, access);
+        const auto& handle =
+            std::get<bgfx::DynamicVertexBufferHandle>(mHandle);
+        if (bgfx::isValid(handle)) {
+            bgfx::setVertexBuffer(stream, handle);
         }
     }
 };
