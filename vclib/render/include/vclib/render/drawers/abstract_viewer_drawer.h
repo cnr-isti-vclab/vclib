@@ -541,6 +541,9 @@ public:
 
     void onDraw(uint viewId) override
     {
+        if (DRA::DRW::canvasViewport(derived()).empty())
+            return;
+
         Base::onDraw(viewId);
 
         if (mDrawAxis.isVisible()) {

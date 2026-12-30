@@ -175,9 +175,6 @@ public:
      */
     void onPaint()
     {
-        if (mViewport.empty())
-            return;
-
         const ScopedViewportAndScissor scope(
             GLint(mViewport.x),
             glViewportY(),

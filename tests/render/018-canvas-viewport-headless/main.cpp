@@ -624,6 +624,57 @@ TEST_CASE("A drawer sets the viewport from the next paint")
     REQUIRE(canvas.lastResize == whole.size());
 }
 
+// Other drawers, e.g. the ones of ImGui, draw on the whole canvas.
+TEST_CASE("With an empty viewport the drawers draw, the viewer does not")
+{
+    vcl::HeadlessApplication app;
+    constexpr vcl::uint      W = 128;
+    constexpr vcl::uint      H = 96;
+    ViewerViewportApp        viewer("Empty", W, H);
+
+    auto drawList = std::make_shared<vcl::DrawableObjectVector>();
+    auto sphere   = vcl::createSphereSpherifiedCube<vcl::TriMesh>(
+        vcl::Sphered(vcl::Point3d(0, 0, 0), 1.0), 8);
+    vcl::updateFaceNormals(sphere);
+    vcl::updateVertexNormalsFromFaceNormals(sphere);
+    vcl::updateBoundingBox(sphere);
+    drawList->pushBack(vcl::DrawableMesh<vcl::TriMesh>(std::move(sphere)));
+    viewer.setDrawableObjectVector(drawList);
+    viewer.fitScene();
+    viewer.setBackgroundColor(vcl::Color::Blue);
+
+    vcl::uint draws   = 0;
+    viewer.duringDraw = [&] { ++draws; };
+
+    // the pixels that are not of the background
+    auto countScenePixels = [&] {
+        vcl::uint count = 0;
+        for (const vcl::Color& c :
+             readBackBGRA8Texture(viewer.colorTexture(), W, H)) {
+            if (c != vcl::Color::Blue)
+                ++count;
+        }
+        return count;
+    };
+
+    viewer.paintOnce();
+    REQUIRE(draws == 1);
+    REQUIRE(countScenePixels() > 1000);
+
+    // empty, or entirely outside the canvas
+    for (const vcl::CanvasViewport vp : {
+             vcl::CanvasViewport {30, 20, 0,  60},
+             vcl::CanvasViewport {W,  20, 50, 60}
+    }) {
+        draws = 0;
+        viewer.setCanvasViewport(vp);
+        REQUIRE(viewer.lastResize == vcl::Point2<vcl::uint>(0, 0));
+        viewer.paintOnce();
+        REQUIRE(draws == 1);
+        REQUIRE(countScenePixels() == 0);
+    }
+}
+
 // The window managers give the mouse position in canvas coordinates.
 TEST_CASE("Drawers receive the mouse position in the viewport")
 {

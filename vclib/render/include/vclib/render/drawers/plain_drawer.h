@@ -30,7 +30,9 @@ namespace vcl {
  *   called, and no other member function is called afterwards.
  * - `onResize` receives the size of the viewport of the canvas, that may be
  *   smaller than the window (see CanvasViewport). Everything a drawer draws or
- *   receives is in the coordinates of the viewport.
+ *   receives is in the coordinates of the viewport. If it is empty, `onDraw` is
+ *   called all the same, for the drawers that draw on the whole canvas (e.g.
+ *   ImGui); the others have nothing to draw.
  * - `onResize`, the draw member functions (`onDraw`, `onDrawContent`,
  *   `onDrawId`, `onPostDraw`) and the input events are called only after
  *   `onInit` and before `onClose`. If the window has been resized before

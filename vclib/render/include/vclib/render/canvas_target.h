@@ -47,17 +47,18 @@ struct CanvasViewport
 
     /**
      * @brief Returns the part of the viewport inside a canvas of the given
-     * size.
+     * size, `{0, 0, 0, 0}` if there is none.
      */
     CanvasViewport clippedTo(const Point2<uint>& canvasSize) const
     {
-        const uint cx = std::min(x, canvasSize.x());
-        const uint cy = std::min(y, canvasSize.y());
+        if (empty() || x >= canvasSize.x() || y >= canvasSize.y())
+            return {};
+
         return {
-            cx,
-            cy,
-            std::min(width, canvasSize.x() - cx),
-            std::min(height, canvasSize.y() - cy)};
+            x,
+            y,
+            std::min(width, canvasSize.x() - x),
+            std::min(height, canvasSize.y() - y)};
     }
 
     bool operator==(const CanvasViewport&) const = default;

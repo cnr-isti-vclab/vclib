@@ -326,7 +326,13 @@ public:
      */
     void onPaint()
     {
-        if (mSurfaceSuspended || mViewport.empty())
+        const Point2<uint>   canvasSize = size();
+        const CanvasViewport whole = {0, 0, canvasSize.x(), canvasSize.y()};
+
+        // A window without size (minimized) is painted all the same: the loop
+        // of glfw::Application::exec() waits only in bgfx::frame().
+        const bool isWindow = std::holds_alternative<SwapChainTarget>(mTarget);
+        if (mSurfaceSuspended || (whole.empty() && !isWindow))
             return;
 
         const bool newReadRequested =
@@ -336,9 +342,6 @@ public:
         if (newReadRequested) {
             solicit = offscreenFrame();
         }
-
-        const Point2<uint>   canvasSize = size();
-        const CanvasViewport whole = {0, 0, canvasSize.x(), canvasSize.y()};
 
         // a view clears only its rectangle: the rest of the surface is cleared
         // by another view, unless the surface is of a host

@@ -150,7 +150,8 @@ namespace vcl {
  * vcl::RenderApp is repainted. The function should draw the content of the
  * canvas, by calling the vcl::RenderApp::CNV::draw() member function of the
  * RenderApp class. Before, it clears the whole canvas, or only the viewport on
- * a `BorrowedTarget`.
+ * a `BorrowedTarget`. It draws also if the viewport is empty: some drawers
+ * (e.g. ImGui) draw on the whole canvas.
  * - `onReadDepth(const vcl::Point2i& point, CallbackReadBuffer callback) ->
  * bool`: Called when a Drawer object asks to read the depth value at the
  * specified point on the canvas. The function should read the depth value at
