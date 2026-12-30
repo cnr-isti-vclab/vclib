@@ -257,7 +257,7 @@ protected:
         }
     }
 
-    static uint64_t flagsForType(PrimitiveType type, uint numPerVertex = 1)
+    static uint64_t flagsForType(PrimitiveType type)
     {
         using enum PrimitiveType;
 

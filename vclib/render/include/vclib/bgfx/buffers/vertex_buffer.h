@@ -72,7 +72,7 @@ public:
     {
         if (vertNum != 0) {
             Context::instance(); // creates the context, if not done yet
-            uint64_t flags = flagsForType(attribType, attribNumPerVertex);
+            uint64_t flags = flagsForType(attribType);
             flags |= flagsForAccess(access);
 
             bgfx::VertexLayout layout;
