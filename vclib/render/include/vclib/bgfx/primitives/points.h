@@ -149,7 +149,8 @@ public:
      * the layout described in setVertexColors(uint, OwnedOrRefRawBuffer).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
-     * referenced and must remain valid for the lifetime of this object.
+     * referenced and must remain valid for the lifetime of this object. All
+     * buffers must be created with `BGFX_BUFFER_COMPUTE_READ`.
      */
     Points(
         uint                vertexCount,
@@ -218,21 +219,27 @@ public:
      *
      * @return True if vertex positions are valid; false otherwise.
      */
-    bool hasPositions() const { return mVertexPositions.isValid(); }
+    bool hasPositions() const
+    {
+        return detail::isComputeReadable(mVertexPositions);
+    }
 
     /**
      * @brief Returns whether the point set has valid vertex normals.
      *
      * @return True if vertex normals are valid; false otherwise.
      */
-    bool hasNormals() const { return mVertexNormals.isValid(); }
+    bool hasNormals() const
+    {
+        return detail::isComputeReadable(mVertexNormals);
+    }
 
     /**
      * @brief Returns whether the point set has valid vertex colors.
      *
      * @return True if vertex colors are valid; false otherwise.
      */
-    bool hasColors() const { return mVertexColors.isValid(); }
+    bool hasColors() const { return detail::isComputeReadable(mVertexColors); }
 
     /**
      * @brief Returns the number of points in the set.

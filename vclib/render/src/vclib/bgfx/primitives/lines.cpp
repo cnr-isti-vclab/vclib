@@ -99,19 +99,19 @@ void Lines::draw(bgfx::ViewId viewId, uint64_t state) const
     // Bind buffers for compute / vertex pulling
     mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
-    if (mVertexColors.isValid() && mColorSetting == ColorSetting::PER_VERTEX) {
+    if (hasVertexColors() && mColorSetting == ColorSetting::PER_VERTEX) {
         mVertexColors.get().bindCompute(V_COL_STAGE, bgfx::Access::Read);
     }
-    if (mLineColors.isValid() && mColorSetting == ColorSetting::PER_LINE) {
+    if (hasLineColors() && mColorSetting == ColorSetting::PER_LINE) {
         mLineColors.get().bindCompute(L_COL_STAGE, bgfx::Access::Read);
     }
-    if (mIndices.isValid()) {
+    if (hasIndices()) {
         mIndices.get().bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
-    if (mVertexNormals.isValid() && mShading == Shading::PER_VERTEX) {
+    if (hasVertexNormals() && mShading == Shading::PER_VERTEX) {
         mVertexNormals.get().bindCompute(V_NOR_STAGE, bgfx::Access::Read);
     }
-    if (mLineNormals.isValid() && mShading == Shading::PER_LINE) {
+    if (hasLineNormals() && mShading == Shading::PER_LINE) {
         mLineNormals.get().bindCompute(L_NOR_STAGE, bgfx::Access::Read);
     }
     if (mSelectionVisibility) {
@@ -140,7 +140,7 @@ void Lines::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
     // Bind buffers for compute / vertex pulling
     mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
-    if (mIndices.isValid()) {
+    if (hasIndices()) {
         mIndices.get().bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
 
@@ -155,6 +155,9 @@ void Lines::checkAndUpdateProgram() const
     if (!mIsUpdateProgramNeeded) {
         return;
     }
+
+    detail::checkComputeReadable(mVertexPositions, "Lines", "Vertex positions");
+    detail::checkComputeReadable(mIndices, "Lines", "Index");
 
     uint        nv      = mIndices.isValid() ? mIndexCount : mVerPosCount;
     std::string primstr = mIndices.isValid() ? "indices" : "vertices";
@@ -175,10 +178,10 @@ void Lines::checkAndUpdateProgram() const
     }
 
     if (mColorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasVertexColors()) {
             throw std::runtime_error(
-                "Lines: PER_VERTEX color setting requires a valid vertex color "
-                "buffer.");
+                "Lines: PER_VERTEX color setting requires a valid "
+                "compute-readable vertex color buffer.");
         }
         if (mVerColCount != mVerPosCount) {
             throw std::runtime_error(
@@ -187,10 +190,10 @@ void Lines::checkAndUpdateProgram() const
         }
     }
     else if (mColorSetting == ColorSetting::PER_LINE) {
-        if (!mLineColors.isValid()) {
+        if (!hasLineColors()) {
             throw std::runtime_error(
-                "Lines: PER_LINE color setting requires a valid line color "
-                "buffer.");
+                "Lines: PER_LINE color setting requires a valid "
+                "compute-readable line color buffer.");
         }
         if ((mTopology == Topology::LINES || mTopology == Topology::VECTORS) &&
             mLineColorCount != nv / 2) {
@@ -208,10 +211,10 @@ void Lines::checkAndUpdateProgram() const
     }
 
     if (mShading == Shading::PER_VERTEX) {
-        if (!mVertexNormals.isValid()) {
+        if (!hasVertexNormals()) {
             throw std::runtime_error(
-                "Lines: PER_VERTEX shading setting requires a valid vertex "
-                "normal buffer.");
+                "Lines: PER_VERTEX shading setting requires a valid "
+                "compute-readable vertex normal buffer.");
         }
         if (mVerNorCount != mVerPosCount) {
             throw std::runtime_error(
@@ -220,10 +223,10 @@ void Lines::checkAndUpdateProgram() const
         }
     }
     else if (mShading == Shading::PER_LINE) {
-        if (!mLineNormals.isValid()) {
+        if (!hasLineNormals()) {
             throw std::runtime_error(
-                "Lines: PER_LINE shading setting requires a valid line normal "
-                "buffer.");
+                "Lines: PER_LINE shading setting requires a valid "
+                "compute-readable line normal buffer.");
         }
         if ((mTopology == Topology::LINES || mTopology == Topology::VECTORS) &&
             mLineNorCount != nv / 2) {

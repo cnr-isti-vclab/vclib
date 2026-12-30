@@ -99,7 +99,8 @@ public:
      * described in setVertices(uint, OwnedOrRefRawBuffer).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
-     * referenced and must remain valid for the lifetime of this object.
+     * referenced and must remain valid for the lifetime of this object. All
+     * buffers must be created with `BGFX_BUFFER_COMPUTE_READ`.
      */
     ScreenSpaceLines(uint vertexCount, OwnedOrRefRawBuffer verts);
 
@@ -115,28 +116,37 @@ public:
      *
      * @return True if vertex positions are valid; false otherwise.
      */
-    bool hasPositions() const { return mVertexPositions.isValid(); }
+    bool hasPositions() const
+    {
+        return detail::isComputeReadable(mVertexPositions);
+    }
 
     /**
      * @brief Returns whether the line set has valid indices.
      *
      * @return True if indices are valid; false otherwise.
      */
-    bool hasIndices() const { return mIndices.isValid(); }
+    bool hasIndices() const { return detail::isComputeReadable(mIndices); }
 
     /**
      * @brief Returns whether the line set has valid vertex colors.
      *
      * @return True if vertex colors are valid; false otherwise.
      */
-    bool hasVertexColors() const { return mVertexColors.isValid(); }
+    bool hasVertexColors() const
+    {
+        return detail::isComputeReadable(mVertexColors);
+    }
 
     /**
      * @brief Returns whether the line set has valid line colors.
      *
      * @return True if line colors are valid; false otherwise.
      */
-    bool hasLineColors() const { return mLineColors.isValid(); }
+    bool hasLineColors() const
+    {
+        return detail::isComputeReadable(mLineColors);
+    }
 
     /**
      * @brief Returns the number of vertices in the set.

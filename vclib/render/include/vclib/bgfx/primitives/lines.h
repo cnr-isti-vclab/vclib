@@ -133,7 +133,8 @@ public:
      * described in setVertices(uint, OwnedOrRefRawBuffer).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
-     * referenced and must remain valid for the lifetime of this object.
+     * referenced and must remain valid for the lifetime of this object. All
+     * buffers must be created with `BGFX_BUFFER_COMPUTE_READ`.
      */
     Lines(uint vertexCount, OwnedOrRefRawBuffer verts);
 
@@ -186,32 +187,47 @@ public:
     /**
      * @brief Returns whether the line set has valid vertex positions.
      */
-    bool hasPositions() const { return mVertexPositions.isValid(); }
+    bool hasPositions() const
+    {
+        return detail::isComputeReadable(mVertexPositions);
+    }
 
     /**
      * @brief Returns whether the line set has valid indices.
      */
-    bool hasIndices() const { return mIndices.isValid(); }
+    bool hasIndices() const { return detail::isComputeReadable(mIndices); }
 
     /**
      * @brief Returns whether the line set has valid vertex colors.
      */
-    bool hasVertexColors() const { return mVertexColors.isValid(); }
+    bool hasVertexColors() const
+    {
+        return detail::isComputeReadable(mVertexColors);
+    }
 
     /**
      * @brief Returns whether the line set has valid line colors.
      */
-    bool hasLineColors() const { return mLineColors.isValid(); }
+    bool hasLineColors() const
+    {
+        return detail::isComputeReadable(mLineColors);
+    }
 
     /**
      * @brief Returns whether the line set has valid vertex normals.
      */
-    bool hasVertexNormals() const { return mVertexNormals.isValid(); }
+    bool hasVertexNormals() const
+    {
+        return detail::isComputeReadable(mVertexNormals);
+    }
 
     /**
      * @brief Returns whether the line set has valid line normals.
      */
-    bool hasLineNormals() const { return mLineNormals.isValid(); }
+    bool hasLineNormals() const
+    {
+        return detail::isComputeReadable(mLineNormals);
+    }
 
     /**
      * @brief Returns whether the line set has valid line selections.

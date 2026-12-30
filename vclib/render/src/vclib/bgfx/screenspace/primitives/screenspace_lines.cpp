@@ -78,13 +78,13 @@ void ScreenSpaceLines::draw(bgfx::ViewId viewId) const
     // access (vertex pulling) - always needed
     mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
-    if (mVertexColors.isValid() && mColorSetting == ColorSetting::PER_VERTEX) {
+    if (hasVertexColors() && mColorSetting == ColorSetting::PER_VERTEX) {
         mVertexColors.get().bindCompute(V_COL_STAGE, bgfx::Access::Read);
     }
-    if (mLineColors.isValid() && mColorSetting == ColorSetting::PER_LINE) {
+    if (hasLineColors() && mColorSetting == ColorSetting::PER_LINE) {
         mLineColors.get().bindCompute(L_COL_STAGE, bgfx::Access::Read);
     }
-    if (mIndices.isValid()) {
+    if (hasIndices()) {
         mIndices.get().bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
 
@@ -114,6 +114,10 @@ void ScreenSpaceLines::checkAndUpdateProgram() const
         return;
     }
 
+    detail::checkComputeReadable(
+        mVertexPositions, "ScreenSpaceLines", "Vertex positions");
+    detail::checkComputeReadable(mIndices, "ScreenSpaceLines", "Index");
+
     uint        nv      = mIndices.isValid() ? mIndexCount : mVerPosCount;
     std::string primstr = mIndices.isValid() ? "indices" : "vertices";
 
@@ -131,10 +135,10 @@ void ScreenSpaceLines::checkAndUpdateProgram() const
             " are required to form a line.");
     }
     if (mColorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasVertexColors()) {
             throw std::runtime_error(
                 "ScreenSpaceLines: PER_VERTEX color setting requires a "
-                "valid vertex color buffer.");
+                "valid compute-readable vertex color buffer.");
         }
         if (mVerColCount != mVerPosCount) {
             throw std::runtime_error(
@@ -143,10 +147,10 @@ void ScreenSpaceLines::checkAndUpdateProgram() const
         }
     }
     if (mColorSetting == ColorSetting::PER_LINE) {
-        if (!mLineColors.isValid()) {
+        if (!hasLineColors()) {
             throw std::runtime_error(
                 "ScreenSpaceLines: PER_LINE color setting requires a valid "
-                "line color buffer.");
+                "compute-readable line color buffer.");
         }
         if (mTopology == Topology::LINES && mLineColorCount != nv / 2) {
             throw std::runtime_error(

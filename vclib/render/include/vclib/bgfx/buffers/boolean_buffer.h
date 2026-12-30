@@ -128,7 +128,6 @@ public:
             }
         }
 
-        mGpuBuffer.destroy();
         mGpuBuffer.create(
             buffer,
             elementCount,

@@ -17,10 +17,33 @@
 #include <concepts>
 #include <cstddef>
 #include <ranges>
+#include <stdexcept>
+#include <string>
 
 // Buffers of the Lines, Points, ScreenSpaceLines and ScreenSpacePoints
 // primitives, built from ranges.
 namespace vcl::detail {
+
+// Returns true if the buffer is valid and was created with
+// BGFX_BUFFER_COMPUTE_READ (required for vertex pulling in shaders).
+inline bool isComputeReadable(const OwnedOrRefRawBuffer& buf)
+{
+    return buf.isValid() && buf.get().canComputeRead();
+}
+
+// Throws std::runtime_error if the buffer is valid but was not created with
+// BGFX_BUFFER_COMPUTE_READ.
+inline void checkComputeReadable(
+    const OwnedOrRefRawBuffer& buf,
+    const char*                primitiveName,
+    const char*                bufferName)
+{
+    if (buf.isValid() && !buf.get().canComputeRead()) {
+        throw std::runtime_error(
+            std::string(primitiveName) + ": " + bufferName +
+            " buffer must be created with BGFX_BUFFER_COMPUTE_READ.");
+    }
+}
 
 // A float raw buffer (positions or normals) of a range of 2D or 3D points,
 // with DIM components per point.

@@ -99,11 +99,16 @@ public:
         bgfx::Access::Enum access    = bgfx::Access::Read,
         bgfx::ReleaseFn    releaseFn = nullptr)
     {
-        if (elementNum != 0) {
-            Context::instance(); // creates the context, if not done yet
-            const uint sizeInBytes = elementNum * sizeOf(type);
+        const uint64_t sizeInBytes =
+            static_cast<uint64_t>(elementNum) * sizeOf(type);
+        if (sizeInBytes != 0) {
+            assert(sizeInBytes <= UINT32_MAX);
             assert(sizeInBytes % 4 == 0);
-            create(bgfx::makeRef(bufferData, sizeInBytes, releaseFn), access);
+            Context::instance(); // creates the context, if not done yet
+            create(
+                bgfx::makeRef(
+                    bufferData, static_cast<uint32_t>(sizeInBytes), releaseFn),
+                access);
         }
         else {
             if (releaseFn)
@@ -139,8 +144,9 @@ public:
      *
      * Always sets `BGFX_BUFFER_INDEX32 | flagsForAccess(access)`.
      *
-     * @param[in] data: the memory containing the data (size must be a multiple
-     * of 4 bytes).
+     * @param[in] data: non-null memory block containing the data (size must be
+     * non-zero and a multiple of 4 bytes; ownership is always consumed by
+     * bgfx).
      * @param[in] access: the access type for the buffer.
      */
     void create(
@@ -149,13 +155,11 @@ public:
     {
         destroy();
 
-        if (data && data->size != 0) {
-            assert(data->size % 4 == 0);
-            Context::instance(); // creates the context, if not done yet
-            uint64_t flags = BGFX_BUFFER_INDEX32 | flagsForAccess(access);
-            setHandle(bgfx::createIndexBuffer(data, flags), flags);
-            assert(isValid());
-        }
+        assert(data != nullptr && data->size != 0 && data->size % 4 == 0);
+        Context::instance(); // creates the context, if not done yet
+        uint64_t flags = BGFX_BUFFER_INDEX32 | flagsForAccess(access);
+        setHandle(bgfx::createIndexBuffer(data, flags), flags);
+        assert(isValid());
     }
 
     /**

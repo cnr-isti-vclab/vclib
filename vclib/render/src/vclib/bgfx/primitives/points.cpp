@@ -89,12 +89,12 @@ void Points::draw(bgfx::ViewId viewId, uint64_t state) const
     mVertexPositions.get().bindCompute(
         POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
-    if (mVertexNormals.isValid()) {
+    if (hasNormals()) {
         mVertexNormals.get().bindCompute(
             POINTS_NORMALS_STAGE, bgfx::Access::Read);
     }
 
-    if (mVertexColors.isValid()) {
+    if (hasColors()) {
         mVertexColors.get().bindCompute(
             POINTS_COLORS_STAGE, bgfx::Access::Read);
     }
@@ -161,11 +161,14 @@ void Points::checkAndUpdateProgram() const
         return;
     }
 
+    detail::checkComputeReadable(
+        mVertexPositions, "Points", "Vertex positions");
+
     if (mSettings.colorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasColors()) {
             throw std::runtime_error(
-                "Points: PER_VERTEX color setting requires a valid vertex "
-                "color buffer.");
+                "Points: PER_VERTEX color setting requires a valid "
+                "compute-readable vertex color buffer.");
         }
         if (mVerColCount != mVerPosCount) {
             throw std::runtime_error(
@@ -174,10 +177,10 @@ void Points::checkAndUpdateProgram() const
         }
     }
     if (mSettings.shading == Shading::PER_VERTEX) {
-        if (!mVertexNormals.isValid()) {
+        if (!hasNormals()) {
             throw std::runtime_error(
-                "Points: PER_VERTEX shading setting requires a valid vertex "
-                "normal buffer.");
+                "Points: PER_VERTEX shading setting requires a valid "
+                "compute-readable vertex normal buffer.");
         }
         if (mVerNorCount != mVerPosCount) {
             throw std::runtime_error(

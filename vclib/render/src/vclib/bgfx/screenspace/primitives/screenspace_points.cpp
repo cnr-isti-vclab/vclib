@@ -67,7 +67,7 @@ void ScreenSpacePoints::draw(bgfx::ViewId viewId) const
     mVertexPositions.get().bindCompute(
         POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
-    if (mVertexColors.isValid()) {
+    if (hasColors()) {
         mVertexColors.get().bindCompute(
             POINTS_COLORS_STAGE, bgfx::Access::Read);
     }
@@ -97,11 +97,14 @@ void ScreenSpacePoints::checkAndUpdateProgram() const
         return;
     }
 
+    detail::checkComputeReadable(
+        mVertexPositions, "ScreenSpacePoints", "Vertex positions");
+
     if (mColorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasColors()) {
             throw std::runtime_error(
                 "ScreenSpacePoints: PER_VERTEX color setting requires a valid "
-                "vertex color buffer.");
+                "compute-readable vertex color buffer.");
         }
         if (mVerColCount != mVerPosCount) {
             throw std::runtime_error(

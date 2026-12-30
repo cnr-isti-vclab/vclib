@@ -143,11 +143,13 @@ public:
     {
         if (isValid()) {
             assert(supportsComputeAccess(access));
-            std::visit(
-                [stage, access](const auto& handle) {
-                    bgfx::setBuffer(stage, handle, access);
-                },
-                mHandle);
+            if (supportsComputeAccess(access)) {
+                std::visit(
+                    [stage, access](const auto& handle) {
+                        bgfx::setBuffer(stage, handle, access);
+                    },
+                    mHandle);
+            }
         }
     }
 

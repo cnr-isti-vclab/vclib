@@ -9,6 +9,8 @@
 
 #include <vclib/bgfx/buffers.h>
 #include <vclib/bgfx/context.h>
+#include <vclib/bgfx/primitives/lines.h>
+#include <vclib/bgfx/primitives/points.h>
 #include <vclib/bgfx/read_from_gpu_buffer.h>
 #include <vclib/bgfx/drawers/text_drawer.h>
 #include <vclib/render/application.h>
@@ -36,12 +38,12 @@ TEST_CASE("RawBuffer cold-start creation initializes context")
 {
     REQUIRE_FALSE(vcl::Context::isInitialized());
 
-    std::optional<vcl::RawBuffer> rawBuf;
+    static constexpr std::array<float, 4> data = {1.0f, 2.0f, 3.0f, 4.0f};
+    std::optional<vcl::RawBuffer>         rawBuf;
     {
         vcl::HeadlessApplication app;
         REQUIRE_FALSE(vcl::Context::isInitialized());
 
-        const std::array<float, 4> data = {1.0f, 2.0f, 3.0f, 4.0f};
         rawBuf.emplace();
         rawBuf->create(data.data(), data.size(), vcl::PrimitiveType::FLOAT);
         REQUIRE(vcl::Context::isInitialized());
@@ -54,12 +56,14 @@ TEST_CASE("RawBuffer cold-start creation initializes context")
 }
 
 // ComputeBuffer tracks compute read/write capabilities across creation and
-// move-conversion, and ReadFromGPUBuffer rejects non-readable buffers.
-TEST_CASE("ComputeBuffer access tracking and ReadFromGPUBuffer validation")
+// move-conversion, ReadFromGPUBuffer and primitives reject non-readable
+// buffers, and zero-byte RawBuffer uploads invoke releaseFn without leaking.
+TEST_CASE("ComputeBuffer access tracking and validation")
 {
-    vcl::HeadlessApplication app;
+    static constexpr std::array<uint32_t, 4> data = {1u, 2u, 3u, 4u};
+    static constexpr std::array<float, 3>    pos  = {0.0f, 0.0f, 0.0f};
 
-    const std::array<uint32_t, 4> data = {1u, 2u, 3u, 4u};
+    vcl::HeadlessApplication app;
 
     vcl::RawBuffer readBuf;
     readBuf.create(
@@ -86,6 +90,35 @@ TEST_CASE("ComputeBuffer access tracking and ReadFromGPUBuffer validation")
     vcl::detail::ReadFromGPUBuffer readback(16);
     REQUIRE(readback.submit(dynIdxBuf, 4, 32, nullptr) == 0);
     REQUIRE(readback.submit(writeBuf, 4, 32, nullptr) == 0);
+
+    // Primitives reject valid but non-readable buffers before submitting draw
+    vcl::Points badPoints(1, dynIdxBuf);
+    REQUIRE_FALSE(badPoints.hasPositions());
+    REQUIRE_THROWS_AS(badPoints.draw(0), std::runtime_error);
+    REQUIRE_THROWS_AS(badPoints.drawId(0, 1), std::runtime_error);
+
+    // Referenced buffer recreated without BGFX_BUFFER_COMPUTE_READ is detected
+    vcl::RawBuffer refPos;
+    refPos.create(pos.data(), pos.size(), vcl::PrimitiveType::FLOAT);
+    vcl::Points refPoints(1, refPos);
+    REQUIRE(refPoints.hasPositions());
+    refPos.create(
+        pos.data(), pos.size(), vcl::PrimitiveType::FLOAT, bgfx::Access::Write);
+    REQUIRE_FALSE(refPoints.hasPositions());
+    refPoints.setVertices(1, refPos);
+    REQUIRE_THROWS_AS(refPoints.draw(0), std::runtime_error);
+
+    // Zero-byte upload (e.g. PrimitiveType::NONE) invokes releaseFn and stays
+    // invalid without calling bgfx::makeRef
+    bool            released = false;
+    auto            relFn    = [](void* ptr, void*) {
+        *static_cast<bool*>(ptr) = true;
+    };
+    vcl::RawBuffer emptyBuf;
+    emptyBuf.create(
+        &released, 4, vcl::PrimitiveType::NONE, bgfx::Access::Read, relFn);
+    REQUIRE(released);
+    REQUIRE_FALSE(emptyBuf.isValid());
 
     // Move-conversion preserves compute capability and clears moved-from state
     vcl::VertexBuffer vb;
