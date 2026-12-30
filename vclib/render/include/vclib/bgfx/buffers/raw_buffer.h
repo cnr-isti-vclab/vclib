@@ -37,10 +37,6 @@ public:
      */
     RawBuffer() = default;
 
-    RawBuffer(const RawBuffer& other) = delete;
-
-    RawBuffer(RawBuffer&& other) noexcept = default;
-
     /**
      * @brief Unidirectional move-converting constructor from another
      * `ComputeBuffer` subclass (e.g. `VertexBuffer&&`, `IndexBuffer&&`).
@@ -52,10 +48,6 @@ public:
     RawBuffer(T&& other) noexcept : ComputeBuffer(std::move(other))
     {
     }
-
-    RawBuffer& operator=(const RawBuffer& other) = delete;
-
-    RawBuffer& operator=(RawBuffer&& other) noexcept = default;
 
     /**
      * @brief Unidirectional move-converting assignment from another

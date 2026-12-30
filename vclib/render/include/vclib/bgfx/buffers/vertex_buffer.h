@@ -8,7 +8,7 @@
 #ifndef VCL_BGFX_BUFFERS_VERTEX_BUFFER_H
 #define VCL_BGFX_BUFFERS_VERTEX_BUFFER_H
 
-#include "compute_buffer.h"
+#include "generic_buffer.h"
 
 namespace vcl {
 
@@ -24,35 +24,19 @@ namespace vcl {
  * to the data). Any class that contains a VertexBuffer should implement the
  * copy constructor and the copy assignment operator.
  */
-class VertexBuffer : public ComputeBuffer
+class VertexBuffer : public GenericBuffer<bgfx::VertexBufferHandle>
 {
+    using Base = GenericBuffer<bgfx::VertexBufferHandle>;
+
 public:
+    using Base::swap;
+
     /**
      * @brief Empty constructor.
      *
      * It creates an invalid VertexBuffer object.
      */
-    VertexBuffer() :
-            ComputeBuffer(bgfx::VertexBufferHandle BGFX_INVALID_HANDLE)
-    {
-    }
-
-    VertexBuffer(const VertexBuffer& other) = delete;
-
-    VertexBuffer(VertexBuffer&& other) noexcept = default;
-
-    VertexBuffer& operator=(const VertexBuffer& other) = delete;
-
-    VertexBuffer& operator=(VertexBuffer&& other) noexcept = default;
-
-    /**
-     * @brief Swap the content of this object with another VertexBuffer object.
-     *
-     * @param[in] other: the other VertexBuffer object.
-     */
-    void swap(VertexBuffer& other) { ComputeBuffer::swap(other); }
-
-    friend void swap(VertexBuffer& a, VertexBuffer& b) { a.swap(b); }
+    VertexBuffer() = default;
 
     /**
      * @brief Creates the vertex buffer and sets the data for rendering or
@@ -230,9 +214,8 @@ public:
      */
     void bind(uint stream) const
     {
-        const auto& handle = std::get<bgfx::VertexBufferHandle>(mHandle);
-        if (bgfx::isValid(handle)) {
-            bgfx::setVertexBuffer(stream, handle);
+        if (bgfx::isValid(handle())) {
+            bgfx::setVertexBuffer(stream, handle());
         }
     }
 };

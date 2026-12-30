@@ -8,7 +8,7 @@
 #ifndef VCL_BGFX_BUFFERS_INDEX_BUFFER_H
 #define VCL_BGFX_BUFFERS_INDEX_BUFFER_H
 
-#include "compute_buffer.h"
+#include "generic_buffer.h"
 
 namespace vcl {
 
@@ -24,35 +24,19 @@ namespace vcl {
  * to the data). Any class that contains an IndexBuffer should implement the
  * copy constructor and the copy assignment operator.
  */
-class IndexBuffer : public ComputeBuffer
+class IndexBuffer : public GenericBuffer<bgfx::IndexBufferHandle>
 {
+    using Base = GenericBuffer<bgfx::IndexBufferHandle>;
+
 public:
+    using Base::swap;
+
     /**
      * @brief Empty constructor.
      *
      * It creates an invalid IndexBuffer object.
      */
-    IndexBuffer() :
-            ComputeBuffer(bgfx::IndexBufferHandle BGFX_INVALID_HANDLE)
-    {
-    }
-
-    IndexBuffer(const IndexBuffer& other) = delete;
-
-    IndexBuffer(IndexBuffer&& other) noexcept = default;
-
-    IndexBuffer& operator=(const IndexBuffer& other) = delete;
-
-    IndexBuffer& operator=(IndexBuffer&& other) noexcept = default;
-
-    /**
-     * @brief Swap the content of this object with another IndexBuffer object.
-     *
-     * @param[in] other: the other IndexBuffer object.
-     */
-    void swap(IndexBuffer& other) { ComputeBuffer::swap(other); }
-
-    friend void swap(IndexBuffer& a, IndexBuffer& b) { a.swap(b); }
+    IndexBuffer() = default;
 
     /**
      * @brief Creates the index buffer and sets the data for rendering or
@@ -184,10 +168,9 @@ public:
         uint               stage  = UINT_NULL,
         bgfx::Access::Enum access = bgfx::Access::Read) const
     {
-        const auto& handle = std::get<bgfx::IndexBufferHandle>(mHandle);
-        if (bgfx::isValid(handle)) {
+        if (bgfx::isValid(handle())) {
             if (stage == UINT_NULL) {
-                bgfx::setIndexBuffer(handle);
+                bgfx::setIndexBuffer(handle());
             }
             else {
                 bindCompute(stage, access);
@@ -206,9 +189,8 @@ public:
      */
     void bind(uint firstIndex, uint numIndices) const
     {
-        const auto& handle = std::get<bgfx::IndexBufferHandle>(mHandle);
-        if (bgfx::isValid(handle)) {
-            bgfx::setIndexBuffer(handle, firstIndex, numIndices);
+        if (bgfx::isValid(handle())) {
+            bgfx::setIndexBuffer(handle(), firstIndex, numIndices);
         }
     }
 };

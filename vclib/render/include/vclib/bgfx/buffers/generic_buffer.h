@@ -8,6 +8,8 @@
 #ifndef VCL_BGFX_BUFFERS_GENERIC_BUFFER_H
 #define VCL_BGFX_BUFFERS_GENERIC_BUFFER_H
 
+#include "compute_buffer.h"
+
 #include <vclib/base.h>
 #include <vclib/bgfx/context.h>
 
@@ -111,6 +113,48 @@ protected:
     }
 
     friend void swap(GenericBuffer& a, GenericBuffer& b) { a.swap(b); }
+};
+
+/**
+ * @brief Specialization of @ref GenericBuffer for compute-bindable bgfx buffer
+ * handles.
+ *
+ * Inherits from @ref ComputeBuffer so all typed single-handle data buffers
+ * (`VertexBuffer`, `IndexBuffer`, `DynamicVertexBuffer`, `DynamicIndexBuffer`)
+ * share `ComputeBuffer`'s interface while keeping RAII lifetime management,
+ * typed `swap()`, and typed `handle()` access without boilerplate.
+ */
+template<ComputeBufferHandleConcept BufferHandleType>
+class GenericBuffer<BufferHandleType> : public ComputeBuffer
+{
+protected:
+    GenericBuffer() noexcept :
+            ComputeBuffer(BufferHandleType BGFX_INVALID_HANDLE)
+    {
+    }
+
+    // Copying a GenericBuffer is not allowed
+    GenericBuffer(const GenericBuffer& other) = delete;
+
+    GenericBuffer(GenericBuffer&& other) noexcept = default;
+
+    ~GenericBuffer() = default;
+
+    // Copying a GenericBuffer is not allowed
+    GenericBuffer& operator=(const GenericBuffer& other) = delete;
+
+    GenericBuffer& operator=(GenericBuffer&& other) noexcept = default;
+
+    void swap(GenericBuffer& other) { ComputeBuffer::swap(other); }
+
+    friend void swap(GenericBuffer& a, GenericBuffer& b) { a.swap(b); }
+
+    BufferHandleType& handle() { return std::get<BufferHandleType>(mHandle); }
+
+    const BufferHandleType& handle() const
+    {
+        return std::get<BufferHandleType>(mHandle);
+    }
 };
 
 } // namespace vcl

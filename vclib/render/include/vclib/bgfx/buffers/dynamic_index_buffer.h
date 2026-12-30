@@ -8,7 +8,7 @@
 #ifndef VCL_BGFX_BUFFERS_DYNAMIC_INDEX_BUFFER_H
 #define VCL_BGFX_BUFFERS_DYNAMIC_INDEX_BUFFER_H
 
-#include "compute_buffer.h"
+#include "generic_buffer.h"
 
 namespace vcl {
 
@@ -28,40 +28,19 @@ namespace vcl {
  * access to the data). Any class that contains a DynamicIndexBuffer should
  * implement the copy constructor and the copy assignment operator.
  */
-class DynamicIndexBuffer : public ComputeBuffer
+class DynamicIndexBuffer : public GenericBuffer<bgfx::DynamicIndexBufferHandle>
 {
+    using Base = GenericBuffer<bgfx::DynamicIndexBufferHandle>;
+
 public:
+    using Base::swap;
+
     /**
      * @brief Empty constructor.
      *
      * It creates an invalid DynamicIndexBuffer object.
      */
-    DynamicIndexBuffer() :
-            ComputeBuffer(bgfx::DynamicIndexBufferHandle BGFX_INVALID_HANDLE)
-    {
-    }
-
-    DynamicIndexBuffer(const DynamicIndexBuffer& other) = delete;
-
-    DynamicIndexBuffer(DynamicIndexBuffer&& other) noexcept = default;
-
-    DynamicIndexBuffer& operator=(const DynamicIndexBuffer& other) = delete;
-
-    DynamicIndexBuffer& operator=(DynamicIndexBuffer&& other) noexcept =
-        default;
-
-    /**
-     * @brief Swap the content of this object with another DynamicIndexBuffer
-     * object.
-     *
-     * @param[in] other: the other DynamicIndexBuffer object.
-     */
-    void swap(DynamicIndexBuffer& other) { ComputeBuffer::swap(other); }
-
-    friend void swap(DynamicIndexBuffer& a, DynamicIndexBuffer& b)
-    {
-        a.swap(b);
-    }
+    DynamicIndexBuffer() = default;
 
     void create(uint size, ushort flags = BGFX_BUFFER_NONE)
     {
@@ -74,9 +53,8 @@ public:
 
     void update(uint startIndex, const bgfx::Memory* data)
     {
-        const auto& handle = std::get<bgfx::DynamicIndexBufferHandle>(mHandle);
-        if (bgfx::isValid(handle)) {
-            bgfx::update(handle, startIndex, data);
+        if (bgfx::isValid(handle())) {
+            bgfx::update(handle(), startIndex, data);
         }
     }
 
@@ -85,9 +63,8 @@ public:
      */
     void bind() const
     {
-        const auto& handle = std::get<bgfx::DynamicIndexBufferHandle>(mHandle);
-        if (bgfx::isValid(handle)) {
-            bgfx::setIndexBuffer(handle);
+        if (bgfx::isValid(handle())) {
+            bgfx::setIndexBuffer(handle());
         }
     }
 };

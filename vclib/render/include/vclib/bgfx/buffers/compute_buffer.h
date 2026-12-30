@@ -21,6 +21,17 @@
 namespace vcl {
 
 /**
+ * @brief Concept satisfied by the bgfx handle types supported by
+ * @ref ComputeBuffer.
+ */
+template<typename T>
+concept ComputeBufferHandleConcept =
+    std::same_as<T, bgfx::IndexBufferHandle> ||
+    std::same_as<T, bgfx::VertexBufferHandle> ||
+    std::same_as<T, bgfx::DynamicIndexBufferHandle> ||
+    std::same_as<T, bgfx::DynamicVertexBufferHandle>;
+
+/**
  * @brief The ComputeBuffer is the base class for all bgfx buffers that can be
  * bound to compute shaders or read in vertex/fragment shaders via
  * `bgfx::setBuffer` (e.g., RawBuffer, VertexBuffer, IndexBuffer,
@@ -102,7 +113,7 @@ public:
 protected:
     ComputeBuffer() = default;
 
-    template<typename HandleType>
+    template<ComputeBufferHandleConcept HandleType>
     explicit ComputeBuffer(HandleType handle) noexcept : mHandle(handle)
     {
     }
