@@ -57,7 +57,7 @@ void primitivesStaticAsserts()
         "ScreenSpaceLines is not constructible from the positions only");
 
     // Buffer-based construction (RawBuffer and VertexBuffer interchangeability)
-    auto checkPointsBufferCtors = []<typename PrimT>() {
+    auto checkPrimitiveBufferCtors = []<typename PrimT>() {
         static_assert(
             std::constructible_from<PrimT, uint, const VertexBuffer&>,
             "Primitive must accept const VertexBuffer&");
@@ -78,8 +78,10 @@ void primitivesStaticAsserts()
             "Primitive must reject const RawBuffer&&");
     };
 
-    checkPointsBufferCtors.template operator()<Points>();
-    checkPointsBufferCtors.template operator()<ScreenSpacePoints>();
+    checkPrimitiveBufferCtors.template operator()<Points>();
+    checkPrimitiveBufferCtors.template operator()<Lines>();
+    checkPrimitiveBufferCtors.template operator()<ScreenSpacePoints>();
+    checkPrimitiveBufferCtors.template operator()<ScreenSpaceLines>();
 #endif
 }
 

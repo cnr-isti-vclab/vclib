@@ -15,55 +15,47 @@
 
 namespace vcl {
 
-Lines::Lines(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts)
+Lines::Lines(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
     setVertices(vertexCount, std::move(verts));
 }
 
-void Lines::setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts)
+void Lines::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
     mVerPosCount           = vertexCount;
     mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setIndices(uint indexCount, OwnedOrRefBuffer<IndexBuffer> indices)
+void Lines::setIndices(uint indexCount, OwnedOrRefRawBuffer indices)
 {
     mIndexCount            = indexCount;
     mIndices               = std::move(indices);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setVertexColors(
-    uint                           vColsCount,
-    OwnedOrRefBuffer<VertexBuffer> vertexColors)
+void Lines::setVertexColors(uint vColsCount, OwnedOrRefRawBuffer vertexColors)
 {
     mVerColCount           = vColsCount;
     mVertexColors          = std::move(vertexColors);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setLineColors(
-    uint                          lColorCount,
-    OwnedOrRefBuffer<IndexBuffer> lineColors)
+void Lines::setLineColors(uint lColorCount, OwnedOrRefRawBuffer lineColors)
 {
     mLineColorCount        = lColorCount;
     mLineColors            = std::move(lineColors);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setVertexNormals(
-    uint                           vNorCount,
-    OwnedOrRefBuffer<VertexBuffer> vertexNormals)
+void Lines::setVertexNormals(uint vNorCount, OwnedOrRefRawBuffer vertexNormals)
 {
     mVerNorCount           = vNorCount;
     mVertexNormals         = std::move(vertexNormals);
     mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setLineNormals(
-    uint                           lNorCount,
-    OwnedOrRefBuffer<VertexBuffer> lineNormals)
+void Lines::setLineNormals(uint lNorCount, OwnedOrRefRawBuffer lineNormals)
 {
     mLineNorCount          = lNorCount;
     mLineNormals           = std::move(lineNormals);
@@ -111,10 +103,10 @@ void Lines::draw(bgfx::ViewId viewId, uint64_t state) const
         mVertexColors.get().bindCompute(V_COL_STAGE, bgfx::Access::Read);
     }
     if (mLineColors.isValid() && mColorSetting == ColorSetting::PER_LINE) {
-        mLineColors.get().bind(L_COL_STAGE, bgfx::Access::Read);
+        mLineColors.get().bindCompute(L_COL_STAGE, bgfx::Access::Read);
     }
     if (mIndices.isValid()) {
-        mIndices.get().bind(L_IND_STAGE, bgfx::Access::Read);
+        mIndices.get().bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
     if (mVertexNormals.isValid() && mShading == Shading::PER_VERTEX) {
         mVertexNormals.get().bindCompute(V_NOR_STAGE, bgfx::Access::Read);
@@ -149,7 +141,7 @@ void Lines::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
     mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
     if (mIndices.isValid()) {
-        mIndices.get().bind(L_IND_STAGE, bgfx::Access::Read);
+        mIndices.get().bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
 
     bgfx::setVertexCount(vertexPullingInstances());

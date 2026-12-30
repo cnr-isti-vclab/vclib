@@ -620,8 +620,8 @@ private:
             Context::getAllocatedBufferAndReleaseFn<uint>(ne * 2);
         Base::fillEdgeIndices(mesh, buffer);
 
-        IndexBuffer indexBuff;
-        indexBuff.create(buffer, ne * 2, releaseFn);
+        RawBuffer indexBuff;
+        indexBuff.create(buffer, ne * 2, PrimitiveType::UINT, releaseFn);
         mEdgeLines.setIndices(ne * 2, std::move(indexBuff));
 
         // to avoid z-fighting with filled triangles
@@ -635,14 +635,8 @@ private:
             Context::getAllocatedBufferAndReleaseFn<float>(ne * 3);
         Base::fillEdgeNormals(mesh, buffer);
 
-        VertexBuffer lNormsBuff;
-        lNormsBuff.create(
-            buffer,
-            ne,
-            bgfx::Attrib::Normal,
-            3,
-            PrimitiveType::FLOAT,
-            releaseFn);
+        RawBuffer lNormsBuff;
+        lNormsBuff.create(buffer, ne * 3, PrimitiveType::FLOAT, releaseFn);
         mEdgeLines.setLineNormals(ne, std::move(lNormsBuff));
     }
 
@@ -653,8 +647,8 @@ private:
             Context::getAllocatedBufferAndReleaseFn<uint>(ne);
         Base::fillEdgeColors(mesh, buffer, Color::Format::ABGR);
 
-        IndexBuffer lColsBuff;
-        lColsBuff.create(buffer, ne, releaseFn);
+        RawBuffer lColsBuff;
+        lColsBuff.create(buffer, ne, PrimitiveType::UINT, releaseFn);
         mEdgeLines.setLineColors(ne, std::move(lColsBuff));
     }
 
@@ -674,8 +668,8 @@ private:
             Context::getAllocatedBufferAndReleaseFn<uint>(nw * 2);
         Base::fillWireframeIndices(mesh, buffer);
 
-        IndexBuffer indexBuff;
-        indexBuff.create(buffer, nw * 2, releaseFn);
+        RawBuffer indexBuff;
+        indexBuff.create(buffer, nw * 2, PrimitiveType::UINT, releaseFn);
         mWireframeLines.setIndices(nw * 2, std::move(indexBuff));
 
         // to avoid z-fighting with filled triangles

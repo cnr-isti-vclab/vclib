@@ -14,24 +14,20 @@
 namespace vcl {
 
 ScreenSpaceLines::ScreenSpaceLines(
-    uint                           vertexCount,
-    OwnedOrRefBuffer<VertexBuffer> verts)
+    uint                vertexCount,
+    OwnedOrRefRawBuffer verts)
 {
     setVertices(vertexCount, std::move(verts));
 }
 
-void ScreenSpaceLines::setVertices(
-    uint                           vertexCount,
-    OwnedOrRefBuffer<VertexBuffer> verts)
+void ScreenSpaceLines::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
     mVerPosCount           = vertexCount;
     mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
-void ScreenSpaceLines::setIndices(
-    uint                          indexCount,
-    OwnedOrRefBuffer<IndexBuffer> indices)
+void ScreenSpaceLines::setIndices(uint indexCount, OwnedOrRefRawBuffer indices)
 {
     mIndexCount            = indexCount;
     mIndices               = std::move(indices);
@@ -39,8 +35,8 @@ void ScreenSpaceLines::setIndices(
 }
 
 void ScreenSpaceLines::setVertexColors(
-    uint                           vColsCount,
-    OwnedOrRefBuffer<VertexBuffer> vertexColors)
+    uint                vColsCount,
+    OwnedOrRefRawBuffer vertexColors)
 {
     mVerColCount           = vColsCount;
     mVertexColors          = std::move(vertexColors);
@@ -48,8 +44,8 @@ void ScreenSpaceLines::setVertexColors(
 }
 
 void ScreenSpaceLines::setLineColors(
-    uint                          lColorCount,
-    OwnedOrRefBuffer<IndexBuffer> lineColors)
+    uint                lColorCount,
+    OwnedOrRefRawBuffer lineColors)
 {
     mLineColorCount        = lColorCount;
     mLineColors            = std::move(lineColors);
@@ -86,10 +82,10 @@ void ScreenSpaceLines::draw(bgfx::ViewId viewId) const
         mVertexColors.get().bindCompute(V_COL_STAGE, bgfx::Access::Read);
     }
     if (mLineColors.isValid() && mColorSetting == ColorSetting::PER_LINE) {
-        mLineColors.get().bind(L_COL_STAGE, bgfx::Access::Read);
+        mLineColors.get().bindCompute(L_COL_STAGE, bgfx::Access::Read);
     }
     if (mIndices.isValid()) {
-        mIndices.get().bind(L_IND_STAGE, bgfx::Access::Read);
+        mIndices.get().bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
 
     // Vertex Pulling: the vertex shader will generate the line geometry
