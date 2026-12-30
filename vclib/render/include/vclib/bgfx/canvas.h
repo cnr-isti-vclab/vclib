@@ -48,6 +48,7 @@ private:
     // frame buffer for drawing the canvas
     // BGFX_INVALID_HANDLE represents the default frame buffer of the window
     bgfx::ViewId            mViewId          = BGFX_INVALID_VIEW;
+    bgfx::ViewId            mClearViewId     = BGFX_INVALID_VIEW;
     bgfx::ViewId            mOffscreenViewId = BGFX_INVALID_VIEW;
     bgfx::FrameBufferHandle mFbh             = BGFX_INVALID_HANDLE;
 
@@ -84,9 +85,10 @@ public:
             RenderAppConcept<DerivedRenderApp>,
             "The DerivedRenderApp must satisfy the RenderAppConcept.");
 
-        // on screen framebuffer
-        mViewId =
-            Context::instance(mWinId, displayId, windowType).requestViewId();
+        // the views are drawn in the order they are requested
+        auto& ctx    = Context::instance(mWinId, displayId, windowType);
+        mClearViewId = ctx.requestViewId();
+        mViewId      = ctx.requestViewId();
 
         // (re)create the framebuffers
         onResize(width, height);
@@ -147,7 +149,7 @@ public:
         // Release any framebuffer owned by the previous target.
         if (ownsFrameBuffer() && bgfx::isValid(mFbh)) {
             if (validView)
-                bgfx::setViewFrameBuffer(mViewId, BGFX_INVALID_HANDLE);
+                setViewsFrameBuffer(BGFX_INVALID_HANDLE);
             if (ctxInitialized)
                 bgfx::destroy(mFbh);
         }
@@ -159,7 +161,7 @@ public:
         if (const auto* bt = std::get_if<BorrowedTarget>(&mTarget)) {
             mFbh = bt->frameBuffer;
             if (validView)
-                bgfx::setViewFrameBuffer(mViewId, mFbh);
+                setViewsFrameBuffer(mFbh);
         }
         else if (validView) {
             updateOwnSurface();
@@ -283,7 +285,7 @@ public:
         if (mWinId && bgfx::isValid(mFbh)) {
             // Qt may destroy the native surface when a window is hidden.
             mSurfaceSuspended = true;
-            bgfx::setViewFrameBuffer(mViewId, BGFX_INVALID_HANDLE);
+            setViewsFrameBuffer(BGFX_INVALID_HANDLE);
             bgfx::destroy(mFbh);
             mFbh = BGFX_INVALID_HANDLE;
             bgfx::frame();
@@ -335,18 +337,14 @@ public:
             solicit = offscreenFrame();
         }
 
-        bgfx::setViewFrameBuffer(mViewId, mFbh);
-        bgfx::touch(mViewId);
-        bgfx::setViewClear(
-            mViewId,
-            BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
-            mDefaultClearColor.rgba());
-        bgfx::setViewRect(
-            mViewId,
-            int16_t(mViewport.x),
-            int16_t(mViewport.y),
-            uint16_t(mViewport.width),
-            uint16_t(mViewport.height));
+        const Point2<uint>   canvasSize = size();
+        const CanvasViewport whole = {0, 0, canvasSize.x(), canvasSize.y()};
+
+        // a view clears only its rectangle: the rest of the surface is cleared
+        // by another view, unless the surface is of a host
+        if (ownsFrameBuffer() && mViewport != whole)
+            clearView(mClearViewId, whole);
+        clearView(mViewId, mViewport);
 
         // ask the derived frame to draw all the drawer objects:
         DerivedRenderApp::CNV::draw(derived());
@@ -514,6 +512,29 @@ private:
         return !std::holds_alternative<BorrowedTarget>(mTarget);
     }
 
+    void setViewsFrameBuffer(bgfx::FrameBufferHandle fbh)
+    {
+        bgfx::setViewFrameBuffer(mClearViewId, fbh);
+        bgfx::setViewFrameBuffer(mViewId, fbh);
+    }
+
+    // sets the view to draw in the given rectangle, after clearing it
+    void clearView(bgfx::ViewId viewId, const CanvasViewport& rect)
+    {
+        bgfx::setViewFrameBuffer(viewId, mFbh);
+        bgfx::touch(viewId);
+        bgfx::setViewClear(
+            viewId,
+            BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
+            mDefaultClearColor.rgba());
+        bgfx::setViewRect(
+            viewId,
+            int16_t(rect.x),
+            int16_t(rect.y),
+            uint16_t(rect.width),
+            uint16_t(rect.height));
+    }
+
     // gives the size mOwnSize to the window or to the offscreen framebuffer
     void updateOwnSurface()
     {
@@ -570,7 +591,7 @@ private:
             mOwnSize.x(), mOwnSize.y());
         assert(bgfx::isValid(mFbh));
 
-        bgfx::setViewFrameBuffer(mViewId, mFbh);
+        setViewsFrameBuffer(mFbh);
         if (bgfx::isValid(oldFbh))
             bgfx::destroy(oldFbh);
     }
@@ -667,11 +688,15 @@ private:
         auto& ctx = Context::instance();
         if (ownsFrame()) {
             if (ctx.isValidViewId(mViewId))
-                bgfx::setViewFrameBuffer(mViewId, BGFX_INVALID_HANDLE);
+                setViewsFrameBuffer(BGFX_INVALID_HANDLE);
 
             if (ownsFrameBuffer() && bgfx::isValid(mFbh))
                 bgfx::destroy(mFbh);
             mFbh = BGFX_INVALID_HANDLE;
+
+            if (ctx.isValidViewId(mClearViewId))
+                ctx.releaseViewId(mClearViewId);
+            mClearViewId = BGFX_INVALID_VIEW;
 
             if (ctx.isValidViewId(mOffscreenViewId))
                 ctx.releaseViewId(mOffscreenViewId);
@@ -693,6 +718,10 @@ private:
                 ctx.retireView(mViewId, ownedFbh);
             mFbh    = BGFX_INVALID_HANDLE;
             mViewId = BGFX_INVALID_VIEW;
+
+            if (ctx.isValidViewId(mClearViewId))
+                ctx.retireView(mClearViewId);
+            mClearViewId = BGFX_INVALID_VIEW;
 
             if (ctx.isValidViewId(mOffscreenViewId))
                 ctx.retireView(mOffscreenViewId);

@@ -149,7 +149,8 @@ namespace vcl {
  * function is called by the RenderApp class when the WindowManager of the
  * vcl::RenderApp is repainted. The function should draw the content of the
  * canvas, by calling the vcl::RenderApp::CNV::draw() member function of the
- * RenderApp class.
+ * RenderApp class. Before, it clears the whole canvas, or only the viewport on
+ * a `BorrowedTarget`.
  * - `onReadDepth(const vcl::Point2i& point, CallbackReadBuffer callback) ->
  * bool`: Called when a Drawer object asks to read the depth value at the
  * specified point on the canvas. The function should read the depth value at

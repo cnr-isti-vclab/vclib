@@ -189,7 +189,11 @@ public:
             mDefaultClearColor.greenF(),
             mDefaultClearColor.blueF(),
             mDefaultClearColor.alphaF());
+        // the whole surface is cleared, unless it is of a host
+        if (!std::holds_alternative<BorrowedTarget>(mTarget))
+            glDisable(GL_SCISSOR_TEST);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glEnable(GL_SCISSOR_TEST);
 
         // if depth requested, read it
         if (mReadBufferCallback) {

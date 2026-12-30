@@ -445,9 +445,8 @@ TEST_CASE("Offset CanvasViewport renders ScreenSpaceBox and TextView locally")
 
     OverlayViewportApp canvas("Offset Overlay", W, H);
 
-    // Paint one full-surface black frame first so pixels outside the sub-rect
-    // have a deterministic black color.
-    canvas.setClearColor(vcl::Color::Black);
+    // Paint one full-surface red frame first: nothing of it must be left.
+    canvas.setClearColor(vcl::Color::Red);
     canvas.setBox(vcl::Box2d());
     canvas.enableText(false);
     canvas.paintOnce();
@@ -472,20 +471,19 @@ TEST_CASE("Offset CanvasViewport renders ScreenSpaceBox and TextView locally")
 
     const auto pixels = readBackBGRA8Texture(canvas.colorTexture(), W, H);
 
-    // Outside the sub-rect remains black.
-    const vcl::Color outside = pixelAt(pixels, W, 20, 20);
-    REQUIRE(outside.red() < 5);
-    REQUIRE(outside.green() < 5);
-    REQUIRE(outside.blue() < 5);
-
-    // Inside the sub-rect but outside box & text has the sub-rect clear color.
-    const vcl::Color insideBg = pixelAt(pixels, W, vp.x + 140, vp.y + 15);
-    REQUIRE(insideBg.red() >= 15);
-    REQUIRE(insideBg.red() <= 25);
-    REQUIRE(insideBg.green() >= 15);
-    REQUIRE(insideBg.green() <= 25);
-    REQUIRE(insideBg.blue() >= 15);
-    REQUIRE(insideBg.blue() <= 25);
+    // Outside the sub-rect, and inside it but outside box & text, there is the
+    // clear color.
+    for (const vcl::Color& background :
+         {pixelAt(pixels, W, 20, 20),
+          pixelAt(pixels, W, W - 20, H - 20),
+          pixelAt(pixels, W, vp.x + 140, vp.y + 15)}) {
+        REQUIRE(background.red() >= 15);
+        REQUIRE(background.red() <= 25);
+        REQUIRE(background.green() >= 15);
+        REQUIRE(background.green() <= 25);
+        REQUIRE(background.blue() >= 15);
+        REQUIRE(background.blue() <= 25);
+    }
 
     // Center of ScreenSpaceBox in framebuffer space: (64 + 30, 32 + 30).
     const vcl::Color boxCenter = pixelAt(pixels, W, vp.x + 30, vp.y + 30);
