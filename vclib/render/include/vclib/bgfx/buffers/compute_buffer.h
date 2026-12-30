@@ -13,6 +13,8 @@
 
 #include <bgfx/bgfx.h>
 
+#include <concepts>
+#include <type_traits>
 #include <utility>
 #include <variant>
 
@@ -118,8 +120,7 @@ protected:
      */
     ComputeBuffer(ComputeBuffer&& other) noexcept : mHandle(other.mHandle)
     {
-        std::visit(
-            [](auto& handle) { handle = BGFX_INVALID_HANDLE; }, other.mHandle);
+        other.invalidateInPlace();
     }
 
     /**
@@ -147,9 +148,7 @@ protected:
         if (this != &other) {
             destroy();
             mHandle = other.mHandle;
-            std::visit(
-                [](auto& handle) { handle = BGFX_INVALID_HANDLE; },
-                other.mHandle);
+            other.invalidateInPlace();
         }
         return *this;
     }
@@ -211,7 +210,22 @@ protected:
 
         return flags;
     }
+private:
+    void invalidateInPlace() noexcept
+    {
+        std::visit(
+            [](auto& handle) { handle = BGFX_INVALID_HANDLE; }, mHandle);
+    }
 };
+
+/**
+ * @brief Concept satisfied by non-const, non-reference concrete types derived
+ * from @ref ComputeBuffer (excluding ComputeBuffer itself).
+ */
+template<typename T>
+concept ComputeBufferConcept =
+    std::same_as<T, std::remove_cvref_t<T>> &&
+    std::derived_from<T, ComputeBuffer> && (!std::same_as<T, ComputeBuffer>);
 
 } // namespace vcl
 

@@ -10,9 +10,6 @@
 
 #include "compute_buffer.h"
 
-#include <concepts>
-#include <type_traits>
-
 namespace vcl {
 
 /**
@@ -51,10 +48,7 @@ public:
      * Transfers ownership of the underlying bgfx handle to this RawBuffer,
      * leaving `other` in an invalid state.
      */
-    template<typename T>
-    requires std::same_as<T, std::remove_cvref_t<T>> &&
-             std::derived_from<T, ComputeBuffer> &&
-             (!std::same_as<T, ComputeBuffer>) && (!std::same_as<T, RawBuffer>)
+    template<ComputeBufferConcept T>
     RawBuffer(T&& other) noexcept : ComputeBuffer(std::move(other))
     {
     }
@@ -67,10 +61,7 @@ public:
      * @brief Unidirectional move-converting assignment from another
      * `ComputeBuffer` subclass (e.g. `VertexBuffer&&`, `IndexBuffer&&`).
      */
-    template<typename T>
-    requires std::same_as<T, std::remove_cvref_t<T>> &&
-             std::derived_from<T, ComputeBuffer> &&
-             (!std::same_as<T, ComputeBuffer>) && (!std::same_as<T, RawBuffer>)
+    template<ComputeBufferConcept T>
     RawBuffer& operator=(T&& other) noexcept
     {
         ComputeBuffer::operator=(std::move(other));
