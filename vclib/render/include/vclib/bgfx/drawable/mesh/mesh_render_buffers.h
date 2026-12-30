@@ -57,9 +57,9 @@ class MeshRenderBuffers : public MeshRenderData
     MeshPolyMappingBuffers mPolyMapping;
     MeshSelectionBuffers   mSelection;
 
-    IndexBuffer  mTriangleIndexBuffer;
-    VertexBuffer mTriangleNormalBuffer;
-    VertexBuffer mTriangleColorBuffer;
+    IndexBuffer mTriangleIndexBuffer;
+    RawBuffer   mTriangleNormalBuffer;
+    RawBuffer   mTriangleColorBuffer;
 
     Lines mEdgeLines;
 
@@ -257,9 +257,9 @@ public:
                 chunk.startIndex * 3, chunk.indexCount * 3);
         }
 
-        mTriangleNormalBuffer.bindCompute(VCL_MRB_PRIMITIVE_NORMAL_BUFFER);
+        mTriangleNormalBuffer.bind(VCL_MRB_PRIMITIVE_NORMAL_BUFFER);
 
-        mTriangleColorBuffer.bindCompute(VCL_MRB_PRIMITIVE_COLOR_BUFFER);
+        mTriangleColorBuffer.bind(VCL_MRB_PRIMITIVE_COLOR_BUFFER);
     }
 
     void drawEdgeLines(uint viewId) const { mEdgeLines.draw(viewId); }
@@ -594,13 +594,7 @@ private:
         Base::fillTriangleNormals(mesh, buffer);
 
         mTriangleNormalBuffer.create(
-            buffer,
-            nt * 3,
-            bgfx::Attrib::Normal,
-            1,
-            PrimitiveType::FLOAT,
-            false,
-            releaseFn);
+            buffer, nt * 3, PrimitiveType::FLOAT, releaseFn);
     }
 
     void setTriangleColorsBuffer(const MeshType& mesh) // override
@@ -612,14 +606,7 @@ private:
 
         Base::fillTriangleColors(mesh, buffer, Color::Format::ABGR);
 
-        mTriangleColorBuffer.create(
-            buffer,
-            nt,
-            bgfx::Attrib::Color0,
-            4,
-            PrimitiveType::UCHAR,
-            true,
-            releaseFn);
+        mTriangleColorBuffer.create(buffer, nt, PrimitiveType::UINT, releaseFn);
     }
 
     void setEdgeIndicesBuffer(const MeshType& mesh) // override
