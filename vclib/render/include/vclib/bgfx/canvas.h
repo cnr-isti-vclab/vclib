@@ -112,7 +112,7 @@ public:
         // the native window must live until bgfx has stopped using it
         if (!mHasParent) {
             for (int i = 0; i < 3; ++i)
-                ctx.releaseWaitingResources(bgfx::frame());
+                ctx.submitFrame();
         }
     }
 
@@ -152,23 +152,22 @@ public:
             (mTarget.area.empty() && !mOwnSurface.isWindow()))
             return;
 
+        // what has been read in the frames that the parent has submitted
+        if (mHasParent)
+            completeReads();
         const bool reading = mReads.isPending() && drawReadRequest();
 
         clearTarget(mClearColor);
         DerivedRenderApp::CNV::draw(derived());
         DerivedRenderApp::CNV::postDraw(derived());
 
-        if (!mHasParent)
-            onFrameSubmitted(bgfx::frame());
-        else if (reading) // the parent must submit other frames
+        if (!mHasParent) {
+            Context::instance().submitFrame();
+            completeReads();
+        }
+        else if (reading) {
             derived()->update();
-    }
-
-    void onFrameSubmitted(uint32_t frame)
-    {
-        Context::instance().releaseWaitingResources(frame);
-        if (mReads.onFrameSubmitted(frame))
-            derived()->update(); // the data comes with the next frames
+        }
     }
 
     bool onReadDepth(const Point2i& point, CallbackReadBuffer callback)
@@ -213,6 +212,13 @@ private:
             BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
             color.rgba());
         bgfx::touch(view);
+    }
+
+    // the data comes some frames after the request
+    void completeReads()
+    {
+        if (mReads.complete(Context::instance().lastFrame()))
+            derived()->update();
     }
 
     // draws the content of the canvas in the frame buffer of the request

@@ -88,8 +88,9 @@ namespace vcl {
  * the top left corner of the canvas.
  *
  * A canvas on its own surface submits its frames. Otherwise the parent submits
- * the frame, for all its canvases, and then calls `onFrameSubmitted(frame)`, so
- * that the pending reads (screenshots, depth, ids) can complete.
+ * the frame, once for all its canvases (with bgfx, by
+ * `Context::submitFrame()`), and what they are reading (screenshots, depth,
+ * ids) arrives at their next paints.
  *
  * @par Member functions
  *
@@ -106,9 +107,6 @@ namespace vcl {
  * clears the canvas at each paint.
  * - `setParentSurface(const ParentSurface& surface) -> void`: Makes the canvas
  * draw on an area of the surface of its parent, instead of on its own.
- * - `onFrameSubmitted(uint32_t frame) -> void`: Called after the parent has
- * submitted a frame, to complete the pending reads. Can be a no-op on
- * synchronous backends.
  * - `onInit() -> void`: Called once, when the rendering context is ready. This
  * function should contain all the initialization calls that cannot be done in
  * the constructor (e.g. because the WindowManager could not guarantee the
@@ -155,7 +153,6 @@ concept CanvasConcept = requires (
     T&&                                       obj,
     void*                                     vPtr,
     uint                                      u,
-    uint32_t                                  frame,
     vcl::Point2i                              p,
     vcl::Color                                c,
     vcl::ParentSurface                        srf,
@@ -178,7 +175,6 @@ concept CanvasConcept = requires (
     requires IsConst<T> || requires {
         { obj.setDefaultClearColor(c) } -> std::same_as<void>;
         { obj.setParentSurface(srf) } -> std::same_as<void>;
-        { obj.onFrameSubmitted(frame) } -> std::same_as<void>;
 
         { obj.onInit() } -> std::same_as<void>; // qt+opengl requires init
         { obj.onResize(u, u) } -> std::same_as<void>;

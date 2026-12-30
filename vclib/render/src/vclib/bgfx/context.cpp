@@ -379,6 +379,20 @@ void Context::releaseViewAfterFrame(
     });
 }
 
+uint32_t Context::submitFrame()
+{
+    const uint32_t frame = bgfx::frame();
+    releaseWaitingResources(frame);
+    return frame;
+}
+
+uint32_t Context::lastFrame() const
+{
+    std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
+    return mLastFrame;
+}
+
+// currentFrame is the last submitted frame
 void Context::releaseWaitingResources(uint32_t currentFrame)
 {
     std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> doneReadbacks;

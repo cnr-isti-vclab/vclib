@@ -66,11 +66,6 @@ public:
         return bgfx::getTexture(app()->frameBuffer(), 0);
     }
 
-    void frameSubmitted(uint32_t frame)
-    {
-        App::WM::frameSubmitted(app(), frame);
-    }
-
     void paintOnce() { App::WM::paint(app()); }
 
 private:
@@ -625,23 +620,24 @@ TEST_CASE("Readbacks of a canvas in an area of its parent")
         auto stepParentUntil = [&](auto&& donePred) {
             for (int i = 0; i < 16 && !donePred(); ++i) {
                 viewer.paintOnce();
-                const uint32_t f = bgfx::frame();
-                viewer.frameSubmitted(f);
+                ctx.submitFrame();
             }
         };
 
-        // 1. Screenshot of the size of the canvas; unsubmitted pending read
-        // must not trigger update() in frameSubmitted() before paintOnce()
-        // runs.
+        // 1. Screenshot of the size of the canvas; until it arrives, each paint
+        // asks for another one.
         vcl::Image shot;
         REQUIRE(viewer.screenshot(shot));
         viewer.resetUpdateCount();
-        const uint32_t preFrame = bgfx::frame();
-        viewer.frameSubmitted(preFrame);
-        REQUIRE(viewer.updateCount() == 0);
+        viewer.paintOnce();
+        ctx.submitFrame();
+        REQUIRE(viewer.updateCount() > 0);
 
         stepParentUntil([&] { return !shot.isNull(); });
         REQUIRE_FALSE(shot.isNull());
+        viewer.resetUpdateCount();
+        viewer.paintOnce();
+        REQUIRE(viewer.updateCount() == 0);
         REQUIRE(shot.width() == AREA.width);
         REQUIRE(shot.height() == AREA.height);
 
@@ -736,11 +732,8 @@ TEST_CASE(
 
         // Advance enough frames for bgfx to finish writing the waiting buffer
         // and collect it cleanly; the cleared callback must not have fired.
-        uint32_t lastFrame = frameAfter;
-        for (int i = 0; i < 4; ++i) {
-            lastFrame = bgfx::frame();
-            ctx.releaseWaitingResources(lastFrame);
-        }
+        for (int i = 0; i < 4; ++i)
+            ctx.submitFrame();
         REQUIRE(shot.isNull());
 
         bgfx::destroy(sharedFbh);
@@ -799,12 +792,11 @@ TEST_CASE(
         });
         baseline.setClearColor(vcl::Color::Blue);
         baseline.paintOnce();
-        const uint32_t f1 = bgfx::frame();
-        baseline.frameSubmitted(f1);
+        ctx.submitFrame();
     }
-    ctx.releaseWaitingResources(bgfx::frame());
+    ctx.submitFrame();
 
-    // Frame 2: paint Red into sharedFbh, close the canvas BEFORE bgfx::frame(),
+    // Frame 2: paint Red into sharedFbh, close the canvas BEFORE the frame,
     // and immediately allocate a new canvas before submission.
     vcl::uint closedViewId = BGFX_INVALID_VIEW;
     {
@@ -820,10 +812,10 @@ TEST_CASE(
     }
 
     PlainApp replacement("Replacement", 0, 0);
-    // The waiting view ID must NOT have been recycled before bgfx::frame().
+    // The waiting view ID must NOT have been recycled before the frame.
     REQUIRE(replacement.canvasViewId() != closedViewId);
 
-    const uint32_t f2 = bgfx::frame();
+    ctx.submitFrame();
 
     // The queued Red clear must have rendered into sharedFbh rather than being
     // detached to the default backbuffer.
@@ -833,9 +825,6 @@ TEST_CASE(
     REQUIRE(center.red() > 240);
     REQUIRE(center.green() < 15);
     REQUIRE(center.blue() < 15);
-
-    // After the parent submits f2, the view ID can be recycled.
-    ctx.releaseWaitingResources(f2);
 
     bgfx::destroy(sharedFbh);
     bgfx::frame();

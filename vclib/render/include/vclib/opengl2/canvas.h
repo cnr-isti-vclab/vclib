@@ -98,8 +98,6 @@ public:
         mArea         = surface.area.clippedTo(surface.size);
     }
 
-    void onFrameSubmitted(uint32_t) {}
-
     void setDefaultClearColor(const Color& color)
     {
         mDefaultClearColor = color;

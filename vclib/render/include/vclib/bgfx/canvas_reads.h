@@ -93,11 +93,11 @@ public:
      * @brief Calls the callback if the data has arrived.
      * @return true if there was something to wait for.
      */
-    bool onFrameSubmitted(uint32_t frame)
+    bool complete(uint32_t lastFrame)
     {
         if (!mRequest || !mRequest->isSubmitted())
             return false;
-        if (mRequest->performRead(frame))
+        if (mRequest->performRead(lastFrame))
             mRequest.reset();
         return true;
     }

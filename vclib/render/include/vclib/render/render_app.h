@@ -129,7 +129,6 @@ class RenderApp :
     // hide CanvasType member functions
     using CanvasType::frameBufferRect;
     using CanvasType::onClose;
-    using CanvasType::onFrameSubmitted;
     using CanvasType::onInit;
     using CanvasType::onPaint;
     using CanvasType::onReadDepth;
@@ -410,12 +409,6 @@ private:
         CanvasType::setParentSurface(surface);
         if (CanvasType::size() != oldSize)
             updateDrawersSize();
-    }
-
-    void wmFrameSubmitted(uint32_t frame)
-    {
-        if (mRenderState == RenderState::INITIALIZED)
-            CanvasType::onFrameSubmitted(frame);
     }
 
     void wmPaint()
@@ -750,15 +743,6 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     static void setParentSurface(RenderApp* r, const ParentSurface& surface)
     {
         r->wmSetParentSurface(surface);
-    }
-
-    /**
-     * @brief Tells a canvas that doesn't submit its frames that its parent has
-     * submitted @p frame, so that the pending reads can complete.
-     */
-    static void frameSubmitted(RenderApp* r, uint32_t frame)
-    {
-        r->wmFrameSubmitted(frame);
     }
 
     /**

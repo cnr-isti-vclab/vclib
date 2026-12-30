@@ -72,7 +72,7 @@ class Context
     };
 
     std::vector<std::reference_wrapper<vcl::Uniform>>       mStaticUniforms;
-    std::mutex mWaitingResourcesMutex;
+    mutable std::mutex mWaitingResourcesMutex;
     uint32_t                                                mLastFrame    = 0;
     bool                                                    mHasLastFrame = false;
     std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> mWaitingReadbacks;
@@ -262,11 +262,22 @@ public:
         bgfx::FrameBufferHandle fbh = BGFX_INVALID_HANDLE);
 
     /**
-     * @brief Releases what releaseReadbackAfterFrame() and
-     * releaseViewAfterFrame() have left waiting, if @p currentFrame, the last
-     * submitted frame, is recent enough.
+     * @brief Submits the frame of the whole program with `bgfx::frame()`, then
+     * releases what releaseReadbackAfterFrame() and releaseViewAfterFrame()
+     * have left waiting for it.
+     *
+     * A canvas on its own surface calls it at each paint. The parent of other
+     * canvases calls it once for all of them: with `bgfx::frame()` alone, what
+     * they are reading would never arrive.
+     *
+     * @return The number of the frame.
      */
-    void releaseWaitingResources(uint32_t currentFrame);
+    uint32_t submitFrame();
+
+    /**
+     * @brief Returns the number of the last frame submitted by submitFrame().
+     */
+    uint32_t lastFrame() const;
 
     /**
      * @brief Given a template type T, allocate an array of T of given size,
@@ -295,6 +306,8 @@ private:
         vcl::NativeWindowHandleType windowType);
 
     ~Context();
+
+    void releaseWaitingResources(uint32_t currentFrame);
 
     static uint resetFlags();
 
