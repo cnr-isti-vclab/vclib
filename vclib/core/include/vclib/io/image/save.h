@@ -25,8 +25,12 @@
 #include <vclib/mesh.h>
 #include <vclib/space/core.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <functional>
+#include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -204,11 +208,253 @@ inline std::vector<ByteType> saveImageToBuffer(
     return buffer;
 }
 
+namespace detail {
+
+inline std::string defaultTextureImageExtension()
+{
+    if (saveImageFormats().contains(FileFormat("png"))) {
+        return ".png";
+    }
+    return ".bmp";
+}
+
+inline std::optional<std::string> safeRelativeTexturePath(
+    const std::string& path)
+{
+    if (path.empty() || path.starts_with(TextureDescriptor::EMBEDDED_PREFIX)) {
+        return std::nullopt;
+    }
+
+    const std::filesystem::path norm =
+        std::filesystem::path(path).lexically_normal();
+    if (norm.empty() || norm.has_root_path() || !norm.has_filename() ||
+        norm == "." || *norm.begin() == "..") {
+        return std::nullopt;
+    }
+
+    return norm.generic_string();
+}
+
+inline std::string fallbackTextureFileName(const std::string& path)
+{
+    const bool isEmbedded =
+        path.starts_with(TextureDescriptor::EMBEDDED_PREFIX);
+    std::string raw =
+        isEmbedded ? path.substr(TextureDescriptor::EMBEDDED_PREFIX.size()) :
+                     path;
+
+    if (isEmbedded) {
+        // colons are not valid filename characters on Windows and would be
+        // parsed as drive root names by std::filesystem::path
+        std::replace(raw.begin(), raw.end(), ':', '_');
+    }
+
+    std::string name = std::filesystem::path(raw).filename().generic_string();
+    if (name.empty() || name == "." || name == "..") {
+        name = "texture";
+    }
+
+    const std::string ext = std::filesystem::path(name).extension().string();
+    if (ext.empty() ||
+        (isEmbedded && !saveImageFormats().contains(FileFormat(ext)))) {
+        name += defaultTextureImageExtension();
+    }
+
+    return name;
+}
+
+inline std::string makeUniqueTextureOutputPath(
+    const std::string&     candidate,
+    std::set<std::string>& usedPathsLower)
+{
+    if (usedPathsLower.insert(toLower(candidate)).second) {
+        return candidate;
+    }
+
+    const std::filesystem::path p(candidate);
+    const std::filesystem::path parent = p.parent_path();
+    const std::string           stem   = p.stem().generic_string();
+    const std::string           ext    = p.extension().generic_string();
+
+    uint        suffix = 1;
+    std::string uniquePath;
+    do {
+        uniquePath = (parent / (stem + "_" + std::to_string(suffix++) + ext))
+                         .generic_string();
+    } while (!usedPathsLower.insert(toLower(uniquePath)).second);
+
+    return uniquePath;
+}
+
+template<typename TransformFn = std::identity>
+void assignSafeRelativeTexturePaths(
+    const std::vector<std::string>&     orderedPaths,
+    std::map<std::string, std::string>& pathMap,
+    std::set<std::string>&              usedPathsLower,
+    TransformFn&&                       transform = {})
+{
+    for (const std::string& origPath : orderedPaths) {
+        if (auto safeRel = safeRelativeTexturePath(origPath)) {
+            pathMap[origPath] = makeUniqueTextureOutputPath(
+                std::invoke(transform, *safeRel), usedPathsLower);
+        }
+    }
+}
+
+template<typename TransformFn = std::identity>
+void assignFallbackTexturePaths(
+    const std::vector<std::string>&     orderedPaths,
+    std::map<std::string, std::string>& pathMap,
+    std::set<std::string>&              usedPathsLower,
+    TransformFn&&                       transform = {})
+{
+    for (const std::string& origPath : orderedPaths) {
+        if (!pathMap.contains(origPath)) {
+            const std::string candidate =
+                std::invoke(transform, fallbackTextureFileName(origPath));
+            pathMap[origPath] =
+                makeUniqueTextureOutputPath(candidate, usedPathsLower);
+        }
+    }
+}
+
+template<MeshConcept MeshType, typename TransformFn = std::identity>
+std::map<std::string, std::string> buildTextureOutputPathMap(
+    const MeshType& mesh,
+    const BitSet16& textureTypesToSave = BitSet16::ALL(),
+    TransformFn&&   transform          = {}) requires HasMaterials<MeshType>
+{
+    constexpr uint N_TEXTURE_TYPES = toUnderlying(Material::TextureType::COUNT);
+    static_assert(
+        N_TEXTURE_TYPES <= BitSet16::SIZE,
+        "BitSet16 is too small for Material::TextureType::COUNT");
+
+    std::vector<std::string> orderedPaths;
+    std::set<std::string>    seenPaths;
+    std::set<std::string>    usedPathsLower;
+
+    for (const Material& mat : mesh.materials()) {
+        for (uint i = 0; i < N_TEXTURE_TYPES; ++i) {
+            if (textureTypesToSave[i]) {
+                const TextureDescriptor& t = mat.textureDescriptor(i);
+                if (!t.isNull()) {
+                    if (!mesh.textureImage(t.path()).isNull()) {
+                        if (seenPaths.insert(t.path()).second) {
+                            orderedPaths.push_back(t.path());
+                        }
+                    }
+                    else if (auto safeRel = safeRelativeTexturePath(t.path())) {
+                        // Reserve safe relative paths of unsaved (null-image)
+                        // textures so rebased paths cannot collide with them.
+                        usedPathsLower.insert(
+                            toLower(std::invoke(transform, *safeRel)));
+                    }
+                }
+            }
+        }
+    }
+
+    std::map<std::string, std::string> pathMap;
+    // Pass 1: preserve safe relative paths first so they keep their names when
+    // another texture from another directory has the same file name.
+    assignSafeRelativeTexturePaths(
+        orderedPaths, pathMap, usedPathsLower, transform);
+    // Pass 2: rebase embedded, absolute, and escaping relative paths into the
+    // output directory, disambiguating collisions.
+    assignFallbackTexturePaths(
+        orderedPaths, pathMap, usedPathsLower, transform);
+
+    return pathMap;
+}
+
+template<LoggerConcept LogType = NullLogger>
+std::string resolveTexturePathForExport(
+    const TextureDescriptor&                  td,
+    bool                                      saveTextureImages,
+    const std::map<std::string, std::string>& savedTexturePaths,
+    LogType&                                  log = nullLogger)
+{
+    if (td.isNull()) {
+        return {};
+    }
+
+    if (saveTextureImages) {
+        auto it = savedTexturePaths.find(td.path());
+        if (it != savedTexturePaths.end()) {
+            return it->second;
+        }
+    }
+
+    if (td.embedded()) {
+        if (!saveTextureImages) {
+            log.log(
+                LogType::WARNING_LOG,
+                "Cannot save embedded texture without saveTextureImages "
+                "enabled: {}",
+                td.path());
+        }
+        return {};
+    }
+
+    return td.path();
+}
+
+template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
+void saveTextureImages(
+    const MeshType&                           mesh,
+    const std::string&                        basePath,
+    const BitSet16&                           textureTypesToSave,
+    const std::map<std::string, std::string>& outputPathMap,
+    LogType& log = nullLogger) requires HasMaterials<MeshType>
+{
+    constexpr uint N_TEXTURE_TYPES = toUnderlying(Material::TextureType::COUNT);
+    static_assert(
+        N_TEXTURE_TYPES <= BitSet16::SIZE,
+        "BitSet16 is too small for Material::TextureType::COUNT");
+
+    // to avoid processing the same texture path multiple times
+    std::set<std::string> processedImages;
+
+    for (const Material& mat : mesh.materials()) {
+        for (uint i = 0; i < N_TEXTURE_TYPES; ++i) {
+            // supported textures to save
+            if (textureTypesToSave[i]) {
+                const TextureDescriptor& t = mat.textureDescriptor(i);
+                if (!t.isNull() && processedImages.insert(t.path()).second) {
+                    const Image& img = mesh.textureImage(t.path());
+                    if (img.isNull()) {
+                        log.log(
+                            LogType::WARNING_LOG,
+                            "Cannot save null texture {}",
+                            t.path());
+                    }
+                    else {
+                        auto               it = outputPathMap.find(t.path());
+                        const std::string& relPath =
+                            it != outputPathMap.end() ? it->second : t.path();
+                        const std::filesystem::path fullPath(
+                            FileInfo::resolvePath(basePath, relPath));
+                        if (fullPath.has_parent_path()) {
+                            std::filesystem::create_directories(
+                                fullPath.parent_path());
+                        }
+                        saveImage(img, fullPath.string());
+                    }
+                }
+            }
+        }
+    }
+}
+
+} // namespace detail
+
 /**
  * @brief Saves the texture images of the materials of a mesh to files.
  *
- * The images are saved in the given base path, using the paths stored in the
- * texture descriptors of the materials.
+ * The images are saved inside the given base path. Safe relative texture paths
+ * are preserved relative to `basePath`, while absolute, escaping, and embedded
+ * texture paths are rebased into `basePath` (with unique filenames on
+ * collisions and a supported extension for embedded textures).
  *
  * @tparam MeshType: The type of the mesh.
  * @tparam LogType: The type of the logger.
@@ -225,42 +471,10 @@ void saveTextureImages(
     const BitSet16&    textureTypesToSave = BitSet16::ALL(),
     LogType&           log = nullLogger) requires HasMaterials<MeshType>
 {
-    using enum Material::TextureType;
-    constexpr uint N_TEXTURE_TYPES = toUnderlying(COUNT);
-    static_assert(
-        N_TEXTURE_TYPES <= BitSet16::SIZE,
-        "BitSet16 is too small for Material::TextureType::COUNT");
-
-    // to avoid saving the same image multiple times
-    std::set<std::string> savedImages;
-
-    for (const Material& mat : mesh.materials()) {
-        for (uint i = 0; i < N_TEXTURE_TYPES; ++i) {
-            // supported textures to save
-            if (textureTypesToSave[i]) {
-                const TextureDescriptor& t = mat.textureDescriptor(i);
-                if (!t.isNull() && !savedImages.contains(t.path())) {
-                    const Image& img = mesh.textureImage(t.path());
-                    if (img.isNull()) {
-                        log.log(
-                            LogType::WARNING_LOG,
-                            "Cannot save null texture {}",
-                            t.path());
-                    }
-                    else {
-                        const std::filesystem::path fullPath(
-                            FileInfo::resolvePath(basePath, t.path()));
-                        if (fullPath.has_parent_path()) {
-                            std::filesystem::create_directories(
-                                fullPath.parent_path());
-                        }
-                        saveImage(img, fullPath.string());
-                        savedImages.insert(t.path());
-                    }
-                }
-            }
-        }
-    }
+    const auto outputPathMap =
+        detail::buildTextureOutputPathMap(mesh, textureTypesToSave);
+    detail::saveTextureImages(
+        mesh, basePath, textureTypesToSave, outputPathMap, log);
 }
 
 } // namespace vcl

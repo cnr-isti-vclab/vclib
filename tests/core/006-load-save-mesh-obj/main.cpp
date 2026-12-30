@@ -11,10 +11,13 @@
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
+#include <vector>
 
 std::istringstream objPolyCube()
 {
@@ -591,4 +594,224 @@ TEST_CASE("ObjMaterial serialization with map_Ke", "[io][obj]")
     ssEmpty << matEmpty;
     std::string sEmpty = ssEmpty.str();
     REQUIRE(sEmpty.find("map_Ke") == std::string::npos);
+}
+
+TEST_CASE(
+    "Save OBJ with appended absolute textures and embedded textures",
+    "[io][obj]")
+{
+    namespace fs = std::filesystem;
+
+    auto makeSolidImage = [](vcl::Color c) {
+        std::vector<std::uint32_t> pixels(16, c.abgr());
+        return vcl::Image(pixels.data(), 4, 4);
+    };
+
+    struct TempDirGuard
+    {
+        fs::path path;
+
+        explicit TempDirGuard(fs::path p) : path(std::move(p))
+        {
+            fs::remove_all(path);
+            fs::create_directories(path);
+        }
+
+        ~TempDirGuard()
+        {
+            std::error_code ec;
+            fs::remove_all(path, ec);
+        }
+    };
+
+    TempDirGuard rootGuard(
+        fs::temp_directory_path() / "vclib_test_obj_save_textures");
+    const fs::path& root = rootGuard.path;
+    const fs::path  dirA = root / "dirA";
+    const fs::path  dirB = root / "dirB";
+    const fs::path  out  = root / "out";
+    fs::create_directories(dirA);
+    fs::create_directories(dirB);
+    fs::create_directories(out);
+
+    const vcl::Image imgA = makeSolidImage(vcl::Color(255, 0, 0, 255));
+    const vcl::Image imgB = makeSolidImage(vcl::Color(0, 255, 0, 255));
+    const vcl::Image imgC = makeSolidImage(vcl::Color(0, 0, 255, 255));
+
+    SECTION("Appending from another folder does not overwrite source textures")
+    {
+        auto writeSimpleObj = [&](const fs::path& dir, const vcl::Image& img) {
+            vcl::saveImage(img, (dir / "tex.bmp").string());
+            std::ofstream(dir / "mesh.obj.mtl")
+                << "newmtl mat\nmap_Kd tex.bmp\n";
+            std::ofstream(dir / "mesh.obj") << "mtllib ./mesh.obj.mtl\n"
+                                            << "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+                                            << "usemtl mat\nf 1 2 3\n";
+        };
+
+        writeSimpleObj(dirA, imgA);
+        writeSimpleObj(dirB, imgB);
+
+        // Default LoadSettings (EMBEDDED_ONLY): external textures are not
+        // loaded yet, so append() rebases mB's texture path to absolute.
+        auto mA = vcl::loadMesh<vcl::TriMesh>((dirA / "mesh.obj").string());
+        auto mB = vcl::loadMesh<vcl::TriMesh>((dirB / "mesh.obj").string());
+        mA.append(mB);
+
+        REQUIRE(mA.materialCount() == 2);
+        const std::string absPathB =
+            mA.material(1).baseColorTextureDescriptor().path();
+        REQUIRE(fs::path(absPathB).is_absolute());
+
+        // Hydrate images and overwrite the in-memory copy of B with a
+        // different color; saving to `out/` must NOT overwrite dirB/tex.bmp.
+        if (vcl::loadImageFormats().contains(vcl::FileFormat("bmp"))) {
+            vcl::loadTextureImages(mA);
+            REQUIRE_FALSE(mA.textureImage("tex.bmp").isNull());
+            REQUIRE_FALSE(mA.textureImage(absPathB).isNull());
+        }
+        else {
+            mA.pushTextureImage("tex.bmp", imgA);
+        }
+        mA.pushTextureImage(absPathB, imgC);
+
+        auto readFileBytes = [](const fs::path& p) {
+            std::ifstream ifs(p, std::ios::binary);
+            return std::string(
+                std::istreambuf_iterator<char>(ifs),
+                std::istreambuf_iterator<char>());
+        };
+
+        // Record original bytes of dirB/tex.bmp
+        const std::string origBytesB = readFileBytes(dirB / "tex.bmp");
+
+        vcl::SaveSettings settings;
+        settings.saveTextureImages = true;
+        const std::string outObj   = (out / "merged.obj").string();
+        REQUIRE_NOTHROW(vcl::saveMesh(mA, outObj, settings));
+
+        // dirB/tex.bmp must be untouched
+        REQUIRE(readFileBytes(dirB / "tex.bmp") == origBytesB);
+
+        // Output folder gets both copies (disambiguated)
+        REQUIRE(fs::exists(out / "tex.bmp"));
+        REQUIRE(fs::exists(out / "tex_1.bmp"));
+
+        // Reloaded mesh references relative paths inside out/
+        vcl::LoadSettings loadAll;
+        loadAll.loadTextureImages = vcl::LoadSettings::TextureLoadingMode::ALL;
+        auto reloaded = vcl::loadMesh<vcl::TriMesh>(outObj, loadAll);
+        REQUIRE(reloaded.materialCount() == 2);
+        const std::string p0 =
+            reloaded.material(0).baseColorTextureDescriptor().path();
+        const std::string p1 =
+            reloaded.material(1).baseColorTextureDescriptor().path();
+        REQUIRE(p0 == "tex.bmp");
+        REQUIRE(p1 == "tex_1.bmp");
+        if (vcl::loadImageFormats().contains(vcl::FileFormat("bmp"))) {
+            REQUIRE(reloaded.textureImage(p0).isAlmostEqual(imgA, 0, 0.0f));
+            REQUIRE(reloaded.textureImage(p1).isAlmostEqual(imgC, 0, 0.0f));
+        }
+    }
+
+    SECTION("Embedded textures save cleanly in OBJ")
+    {
+        vcl::TriMesh tm;
+        tm.addVertices(
+            vcl::Point3d(0, 0, 0),
+            vcl::Point3d(1, 0, 0),
+            vcl::Point3d(0, 1, 0));
+        tm.enableFaceMaterialIndex();
+        const std::string embKey =
+            std::string(vcl::TextureDescriptor::EMBEDDED_PREFIX) + "texture_0";
+        vcl::Material mat;
+        mat.name()                              = "emb_mat";
+        mat.baseColorTextureDescriptor().path() = embKey;
+        tm.pushMaterial(mat);
+        tm.pushTextureImage(embKey, imgA);
+        tm.addFace(0, 1, 2);
+        tm.face(0).materialIndex() = 0;
+
+        // With saveTextureImages = true: extracts image without throwing
+        {
+            vcl::SaveSettings settings;
+            settings.saveTextureImages = true;
+            const std::string outObj   = (out / "embedded.obj").string();
+            REQUIRE_NOTHROW(vcl::saveMesh(tm, outObj, settings));
+
+            vcl::LoadSettings loadAll;
+            loadAll.loadTextureImages =
+                vcl::LoadSettings::TextureLoadingMode::ALL;
+            auto reloaded = vcl::loadMesh<vcl::TriMesh>(outObj, loadAll);
+            REQUIRE(reloaded.materialCount() == 1);
+            const auto& td = reloaded.material(0).baseColorTextureDescriptor();
+            REQUIRE_FALSE(td.isNull());
+            REQUIRE_FALSE(td.embedded());
+            REQUIRE(fs::exists(out / td.path()));
+            if (vcl::loadImageFormats().contains(
+                    vcl::FileInfo::fileFormat(td.path()))) {
+                REQUIRE(reloaded.textureImage(td.path()).isAlmostEqual(
+                    imgA, 0, 0.0f));
+            }
+        }
+
+        // With saveTextureImages = false: skips embedded path in .mtl
+        {
+            vcl::SaveSettings settings;
+            settings.saveTextureImages = false;
+            const std::string outObj   = (out / "embedded_no_img.obj").string();
+            REQUIRE_NOTHROW(vcl::saveMesh(tm, outObj, settings));
+
+            auto reloaded = vcl::loadMesh<vcl::TriMesh>(outObj);
+            REQUIRE(reloaded.materialCount() == 1);
+            REQUIRE(reloaded.material(0).baseColorTextureDescriptor().isNull());
+        }
+    }
+
+    SECTION("Rebased texture does not collide with unloaded relative texture")
+    {
+        vcl::TriMesh tm;
+        tm.addVertices(
+            vcl::Point3d(0, 0, 0),
+            vcl::Point3d(1, 0, 0),
+            vcl::Point3d(0, 1, 0));
+        tm.enableFaceMaterialIndex();
+
+        // Material 0 references "tex.bmp" without an in-memory image (null)
+        vcl::Material mat0;
+        mat0.name()                              = "unloaded_mat";
+        mat0.baseColorTextureDescriptor().path() = "tex.bmp";
+        tm.pushMaterial(mat0);
+
+        // Material 1 references an absolute path with the same filename
+        const std::string absPath = (dirB / "tex.bmp").string();
+        vcl::Material     mat1;
+        mat1.name()                              = "loaded_mat";
+        mat1.baseColorTextureDescriptor().path() = absPath;
+        tm.pushMaterial(mat1);
+        tm.pushTextureImage(absPath, imgC);
+
+        tm.addFace(0, 1, 2);
+        tm.face(0).materialIndex() = 0;
+
+        vcl::SaveSettings settings;
+        settings.saveTextureImages = true;
+        const std::string outObj   = (out / "unloaded_collision.obj").string();
+        REQUIRE_NOTHROW(vcl::saveMesh(tm, outObj, settings));
+
+        REQUIRE_FALSE(fs::exists(out / "tex.bmp"));
+        REQUIRE(fs::exists(out / "tex_1.bmp"));
+
+        auto reloaded = vcl::loadMesh<vcl::TriMesh>(outObj);
+        REQUIRE(reloaded.materialCount() == 2);
+        for (const auto& mat : reloaded.materials()) {
+            if (mat.name() == "unloaded_mat") {
+                REQUIRE(mat.baseColorTextureDescriptor().path() == "tex.bmp");
+            }
+            else {
+                REQUIRE(mat.name() == "loaded_mat");
+                REQUIRE(mat.baseColorTextureDescriptor().path() == "tex_1.bmp");
+            }
+        }
+    }
 }

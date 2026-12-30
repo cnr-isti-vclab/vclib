@@ -18,7 +18,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <numbers>
 #include <set>
 #include <string>
@@ -607,6 +610,172 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
             const auto& td = mesh.material(0).baseColorTextureDescriptor();
             REQUIRE(td.embedded());
             REQUIRE_FALSE(mesh.textureImage(td.path()).isNull());
+        }
+
+        auto makeSolidImage = [](vcl::Color c) {
+            std::vector<std::uint32_t> pixels(16, c.abgr());
+            return vcl::Image(pixels.data(), 4, 4);
+        };
+
+        // Non-binary .gltf rebases absolute texture paths into the output dir
+        // without overwriting the source texture files
+        {
+            namespace fs          = std::filesystem;
+            const fs::path srcDir = tmpDir.path / "gltf_abs_src";
+            const fs::path outDir = tmpDir.path / "gltf_abs_out";
+            fs::create_directories(srcDir);
+            fs::create_directories(outDir);
+
+            const fs::path srcTex = srcDir / "tex.png";
+            {
+                std::ofstream ofs(srcTex, std::ios::binary);
+                ofs << "ORIGINAL_GLTF_SOURCE";
+            }
+
+            const vcl::Image imgA = makeSolidImage(vcl::Color(255, 0, 0, 255));
+            const vcl::Image imgB = makeSolidImage(vcl::Color(0, 255, 0, 255));
+
+            vcl::TriMesh mesh;
+            mesh.addVertices(
+                vcl::Point3d(0, 0, 0),
+                vcl::Point3d(1, 0, 0),
+                vcl::Point3d(0, 1, 0));
+            mesh.enableFaceMaterialIndex();
+
+            vcl::Material mat0;
+            mat0.name()                              = "m0";
+            mat0.baseColorTextureDescriptor().path() = "tex.png";
+            mesh.pushMaterial(mat0);
+            mesh.pushTextureImage("tex.png", imgA);
+
+            vcl::Material mat1;
+            mat1.name()                              = "m1";
+            mat1.baseColorTextureDescriptor().path() = srcTex.string();
+            mesh.pushMaterial(mat1);
+            mesh.pushTextureImage(srcTex.string(), imgB);
+
+            const vcl::uint f0            = mesh.addFace(0, 1, 2);
+            mesh.face(f0).materialIndex() = 0;
+            const vcl::uint f1            = mesh.addFace(0, 2, 1);
+            mesh.face(f1).materialIndex() = 1;
+
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary            = false;
+            saveSettings.saveTextureImages = true;
+            const std::string outGltf      = (outDir / "scene.gltf").string();
+            REQUIRE_NOTHROW(vcl::saveMesh(mesh, outGltf, saveSettings));
+
+            // Source file must remain untouched
+            {
+                std::ifstream ifs(srcTex, std::ios::binary);
+                std::string   content(
+                    (std::istreambuf_iterator<char>(ifs)),
+                    std::istreambuf_iterator<char>());
+                REQUIRE(content == "ORIGINAL_GLTF_SOURCE");
+            }
+
+            REQUIRE(fs::exists(outDir / "tex.png"));
+            REQUIRE(fs::exists(outDir / "tex_1.png"));
+
+            auto reloaded = vcl::loadMesh<vcl::TriMesh>(outGltf, loadSettings);
+            REQUIRE(reloaded.materialCount() == 2);
+            const auto* m0 = findMaterialByName(reloaded, "m0");
+            const auto* m1 = findMaterialByName(reloaded, "m1");
+            REQUIRE(m0 != nullptr);
+            REQUIRE(m1 != nullptr);
+            REQUIRE(m0->baseColorTextureDescriptor().path() == "tex.png");
+            REQUIRE(m1->baseColorTextureDescriptor().path() == "tex_1.png");
+            REQUIRE(
+                reloaded.textureImage("tex.png").isAlmostEqual(imgA, 0, 0.0f));
+            REQUIRE(reloaded.textureImage("tex_1.png")
+                        .isAlmostEqual(imgB, 0, 0.0f));
+        }
+
+        // Multi-mesh non-binary .gltf ignores unused materials and prioritizes
+        // safe relative paths across all meshes before rebasing absolute paths
+        {
+            namespace fs          = std::filesystem;
+            const fs::path srcDir = tmpDir.path / "gltf_multi_src";
+            const fs::path outDir = tmpDir.path / "gltf_multi_out";
+            fs::create_directories(srcDir);
+            fs::create_directories(outDir);
+
+            const vcl::Image imgA = makeSolidImage(vcl::Color(255, 0, 0, 255));
+            const vcl::Image imgB = makeSolidImage(vcl::Color(0, 255, 0, 255));
+            const vcl::Image imgC = makeSolidImage(vcl::Color(0, 0, 255, 255));
+
+            const std::string absShared = (srcDir / "shared.png").string();
+
+            vcl::TriMesh mesh0;
+            mesh0.addVertices(
+                vcl::Point3d(0, 0, 0),
+                vcl::Point3d(1, 0, 0),
+                vcl::Point3d(0, 1, 0));
+            mesh0.enableFaceMaterialIndex();
+            vcl::Material m0Used;
+            m0Used.name()                              = "m0_used";
+            m0Used.baseColorTextureDescriptor().path() = absShared;
+            mesh0.pushMaterial(m0Used);
+            mesh0.pushTextureImage(absShared, imgA);
+            // Unused material on mesh0: must not reserve "only_m1.png"
+            vcl::Material m0Unused;
+            m0Unused.name()                              = "m0_unused";
+            m0Unused.baseColorTextureDescriptor().path() = "only_m1.png";
+            mesh0.pushMaterial(m0Unused);
+            mesh0.pushTextureImage("only_m1.png", imgB);
+            mesh0.addFace(0, 1, 2);
+            mesh0.face(0).materialIndex() = 0;
+
+            vcl::TriMesh mesh1;
+            mesh1.addVertices(
+                vcl::Point3d(2, 0, 0),
+                vcl::Point3d(3, 0, 0),
+                vcl::Point3d(2, 1, 0));
+            mesh1.enableFaceMaterialIndex();
+            vcl::Material m1Rel;
+            m1Rel.name()                              = "m1_rel";
+            m1Rel.baseColorTextureDescriptor().path() = "shared.png";
+            mesh1.pushMaterial(m1Rel);
+            mesh1.pushTextureImage("shared.png", imgB);
+            vcl::Material m1Only;
+            m1Only.name()                              = "m1_only";
+            m1Only.baseColorTextureDescriptor().path() = "only_m1.png";
+            mesh1.pushMaterial(m1Only);
+            mesh1.pushTextureImage("only_m1.png", imgC);
+            const vcl::uint mf0             = mesh1.addFace(0, 1, 2);
+            mesh1.face(mf0).materialIndex() = 0;
+            const vcl::uint mf1             = mesh1.addFace(0, 2, 1);
+            mesh1.face(mf1).materialIndex() = 1;
+
+            std::vector<vcl::TriMesh> meshes = {mesh0, mesh1};
+
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary            = false;
+            saveSettings.saveTextureImages = true;
+            const std::string outGltf      = (outDir / "multi.gltf").string();
+            REQUIRE_NOTHROW(vcl::saveGltf(meshes, outGltf, saveSettings));
+
+            REQUIRE(fs::exists(outDir / "shared.png"));
+            REQUIRE(fs::exists(outDir / "shared_1.png"));
+            REQUIRE(fs::exists(outDir / "only_m1.png"));
+            REQUIRE_FALSE(fs::exists(outDir / "only_m1_1.png"));
+
+            auto reloaded = vcl::loadMesh<vcl::TriMesh>(outGltf, loadSettings);
+            const auto* rm0 = findMaterialByName(reloaded, "m0_used");
+            const auto* rm1 = findMaterialByName(reloaded, "m1_rel");
+            const auto* rm2 = findMaterialByName(reloaded, "m1_only");
+            REQUIRE(rm0 != nullptr);
+            REQUIRE(rm1 != nullptr);
+            REQUIRE(rm2 != nullptr);
+            REQUIRE(rm0->baseColorTextureDescriptor().path() == "shared_1.png");
+            REQUIRE(rm1->baseColorTextureDescriptor().path() == "shared.png");
+            REQUIRE(rm2->baseColorTextureDescriptor().path() == "only_m1.png");
+            REQUIRE(reloaded.textureImage("shared_1.png")
+                        .isAlmostEqual(imgA, 0, 0.0f));
+            REQUIRE(reloaded.textureImage("shared.png")
+                        .isAlmostEqual(imgB, 0, 0.0f));
+            REQUIRE(reloaded.textureImage("only_m1.png")
+                        .isAlmostEqual(imgC, 0, 0.0f));
         }
     }
 }

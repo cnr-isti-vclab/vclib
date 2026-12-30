@@ -13,6 +13,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -271,5 +273,151 @@ TEST_CASE("Texture image load and save helpers", "[io][image]")
         REQUIRE_NOTHROW(vcl::saveTextureImages(mesh, outDir.string()));
         REQUIRE(std::filesystem::exists(outDir / "nested" / "base.bmp"));
         REQUIRE(std::filesystem::exists(outDir / "nested" / "spec.bmp"));
+    }
+
+    SECTION(
+        "saveTextureImages rebases absolute, escaping, colliding, and "
+        "embedded paths into basePath")
+    {
+        const std::filesystem::path srcDir = tmpDir.path / "src_dir";
+        const std::filesystem::path outDir = tmpDir.path / "safe_out_dir";
+        std::filesystem::create_directories(srcDir);
+
+        const std::filesystem::path srcFile = srcDir / "tex.bmp";
+        // Sentinel bytes on disk: saveTextureImages must never overwrite this
+        {
+            std::ofstream ofs(srcFile, std::ios::binary);
+            ofs << "ORIGINAL_SOURCE_TEXTURE";
+        }
+
+        vcl::TriMesh  mesh;
+        vcl::Material mat0;
+        mat0.textureDescriptor(vcl::Material::TextureType::BASE_COLOR).path() =
+            "tex.bmp";
+        mat0.textureDescriptor(vcl::Material::TextureType::EMISSIVE).path() =
+            srcFile.string();
+        mesh.pushMaterial(mat0);
+
+        vcl::Material mat1;
+        mat1.textureDescriptor(vcl::Material::TextureType::BASE_COLOR).path() =
+            "../escaped/escape.bmp";
+        mat1.textureDescriptor(vcl::Material::TextureType::EMISSIVE).path() =
+            std::string(vcl::TextureDescriptor::EMBEDDED_PREFIX) + "texture_0";
+        mesh.pushMaterial(mat1);
+
+        mesh.pushTextureImage("tex.bmp", img);
+        mesh.pushTextureImage(srcFile.string(), img);
+        mesh.pushTextureImage("../escaped/escape.bmp", img);
+        mesh.pushTextureImage(
+            std::string(vcl::TextureDescriptor::EMBEDDED_PREFIX) + "texture_0",
+            img);
+
+        REQUIRE_NOTHROW(vcl::saveTextureImages(mesh, outDir.string()));
+
+        // Source file must remain untouched
+        {
+            std::ifstream ifs(srcFile, std::ios::binary);
+            std::string   content(
+                (std::istreambuf_iterator<char>(ifs)),
+                std::istreambuf_iterator<char>());
+            REQUIRE(content == "ORIGINAL_SOURCE_TEXTURE");
+        }
+
+        // Escaping path must not write outside outDir
+        REQUIRE_FALSE(
+            std::filesystem::exists(tmpDir.path / "escaped" / "escape.bmp"));
+
+        // Safe relative path keeps its name; colliding absolute path gets _1
+        REQUIRE(std::filesystem::exists(outDir / "tex.bmp"));
+        REQUIRE(std::filesystem::exists(outDir / "tex_1.bmp"));
+        REQUIRE(std::filesystem::exists(outDir / "escape.bmp"));
+
+        // Embedded texture gets a supported extension inside outDir
+        const std::string expectedEmbExt =
+            vcl::saveImageFormats().contains(vcl::FileFormat("png")) ? ".png" :
+                                                                       ".bmp";
+        REQUIRE(
+            std::filesystem::exists(outDir / ("texture_0" + expectedEmbExt)));
+    }
+
+    SECTION(
+        "saveTextureImages handles null-image collisions, case-insensitive "
+        "collisions, extensionless fallbacks, and tricky embedded names")
+    {
+        const std::filesystem::path srcDir = tmpDir.path / "edge_src_dir";
+        const std::filesystem::path outDir = tmpDir.path / "edge_out_dir";
+        std::filesystem::create_directories(srcDir);
+
+        const std::string expectedExt =
+            vcl::saveImageFormats().contains(vcl::FileFormat("png")) ? ".png" :
+                                                                       ".bmp";
+        const std::string absCasePath = (srcDir / "tex.bmp").string();
+        const std::string absNullColl = (srcDir / "unloaded.bmp").string();
+        const std::string absNoExt    = (srcDir / "no_ext_tex").string();
+        const std::string embColon =
+            std::string(vcl::TextureDescriptor::EMBEDDED_PREFIX) + "a:b";
+        const std::string embDotfile =
+            std::string(vcl::TextureDescriptor::EMBEDDED_PREFIX) + ".png";
+
+        vcl::TriMesh mesh;
+
+        // Material 0: safe relative "Tex.bmp" (mixed case) + unloaded
+        // "unloaded.bmp" (null image, must still reserve its name)
+        vcl::Material mat0;
+        mat0.textureDescriptor(vcl::Material::TextureType::BASE_COLOR).path() =
+            "Tex.bmp";
+        mat0.textureDescriptor(vcl::Material::TextureType::EMISSIVE).path() =
+            "unloaded.bmp";
+        mesh.pushMaterial(mat0);
+
+        // Material 1: absolute paths colliding case-insensitively and with the
+        // unloaded texture
+        vcl::Material mat1;
+        mat1.textureDescriptor(vcl::Material::TextureType::BASE_COLOR).path() =
+            absCasePath;
+        mat1.textureDescriptor(vcl::Material::TextureType::EMISSIVE).path() =
+            absNullColl;
+        mesh.pushMaterial(mat1);
+
+        // Material 2: extensionless absolute path, trailing-slash path, and
+        // tricky embedded names
+        vcl::Material mat2;
+        mat2.textureDescriptor(vcl::Material::TextureType::BASE_COLOR).path() =
+            absNoExt;
+        mat2.textureDescriptor(vcl::Material::TextureType::NORMAL).path() =
+            (srcDir / "").string();
+        mat2.textureDescriptor(vcl::Material::TextureType::OCCLUSION).path() =
+            embColon;
+        mat2.textureDescriptor(vcl::Material::TextureType::EMISSIVE).path() =
+            embDotfile;
+        mesh.pushMaterial(mat2);
+
+        mesh.pushTextureImage("Tex.bmp", img);
+        // intentionally do NOT push "unloaded.bmp"
+        mesh.pushTextureImage(absCasePath, img);
+        mesh.pushTextureImage(absNullColl, img);
+        mesh.pushTextureImage(absNoExt, img);
+        mesh.pushTextureImage((srcDir / "").string(), img);
+        mesh.pushTextureImage(embColon, img);
+        mesh.pushTextureImage(embDotfile, img);
+
+        REQUIRE_NOTHROW(vcl::saveTextureImages(mesh, outDir.string()));
+
+        // Case-insensitive collision is disambiguated
+        REQUIRE(std::filesystem::exists(outDir / "Tex.bmp"));
+        REQUIRE(std::filesystem::exists(outDir / "tex_1.bmp"));
+
+        // Unloaded safe relative path is reserved, so absolute colliding path
+        // does not take its name
+        REQUIRE_FALSE(std::filesystem::exists(outDir / "unloaded.bmp"));
+        REQUIRE(std::filesystem::exists(outDir / "unloaded_1.bmp"));
+
+        // Extensionless / trailing-slash fallbacks get a supported extension
+        REQUIRE(std::filesystem::exists(outDir / ("no_ext_tex" + expectedExt)));
+        REQUIRE(std::filesystem::exists(outDir / ("texture" + expectedExt)));
+
+        // Tricky embedded names are sanitized consistently with valid extension
+        REQUIRE(std::filesystem::exists(outDir / ("a_b" + expectedExt)));
+        REQUIRE(std::filesystem::exists(outDir / (".png" + expectedExt)));
     }
 }
