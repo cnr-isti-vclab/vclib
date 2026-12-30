@@ -54,7 +54,8 @@ protected:
         bgfx::DynamicIndexBufferHandle,
         bgfx::DynamicVertexBufferHandle>;
 
-    HandleVariant mHandle = bgfx::IndexBufferHandle BGFX_INVALID_HANDLE;
+    HandleVariant mHandle       = bgfx::IndexBufferHandle BGFX_INVALID_HANDLE;
+    uint16_t      mComputeFlags = BGFX_BUFFER_NONE;
 
 public:
     /**
@@ -66,6 +67,44 @@ public:
     {
         return std::visit(
             [](const auto& handle) { return bgfx::isValid(handle); }, mHandle);
+    }
+
+    /**
+     * @brief Check if the buffer is valid and was created with
+     * `BGFX_BUFFER_COMPUTE_READ`.
+     *
+     * @return true if the buffer can be read by shaders, false otherwise.
+     */
+    bool canComputeRead() const
+    {
+        return isValid() && (mComputeFlags & BGFX_BUFFER_COMPUTE_READ) != 0;
+    }
+
+    /**
+     * @brief Check if the buffer is valid and was created with
+     * `BGFX_BUFFER_COMPUTE_WRITE`.
+     *
+     * @return true if the buffer can be written by shaders, false otherwise.
+     */
+    bool canComputeWrite() const
+    {
+        return isValid() && (mComputeFlags & BGFX_BUFFER_COMPUTE_WRITE) != 0;
+    }
+
+    /**
+     * @brief Check if the buffer is valid and supports the requested compute
+     * access mode.
+     *
+     * @param[in] access: the compute access mode to check.
+     * @return true if the buffer supports `access`, false otherwise.
+     */
+    bool supportsComputeAccess(bgfx::Access::Enum access) const
+    {
+        if (!isValid())
+            return false;
+        const uint64_t required = flagsForAccess(access);
+        return required != BGFX_BUFFER_NONE &&
+               (mComputeFlags & required) == required;
     }
 
     /**
@@ -87,6 +126,7 @@ public:
                 }
             },
             mHandle);
+        mComputeFlags = BGFX_BUFFER_NONE;
     }
 
     /**
@@ -101,13 +141,14 @@ public:
     void bindCompute(uint stage, bgfx::Access::Enum access = bgfx::Access::Read)
         const
     {
-        std::visit(
-            [stage, access](const auto& handle) {
-                if (bgfx::isValid(handle)) {
+        if (isValid()) {
+            assert(supportsComputeAccess(access));
+            std::visit(
+                [stage, access](const auto& handle) {
                     bgfx::setBuffer(stage, handle, access);
-                }
-            },
-            mHandle);
+                },
+                mHandle);
+        }
     }
 
 protected:
@@ -129,7 +170,8 @@ protected:
      *
      * @param[in] other: the other ComputeBuffer object.
      */
-    ComputeBuffer(ComputeBuffer&& other) noexcept : mHandle(other.mHandle)
+    ComputeBuffer(ComputeBuffer&& other) noexcept :
+            mHandle(other.mHandle), mComputeFlags(other.mComputeFlags)
     {
         other.invalidateInPlace();
     }
@@ -158,7 +200,8 @@ protected:
     {
         if (this != &other) {
             destroy();
-            mHandle = other.mHandle;
+            mHandle       = other.mHandle;
+            mComputeFlags = other.mComputeFlags;
             other.invalidateInPlace();
         }
         return *this;
@@ -177,6 +220,17 @@ protected:
     {
         using std::swap;
         swap(mHandle, other.mHandle);
+        swap(mComputeFlags, other.mComputeFlags);
+    }
+
+    template<ComputeBufferHandleConcept HandleType>
+    void setHandle(HandleType handle, uint64_t flags) noexcept
+    {
+        mHandle       = handle;
+        mComputeFlags = bgfx::isValid(handle)
+                            ? static_cast<uint16_t>(
+                                  flags & BGFX_BUFFER_COMPUTE_READ_WRITE)
+                            : BGFX_BUFFER_NONE;
     }
 
     static uint64_t flagsForAccess(bgfx::Access::Enum access)
@@ -226,6 +280,7 @@ private:
     {
         std::visit(
             [](auto& handle) { handle = BGFX_INVALID_HANDLE; }, mHandle);
+        mComputeFlags = BGFX_BUFFER_NONE;
     }
 };
 

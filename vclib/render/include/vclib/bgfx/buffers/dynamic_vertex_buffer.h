@@ -141,7 +141,8 @@ public:
 
         if (vertNum != 0) {
             Context::instance(); // creates the context, if not done yet
-            mHandle = bgfx::createDynamicVertexBuffer(vertNum, layout, flags);
+            setHandle(
+                bgfx::createDynamicVertexBuffer(vertNum, layout, flags), flags);
         }
     }
 

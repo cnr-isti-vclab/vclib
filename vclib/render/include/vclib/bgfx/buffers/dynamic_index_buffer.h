@@ -47,7 +47,7 @@ public:
         destroy();
         if (size != 0) {
             Context::instance(); // creates the context, if not done yet
-            mHandle = bgfx::createDynamicIndexBuffer(size, flags);
+            setHandle(bgfx::createDynamicIndexBuffer(size, flags), flags);
         }
     }
 

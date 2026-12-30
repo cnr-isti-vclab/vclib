@@ -150,7 +150,7 @@ public:
         destroy();
 
         Context::instance(); // creates the context, if not done yet
-        mHandle = bgfx::createIndexBuffer(indices, flags);
+        setHandle(bgfx::createIndexBuffer(indices, flags), flags);
         assert(isValid());
     }
 

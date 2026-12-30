@@ -201,7 +201,7 @@ public:
         destroy();
 
         Context::instance(); // creates the context, if not done yet
-        mHandle = bgfx::createVertexBuffer(data, layout, flags);
+        setHandle(bgfx::createVertexBuffer(data, layout, flags), flags);
         assert(isValid());
     }
 

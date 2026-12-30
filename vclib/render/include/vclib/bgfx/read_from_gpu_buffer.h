@@ -275,7 +275,8 @@ public:
      * @brief Dispatch the buffer-to-texture compute shader, blit the result to
      * the CPU-readable texture, and schedule bgfx readback.
      *
-     * @param[in] buf: The source compute buffer (must be compute-capable).
+     * @param[in] buf: The source compute buffer (must be valid and created with
+     * `BGFX_BUFFER_COMPUTE_READ`).
      * @param[in] elementCount: Number of elements to copy.
      * @param[in] elementBitSize: Bit width of each element.
      * @param[in] callback: Called by performRead() when data is available.

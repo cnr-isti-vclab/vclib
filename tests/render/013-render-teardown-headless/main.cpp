@@ -7,8 +7,9 @@
 
 #include "get_drawable_mesh.h"
 
-#include <vclib/bgfx/buffers/raw_buffer.h>
+#include <vclib/bgfx/buffers.h>
 #include <vclib/bgfx/context.h>
+#include <vclib/bgfx/read_from_gpu_buffer.h>
 #include <vclib/bgfx/drawers/text_drawer.h>
 #include <vclib/render/application.h>
 #include <vclib/render/canvas.h>
@@ -50,6 +51,56 @@ TEST_CASE("RawBuffer cold-start creation initializes context")
 
     rawBuf.reset();
     REQUIRE_FALSE(vcl::Context::isInitialized());
+}
+
+// ComputeBuffer tracks compute read/write capabilities across creation and
+// move-conversion, and ReadFromGPUBuffer rejects non-readable buffers.
+TEST_CASE("ComputeBuffer access tracking and ReadFromGPUBuffer validation")
+{
+    vcl::HeadlessApplication app;
+
+    const std::array<uint32_t, 4> data = {1u, 2u, 3u, 4u};
+
+    vcl::RawBuffer readBuf;
+    readBuf.create(
+        data.data(), data.size(), vcl::PrimitiveType::UINT, bgfx::Access::Read);
+    REQUIRE(readBuf.canComputeRead());
+    REQUIRE_FALSE(readBuf.canComputeWrite());
+    REQUIRE(readBuf.supportsComputeAccess(bgfx::Access::Read));
+    REQUIRE_FALSE(readBuf.supportsComputeAccess(bgfx::Access::Write));
+
+    vcl::RawBuffer writeBuf;
+    writeBuf.create(
+        data.data(),
+        data.size(),
+        vcl::PrimitiveType::UINT,
+        bgfx::Access::Write);
+    REQUIRE_FALSE(writeBuf.canComputeRead());
+    REQUIRE(writeBuf.canComputeWrite());
+
+    vcl::DynamicIndexBuffer dynIdxBuf;
+    dynIdxBuf.create(4); // default BGFX_BUFFER_NONE: not compute-readable
+    REQUIRE(dynIdxBuf.isValid());
+    REQUIRE_FALSE(dynIdxBuf.canComputeRead());
+
+    vcl::detail::ReadFromGPUBuffer readback(16);
+    REQUIRE(readback.submit(dynIdxBuf, 4, 32, nullptr) == 0);
+    REQUIRE(readback.submit(writeBuf, 4, 32, nullptr) == 0);
+
+    // Move-conversion preserves compute capability and clears moved-from state
+    vcl::VertexBuffer vb;
+    vb.create(
+        data.data(),
+        1,
+        bgfx::Attrib::Position,
+        4,
+        vcl::PrimitiveType::FLOAT);
+    REQUIRE(vb.canComputeRead());
+    vcl::RawBuffer movedFromVb(std::move(vb));
+    REQUIRE_FALSE(vb.isValid());
+    REQUIRE_FALSE(vb.canComputeRead());
+    REQUIRE(movedFromVb.isValid());
+    REQUIRE(movedFromVb.canComputeRead());
 }
 
 // Render objects can be created before any viewer, and destroyed before or

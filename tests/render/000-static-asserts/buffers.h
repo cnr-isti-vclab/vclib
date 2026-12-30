@@ -20,13 +20,13 @@ inline void buffersStaticAsserts()
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     using namespace vcl;
 
-    // Compact handle variant size (4 bytes)
+    // Compact handle + compute flags size (<= 8 bytes, no vtable)
     static_assert(
-        sizeof(ComputeBuffer) <= 4,
-        "ComputeBuffer should remain a lightweight 4-byte wrapper");
+        sizeof(ComputeBuffer) <= 8,
+        "ComputeBuffer should remain a lightweight wrapper");
     static_assert(
-        sizeof(RawBuffer) <= 4,
-        "RawBuffer should remain a lightweight 4-byte wrapper");
+        sizeof(RawBuffer) <= 8,
+        "RawBuffer should remain a lightweight wrapper");
 
     // ComputeBuffer cannot be constructed or swapped directly from outside
     static_assert(
@@ -70,9 +70,8 @@ inline void buffersStaticAsserts()
     // VertexBuffer, IndexBuffer, DynamicVertexBuffer, DynamicIndexBuffer
     auto checkDerivedComputeBuffer = []<typename T>() {
         static_assert(
-            sizeof(T) <= 4,
-            "ComputeBuffer subclasses should remain lightweight 4-byte "
-            "wrappers");
+            sizeof(T) <= 8,
+            "ComputeBuffer subclasses should remain lightweight wrappers");
         static_assert(
             std::derived_from<T, ComputeBuffer>,
             "Buffer must derive from ComputeBuffer");

@@ -153,7 +153,7 @@ public:
             assert(data->size % 4 == 0);
             Context::instance(); // creates the context, if not done yet
             uint64_t flags = BGFX_BUFFER_INDEX32 | flagsForAccess(access);
-            mHandle        = bgfx::createIndexBuffer(data, flags);
+            setHandle(bgfx::createIndexBuffer(data, flags), flags);
             assert(isValid());
         }
     }

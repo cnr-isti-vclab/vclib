@@ -359,6 +359,11 @@ uint ReadFromGPUBuffer::submit(
                      "invalid\n";
         return 0;
     }
+    if (!buf.canComputeRead()) {
+        std::cerr << "ReadFromGPUBuffer::submit(ComputeBuffer): buffer was not "
+                     "created with BGFX_BUFFER_COMPUTE_READ\n";
+        return 0;
+    }
     if (!bgfx::isValid(mGPUTexHandle) || !bgfx::isValid(mCPUTexHandle)) {
         std::cerr << "ReadFromGPUBuffer::submit(ComputeBuffer): called on an "
                      "uninitialized instance\n";
