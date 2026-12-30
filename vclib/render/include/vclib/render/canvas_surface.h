@@ -26,9 +26,9 @@ namespace vcl {
  * There are two systems of coordinates:
  * - the canvas coordinates are global: the canvas is the whole surface, e.g. of
  *   a window. The viewport is given in them;
- * - the viewport coordinates are local, `[0, width) x [0, height)`. Drawers,
- *   editors, shaders, text overlays, picking requests, mouse events and
- *   screenshots use them, and never need the position of the viewport.
+ * - the viewport coordinates are local, `[0, width) x [0, height)`. Everything
+ *   that a drawer receives or asks for is in them, so it never needs the
+ *   position of the viewport.
  */
 struct CanvasViewport
 {
@@ -80,6 +80,16 @@ struct CanvasViewport
  * else (e.g. other canvases), and that submits the frame for all of them. A
  * canvas that covers its whole window has no parent in this sense, even if the
  * window has one (e.g. a Qt widget): it submits its frames.
+ *
+ * |                   | window() | offscreen() | offscreen(false) | parent() |
+ * |-------------------|----------|-------------|------------------|----------|
+ * | Size              | window   | last resize | last resize      | given    |
+ * | Owner             | canvas   | canvas      | canvas           | parent   |
+ * | Submits the frame | canvas   | canvas      | parent           | parent   |
+ * | Backends          | all      | bgfx        | bgfx             | all      |
+ *
+ * The owner of the surface clears it, and destroys its frame buffer. On the
+ * surface of its parent, the canvas clears only its viewport.
  */
 class CanvasSurface
 {
@@ -133,7 +143,11 @@ public:
      *
      * @param[in] size: The size of the whole surface, in physical pixels: it is
      * the size of the canvas.
-     * @param[in] frameBuffer: The frame buffer of the surface (bgfx only).
+     * @param[in] frameBuffer: The frame buffer of the surface. Only with bgfx,
+     * that draws on the frame buffer it is told, while OpenGL draws on the
+     * current context. The parent has created it, so it must be given here:
+     * `BGFX_INVALID_HANDLE` if the parent is the default window of the Context,
+     * that has none.
      */
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     static CanvasSurface parent(

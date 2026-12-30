@@ -1103,8 +1103,8 @@ public:
     }
 
     /**
-     * @brief A Drawer object can set the viewport of the canvas, e.g. to leave
-     * a part of the window to a panel.
+     * @brief A Drawer object can set the viewport of the canvas, e.g. to draw
+     * only in a part of the window.
      *
      * The viewport changes at the next paint, that is requested by this
      * function: all the Drawer objects have the same viewport for a whole

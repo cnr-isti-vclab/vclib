@@ -328,8 +328,8 @@ public:
         const Point2<uint>   canvasSize = size();
         const CanvasViewport whole = {0, 0, canvasSize.x(), canvasSize.y()};
 
-        // A window without size (minimized) is painted all the same: the loop
-        // of glfw::Application::exec() waits only in bgfx::frame().
+        // A window without size (minimized) is painted all the same: its event
+        // loop may wait only in bgfx::frame().
         if (mSurfaceSuspended || (whole.empty() && !mSurface.isWindow()))
             return;
 

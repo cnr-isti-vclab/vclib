@@ -84,10 +84,9 @@ namespace vcl {
  * @ref vcl::CanvasViewport, a rectangle of the surface. Both are in **canvas
  * coordinates**, in physical pixels from the top left corner.
  *
- * Everything passed to or from drawers, editors, shaders, text overlays,
- * picking requests (`onReadDepth`, `onReadId`), and screenshots is in
- * **viewport coordinates**, `[0, width) x [0, height)`. RenderApp converts the
- * mouse position to them.
+ * Everything passed to or from the drawers is in **viewport coordinates**,
+ * `[0, width) x [0, height)`, also the points of `onReadDepth` and `onReadId`.
+ * RenderApp converts the mouse position to them.
  *
  * RenderApp chooses the viewport: the one set by the window manager or by a
  * drawer, clipped to the canvas, or the whole canvas. The canvas only uses it,
@@ -117,7 +116,7 @@ namespace vcl {
  * - `setViewport(const CanvasViewport& viewport) -> void`: Sets the rectangle
  * of the canvas where it draws. RenderApp calls it, before a paint.
  * - `setSurface(const CanvasSurface& surface) -> void`: Changes what the canvas
- * draws on (e.g. when a panel of the parent starts or stops floating).
+ * draws on (e.g. from the surface of the parent to an offscreen image).
  * - `onFrameSubmitted(uint32_t frame) -> void`: Called after the parent has
  * submitted a frame, when `submitsFrame()` is `false`, to complete the pending
  * reads. Can be a no-op on synchronous backends.
