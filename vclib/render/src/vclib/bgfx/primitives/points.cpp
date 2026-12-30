@@ -15,10 +15,10 @@
 namespace vcl {
 
 Points::Points(
-    uint                           vertexCount,
-    OwnedOrRefBuffer<VertexBuffer> verts,
-    OwnedOrRefBuffer<VertexBuffer> normals,
-    OwnedOrRefBuffer<VertexBuffer> vertColors)
+    uint                vertexCount,
+    OwnedOrRefRawBuffer verts,
+    OwnedOrRefRawBuffer normals,
+    OwnedOrRefRawBuffer vertColors)
 {
     setVertices(vertexCount, std::move(verts));
     if (normals.isValid()) {
@@ -29,25 +29,21 @@ Points::Points(
     }
 }
 
-void Points::setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts)
+void Points::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
     mVerPosCount           = vertexCount;
     mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
-void Points::setVertexNormals(
-    uint                           vNorCount,
-    OwnedOrRefBuffer<VertexBuffer> vertNormals)
+void Points::setVertexNormals(uint vNorCount, OwnedOrRefRawBuffer vertNormals)
 {
     mVerNorCount           = vNorCount;
     mVertexNormals         = std::move(vertNormals);
     mIsUpdateProgramNeeded = true;
 }
 
-void Points::setVertexColors(
-    uint                           vColsCount,
-    OwnedOrRefBuffer<VertexBuffer> vertColors)
+void Points::setVertexColors(uint vColsCount, OwnedOrRefRawBuffer vertColors)
 {
     mVerColCount           = vColsCount;
     mVertexColors          = std::move(vertColors);

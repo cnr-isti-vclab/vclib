@@ -14,9 +14,9 @@
 namespace vcl {
 
 ScreenSpacePoints::ScreenSpacePoints(
-    uint                           vertexCount,
-    OwnedOrRefBuffer<VertexBuffer> verts,
-    OwnedOrRefBuffer<VertexBuffer> vertColors)
+    uint                vertexCount,
+    OwnedOrRefRawBuffer verts,
+    OwnedOrRefRawBuffer vertColors)
 {
     setVertices(vertexCount, std::move(verts));
     if (vertColors.isValid()) {
@@ -24,9 +24,7 @@ ScreenSpacePoints::ScreenSpacePoints(
     }
 }
 
-void ScreenSpacePoints::setVertices(
-    uint                           vertexCount,
-    OwnedOrRefBuffer<VertexBuffer> verts)
+void ScreenSpacePoints::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
     mVerPosCount           = vertexCount;
     mVertexPositions       = std::move(verts);
@@ -34,8 +32,8 @@ void ScreenSpacePoints::setVertices(
 }
 
 void ScreenSpacePoints::setVertexColors(
-    uint                           vColsCount,
-    OwnedOrRefBuffer<VertexBuffer> vertColors)
+    uint                vColsCount,
+    OwnedOrRefRawBuffer vertColors)
 {
     mVerColCount           = vColsCount;
     mVertexColors          = std::move(vertColors);
