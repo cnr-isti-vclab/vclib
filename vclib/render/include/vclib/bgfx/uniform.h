@@ -157,11 +157,13 @@ public:
     uint16_t arraySize() const { return mArraySize; }
 
     /**
-     * @brief Sets the uniform data for the current shader program.
+     * @brief Sets the uniform data for the next draw call.
      *
-     * This function should be called after a shader program has been set with
-     * bgfx::submit(). The data pointer must point to a memory block that
-     * matches the uniform's type and size.
+     * Call it before the bgfx::submit() (or bgfx::dispatch()) that needs the
+     * data. The data pointer must point to a memory block that matches the
+     * uniform's type and size.
+     *
+     * The uniform must have been created with `bgfx::UniformFreq::Draw`.
      *
      * @param[in] data: A pointer to the uniform data.
      */
@@ -172,14 +174,15 @@ public:
     }
 
     /**
-     * @brief Sets the uniform data for the current shader program, specifying
-     * the number of elements for array uniforms.
+     * @brief Sets the uniform data for the next draw call, specifying the
+     * number of elements for array uniforms.
      *
-     * This function should be called after a shader program has been set with
-     * bgfx::submit(). The data pointer must point to a memory block that
-     * matches the uniform's type and size. The numElements parameter specifies
-     * how many elements of the array uniform to set (for non-array uniforms,
+     * Call it before the bgfx::submit() (or bgfx::dispatch()) that needs the
+     * data. The data pointer must point to a memory block that matches the
+     * uniform's type and the given number of elements (for non-array uniforms,
      * this should be 1).
+     *
+     * The uniform must have been created with `bgfx::UniformFreq::Draw`.
      *
      * @param[in] data: A pointer to the uniform data.
      * @param[in] numElements: The number of elements to set for array uniforms.
