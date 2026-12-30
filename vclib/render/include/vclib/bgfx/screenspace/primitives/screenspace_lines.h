@@ -116,37 +116,28 @@ public:
      *
      * @return True if vertex positions are valid; false otherwise.
      */
-    bool hasPositions() const
-    {
-        return detail::isComputeReadable(mVertexPositions);
-    }
+    bool hasPositions() const { return mVertexPositions.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid indices.
      *
      * @return True if indices are valid; false otherwise.
      */
-    bool hasIndices() const { return detail::isComputeReadable(mIndices); }
+    bool hasIndices() const { return mIndices.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid vertex colors.
      *
      * @return True if vertex colors are valid; false otherwise.
      */
-    bool hasVertexColors() const
-    {
-        return detail::isComputeReadable(mVertexColors);
-    }
+    bool hasVertexColors() const { return mVertexColors.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid line colors.
      *
      * @return True if line colors are valid; false otherwise.
      */
-    bool hasLineColors() const
-    {
-        return detail::isComputeReadable(mLineColors);
-    }
+    bool hasLineColors() const { return mLineColors.canComputeRead(); }
 
     /**
      * @brief Returns the number of vertices in the set.

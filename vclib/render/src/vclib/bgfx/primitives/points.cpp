@@ -86,17 +86,14 @@ void Points::draw(bgfx::ViewId viewId, uint64_t state) const
 
     // Bind the position buffer as a compute buffer (SSBO) for vertex shader
     // access. The point positions are read by the vertex pulling mechanism.
-    mVertexPositions.get().bindCompute(
-        POINTS_POSITIONS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
     if (hasNormals()) {
-        mVertexNormals.get().bindCompute(
-            POINTS_NORMALS_STAGE, bgfx::Access::Read);
+        mVertexNormals.bindCompute(POINTS_NORMALS_STAGE, bgfx::Access::Read);
     }
 
     if (hasColors()) {
-        mVertexColors.get().bindCompute(
-            POINTS_COLORS_STAGE, bgfx::Access::Read);
+        mVertexColors.bindCompute(POINTS_COLORS_STAGE, bgfx::Access::Read);
     }
 
     if (mSettings.selectionVisibility) {
@@ -135,8 +132,7 @@ void Points::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
 
     // Bind the position buffer as a compute buffer (SSBO) for vertex shader
     // access. The point positions are read by the vertex pulling mechanism.
-    mVertexPositions.get().bindCompute(
-        POINTS_POSITIONS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
     bgfx::setVertexCount(mVerPosCount * 6);
 

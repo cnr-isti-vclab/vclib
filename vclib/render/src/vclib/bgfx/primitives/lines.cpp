@@ -97,22 +97,22 @@ void Lines::draw(bgfx::ViewId viewId, uint64_t state) const
     detail::LinesUniforms::setVectorLength(mVectorLength);
 
     // Bind buffers for compute / vertex pulling
-    mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
     if (hasVertexColors() && mColorSetting == ColorSetting::PER_VERTEX) {
-        mVertexColors.get().bindCompute(V_COL_STAGE, bgfx::Access::Read);
+        mVertexColors.bindCompute(V_COL_STAGE, bgfx::Access::Read);
     }
     if (hasLineColors() && mColorSetting == ColorSetting::PER_LINE) {
-        mLineColors.get().bindCompute(L_COL_STAGE, bgfx::Access::Read);
+        mLineColors.bindCompute(L_COL_STAGE, bgfx::Access::Read);
     }
     if (hasIndices()) {
-        mIndices.get().bindCompute(L_IND_STAGE, bgfx::Access::Read);
+        mIndices.bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
     if (hasVertexNormals() && mShading == Shading::PER_VERTEX) {
-        mVertexNormals.get().bindCompute(V_NOR_STAGE, bgfx::Access::Read);
+        mVertexNormals.bindCompute(V_NOR_STAGE, bgfx::Access::Read);
     }
     if (hasLineNormals() && mShading == Shading::PER_LINE) {
-        mLineNormals.get().bindCompute(L_NOR_STAGE, bgfx::Access::Read);
+        mLineNormals.bindCompute(L_NOR_STAGE, bgfx::Access::Read);
     }
     if (mSelectionVisibility) {
         mLineSelections.get().bind(L_SEL_STAGE, bgfx::Access::Read);
@@ -138,10 +138,10 @@ void Lines::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
     detail::LinesUniforms::setVectorLength(mVectorLength);
 
     // Bind buffers for compute / vertex pulling
-    mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
     if (hasIndices()) {
-        mIndices.get().bindCompute(L_IND_STAGE, bgfx::Access::Read);
+        mIndices.bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
 
     bgfx::setVertexCount(vertexPullingInstances());

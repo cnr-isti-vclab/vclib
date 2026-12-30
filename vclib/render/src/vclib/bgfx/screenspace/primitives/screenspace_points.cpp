@@ -64,12 +64,10 @@ void ScreenSpacePoints::draw(bgfx::ViewId viewId) const
 
     // Bind the points buffer as a compute buffer (SSBO) for vertex shader
     // access
-    mVertexPositions.get().bindCompute(
-        POINTS_POSITIONS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
     if (hasColors()) {
-        mVertexColors.get().bindCompute(
-            POINTS_COLORS_STAGE, bgfx::Access::Read);
+        mVertexColors.bindCompute(POINTS_COLORS_STAGE, bgfx::Access::Read);
     }
 
     // Set the number of vertices to generate procedurally

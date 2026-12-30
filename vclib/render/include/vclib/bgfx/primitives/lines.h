@@ -187,47 +187,32 @@ public:
     /**
      * @brief Returns whether the line set has valid vertex positions.
      */
-    bool hasPositions() const
-    {
-        return detail::isComputeReadable(mVertexPositions);
-    }
+    bool hasPositions() const { return mVertexPositions.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid indices.
      */
-    bool hasIndices() const { return detail::isComputeReadable(mIndices); }
+    bool hasIndices() const { return mIndices.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid vertex colors.
      */
-    bool hasVertexColors() const
-    {
-        return detail::isComputeReadable(mVertexColors);
-    }
+    bool hasVertexColors() const { return mVertexColors.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid line colors.
      */
-    bool hasLineColors() const
-    {
-        return detail::isComputeReadable(mLineColors);
-    }
+    bool hasLineColors() const { return mLineColors.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid vertex normals.
      */
-    bool hasVertexNormals() const
-    {
-        return detail::isComputeReadable(mVertexNormals);
-    }
+    bool hasVertexNormals() const { return mVertexNormals.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid line normals.
      */
-    bool hasLineNormals() const
-    {
-        return detail::isComputeReadable(mLineNormals);
-    }
+    bool hasLineNormals() const { return mLineNormals.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid line selections.

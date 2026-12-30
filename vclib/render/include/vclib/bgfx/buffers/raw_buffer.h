@@ -177,11 +177,54 @@ public:
 };
 
 /**
- * @brief Alias for an @ref OwnedOrRefBuffer that either owns a @ref RawBuffer
+ * @brief An @ref OwnedOrRefBuffer that either owns a @ref RawBuffer
  * (including move-converted `VertexBuffer`/`IndexBuffer`/etc.) or references
  * any @ref ComputeBuffer without taking ownership.
  */
-using OwnedOrRefRawBuffer = OwnedOrRefBuffer<RawBuffer, ComputeBuffer>;
+class OwnedOrRefRawBuffer : public OwnedOrRefBuffer<RawBuffer, ComputeBuffer>
+{
+    using Base = OwnedOrRefBuffer<RawBuffer, ComputeBuffer>;
+
+public:
+    using Base::Base;
+
+    /**
+     * @brief Check if the underlying buffer is valid and was created with
+     * `BGFX_BUFFER_COMPUTE_READ`.
+     */
+    bool canComputeRead() const { return isValid() && get().canComputeRead(); }
+
+    /**
+     * @brief Check if the underlying buffer is valid and was created with
+     * `BGFX_BUFFER_COMPUTE_WRITE`.
+     */
+    bool canComputeWrite() const
+    {
+        return isValid() && get().canComputeWrite();
+    }
+
+    /**
+     * @brief Check if the underlying buffer is valid and supports the requested
+     * compute access mode.
+     */
+    bool supportsComputeAccess(bgfx::Access::Enum access) const
+    {
+        return isValid() && get().supportsComputeAccess(access);
+    }
+
+    /**
+     * @brief Bind the underlying buffer to a compute or shader stage.
+     *
+     * If the buffer is invalid, it is not bound.
+     */
+    void bindCompute(
+        uint               stage,
+        bgfx::Access::Enum access = bgfx::Access::Read) const
+    {
+        if (isValid())
+            get().bindCompute(stage, access);
+    }
+};
 
 } // namespace vcl
 

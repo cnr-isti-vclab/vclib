@@ -116,17 +116,14 @@ public:
      *
      * @return True if vertex positions are valid; false otherwise.
      */
-    bool hasPositions() const
-    {
-        return detail::isComputeReadable(mVertexPositions);
-    }
+    bool hasPositions() const { return mVertexPositions.canComputeRead(); }
 
     /**
      * @brief Returns whether the point set has valid vertex colors.
      *
      * @return True if vertex colors are valid; false otherwise.
      */
-    bool hasColors() const { return detail::isComputeReadable(mVertexColors); }
+    bool hasColors() const { return mVertexColors.canComputeRead(); }
 
     /**
      * @brief Returns the number of points in the set.

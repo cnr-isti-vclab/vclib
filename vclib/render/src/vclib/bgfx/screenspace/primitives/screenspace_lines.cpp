@@ -76,16 +76,16 @@ void ScreenSpaceLines::draw(bgfx::ViewId viewId) const
 
     // Bind the vertex buffer as a compute buffer (SSBO) for vertex shader
     // access (vertex pulling) - always needed
-    mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
     if (hasVertexColors() && mColorSetting == ColorSetting::PER_VERTEX) {
-        mVertexColors.get().bindCompute(V_COL_STAGE, bgfx::Access::Read);
+        mVertexColors.bindCompute(V_COL_STAGE, bgfx::Access::Read);
     }
     if (hasLineColors() && mColorSetting == ColorSetting::PER_LINE) {
-        mLineColors.get().bindCompute(L_COL_STAGE, bgfx::Access::Read);
+        mLineColors.bindCompute(L_COL_STAGE, bgfx::Access::Read);
     }
     if (hasIndices()) {
-        mIndices.get().bindCompute(L_IND_STAGE, bgfx::Access::Read);
+        mIndices.bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
 
     // Vertex Pulling: the vertex shader will generate the line geometry
