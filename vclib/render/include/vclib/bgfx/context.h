@@ -216,13 +216,12 @@ public:
     ProgramManager& programManager();
 
     /**
-     * @brief Registers a static uniform wrapper with the context.
+     * @brief Registers a static uniform, that the context will destroy just
+     * before shutting down bgfx. vcl::StaticUniform calls it: see its
+     * documentation for the reasons.
      *
-     * The context takes ownership of the reference and guarantees its cleanup
-     * before the context shutdown, avoiding crashes or leaks during static
-     * de-initialization.
-     *
-     * @param[in] u: A reference to the uniform to register.
+     * @param[in] u: The uniform. The context keeps a reference to it, so it
+     * must exist until the shutdown.
      */
     void registerStaticUniform(vcl::Uniform& u);
 
