@@ -386,6 +386,91 @@ TEMPLATE_TEST_CASE(
         REQUIRE(rdSorted.triangleChunk(2).indexCount == 2);
         REQUIRE(rdSorted.triangleChunk(2).vertMaterialId == 1);
         REQUIRE(rdSorted.triangleChunk(2).faceMaterialId == 0);
+
+        // materialIndex() picks faceMaterialId vs vertMaterialId by surface
+        // color mode when both are available
+        vcl::MeshRenderSettings mrsBoth(m);
+        mrsBoth.setSurface(vcl::MeshRenderInfo::Surface::COLOR_FACE);
+        REQUIRE(rdSorted.materialIndex(mrsBoth, 0) == 1);
+        mrsBoth.setSurface(vcl::MeshRenderInfo::Surface::COLOR_USER);
+        REQUIRE(rdSorted.materialIndex(mrsBoth, 0) == 0);
+    }
+
+    SECTION(
+        "materialIndex selection when only face or only vertex material "
+        "index is available")
+    {
+        using enum vcl::MeshRenderInfo::Surface;
+
+        // Face-only materials (e.g. glTF with VertexTexCoord +
+        // FaceMaterialIndex): COLOR_VERTEX_TEX and COLOR_USER must use
+        // faceMaterialId, while USHORT_NULL chunks stay USHORT_NULL.
+        TriMesh mFaceOnly = makeBaseTriMesh<TriMesh>();
+        mFaceOnly.enableVertexTexCoord();
+        mFaceOnly.enableFaceMaterialIndex();
+        mFaceOnly.pushMaterial(vcl::Material());
+        mFaceOnly.pushMaterial(vcl::Material());
+        mFaceOnly.face(0).materialIndex() = 0;
+        mFaceOnly.face(1).materialIndex() = 1;
+        mFaceOnly.face(2).materialIndex() = vcl::USHORT_NULL;
+        mFaceOnly.face(3).materialIndex() = vcl::USHORT_NULL;
+
+        TestMeshRenderData<TriMesh> rdFaceOnly(mFaceOnly);
+        REQUIRE(rdFaceOnly.triangleChunksNumber() == 3);
+
+        vcl::MeshRenderSettings mrsFaceOnly(mFaceOnly);
+        mrsFaceOnly.setSurface(COLOR_VERTEX_TEX);
+        REQUIRE(rdFaceOnly.materialIndex(mrsFaceOnly, 0) == 0);
+        REQUIRE(rdFaceOnly.materialIndex(mrsFaceOnly, 1) == 1);
+        REQUIRE(rdFaceOnly.materialIndex(mrsFaceOnly, 2) == vcl::USHORT_NULL);
+
+        mrsFaceOnly.setSurface(COLOR_USER);
+        REQUIRE(rdFaceOnly.materialIndex(mrsFaceOnly, 0) == 0);
+        REQUIRE(rdFaceOnly.materialIndex(mrsFaceOnly, 1) == 1);
+        REQUIRE(rdFaceOnly.materialIndex(mrsFaceOnly, 2) == vcl::USHORT_NULL);
+
+        // Vertex-only materials: COLOR_FACE also falls back to vertMaterialId.
+        TriMesh mVertOnly = makeBaseTriMesh<TriMesh>();
+        mVertOnly.enableVertexMaterialIndex();
+        mVertOnly.enableFaceColor();
+        mVertOnly.vertex(0).materialIndex() = 2;
+        mVertOnly.vertex(1).materialIndex() = vcl::USHORT_NULL;
+
+        TestMeshRenderData<TriMesh> rdVertOnly(mVertOnly);
+        REQUIRE(rdVertOnly.triangleChunksNumber() == 2);
+
+        vcl::MeshRenderSettings mrsVertOnly(mVertOnly);
+        mrsVertOnly.setSurface(COLOR_FACE);
+        REQUIRE(rdVertOnly.materialIndex(mrsVertOnly, 0) == 2);
+        REQUIRE(rdVertOnly.materialIndex(mrsVertOnly, 1) == vcl::USHORT_NULL);
+
+        // Both components enabled, but only face materials are populated on
+        // triangles (e.g. mixed glTF with Triangles + Lines/Points materials):
+        // COLOR_VERTEX_TEX and COLOR_USER must still resolve faceMaterialId.
+        TriMesh mMixed = makeBaseTriMesh<TriMesh>();
+        mMixed.enableVertexTexCoord();
+        mMixed.enableFaceMaterialIndex();
+        mMixed.enableVertexMaterialIndex();
+        mMixed.pushMaterial(vcl::Material());
+        mMixed.pushMaterial(vcl::Material());
+        mMixed.face(0).materialIndex() = 0;
+        mMixed.face(1).materialIndex() = 1;
+        mMixed.face(2).materialIndex() = vcl::USHORT_NULL;
+        mMixed.face(3).materialIndex() = vcl::USHORT_NULL;
+
+        TestMeshRenderData<TriMesh> rdMixed(mMixed);
+        REQUIRE(rdMixed.triangleChunksNumber() == 3);
+
+        vcl::MeshRenderSettings mrsMixed(mMixed);
+        mrsMixed.setSurface(COLOR_VERTEX_TEX);
+        REQUIRE(rdMixed.materialIndex(mrsMixed, 0) == 0);
+        REQUIRE(rdMixed.materialIndex(mrsMixed, 1) == 1);
+        REQUIRE(rdMixed.materialIndex(mrsMixed, 2) == vcl::USHORT_NULL);
+
+        mrsMixed.setSurface(COLOR_USER);
+        REQUIRE(rdMixed.materialIndex(mrsMixed, 0) == 0);
+        REQUIRE(rdMixed.materialIndex(mrsMixed, 1) == 1);
+        REQUIRE(rdMixed.materialIndex(mrsMixed, 2) == vcl::USHORT_NULL);
     }
 
     SECTION("Non-compact TriMesh (deleted vertex and face)")

@@ -18,7 +18,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <numbers>
 #include <set>
 #include <string>
@@ -608,6 +611,172 @@ TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
             REQUIRE(td.embedded());
             REQUIRE_FALSE(mesh.textureImage(td.path()).isNull());
         }
+
+        auto makeSolidImage = [](vcl::Color c) {
+            std::vector<std::uint32_t> pixels(16, c.abgr());
+            return vcl::Image(pixels.data(), 4, 4);
+        };
+
+        // Non-binary .gltf rebases absolute texture paths into the output dir
+        // without overwriting the source texture files
+        {
+            namespace fs          = std::filesystem;
+            const fs::path srcDir = tmpDir.path / "gltf_abs_src";
+            const fs::path outDir = tmpDir.path / "gltf_abs_out";
+            fs::create_directories(srcDir);
+            fs::create_directories(outDir);
+
+            const fs::path srcTex = srcDir / "tex.png";
+            {
+                std::ofstream ofs(srcTex, std::ios::binary);
+                ofs << "ORIGINAL_GLTF_SOURCE";
+            }
+
+            const vcl::Image imgA = makeSolidImage(vcl::Color(255, 0, 0, 255));
+            const vcl::Image imgB = makeSolidImage(vcl::Color(0, 255, 0, 255));
+
+            vcl::TriMesh mesh;
+            mesh.addVertices(
+                vcl::Point3d(0, 0, 0),
+                vcl::Point3d(1, 0, 0),
+                vcl::Point3d(0, 1, 0));
+            mesh.enableFaceMaterialIndex();
+
+            vcl::Material mat0;
+            mat0.name()                              = "m0";
+            mat0.baseColorTextureDescriptor().path() = "tex.png";
+            mesh.pushMaterial(mat0);
+            mesh.pushTextureImage("tex.png", imgA);
+
+            vcl::Material mat1;
+            mat1.name()                              = "m1";
+            mat1.baseColorTextureDescriptor().path() = srcTex.string();
+            mesh.pushMaterial(mat1);
+            mesh.pushTextureImage(srcTex.string(), imgB);
+
+            const vcl::uint f0            = mesh.addFace(0, 1, 2);
+            mesh.face(f0).materialIndex() = 0;
+            const vcl::uint f1            = mesh.addFace(0, 2, 1);
+            mesh.face(f1).materialIndex() = 1;
+
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary            = false;
+            saveSettings.saveTextureImages = true;
+            const std::string outGltf      = (outDir / "scene.gltf").string();
+            REQUIRE_NOTHROW(vcl::saveMesh(mesh, outGltf, saveSettings));
+
+            // Source file must remain untouched
+            {
+                std::ifstream ifs(srcTex, std::ios::binary);
+                std::string   content(
+                    (std::istreambuf_iterator<char>(ifs)),
+                    std::istreambuf_iterator<char>());
+                REQUIRE(content == "ORIGINAL_GLTF_SOURCE");
+            }
+
+            REQUIRE(fs::exists(outDir / "tex.png"));
+            REQUIRE(fs::exists(outDir / "tex_1.png"));
+
+            auto reloaded = vcl::loadMesh<vcl::TriMesh>(outGltf, loadSettings);
+            REQUIRE(reloaded.materialCount() == 2);
+            const auto* m0 = findMaterialByName(reloaded, "m0");
+            const auto* m1 = findMaterialByName(reloaded, "m1");
+            REQUIRE(m0 != nullptr);
+            REQUIRE(m1 != nullptr);
+            REQUIRE(m0->baseColorTextureDescriptor().path() == "tex.png");
+            REQUIRE(m1->baseColorTextureDescriptor().path() == "tex_1.png");
+            REQUIRE(
+                reloaded.textureImage("tex.png").isAlmostEqual(imgA, 0, 0.0f));
+            REQUIRE(reloaded.textureImage("tex_1.png")
+                        .isAlmostEqual(imgB, 0, 0.0f));
+        }
+
+        // Multi-mesh non-binary .gltf ignores unused materials and prioritizes
+        // safe relative paths across all meshes before rebasing absolute paths
+        {
+            namespace fs          = std::filesystem;
+            const fs::path srcDir = tmpDir.path / "gltf_multi_src";
+            const fs::path outDir = tmpDir.path / "gltf_multi_out";
+            fs::create_directories(srcDir);
+            fs::create_directories(outDir);
+
+            const vcl::Image imgA = makeSolidImage(vcl::Color(255, 0, 0, 255));
+            const vcl::Image imgB = makeSolidImage(vcl::Color(0, 255, 0, 255));
+            const vcl::Image imgC = makeSolidImage(vcl::Color(0, 0, 255, 255));
+
+            const std::string absShared = (srcDir / "shared.png").string();
+
+            vcl::TriMesh mesh0;
+            mesh0.addVertices(
+                vcl::Point3d(0, 0, 0),
+                vcl::Point3d(1, 0, 0),
+                vcl::Point3d(0, 1, 0));
+            mesh0.enableFaceMaterialIndex();
+            vcl::Material m0Used;
+            m0Used.name()                              = "m0_used";
+            m0Used.baseColorTextureDescriptor().path() = absShared;
+            mesh0.pushMaterial(m0Used);
+            mesh0.pushTextureImage(absShared, imgA);
+            // Unused material on mesh0: must not reserve "only_m1.png"
+            vcl::Material m0Unused;
+            m0Unused.name()                              = "m0_unused";
+            m0Unused.baseColorTextureDescriptor().path() = "only_m1.png";
+            mesh0.pushMaterial(m0Unused);
+            mesh0.pushTextureImage("only_m1.png", imgB);
+            mesh0.addFace(0, 1, 2);
+            mesh0.face(0).materialIndex() = 0;
+
+            vcl::TriMesh mesh1;
+            mesh1.addVertices(
+                vcl::Point3d(2, 0, 0),
+                vcl::Point3d(3, 0, 0),
+                vcl::Point3d(2, 1, 0));
+            mesh1.enableFaceMaterialIndex();
+            vcl::Material m1Rel;
+            m1Rel.name()                              = "m1_rel";
+            m1Rel.baseColorTextureDescriptor().path() = "shared.png";
+            mesh1.pushMaterial(m1Rel);
+            mesh1.pushTextureImage("shared.png", imgB);
+            vcl::Material m1Only;
+            m1Only.name()                              = "m1_only";
+            m1Only.baseColorTextureDescriptor().path() = "only_m1.png";
+            mesh1.pushMaterial(m1Only);
+            mesh1.pushTextureImage("only_m1.png", imgC);
+            const vcl::uint mf0             = mesh1.addFace(0, 1, 2);
+            mesh1.face(mf0).materialIndex() = 0;
+            const vcl::uint mf1             = mesh1.addFace(0, 2, 1);
+            mesh1.face(mf1).materialIndex() = 1;
+
+            std::vector<vcl::TriMesh> meshes = {mesh0, mesh1};
+
+            vcl::SaveSettings saveSettings;
+            saveSettings.binary            = false;
+            saveSettings.saveTextureImages = true;
+            const std::string outGltf      = (outDir / "multi.gltf").string();
+            REQUIRE_NOTHROW(vcl::saveGltf(meshes, outGltf, saveSettings));
+
+            REQUIRE(fs::exists(outDir / "shared.png"));
+            REQUIRE(fs::exists(outDir / "shared_1.png"));
+            REQUIRE(fs::exists(outDir / "only_m1.png"));
+            REQUIRE_FALSE(fs::exists(outDir / "only_m1_1.png"));
+
+            auto reloaded = vcl::loadMesh<vcl::TriMesh>(outGltf, loadSettings);
+            const auto* rm0 = findMaterialByName(reloaded, "m0_used");
+            const auto* rm1 = findMaterialByName(reloaded, "m1_rel");
+            const auto* rm2 = findMaterialByName(reloaded, "m1_only");
+            REQUIRE(rm0 != nullptr);
+            REQUIRE(rm1 != nullptr);
+            REQUIRE(rm2 != nullptr);
+            REQUIRE(rm0->baseColorTextureDescriptor().path() == "shared_1.png");
+            REQUIRE(rm1->baseColorTextureDescriptor().path() == "shared.png");
+            REQUIRE(rm2->baseColorTextureDescriptor().path() == "only_m1.png");
+            REQUIRE(reloaded.textureImage("shared_1.png")
+                        .isAlmostEqual(imgA, 0, 0.0f));
+            REQUIRE(reloaded.textureImage("shared.png")
+                        .isAlmostEqual(imgB, 0, 0.0f));
+            REQUIRE(reloaded.textureImage("only_m1.png")
+                        .isAlmostEqual(imgC, 0, 0.0f));
+        }
     }
 }
 
@@ -682,17 +851,19 @@ TEMPLATE_TEST_CASE(
     using vcl::uint;
     using vcl::USHORT_NULL;
 
-    // the same material for all the faces, sorted, not sorted, without
-    // materials
+    // the same material for all the faces, sorted, not sorted, mixed with
+    // USHORT_NULL, without materials
     const std::vector<std::vector<vcl::ushort>> cases = {
         {1, 1, 1, 1, 1},
         {0, 0, 1, 2, 2},
         {2, 0, 1, 0, 2},
+        {0, USHORT_NULL, 1, USHORT_NULL, 2},
+        {USHORT_NULL, 2, 0, USHORT_NULL},
         {USHORT_NULL, USHORT_NULL, USHORT_NULL}
     };
 
     const bool  perFace   = GENERATE(true, false);
-    const auto& materials = cases[GENERATE(0, 1, 2, 3)];
+    const auto& materials = cases[GENERATE(0, 1, 2, 3, 4, 5)];
     CAPTURE(perFace, materials);
 
     TestType mesh;
@@ -708,8 +879,6 @@ TEMPLATE_TEST_CASE(
     }
 
     // The i-th face is a regular polygon with center (3 * i, 0) and radius 1.
-    // The faces do not share vertices: the loader sets the materials of the
-    // vertices.
     constexpr double SPACING = 3;
     for (uint i = 0; i < materials.size(); ++i) {
         const uint nSides = vcl::TriangleMeshConcept<TestType> ? 3 : 3 + i % 4;
@@ -730,13 +899,18 @@ TEMPLATE_TEST_CASE(
     const std::string    path = (tmpDir.path / "materials.gltf").string();
     vcl::saveMesh(mesh, path);
 
-    const auto loaded = vcl::loadMesh<TestType>(path);
+    const auto [loaded, loadedInfo] = vcl::loadMeshWithInfo<TestType>(path);
 
     // the loader adds a material for each primitive that has one: there must be
     // a primitive for each used material
     std::set<vcl::ushort> used(materials.begin(), materials.end());
     used.erase(USHORT_NULL);
     CHECK(loaded.materialCount() == used.size());
+    CHECK(loaded.isFaceMaterialIndexAvailable() == !used.empty());
+    CHECK(loadedInfo.hasFaceMaterialIndex() == !used.empty());
+    CHECK(loadedInfo.hasMaterials() == !used.empty());
+    CHECK_FALSE(loaded.isVertexMaterialIndexAvailable());
+    CHECK_FALSE(loadedInfo.hasVertexMaterialIndex());
 
     // the polygons are triangulated
     std::vector<uint> nTriangles(materials.size(), 0);
@@ -746,17 +920,230 @@ TEMPLATE_TEST_CASE(
         ++nTriangles[i];
         for (const auto& v : f.vertices()) {
             CHECK(std::lround(v.position().x() / SPACING) == i);
-            if (materials[i] == USHORT_NULL) {
-                CHECK(v.materialIndex() == USHORT_NULL);
+        }
+        if (materials[i] == USHORT_NULL) {
+            if (loaded.isFaceMaterialIndexAvailable()) {
+                CHECK(f.materialIndex() == USHORT_NULL);
             }
-            else {
-                REQUIRE(v.materialIndex() < loaded.materialCount());
-                CHECK(
-                    loaded.material(v.materialIndex()).name() ==
-                    std::to_string(materials[i]));
-            }
+        }
+        else {
+            REQUIRE(loaded.isFaceMaterialIndexAvailable());
+            REQUIRE(f.materialIndex() < loaded.materialCount());
+            CHECK(
+                loaded.material(f.materialIndex()).name() ==
+                std::to_string(materials[i]));
         }
     }
     for (uint i = 0; i < materials.size(); ++i)
         CHECK(nTriangles[i] == mesh.face(i).vertexCount() - 2);
+}
+
+TEMPLATE_TEST_CASE(
+    "glTF materials on shared vertices round-trip",
+    "[io][gltf]",
+    vcl::TriMesh,
+    vcl::PolyMesh)
+{
+    using vcl::uint;
+    using vcl::USHORT_NULL;
+
+    // Connected strip of triangles/quads where adjacent faces share vertices
+    // and have different materials or no material (USHORT_NULL).
+    const std::vector<vcl::ushort> cellMaterials = {
+        0, 1, USHORT_NULL, 2, 0, USHORT_NULL};
+    const std::size_t nCells = cellMaterials.size();
+
+    TestType mesh;
+    mesh.enableFaceMaterialIndex();
+    for (uint i = 0; i < 3; ++i) {
+        vcl::Material mat;
+        mat.name() = "mat_" + std::to_string(i);
+        mesh.pushMaterial(mat);
+    }
+
+    // Two rows of shared vertices: bottom (i, 0, 0) and top (i, 1, 0)
+    for (std::size_t i = 0; i <= nCells; ++i) {
+        mesh.addVertex(vcl::Point3d(static_cast<double>(i), 0.0, 0.0));
+        mesh.addVertex(vcl::Point3d(static_cast<double>(i), 1.0, 0.0));
+    }
+
+    for (std::size_t i = 0; i < nCells; ++i) {
+        const uint bl = static_cast<uint>(2 * i);
+        const uint tl = static_cast<uint>(2 * i + 1);
+        const uint br = static_cast<uint>(2 * (i + 1));
+        const uint tr = static_cast<uint>(2 * (i + 1) + 1);
+
+        if constexpr (vcl::TriangleMeshConcept<TestType>) {
+            const uint f0                 = mesh.addFace(bl, br, tr);
+            const uint f1                 = mesh.addFace(bl, tr, tl);
+            mesh.face(f0).materialIndex() = cellMaterials[i];
+            mesh.face(f1).materialIndex() = cellMaterials[i];
+        }
+        else {
+            const uint f = mesh.addFace(std::vector<uint> {bl, br, tr, tl});
+            mesh.face(f).materialIndex() = cellMaterials[i];
+        }
+    }
+
+    GltfTestTempDirGuard tmpDir("vclib_test_gltf_shared_vert_materials");
+
+    for (const std::string& ext : {".gltf", ".glb"}) {
+        const std::string path = (tmpDir.path / ("shared" + ext)).string();
+        vcl::saveMesh(mesh, path);
+
+        const auto [loaded, loadedInfo] = vcl::loadMeshWithInfo<TestType>(path);
+
+        REQUIRE(loaded.vertexCount() == mesh.vertexCount());
+        REQUIRE(loaded.faceCount() == 2 * nCells);
+        REQUIRE(loaded.materialCount() == 3);
+        REQUIRE(loaded.isFaceMaterialIndexAvailable());
+        REQUIRE(loadedInfo.hasFaceMaterialIndex());
+        REQUIRE(loadedInfo.hasMaterials());
+        REQUIRE_FALSE(loaded.isVertexMaterialIndexAvailable());
+
+        std::vector<uint> triCountPerCell(nCells, 0);
+        for (const auto& f : loaded.faces()) {
+            const double cx =
+                (f.vertex(0).position().x() + f.vertex(1).position().x() +
+                 f.vertex(2).position().x()) /
+                3.0;
+            const std::size_t cell = static_cast<std::size_t>(std::floor(cx));
+            REQUIRE(cell < nCells);
+            ++triCountPerCell[cell];
+
+            if (cellMaterials[cell] == USHORT_NULL) {
+                CHECK(f.materialIndex() == USHORT_NULL);
+            }
+            else {
+                REQUIRE(f.materialIndex() < loaded.materialCount());
+                CHECK(
+                    loaded.material(f.materialIndex()).name() ==
+                    "mat_" + std::to_string(cellMaterials[cell]));
+            }
+        }
+        for (std::size_t i = 0; i < nCells; ++i) {
+            CHECK(triCountPerCell[i] == 2);
+        }
+    }
+
+    // Fallback to VertexMaterialIndex when enableOptionalComponents == false
+    // and FaceMaterialIndex is optional (disabled) while VertexMaterialIndex is
+    // available
+    if constexpr (vcl::TriangleMeshConcept<TestType>) {
+        using VertMatTriMesh = vcl::Mesh<
+            vcl::mesh::VertexContainer<vcl::VertexComponents<
+                vcl::vert::BitFlags,
+                vcl::vert::Position3d,
+                vcl::vert::MaterialIndex>>,
+            vcl::mesh::FaceContainer<vcl::FaceComponents<
+                vcl::face::TriangleBitFlags,
+                vcl::face::TriangleVertexReferences<>,
+                vcl::face::OptionalMaterialIndex>>,
+            vcl::mesh::Materials>;
+
+        const std::string path = (tmpDir.path / "shared.gltf").string();
+        vcl::LoadSettings settings;
+        settings.enableOptionalComponents = false;
+        const auto [loaded, loadedInfo] =
+            vcl::loadMeshWithInfo<VertMatTriMesh>(path, settings);
+
+        REQUIRE_FALSE(loaded.isFaceMaterialIndexAvailable());
+        REQUIRE_FALSE(loadedInfo.hasFaceMaterialIndex());
+        REQUIRE(loaded.isVertexMaterialIndexAvailable());
+        REQUIRE(loadedInfo.hasVertexMaterialIndex());
+        REQUIRE(loaded.materialCount() == 3);
+
+        for (const auto& f : loaded.faces()) {
+            const double cx =
+                (f.vertex(0).position().x() + f.vertex(1).position().x() +
+                 f.vertex(2).position().x()) /
+                3.0;
+            const std::size_t cell = static_cast<std::size_t>(std::floor(cx));
+            REQUIRE(cell < nCells);
+
+            for (const auto& v : f.vertices()) {
+                if (cellMaterials[cell] == USHORT_NULL) {
+                    CHECK(v.materialIndex() == USHORT_NULL);
+                }
+                else {
+                    REQUIRE(v.materialIndex() < loaded.materialCount());
+                    CHECK(
+                        loaded.material(v.materialIndex()).name() ==
+                        "mat_" + std::to_string(cellMaterials[cell]));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE(
+    "glTF POINTS primitives sharing vertex buffer do not overwrite other "
+    "primitives",
+    "[io][gltf]")
+{
+    GltfTestTempDirGuard tmpDir("vclib_test_gltf_points_shared_vb");
+
+    // 2 point buffers of 1 vertex each (float32 x 3 = 12 bytes each):
+    // buffer A at (0,0,0), buffer B at (10,0,0).
+    // Primitive 0: POINTS using A, material 0
+    // Primitive 1: POINTS using B, material 1
+    // Primitive 2: POINTS using A, material 0 (reuses primitive 0's vertices;
+    //              must NOT overwrite primitive 1's vertex material!)
+    const std::filesystem::path binPath  = tmpDir.path / "points.bin";
+    const std::filesystem::path gltfPath = tmpDir.path / "points.gltf";
+
+    {
+        const std::array<float, 6> coords = {
+            0.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f};
+        std::ofstream ofs(binPath, std::ios::binary);
+        ofs.write(
+            reinterpret_cast<const char*>(coords.data()),
+            static_cast<std::streamsize>(coords.size() * sizeof(float)));
+    }
+
+    {
+        std::ofstream ofs(gltfPath);
+        ofs << R"({
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [ { "nodes": [0] } ],
+  "nodes": [ { "mesh": 0 } ],
+  "buffers": [ { "uri": "points.bin", "byteLength": 24 } ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 12 },
+    { "buffer": 0, "byteOffset": 12, "byteLength": 12 }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3", "min": [0,0,0], "max": [0,0,0] },
+    { "bufferView": 1, "componentType": 5126, "count": 1, "type": "VEC3", "min": [10,0,0], "max": [10,0,0] }
+  ],
+  "materials": [
+    { "name": "mat_a" },
+    { "name": "mat_b" }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        { "attributes": { "POSITION": 0 }, "mode": 0, "material": 0 },
+        { "attributes": { "POSITION": 1 }, "mode": 0, "material": 1 },
+        { "attributes": { "POSITION": 0 }, "mode": 0, "material": 0 }
+      ]
+    }
+  ]
+})";
+    }
+
+    const auto loaded = vcl::loadMesh<vcl::TriMesh>(gltfPath.string());
+    REQUIRE(loaded.vertexCount() == 2);
+    REQUIRE(loaded.isVertexMaterialIndexAvailable());
+
+    for (const auto& v : loaded.vertices()) {
+        REQUIRE(v.materialIndex() < loaded.materialCount());
+        if (v.position().x() < 5.0) {
+            CHECK(loaded.material(v.materialIndex()).name() == "mat_a");
+        }
+        else {
+            CHECK(loaded.material(v.materialIndex()).name() == "mat_b");
+        }
+    }
 }

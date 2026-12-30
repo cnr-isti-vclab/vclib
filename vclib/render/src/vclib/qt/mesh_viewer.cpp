@@ -115,7 +115,6 @@ MeshViewer::MeshViewer(QWidget* parent, const std::string& settingsFilePath) :
         this,
         [this](const ViewerSettings& settings) {
             mUI->viewer->setViewerSettings(settings);
-            mUI->viewer->update();
         });
 
     mViewerSettingsDockWidget = new QDockWidget("Viewer Settings", this);
@@ -390,13 +389,11 @@ bool MeshViewer::isRightAreaVisible() const
 void MeshViewer::fitScene()
 {
     mUI->viewer->fitScene();
-    mUI->viewer->update();
 }
 
 void MeshViewer::fitView()
 {
     mUI->viewer->fitView();
-    mUI->viewer->update();
 }
 
 void MeshViewer::updateGUI()
@@ -612,7 +609,6 @@ void MeshViewer::renderModeChanged()
         sts.renderMode = RenderMode::PBR;
     }
     setViewerSettings(sts);
-    mUI->viewer->update();
 }
 
 /**
@@ -659,7 +655,6 @@ void MeshViewer::loadCameraView()
         try {
             vcl::Camera<float> c = vcl::loadCamera<>(fileName.toStdString());
             viewer().setCamera(c);
-            viewer().update();
         }
         catch (const std::exception& e) {
             QMessageBox::warning(this, tr("Error loading camera"), e.what());

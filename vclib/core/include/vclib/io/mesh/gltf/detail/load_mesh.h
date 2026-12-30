@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -49,6 +50,14 @@ inline const std::array<std::string, 5>
     GLTF_ATTR_STR {"POSITION", "NORMAL", "COLOR_0", "TEXCOORD_0", "TANGENT"};
 
 using GltfPrimitiveAttributeKey = std::map<std::string, std::size_t>;
+
+struct GltfVertexBufferKey
+{
+    GltfPrimitiveAttributeKey  attributes;
+    std::optional<std::size_t> materialIndex;
+
+    auto operator<=>(const GltfVertexBufferKey&) const = default;
+};
 
 template<typename Scalar, std::size_t N>
 using FastGltfVec = fastgltf::math::
@@ -152,13 +161,14 @@ inline Image loadGltfTextureImage(
 }
 
 template<MeshConcept MeshType>
-int loadGltfPrimitiveMaterial(
+ushort loadGltfPrimitiveMaterial(
     MeshType&                  m,
+    MeshInfo&                  info,
     const fastgltf::Asset&     asset,
     const fastgltf::Primitive& p,
     const LoadSettings&        settings)
 {
-    int idx = -1;
+    ushort idx = USHORT_NULL;
 
     if (p.materialIndex.has_value() &&
         *p.materialIndex < asset.materials.size()) {
@@ -398,7 +408,9 @@ int loadGltfPrimitiveMaterial(
             }
 
             m.pushMaterial(vclMat);
-            idx = m.materialCount() - 1; // index of the added material
+            info.setMaterials();
+            idx = static_cast<ushort>(
+                m.materialCount() - 1); // index of the added material
             if constexpr (HasColor<MeshType>) {
                 // set mesh color to white when materials are used
                 m.color() = Color::White;
@@ -707,6 +719,106 @@ bool loadGltfAttribute(
     }
 }
 
+template<MeshConcept MeshType>
+void loadGltfVertexAttributes(
+    MeshType&                  m,
+    MeshInfo&                  info,
+    uint                       firstVertex,
+    const fastgltf::Asset&     asset,
+    const fastgltf::Primitive& p,
+    const LoadSettings&        settings)
+{
+    auto loadAttr = [&](GltfAttrType attr) {
+        return loadGltfAttribute(
+            m, firstVertex, settings.enableOptionalComponents, asset, p, attr);
+    };
+
+    // load vertex position attribute
+    loadAttr(GltfAttrType::POSITION);
+    info.setVertices();
+
+    if (loadAttr(GltfAttrType::NORMAL))
+        info.setVertexNormal();
+
+    if (loadAttr(GltfAttrType::COLOR_0))
+        info.setVertexColor();
+
+    if (loadAttr(GltfAttrType::TEXCOORD_0))
+        info.setVertexTexCoord();
+
+    if (loadAttr(GltfAttrType::TANGENT))
+        info.setVertexTangent();
+}
+
+template<MeshConcept MeshType>
+void assignGltfPrimitiveMaterial(
+    MeshType&           m,
+    MeshInfo&           info,
+    ushort              materialId,
+    bool                useFaceMaterial,
+    bool                loadedTriangles,
+    uint                firstFace,
+    bool                loadedEdges,
+    uint                firstEdge,
+    uint                firstVertex,
+    uint                vertexCount,
+    const LoadSettings& settings)
+{
+    if (materialId == USHORT_NULL) {
+        return;
+    }
+
+    if (useFaceMaterial) {
+        if constexpr (HasFaces<MeshType> && HasFaceMaterialIndex<MeshType>) {
+            if (!loadedTriangles) {
+                return;
+            }
+            if (settings.enableOptionalComponents) {
+                enableIfFaceMaterialIndexOptional(m);
+            }
+            if (m.isFaceMaterialIndexAvailable()) {
+                for (uint f = firstFace; f < m.faceCount(); ++f) {
+                    m.face(f).materialIndex() = materialId;
+                }
+                info.setFaceMaterialIndex();
+            }
+        }
+        return;
+    }
+
+    if constexpr (HasVertexMaterialIndex<MeshType>) {
+        if (settings.enableOptionalComponents) {
+            enableIfVertexMaterialIndexOptional(m);
+        }
+        if (!m.isVertexMaterialIndexAvailable()) {
+            return;
+        }
+        if (loadedTriangles) {
+            if constexpr (HasFaces<MeshType>) {
+                for (uint f = firstFace; f < m.faceCount(); ++f) {
+                    for (auto v : m.face(f).vertices()) {
+                        v.materialIndex() = materialId;
+                    }
+                }
+            }
+        }
+        else if (loadedEdges) {
+            if constexpr (HasEdges<MeshType>) {
+                for (uint e = firstEdge; e < m.edgeCount(); ++e) {
+                    m.edge(e).vertex(0).materialIndex() = materialId;
+                    m.edge(e).vertex(1).materialIndex() = materialId;
+                }
+            }
+        }
+        else {
+            for (uint v = firstVertex; v < firstVertex + vertexCount; ++v) {
+                m.vertex(v).materialIndex() = materialId;
+            }
+        }
+        info.setVertexMaterialIndex();
+    }
+}
+
 /**
  * @brief loads the given primitive into the mesh
  * @param m
@@ -716,143 +828,94 @@ bool loadGltfAttribute(
  */
 template<MeshConcept MeshType, LoggerConcept LogType>
 void loadGltfMeshPrimitive(
-    MeshType&                                  m,
-    MeshInfo&                                  info,
-    const fastgltf::Asset&                     asset,
-    const fastgltf::Primitive&                 p,
-    const LoadSettings&                        settings,
-    [[maybe_unused]] LogType&                  log,
-    std::map<GltfPrimitiveAttributeKey, uint>& loadedAttributeFirstVertices)
+    MeshType&                                             m,
+    MeshInfo&                                             info,
+    const fastgltf::Asset&                                asset,
+    const fastgltf::Primitive&                            p,
+    const LoadSettings&                                   settings,
+    [[maybe_unused]] LogType&                             log,
+    std::map<GltfVertexBufferKey, std::pair<uint, uint>>& loadedVertexBuffers)
 {
-    int materialId = loadGltfPrimitiveMaterial(m, asset, p, settings);
+    const ushort materialId =
+        loadGltfPrimitiveMaterial(m, info, asset, p, settings);
 
-    uint                            firstVertex      = 0;
-    bool                            sharedAttributes = false;
-    const GltfPrimitiveAttributeKey attrKey = gltfPrimitiveAttributeKey(p);
-    auto attrIt = loadedAttributeFirstVertices.find(attrKey);
-    if (attrIt != loadedAttributeFirstVertices.end()) {
-        firstVertex      = attrIt->second;
-        sharedAttributes = true;
-    }
-    else {
-        firstVertex = m.vertexCount();
-        loadedAttributeFirstVertices.emplace(attrKey, firstVertex);
-
-        // load vertex position attribute
-        loadGltfAttribute(
-            m,
-            firstVertex,
-            settings.enableOptionalComponents,
-            asset,
-            p,
-            GltfAttrType::POSITION);
-        info.setVertices();
-
-        bool lvn = loadGltfAttribute(
-            m,
-            firstVertex,
-            settings.enableOptionalComponents,
-            asset,
-            p,
-            GltfAttrType::NORMAL);
-        if (lvn) {
-            info.setVertexNormal();
-        }
-
-        bool lvc = loadGltfAttribute(
-            m,
-            firstVertex,
-            settings.enableOptionalComponents,
-            asset,
-            p,
-            GltfAttrType::COLOR_0);
-        if (lvc) {
-            info.setVertexColor();
-        }
-
-        bool lvt = loadGltfAttribute(
-            m,
-            firstVertex,
-            settings.enableOptionalComponents,
-            asset,
-            p,
-            GltfAttrType::TEXCOORD_0);
-        if (lvt) {
-            info.setVertexTexCoord();
-        }
-
-        bool lvtan = loadGltfAttribute(
-            m,
-            firstVertex,
-            settings.enableOptionalComponents,
-            asset,
-            p,
-            GltfAttrType::TANGENT);
-        if (lvtan) {
-            info.setVertexTangent();
-        }
-
-        if constexpr (HasVertexMaterialIndex<MeshType>) {
-            if (settings.enableOptionalComponents) {
-                enableIfVertexMaterialIndexOptional(m);
-            }
-            if (m.isVertexMaterialIndexAvailable()) {
-                uint vnum = m.vertexCount();
-                for (uint v = firstVertex; v < vnum; ++v) {
-                    m.vertex(v).materialIndex() = materialId;
-                }
-                info.setVertexMaterialIndex();
-            }
+    bool useFaceMat = false;
+    if constexpr (HasFaces<MeshType> && HasFaceMaterialIndex<MeshType>) {
+        if (p.type == fastgltf::PrimitiveType::Triangles) {
+            useFaceMat = settings.enableOptionalComponents ||
+                         m.isFaceMaterialIndexAvailable();
         }
     }
 
+    // Primitives sharing the same vertex attribute accessors reuse the same
+    // vertex range when materials are stored per-face. When falling back to
+    // per-vertex materials, include the material index in the key so primitives
+    // with different materials (or without one) do not overwrite each other.
+    const GltfVertexBufferKey key {
+        gltfPrimitiveAttributeKey(p),
+        useFaceMat ? std::nullopt : p.materialIndex};
+
+    const auto [it, inserted] =
+        loadedVertexBuffers.try_emplace(key, m.vertexCount(), 0u);
+    if (inserted) {
+        loadGltfVertexAttributes(m, info, it->second.first, asset, p, settings);
+        it->second.second = m.vertexCount() - it->second.first;
+    }
+    const auto [firstVertex, vertexCount] = it->second;
+
+    uint firstFace       = 0;
+    bool loadedTriangles = false;
     if constexpr (HasFaces<MeshType>) {
         // if primitive type is TRIANGLES
         if (p.type == fastgltf::PrimitiveType::Triangles) {
-            uint firstFace = m.faceCount();
-            bool lti       = loadGltfAttribute(
+            firstFace       = m.faceCount();
+            loadedTriangles = loadGltfAttribute(
                 m,
                 firstVertex,
                 settings.enableOptionalComponents,
                 asset,
                 p,
                 GltfAttrType::TRI_INDICES);
-            if (lti) {
+            if (loadedTriangles) {
                 info.setTriangleMesh();
                 info.setFaces();
                 info.setFaceVertexReferences();
-
-                if constexpr (HasVertexMaterialIndex<MeshType>) {
-                    if (sharedAttributes &&
-                        m.isVertexMaterialIndexAvailable() && materialId >= 0) {
-                        for (uint f = firstFace; f < m.faceCount(); ++f) {
-                            auto face = m.face(f);
-                            for (uint j = 0; j < face.vertexCount(); ++j) {
-                                face.vertex(j).materialIndex() = materialId;
-                            }
-                        }
-                    }
-                }
             }
         }
     }
 
+    uint firstEdge   = 0;
+    bool loadedEdges = false;
     if constexpr (HasEdges<MeshType>) {
         // if primitive type is LINES, we can load edges
         if (p.type == fastgltf::PrimitiveType::Lines) {
-            bool lei = loadGltfAttribute(
+            firstEdge   = m.edgeCount();
+            loadedEdges = loadGltfAttribute(
                 m,
                 firstVertex,
                 settings.enableOptionalComponents,
                 asset,
                 p,
                 GltfAttrType::LINE_INDICES);
-            if (lei) {
+            if (loadedEdges) {
                 info.setEdges();
                 info.setEdgeVertexReferences();
             }
         }
     }
+
+    assignGltfPrimitiveMaterial(
+        m,
+        info,
+        materialId,
+        useFaceMat,
+        loadedTriangles,
+        firstFace,
+        loadedEdges,
+        firstEdge,
+        firstVertex,
+        vertexCount,
+        settings);
 }
 
 /**
@@ -892,12 +955,12 @@ void gltfLoadMesh(
 
     log.startProgress("Reading primitives", fm.primitives.size());
 
-    std::map<GltfPrimitiveAttributeKey, uint> loadedAttributeFirstVertices;
+    std::map<GltfVertexBufferKey, std::pair<uint, uint>> loadedVertexBuffers;
 
     // for each primitive, load it into the mesh
     for (uint i = 0; const fastgltf::Primitive& p : fm.primitives) {
         loadGltfMeshPrimitive(
-            m, info, asset, p, settings, log, loadedAttributeFirstVertices);
+            m, info, asset, p, settings, log, loadedVertexBuffers);
         log.progress(++i);
     }
 

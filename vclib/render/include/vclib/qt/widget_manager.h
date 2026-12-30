@@ -299,7 +299,9 @@ protected:
             vcl::qt::fromQt(event->button()),
             event->pos().x() * pixelRatio(),
             event->pos().y() * pixelRatio());
-        Base::mouseDoubleClickEvent(event);
+        // Base::mouseDoubleClickEvent() would call the mousePressEvent() of
+        // this class: the drawers would receive a press too, without a release
+        Base::mousePressEvent(event);
         update();
     }
 

@@ -26,6 +26,9 @@
 #include <list>
 #include <map>
 #include <optional>
+#include <ranges>
+#include <set>
+#include <span>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -207,13 +210,8 @@ inline std::size_t addGltfSampler(
     return index;
 }
 
-inline std::string normalizedGltfImagePath(std::string path)
+inline std::string ensureGltfImageExtension(const std::string& path)
 {
-    // an embedded image has only a name: use it as file name
-    if (path.starts_with(TextureDescriptor::EMBEDDED_PREFIX)) {
-        path.erase(0, TextureDescriptor::EMBEDDED_PREFIX.size());
-    }
-
     const std::string ext = toLower(FileInfo::extension(path));
     if (ext == ".png" || ext == ".jpg" || ext == ".jpeg") {
         return path;
@@ -223,14 +221,78 @@ inline std::string normalizedGltfImagePath(std::string path)
         .generic_string();
 }
 
+template<MeshConcept MeshType>
+std::vector<std::string> collectUsedGltfTexturePaths(
+    const MeshType& m,
+    const MeshInfo& meshInfo)
+{
+    std::vector<std::string> orderedPaths;
+    if constexpr (HasFaces<MeshType> && HasMaterials<MeshType>) {
+        if (!meshInfo.hasFaces() || m.faceCount() == 0) {
+            return orderedPaths;
+        }
+
+        bool useFaceMat = false;
+        if constexpr (HasFaceMaterialIndex<MeshType>) {
+            useFaceMat = meshInfo.hasFaceMaterialIndex() &&
+                         m.isFaceMaterialIndexAvailable();
+        }
+        bool useVertMat = false;
+        if constexpr (HasVertexMaterialIndex<MeshType>) {
+            useVertMat = !useFaceMat && meshInfo.hasVertexMaterialIndex() &&
+                         m.isVertexMaterialIndexAvailable();
+        }
+        if (!useFaceMat && !useVertMat) {
+            return orderedPaths;
+        }
+
+        std::vector<bool> usedMaterials(m.materialCount(), false);
+        for (const auto& f : m.faces()) {
+            ushort matIdx = USHORT_NULL;
+            if constexpr (HasFaceMaterialIndex<MeshType>) {
+                if (useFaceMat) {
+                    matIdx = f.materialIndex();
+                }
+            }
+            if constexpr (HasVertexMaterialIndex<MeshType>) {
+                if (useVertMat && f.vertexCount() > 0) {
+                    matIdx = f.vertex(0).materialIndex();
+                }
+            }
+            if (matIdx != USHORT_NULL && matIdx < m.materialCount()) {
+                usedMaterials[matIdx] = true;
+            }
+        }
+
+        constexpr uint N_TEXTURE_TYPES =
+            toUnderlying(Material::TextureType::COUNT);
+        std::set<std::string> seenPaths;
+        for (ushort matIdx = 0; matIdx < m.materialCount(); ++matIdx) {
+            if (!usedMaterials[matIdx]) {
+                continue;
+            }
+            const Material& mat = m.material(matIdx);
+            for (uint i = 0; i < N_TEXTURE_TYPES; ++i) {
+                const TextureDescriptor& t = mat.textureDescriptor(i);
+                if (!t.isNull() && !m.textureImage(t.path()).isNull() &&
+                    seenPaths.insert(t.path()).second) {
+                    orderedPaths.push_back(t.path());
+                }
+            }
+        }
+    }
+    return orderedPaths;
+}
+
 inline std::size_t addGltfImage(
-    fastgltf::Asset&             asset,
-    const Image&                 image,
-    const std::string&           path,
-    const std::filesystem::path& baseDir,
-    bool                         isBinary,
-    bool                         saveTextureImages,
-    const std::string&           bufferName)
+    fastgltf::Asset&                          asset,
+    const Image&                              image,
+    const std::string&                        path,
+    const std::filesystem::path&              baseDir,
+    bool                                      isBinary,
+    bool                                      saveTextureImages,
+    const std::map<std::string, std::string>& savedTexturePaths,
+    const std::string&                        bufferName)
 {
     asset.images.emplace_back();
     fastgltf::Image& tImage = asset.images.back();
@@ -252,7 +314,11 @@ inline std::size_t addGltfImage(
                 bv.first, fastgltf::MimeType::PNG};
         }
         else {
-            const std::string           outPath = normalizedGltfImagePath(path);
+            auto              it = savedTexturePaths.find(path);
+            const std::string outPath =
+                it != savedTexturePaths.end() ?
+                    it->second :
+                    ensureGltfImageExtension(fallbackTextureFileName(path));
             const std::filesystem::path fullImgPath(
                 FileInfo::resolvePath(baseDir.string(), outPath));
             if (fullImgPath.has_parent_path()) {
@@ -305,6 +371,7 @@ inline std::optional<std::size_t> addGltfTexture(
     const std::filesystem::path&                  baseDir,
     bool                                          isBinary,
     bool                                          saveTextureImages,
+    const std::map<std::string, std::string>&     savedTexturePaths,
     const std::string&                            bufferName,
     LogType&                                      log = nullLogger)
 {
@@ -347,6 +414,7 @@ inline std::optional<std::size_t> addGltfTexture(
             baseDir,
             isBinary,
             saveTextureImages,
+            savedTexturePaths,
             bufferName);
     }
 
@@ -371,6 +439,7 @@ inline std::pair<std::size_t, fastgltf::Material&> addGltfMaterial(
     const std::filesystem::path&                  baseDir,
     bool                                          isBinary,
     bool                                          saveTextureImages,
+    const std::map<std::string, std::string>&     savedTexturePaths,
     const std::string&                            bufferName,
     LogType&                                      log = nullLogger)
 {
@@ -449,6 +518,7 @@ inline std::pair<std::size_t, fastgltf::Material&> addGltfMaterial(
                     baseDir,
                     isBinary,
                     saveTextureImages,
+                    savedTexturePaths,
                     bufferName,
                     log);
                 if (textureId.has_value()) {
@@ -613,14 +683,15 @@ inline std::pair<std::size_t, fastgltf::Material&> addGltfMaterial(
 
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
 void addMeshToFastgltfAsset(
-    const MeshType&              m,
-    fastgltf::Asset&             asset,
-    MeshInfo                     meshInfo,
-    const std::filesystem::path& baseDir,
-    bool                         isBinary,
-    bool                         saveTextureImages,
-    const std::string&           bufferName,
-    [[maybe_unused]] LogType&    log = nullLogger)
+    const MeshType&                           m,
+    fastgltf::Asset&                          asset,
+    MeshInfo                                  meshInfo,
+    const std::filesystem::path&              baseDir,
+    bool                                      isBinary,
+    bool                                      saveTextureImages,
+    const std::map<std::string, std::string>& savedTexturePaths,
+    const std::string&                        bufferName,
+    [[maybe_unused]] LogType&                 log = nullLogger)
 {
     using IndexType = MeshType::IndexType;
 
@@ -947,6 +1018,7 @@ void addMeshToFastgltfAsset(
                                     baseDir,
                                     isBinary,
                                     saveTextureImages,
+                                    savedTexturePaths,
                                     bufferName,
                                     log);
                                 modelMaterialIndices[materialIndex] =
@@ -1151,58 +1223,6 @@ inline bool isBinaryGltfFile(
 } // namespace detail
 
 /**
- * @brief Saves a mesh to a file with the given filename.
- *
- * @note Currently, this function has several limitations:
- *  1) only a single set of texture coordinates is exported (TEXCOORD_0).
- *     Per-wedge texture coordinates have priority over per-vertex ones.
- *  2) output primitives are organized by per-face or per-vertex material
- *     indices (per-face has priority). If per-vertex material indices are used,
- *     a face will arbitrarily inherit the material of its first vertex.
- *  3) even if different meshes were to share the same data, it would be
- *     duplicated. Each mesh is exported without consideration to the other
- *     meshes' data
- *
- * @tparam MeshType The type of mesh to save. It must satisfy the MeshConcept.
- * @tparam LogType The type of logger to use. It must satisfy the LoggerConcept.
- *
- * @param[in] m: The mesh object to save.
- * @param[in] filename: The filename of the file where to save the mesh data.
- * @param[in] settings: Settings for saving the file.
- * @param[in, out] log: The logger object to use for logging messages during
- * saving.
- */
-template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
-void saveGltf(
-    const MeshType&     m,
-    const std::string&  filename,
-    const SaveSettings& settings = SaveSettings(),
-    LogType&            log      = nullLogger)
-{
-    fastgltf::Asset asset    = detail::initFastGltfAsset();
-    const bool      isBinary = detail::isBinaryGltfFile(filename, settings);
-    const std::filesystem::path baseDir =
-        std::filesystem::path(filename).parent_path();
-    const std::string bufferName = FileInfo::fileNameWithoutExtension(filename);
-
-    MeshInfo meshInfo(m);
-    if (!settings.info.isEmpty())
-        meshInfo = settings.info.intersect(meshInfo);
-
-    detail::addMeshToFastgltfAsset(
-        m,
-        asset,
-        meshInfo,
-        baseDir,
-        isBinary,
-        settings.saveTextureImages,
-        bufferName,
-        log);
-
-    detail::writeFastGltfAsset(asset, filename, isBinary);
-}
-
-/**
  * @brief Saves a range of meshes to a file with the given filename.
  *
  * @note Currently, this function has several limitations:
@@ -1238,28 +1258,128 @@ void saveGltf(
         std::filesystem::path(filename).parent_path();
     const std::string bufferName = FileInfo::fileNameWithoutExtension(filename);
 
-    for (const auto& mesh : meshes) {
-        MeshInfo meshInfo(mesh);
+    if constexpr (std::ranges::forward_range<Meshes>) {
+        std::vector<MeshInfo>                 meshInfos;
+        std::vector<std::vector<std::string>> meshTexturePaths;
+        for (const auto& mesh : meshes) {
+            MeshInfo meshInfo(mesh);
+            // make sure that the given info contains only components that are
+            // actually available in the mesh. meshInfo will contain the
+            // intersection between the components that the user wants to save
+            // and the components that are available in the mesh.
+            if (!settings.info.isEmpty())
+                meshInfo = settings.info.intersect(meshInfo);
+            if (settings.saveTextureImages && !isBinary) {
+                meshTexturePaths.push_back(
+                    detail::collectUsedGltfTexturePaths(mesh, meshInfo));
+            }
+            meshInfos.push_back(std::move(meshInfo));
+        }
 
-        // make sure that the given info contains only components that are
-        // actually available in the mesh. meshInfo will contain the
-        // intersection between the components that the user wants to save and
-        // the components that are available in the mesh.
-        if (!settings.info.isEmpty())
-            meshInfo = settings.info.intersect(meshInfo);
+        std::vector<std::map<std::string, std::string>> savedTexturePaths(
+            meshInfos.size());
+        if (settings.saveTextureImages && !isBinary) {
+            std::set<std::string> usedPathsLower;
+            for (std::size_t i = 0; i < meshTexturePaths.size(); ++i) {
+                detail::assignSafeRelativeTexturePaths(
+                    meshTexturePaths[i],
+                    savedTexturePaths[i],
+                    usedPathsLower,
+                    detail::ensureGltfImageExtension);
+            }
+            for (std::size_t i = 0; i < meshTexturePaths.size(); ++i) {
+                detail::assignFallbackTexturePaths(
+                    meshTexturePaths[i],
+                    savedTexturePaths[i],
+                    usedPathsLower,
+                    detail::ensureGltfImageExtension);
+            }
+        }
 
-        detail::addMeshToFastgltfAsset(
-            mesh,
-            asset,
-            meshInfo,
-            baseDir,
-            isBinary,
-            settings.saveTextureImages,
-            bufferName,
-            log);
+        std::size_t idx = 0;
+        for (const auto& mesh : meshes) {
+            detail::addMeshToFastgltfAsset(
+                mesh,
+                asset,
+                meshInfos[idx],
+                baseDir,
+                isBinary,
+                settings.saveTextureImages,
+                savedTexturePaths[idx],
+                bufferName,
+                log);
+            ++idx;
+        }
+    }
+    else {
+        std::set<std::string> usedPathsLower;
+        for (const auto& mesh : meshes) {
+            MeshInfo meshInfo(mesh);
+            if (!settings.info.isEmpty())
+                meshInfo = settings.info.intersect(meshInfo);
+
+            std::map<std::string, std::string> savedTexturePaths;
+            if (settings.saveTextureImages && !isBinary) {
+                const auto usedPaths =
+                    detail::collectUsedGltfTexturePaths(mesh, meshInfo);
+                detail::assignSafeRelativeTexturePaths(
+                    usedPaths,
+                    savedTexturePaths,
+                    usedPathsLower,
+                    detail::ensureGltfImageExtension);
+                detail::assignFallbackTexturePaths(
+                    usedPaths,
+                    savedTexturePaths,
+                    usedPathsLower,
+                    detail::ensureGltfImageExtension);
+            }
+
+            detail::addMeshToFastgltfAsset(
+                mesh,
+                asset,
+                meshInfo,
+                baseDir,
+                isBinary,
+                settings.saveTextureImages,
+                savedTexturePaths,
+                bufferName,
+                log);
+        }
     }
 
     detail::writeFastGltfAsset(asset, filename, isBinary);
+}
+
+/**
+ * @brief Saves a mesh to a file with the given filename.
+ *
+ * @note Currently, this function has several limitations:
+ *  1) only a single set of texture coordinates is exported (TEXCOORD_0).
+ *     Per-wedge texture coordinates have priority over per-vertex ones.
+ *  2) output primitives are organized by per-face or per-vertex material
+ *     indices (per-face has priority). If per-vertex material indices are used,
+ *     a face will arbitrarily inherit the material of its first vertex.
+ *  3) even if different meshes were to share the same data, it would be
+ *     duplicated. Each mesh is exported without consideration to the other
+ *     meshes' data
+ *
+ * @tparam MeshType The type of mesh to save. It must satisfy the MeshConcept.
+ * @tparam LogType The type of logger to use. It must satisfy the LoggerConcept.
+ *
+ * @param[in] m: The mesh object to save.
+ * @param[in] filename: The filename of the file where to save the mesh data.
+ * @param[in] settings: Settings for saving the file.
+ * @param[in, out] log: The logger object to use for logging messages during
+ * saving.
+ */
+template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
+void saveGltf(
+    const MeshType&     m,
+    const std::string&  filename,
+    const SaveSettings& settings = SaveSettings(),
+    LogType&            log      = nullLogger)
+{
+    saveGltf(std::span<const MeshType, 1>(&m, 1), filename, settings, log);
 }
 
 } // namespace vcl

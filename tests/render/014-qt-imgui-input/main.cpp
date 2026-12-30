@@ -10,7 +10,9 @@
 #include <vclib/imgui/imgui_drawer.h>
 #include <vclib/qt/application.h>
 #include <vclib/qt/widget_manager.h>
+#include <vclib/qt/window_manager.h>
 #include <vclib/render/canvas.h>
+#include <vclib/render/drawers/event_drawer.h>
 #include <vclib/render/render_app.h>
 
 #include <imgui/imgui.h>
@@ -23,6 +25,7 @@
 
 #include <iostream>
 #include <set>
+#include <string>
 
 // records the ImGui input state seen by the frames of a viewer
 template<typename App>
@@ -72,9 +75,52 @@ public:
 
 using Viewer = vcl::RenderApp<vcl::qt::WidgetManager, vcl::Canvas, InputProbe>;
 
+// records the events of the mouse buttons
+template<typename App>
+class ButtonProbe : public vcl::EventDrawer<App>
+{
+public:
+    using vcl::EventDrawer<App>::EventDrawer;
+
+    bool        painted = false;
+    std::string events;
+
+    void onDraw(vcl::uint) override { painted = true; }
+
+    bool onMousePress(
+        vcl::MouseButton::Enum,
+        double,
+        double,
+        const vcl::KeyModifiers&) override
+    {
+        events += "press ";
+        return false;
+    }
+
+    bool onMouseRelease(
+        vcl::MouseButton::Enum,
+        double,
+        double,
+        const vcl::KeyModifiers&) override
+    {
+        events += "release ";
+        return false;
+    }
+
+    bool onMouseDoubleClick(
+        vcl::MouseButton::Enum,
+        double,
+        double,
+        const vcl::KeyModifiers&) override
+    {
+        events += "double ";
+        return false;
+    }
+};
+
 // repaints the viewer until the condition holds (or a timeout expires)
-template<typename Condition>
-bool waitFor(Viewer& viewer, Condition condition)
+template<typename App, typename Condition>
+bool waitFor(App& viewer, Condition condition)
 {
     QElapsedTimer timer;
     timer.start();
@@ -186,11 +232,37 @@ bool checkOverlappingShiftKeys(Viewer& viewer)
 }
 #endif
 
+// As with GLFW, the second click of a double click is only a double click: with
+// a press too, the drawers would receive more presses than releases.
+template<template<typename> typename WindowManagerT>
+bool checkDoubleClick()
+{
+    vcl::RenderApp<WindowManagerT, vcl::Canvas, ButtonProbe> app(
+        "Double click", 200, 150);
+    app.show();
+    if (!waitFor(app, [&] { return app.painted; }))
+        return false;
+
+    auto send = [&](QEvent::Type type, Qt::MouseButtons buttons) {
+        const QPointF pos(12, 34);
+        QMouseEvent   event(
+            type, pos, pos, Qt::LeftButton, buttons, Qt::NoModifier);
+        QCoreApplication::sendEvent(&app, &event);
+    };
+    send(QEvent::MouseButtonPress, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, Qt::NoButton);
+    send(QEvent::MouseButtonDblClick, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, Qt::NoButton);
+
+    return app.events == "press release double release ";
+}
+
 /**
  * @brief Test that the input events of a Qt viewer reach its own ImGui context
  * when the context of another viewer is current, and that ImGui sees the
  * keyboard modifiers and tells the left modifier keys from the right ones,
- * also when both Shift keys are down on macOS.
+ * also when both Shift keys are down on macOS. Also test that a double click is
+ * not also a press, in a Qt widget and in a Qt window.
  */
 int main(int argc, char** argv)
 {
@@ -198,6 +270,15 @@ int main(int argc, char** argv)
         return WINDOW_TEST_SKIP_CODE;
 
     vcl::qt::Application app(argc, argv);
+
+    if (!checkDoubleClick<vcl::qt::WidgetManager>()) {
+        std::cerr << "Wrong events for a double click in a widget\n";
+        return 1;
+    }
+    if (!checkDoubleClick<vcl::qt::WindowManager>()) {
+        std::cerr << "Wrong events for a double click in a window\n";
+        return 1;
+    }
 
     Viewer first("First", 200, 150);
     Viewer second("Second", 200, 150);

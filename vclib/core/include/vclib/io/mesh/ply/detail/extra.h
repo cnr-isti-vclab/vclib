@@ -17,6 +17,8 @@
 #include <vclib/mesh.h>
 #include <vclib/space/core.h>
 
+#include <map>
+
 namespace vcl::detail {
 
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
@@ -35,12 +37,19 @@ void addMaterialsFromHeaderTextures(
     }
 }
 
-template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
-void addTexturesToHeader(PlyHeader& header, const MeshType& mesh)
+template<MeshConcept MeshType>
+void addTexturesToHeader(
+    PlyHeader&                                header,
+    const MeshType&                           mesh,
+    bool                                      saveTextureImages = false,
+    const std::map<std::string, std::string>& savedTexturePaths = {})
 {
     if constexpr (HasMaterials<MeshType>) {
         for (const Material& mat : mesh.materials()) {
-            header.pushTextureFileName(mat.baseColorTextureDescriptor().path());
+            header.pushTextureFileName(resolveTexturePathForExport(
+                mat.baseColorTextureDescriptor(),
+                saveTextureImages,
+                savedTexturePaths));
         }
     }
 }
