@@ -341,11 +341,11 @@ public:
             solicit = offscreenFrame();
         }
 
-        // a view clears only its rectangle: the rest of the surface is cleared
-        // by another view, unless the surface is of the parent
+        // a view clears only its rectangle: what is outside the viewport is
+        // cleared by another view, unless the surface is of the parent
         if (ownsSurface() && mViewport != whole)
-            clearView(mClearViewId, whole);
-        clearView(mViewId, mViewport);
+            clearView(mClearViewId, whole, Color::Black);
+        clearView(mViewId, mViewport, mDefaultClearColor);
 
         // ask the derived frame to draw all the drawer objects:
         DerivedRenderApp::CNV::draw(derived());
@@ -520,14 +520,20 @@ private:
     }
 
     // sets the view to draw in the given rectangle, after clearing it
-    void clearView(bgfx::ViewId viewId, const CanvasViewport& rect)
+    void clearView(
+        bgfx::ViewId          viewId,
+        const CanvasViewport& rect,
+        const Color&          color)
     {
         bgfx::setViewFrameBuffer(viewId, mFbh);
         bgfx::touch(viewId);
+        // bgfx would clear a pixel also if the rectangle is empty
         bgfx::setViewClear(
             viewId,
-            BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
-            mDefaultClearColor.rgba());
+            rect.empty() ?
+                BGFX_CLEAR_NONE :
+                BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
+            color.rgba());
         bgfx::setViewRect(
             viewId,
             int16_t(rect.x),

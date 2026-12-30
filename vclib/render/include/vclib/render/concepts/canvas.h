@@ -113,8 +113,8 @@ namespace vcl {
  * - `viewId() -> uint`: Returns an unsigned integer that represents the view
  * id of the canvas. The view id is used to identify the canvas when drawing
  * content on it, and it is passed to the Drawer objects at each draw call.
- * - `setDefaultClearColor(const Color& color) -> void`: Sets the default clear
- * color of the canvas to the specified color.
+ * - `setDefaultClearColor(const Color& color) -> void`: Sets the color that
+ * clears the viewport at each paint.
  * - `setViewport(const CanvasViewport& viewport) -> void`: Sets the rectangle
  * of the canvas where it draws. RenderApp calls it, before a paint.
  * - `setSurface(const CanvasSurface& surface) -> void`: Changes what the canvas
@@ -148,9 +148,10 @@ namespace vcl {
  * function is called by the RenderApp class when the WindowManager of the
  * vcl::RenderApp is repainted. The function should draw the content of the
  * canvas, by calling the vcl::RenderApp::CNV::draw() member function of the
- * RenderApp class. Before, it clears the whole canvas, or only the viewport on
- * a `ParentSurface`. It draws also if the viewport is empty: some drawers
- * (e.g. ImGui) draw on the whole canvas.
+ * RenderApp class. Before, it clears the viewport with the default clear color,
+ * and what is outside in black (on a `ParentSurface`, the parent clears it). It
+ * draws also if the viewport is empty: some drawers (e.g. ImGui) draw on the
+ * whole canvas.
  * - `onReadDepth(const vcl::Point2i& point, CallbackReadBuffer callback) ->
  * bool`: Called when a Drawer object asks to read the depth value at the
  * specified point on the canvas. The function should read the depth value at

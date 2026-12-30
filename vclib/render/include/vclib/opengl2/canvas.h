@@ -175,22 +175,30 @@ public:
      */
     void onPaint()
     {
+        const Point2<uint>   canvasSize = size();
+        const CanvasViewport whole = {0, 0, canvasSize.x(), canvasSize.y()};
+
         const ScopedViewportAndScissor scope(
             GLint(mViewport.x),
             glViewportY(),
             GLsizei(mViewport.width),
             GLsizei(mViewport.height));
 
+        // what is outside the viewport is cleared too, unless the surface is of
+        // the parent
+        if (!std::holds_alternative<ParentSurface>(mSurface) &&
+            mViewport != whole) {
+            glDisable(GL_SCISSOR_TEST);
+            glClearColor(0.f, 0.f, 0.f, 1.f);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            glEnable(GL_SCISSOR_TEST);
+        }
         glClearColor(
             mDefaultClearColor.redF(),
             mDefaultClearColor.greenF(),
             mDefaultClearColor.blueF(),
             mDefaultClearColor.alphaF());
-        // the whole surface is cleared, unless it is of the parent
-        if (!std::holds_alternative<ParentSurface>(mSurface))
-            glDisable(GL_SCISSOR_TEST);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        glEnable(GL_SCISSOR_TEST);
 
         // if depth requested, read it
         if (mReadBufferCallback) {

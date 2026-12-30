@@ -22,6 +22,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -335,6 +336,21 @@ using ViewerViewportApp = vcl::RenderApp<
     vcl::ViewerDrawer,
     ClearAndProbeDrawer>;
 
+// The viewer shows a sphere on the given background.
+void setSphereScene(ViewerViewportApp& viewer, const vcl::Color& background)
+{
+    auto drawList = std::make_shared<vcl::DrawableObjectVector>();
+    auto sphere   = vcl::createSphereSpherifiedCube<vcl::TriMesh>(
+        vcl::Sphered(vcl::Point3d(0, 0, 0), 1.0), 8);
+    vcl::updateFaceNormals(sphere);
+    vcl::updateVertexNormalsFromFaceNormals(sphere);
+    vcl::updateBoundingBox(sphere);
+    drawList->pushBack(vcl::DrawableMesh<vcl::TriMesh>(std::move(sphere)));
+    viewer.setDrawableObjectVector(drawList);
+    viewer.fitScene();
+    viewer.setBackgroundColor(background);
+}
+
 } // namespace
 
 TEST_CASE("CanvasSurface state transitions, ownership, and error handling")
@@ -477,19 +493,18 @@ TEST_CASE("Offset CanvasViewport renders ScreenSpaceBox and TextView locally")
 
     const auto pixels = readBackBGRA8Texture(canvas.colorTexture(), W, H);
 
-    // Outside the sub-rect, and inside it but outside box & text, there is the
-    // clear color.
-    for (const vcl::Color& background :
-         {pixelAt(pixels, W, 20, 20),
-          pixelAt(pixels, W, W - 20, H - 20),
-          pixelAt(pixels, W, vp.x + 140, vp.y + 15)}) {
-        REQUIRE(background.red() >= 15);
-        REQUIRE(background.red() <= 25);
-        REQUIRE(background.green() >= 15);
-        REQUIRE(background.green() <= 25);
-        REQUIRE(background.blue() >= 15);
-        REQUIRE(background.blue() <= 25);
-    }
+    // Outside the sub-rect the canvas is black.
+    REQUIRE(pixelAt(pixels, W, 20, 20) == vcl::Color::Black);
+    REQUIRE(pixelAt(pixels, W, W - 20, H - 20) == vcl::Color::Black);
+
+    // Inside the sub-rect but outside box & text, clear color is preserved.
+    const vcl::Color insideBg = pixelAt(pixels, W, vp.x + 140, vp.y + 15);
+    REQUIRE(insideBg.red() >= 15);
+    REQUIRE(insideBg.red() <= 25);
+    REQUIRE(insideBg.green() >= 15);
+    REQUIRE(insideBg.green() <= 25);
+    REQUIRE(insideBg.blue() >= 15);
+    REQUIRE(insideBg.blue() <= 25);
 
     // Center of ScreenSpaceBox in framebuffer space: (64 + 30, 32 + 30).
     const vcl::Color boxCenter = pixelAt(pixels, W, vp.x + 30, vp.y + 30);
@@ -630,6 +645,47 @@ TEST_CASE("A drawer sets the viewport from the next paint")
     REQUIRE(canvas.lastResize == whole.size());
 }
 
+TEST_CASE("A viewer draws the same scene in a part of the canvas")
+{
+    vcl::HeadlessApplication      app;
+    constexpr vcl::uint           W = 320;
+    constexpr vcl::uint           H = 200;
+    constexpr vcl::CanvasViewport vp {90, 40, 140, 120};
+
+    // in a part of its canvas, and in a canvas of the size of that part
+    ViewerViewportApp part("Part", W, H);
+    ViewerViewportApp whole("Whole", vp.width, vp.height);
+    part.setCanvasViewport(vp);
+    for (ViewerViewportApp* viewer : {&part, &whole}) {
+        setSphereScene(*viewer, vcl::Color::Blue);
+        viewer->paintOnce();
+    }
+
+    const auto partPixels = readBackBGRA8Texture(part.colorTexture(), W, H);
+    const auto wholePixels =
+        readBackBGRA8Texture(whole.colorTexture(), vp.width, vp.height);
+
+    vcl::uint scene = 0, different = 0, notBlackOutside = 0;
+    for (vcl::uint y = 0; y < H; ++y) {
+        for (vcl::uint x = 0; x < W; ++x) {
+            const vcl::Color c = pixelAt(partPixels, W, x, y);
+            if (x >= vp.x && x < vp.x + vp.width && y >= vp.y &&
+                y < vp.y + vp.height) {
+                scene += c != vcl::Color::Blue;
+                different +=
+                    c != pixelAt(wholePixels, vp.width, x - vp.x, y - vp.y);
+            }
+            else {
+                notBlackOutside += c != vcl::Color::Black;
+            }
+        }
+    }
+    REQUIRE(scene > 1000);
+    // a line or an edge exactly between two pixels can be rounded differently
+    REQUIRE(different < 20);
+    REQUIRE(notBlackOutside == 0);
+}
+
 // Other drawers, e.g. the ones of ImGui, draw on the whole canvas.
 TEST_CASE("With an empty viewport the drawers draw, the viewer does not")
 {
@@ -638,34 +694,19 @@ TEST_CASE("With an empty viewport the drawers draw, the viewer does not")
     constexpr vcl::uint      H = 96;
     ViewerViewportApp        viewer("Empty", W, H);
 
-    auto drawList = std::make_shared<vcl::DrawableObjectVector>();
-    auto sphere   = vcl::createSphereSpherifiedCube<vcl::TriMesh>(
-        vcl::Sphered(vcl::Point3d(0, 0, 0), 1.0), 8);
-    vcl::updateFaceNormals(sphere);
-    vcl::updateVertexNormalsFromFaceNormals(sphere);
-    vcl::updateBoundingBox(sphere);
-    drawList->pushBack(vcl::DrawableMesh<vcl::TriMesh>(std::move(sphere)));
-    viewer.setDrawableObjectVector(drawList);
-    viewer.fitScene();
-    viewer.setBackgroundColor(vcl::Color::Blue);
+    setSphereScene(viewer, vcl::Color::Blue);
 
     vcl::uint draws   = 0;
     viewer.duringDraw = [&] { ++draws; };
 
-    // the pixels that are not of the background
-    auto countScenePixels = [&] {
-        vcl::uint count = 0;
-        for (const vcl::Color& c :
-             readBackBGRA8Texture(viewer.colorTexture(), W, H)) {
-            if (c != vcl::Color::Blue)
-                ++count;
-        }
-        return count;
+    auto countPixels = [&](const vcl::Color& color) {
+        const auto pixels = readBackBGRA8Texture(viewer.colorTexture(), W, H);
+        return vcl::uint(std::count(pixels.begin(), pixels.end(), color));
     };
 
     viewer.paintOnce();
     REQUIRE(draws == 1);
-    REQUIRE(countScenePixels() > 1000);
+    REQUIRE(countPixels(vcl::Color::Blue) < W * H - 1000);
 
     // empty, or entirely outside the canvas
     for (const vcl::CanvasViewport vp : {
@@ -677,7 +718,7 @@ TEST_CASE("With an empty viewport the drawers draw, the viewer does not")
         REQUIRE(viewer.lastResize == vcl::Point2<vcl::uint>(0, 0));
         viewer.paintOnce();
         REQUIRE(draws == 1);
-        REQUIRE(countScenePixels() == 0);
+        REQUIRE(countPixels(vcl::Color::Black) == W * H);
     }
 }
 
@@ -743,17 +784,7 @@ TEST_CASE("Readbacks on a ParentSurface with an offset viewport")
         viewer.setCanvasSurface(
             vcl::ParentSurface {{PARENT_W, PARENT_H}, sharedFbh});
         viewer.setCanvasViewport(VP);
-        viewer.setBackgroundColor(vcl::Color(10, 20, 60, 255));
-
-        auto drawList = std::make_shared<vcl::DrawableObjectVector>();
-        auto sphere   = vcl::createSphereSpherifiedCube<vcl::TriMesh>(
-            vcl::Sphered(vcl::Point3d(0, 0, 0), 1.0), 8);
-        vcl::updateFaceNormals(sphere);
-        vcl::updateVertexNormalsFromFaceNormals(sphere);
-        vcl::updateBoundingBox(sphere);
-        drawList->pushBack(vcl::DrawableMesh<vcl::TriMesh>(std::move(sphere)));
-        viewer.setDrawableObjectVector(drawList);
-        viewer.fitScene();
+        setSphereScene(viewer, vcl::Color(10, 20, 60, 255));
 
         auto stepParentUntil = [&](auto&& donePred) {
             for (int i = 0; i < 16 && !donePred(); ++i) {

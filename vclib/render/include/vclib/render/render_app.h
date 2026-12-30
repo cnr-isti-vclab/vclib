@@ -1112,7 +1112,8 @@ public:
      * the one already set.
      *
      * The viewport is kept when the window is resized. If a part of it is
-     * outside the canvas, only the part inside is used.
+     * outside the canvas, only the part inside is used. What is outside the
+     * viewport is black.
      *
      * @param[in] vp: The viewport, or std::nullopt for the whole canvas.
      */
@@ -1135,8 +1136,8 @@ public:
     /**
      * @brief A Drawer object can set the default clear color of the canvas.
      *
-     * This function is called by the Drawer object to set the default clear
-     * color of the canvas.
+     * This function is called by the Drawer object to set the color that clears
+     * the viewport of the canvas at each paint.
      *
      * @param color: The new default clear color of the canvas.
      */
