@@ -7,6 +7,7 @@
 
 #include "drawers.h"
 
+#include "buffers.h"
 #include "canvas.h"
 #include "directional_light.h"
 #include "drawable_object.h"
@@ -17,6 +18,7 @@
 
 int main()
 {
+    buffersStaticAsserts();
     canvasStaticAsserts();
     directionalLightStaticAsserts();
     drawableObjectStaticAsserts();
