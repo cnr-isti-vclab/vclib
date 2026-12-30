@@ -81,8 +81,8 @@ namespace vcl {
  *
  * @par Surface, coordinates and frames
  *
- * A canvas is its own window, an offscreen image of its own, or an area of the
- * surface of its parent (see @ref vcl::CanvasSurface). It draws in its
+ * A canvas has a surface of its own, a window or an offscreen image, or an area
+ * of the surface of its parent (see @ref vcl::ParentSurface). It draws in its
  * @ref vcl::CanvasViewport, a rectangle of the canvas in **canvas
  * coordinates**: physical pixels from the top left corner of the canvas.
  *
@@ -94,10 +94,9 @@ namespace vcl {
  * by a drawer, clipped to the canvas, or the whole canvas. The canvas only uses
  * it, from the next paint, and never changes its size because of it.
  *
- * A canvas without a parent submits its frames (`submitsFrame()`). If it has a
- * parent, the parent submits the frame, for all its canvases, and then calls
- * `onFrameSubmitted(frame)`, so that the pending reads (screenshots, depth,
- * ids) can complete.
+ * A canvas on its own surface submits its frames. Otherwise the parent submits
+ * the frame, for all its canvases, and then calls `onFrameSubmitted(frame)`, so
+ * that the pending reads (screenshots, depth, ids) can complete.
  *
  * @par Member functions
  *
@@ -107,10 +106,6 @@ namespace vcl {
  * y().
  * - `viewport() -> CanvasViewport`: Returns the rectangle of the canvas where
  * it draws.
- * - `surface() -> const CanvasSurface&` (or `CanvasSurface`): Returns what the
- * canvas draws on.
- * - `submitsFrame() -> bool`: Returns `true` if the canvas submits its frames,
- * or `false` if its parent does it.
  * - `viewId() -> uint`: Returns an unsigned integer that represents the view
  * id of the canvas. The view id is used to identify the canvas when drawing
  * content on it, and it is passed to the Drawer objects at each draw call.
@@ -121,11 +116,11 @@ namespace vcl {
  * clears the viewport at each paint.
  * - `setViewport(const CanvasViewport& viewport) -> void`: Sets the rectangle
  * of the canvas where it draws. RenderApp calls it, before a paint.
- * - `setSurface(const CanvasSurface& surface) -> void`: Changes what the canvas
- * draws on (e.g. from the surface of the parent to an offscreen image).
+ * - `setParentSurface(const ParentSurface& surface) -> void`: Makes the canvas
+ * draw on an area of the surface of its parent, instead of on its own.
  * - `onFrameSubmitted(uint32_t frame) -> void`: Called after the parent has
- * submitted a frame, when `submitsFrame()` is `false`, to complete the pending
- * reads. Can be a no-op on synchronous backends.
+ * submitted a frame, to complete the pending reads. Can be a no-op on
+ * synchronous backends.
  * - `onInit() -> void`: Called once, when the rendering context is ready. This
  * function should contain all the initialization calls that cannot be done in
  * the constructor (e.g. because the WindowManager could not guarantee the
@@ -178,7 +173,7 @@ concept CanvasConcept = requires (
     vcl::Point2i                              p,
     vcl::Color                                c,
     vcl::CanvasViewport                       vp,
-    vcl::CanvasSurface                        srf,
+    vcl::ParentSurface                        srf,
     typename RemoveRef<T>::CallbackReadBuffer cbrb,
     typename RemoveRef<T>::CallbackImage      cbi) {
     typename RemoveRef<T>::CallbackReadBuffer;
@@ -189,8 +184,6 @@ concept CanvasConcept = requires (
 
     { obj.size() } -> Point2Concept;
     { obj.viewport() } -> std::same_as<CanvasViewport>;
-    { obj.surface() } -> std::convertible_to<CanvasSurface>;
-    { obj.submitsFrame() } -> std::same_as<bool>;
     { obj.frameBufferRect(vp) } -> std::same_as<CanvasRect>;
     { obj.viewId() } -> std::convertible_to<uint>;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
@@ -201,7 +194,7 @@ concept CanvasConcept = requires (
     requires IsConst<T> || requires {
         { obj.setDefaultClearColor(c) } -> std::same_as<void>;
         { obj.setViewport(vp) } -> std::same_as<void>;
-        { obj.setSurface(srf) } -> std::same_as<void>;
+        { obj.setParentSurface(srf) } -> std::same_as<void>;
         { obj.onFrameSubmitted(frame) } -> std::same_as<void>;
 
         { obj.onInit() } -> std::same_as<void>; // qt+opengl requires init

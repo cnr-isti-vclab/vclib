@@ -79,154 +79,39 @@ struct CanvasRect
 using CanvasViewport = CanvasRect;
 
 /**
- * @brief What a canvas draws on: its own window, an offscreen image of its own,
- * or an area of the surface of its parent.
+ * @brief The surface of the parent of a canvas, and the area of it that is the
+ * canvas.
  *
- * The parent of a canvas is the window that shows it together with something
- * else (e.g. other canvases), and that submits the frame for all of them. A
- * canvas that covers its whole window has no parent in this sense, even if the
- * window has one (e.g. a Qt widget): it submits its frames.
+ * A canvas has a surface of its own, a window or an offscreen image, unless its
+ * parent gives it an area of another one. The parent is who shows the canvas
+ * together with something else (e.g. other canvases): the surface may be its
+ * window, or an image that it shows.
  *
- * |                   | window() | offscreen() | offscreen(false) | parent() |
- * |-------------------|----------|-------------|------------------|----------|
- * | Size              | window   | last resize | last resize      | its area |
- * | Owner             | canvas   | canvas      | canvas           | parent   |
- * | Submits the frame | canvas   | canvas      | parent           | parent   |
- * | Backends          | all      | bgfx        | bgfx             | all      |
+ * |                          | own surface       | surface of the parent |
+ * |--------------------------|-------------------|-----------------------|
+ * | Size of the canvas       | its last resize   | the area              |
+ * | Creates and destroys it  | the canvas        | the parent            |
+ * | Submits the frame        | the canvas        | the parent            |
  *
- * The owner of the surface destroys its frame buffer. The canvas always clears
- * all that is its own: on the surface of its parent, only its area.
+ * The canvas always clears all that is its own, and draws nothing outside it.
+ * The parent draws on its surface before the canvases, or it would erase them:
+ * with bgfx, its view must have a lower id than the ones of the canvases.
  */
-class CanvasSurface
+struct ParentSurface
 {
-    enum class Type { WINDOW, OFFSCREEN, PARENT };
+    /** The size of the whole surface, in physical pixels. */
+    Point2<uint> size = {0, 0};
 
-    Type mType         = Type::WINDOW;
-    bool mSubmitsFrame = true;
-
-    // only for the surface of the parent
-    Point2<uint> mParentSize = {0, 0};
-    CanvasRect   mArea;
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-    bgfx::FrameBufferHandle mParentFrameBuffer = BGFX_INVALID_HANDLE;
-#endif
-
-    CanvasSurface(Type type, bool submitsFrame) :
-            mType(type), mSubmitsFrame(submitsFrame)
-    {
-    }
-
-public:
-    /**
-     * @brief The default surface is the window of the canvas, see window().
-     */
-    CanvasSurface() = default;
-
-    /**
-     * @brief The canvas is its own window, and submits its frames.
-     *
-     * A canvas may only be created on its window: it can't be moved to it later
-     * from another surface.
-     */
-    static CanvasSurface window() { return CanvasSurface(); }
-
-    /**
-     * @brief The canvas is an offscreen image of its own, that no window shows
-     * by itself.
-     *
-     * @param[in] submitsFrame: true if the canvas has no parent (e.g. headless
-     * rendering), so it submits its frames. false if a parent shows the image:
-     * then the image is a part of the frame of the parent.
-     */
-    static CanvasSurface offscreen(bool submitsFrame = true)
-    {
-        return CanvasSurface(Type::OFFSCREEN, submitsFrame);
-    }
-
-    /**
-     * @brief The canvas is an area of the surface of its parent. Other canvases
-     * may have other areas of it.
-     *
-     * The canvas doesn't draw outside its area, and its drawers don't know that
-     * the surface is larger. The parent submits the frame. It draws on its
-     * surface before the canvases, or it would erase them: with bgfx, its view
-     * must have a lower id than the ones of the canvases.
-     *
-     * @param[in] size: The size of the whole surface, in physical pixels.
-     * @param[in] frameBuffer: The frame buffer of the surface. Only with bgfx,
-     * that draws on the frame buffer it is told, while OpenGL draws on the
-     * current context. The parent has created it, so it must be given here:
-     * `BGFX_INVALID_HANDLE` if the parent is the default window of the Context,
-     * that has none.
-     * @param[in] area: The rectangle of the surface that is the canvas. Only
-     * its part inside the surface is used.
-     */
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-    static CanvasSurface parent(
-        const Point2<uint>&     size,
-        bgfx::FrameBufferHandle frameBuffer,
-        const CanvasRect&       area)
-    {
-        CanvasSurface s(Type::PARENT, false);
-        s.mParentSize        = size;
-        s.mArea              = area.clippedTo(size);
-        s.mParentFrameBuffer = frameBuffer;
-        return s;
-    }
-#else
-    static CanvasSurface parent(
-        const Point2<uint>& size,
-        const CanvasRect&   area)
-    {
-        CanvasSurface s(Type::PARENT, false);
-        s.mParentSize = size;
-        s.mArea       = area.clippedTo(size);
-        return s;
-    }
-#endif
-
-    bool isWindow() const { return mType == Type::WINDOW; }
-
-    bool isOffscreen() const { return mType == Type::OFFSCREEN; }
-
-    bool isParent() const { return mType == Type::PARENT; }
-
-    /**
-     * @brief Returns `true` if the canvas submits its frames (with bgfx, it
-     * calls `bgfx::frame()`), or `false` if its parent does it.
-     */
-    bool submitsFrame() const { return mSubmitsFrame; }
-
-    /**
-     * @brief Returns the size of the surface of the parent, if isParent().
-     */
-    const Point2<uint>& parentSize() const { return mParentSize; }
-
-    /**
-     * @brief Returns the area of the surface of the parent that is the canvas,
-     * if isParent().
-     */
-    const CanvasRect& area() const { return mArea; }
+    /** The rectangle of the surface that is the canvas. */
+    CanvasRect area;
 
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     /**
-     * @brief Returns the frame buffer of the surface of the parent, if
-     * isParent().
+     * bgfx draws on the frame buffer it is told: `BGFX_INVALID_HANDLE` is the
+     * default window of the Context, that has none.
      */
-    bgfx::FrameBufferHandle parentFrameBuffer() const
-    {
-        return mParentFrameBuffer;
-    }
+    bgfx::FrameBufferHandle frameBuffer = BGFX_INVALID_HANDLE;
 #endif
-
-    bool operator==(const CanvasSurface& other) const
-    {
-        return mType == other.mType && mSubmitsFrame == other.mSubmitsFrame &&
-#ifdef VCLIB_RENDER_BACKEND_BGFX
-               mParentFrameBuffer.idx == other.mParentFrameBuffer.idx &&
-#endif
-               mParentSize == other.mParentSize && mArea == other.mArea;
-    }
 };
 
 } // namespace vcl

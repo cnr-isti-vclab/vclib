@@ -25,8 +25,6 @@
 #include <GL/gl.h>
 #endif
 
-#include <stdexcept>
-
 namespace vcl {
 
 /**
@@ -50,9 +48,10 @@ public:
     static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;
 
 private:
-    CanvasSurface  mSurface;
-    CanvasViewport mViewport;
     CanvasRect     mArea; // where the canvas is in the frame buffer
+    CanvasViewport mViewport;
+    bool           mHasParent    = false;
+    uint           mParentHeight = 0;
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
 
@@ -79,10 +78,6 @@ public:
 
     CanvasViewport viewport() const { return mViewport; }
 
-    const CanvasSurface& surface() const { return mSurface; }
-
-    bool submitsFrame() const { return mSurface.submitsFrame(); }
-
     uint viewId() const { return 0; }
 
     /**
@@ -92,8 +87,7 @@ public:
      */
     CanvasRect frameBufferRect(const CanvasRect& rect) const
     {
-        const uint surfaceHeight =
-            mSurface.isParent() ? mSurface.parentSize().y() : mArea.height;
+        const uint surfaceHeight = mHasParent ? mParentHeight : mArea.height;
         return {
             mArea.x + rect.x,
             surfaceHeight - (mArea.y + rect.y + rect.height),
@@ -103,25 +97,11 @@ public:
 
     void setViewport(const CanvasViewport& vp) { mViewport = vp; }
 
-    void setSurface(const CanvasSurface& surface)
+    void setParentSurface(const ParentSurface& surface)
     {
-        if (mSurface == surface)
-            return;
-
-        if (surface.isWindow()) {
-            throw std::runtime_error(
-                "CanvasOpenGL2: a canvas cannot be moved to a window.");
-        }
-
-        if (surface.isOffscreen()) {
-            throw std::runtime_error(
-                "CanvasOpenGL2: an offscreen surface is not supported in the "
-                "OpenGL2 backend.");
-        }
-
-        // only the surface of the parent is left
-        mSurface = surface;
-        mArea    = surface.area();
+        mHasParent    = true;
+        mParentHeight = surface.size.y();
+        mArea         = surface.area.clippedTo(surface.size);
     }
 
     void onFrameSubmitted(uint32_t) {}
@@ -174,7 +154,7 @@ public:
     void onResize(uint width, uint height)
     {
         // on the surface of the parent, the size is the one of the area
-        if (!mSurface.isParent())
+        if (!mHasParent)
             mArea = {0, 0, width, height};
     }
 

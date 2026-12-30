@@ -142,11 +142,9 @@ class RenderApp :
     using CanvasType::onSurfaceHidden;
     using CanvasType::onSurfaceShown;
     using CanvasType::setDefaultClearColor;
-    using CanvasType::setSurface;
+    using CanvasType::setParentSurface;
     using CanvasType::setViewport;
     using CanvasType::size;
-    using CanvasType::submitsFrame;
-    using CanvasType::surface;
     using CanvasType::viewport;
 
     // hide WindowManagerType member functions
@@ -424,13 +422,13 @@ private:
             mPendingDrawersSize = size;
     }
 
-    void wmSetSurface(const CanvasSurface& surface)
+    void wmSetParentSurface(const ParentSurface& surface)
     {
         if (mRenderState == RenderState::CLOSED)
             return;
 
         const Point2<uint> oldSize = CanvasType::size();
-        CanvasType::setSurface(surface);
+        CanvasType::setParentSurface(surface);
 
         // the drawers may choose the viewport from the size of the canvas
         const bool canvasResized = CanvasType::size() != oldSize;
@@ -804,20 +802,16 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     }
 
     /**
-     * @brief Sets what the canvas draws on (see CanvasSurface), at once: do not
-     * call it during a paint. The drawers are told if the size of the canvas
-     * changes. It does nothing if the surface is the one already set.
+     * @brief Gives the canvas an area of the surface of its parent (see
+     * ParentSurface), at once: do not call it during a paint. From now on, the
+     * parent submits the frames.
      *
-     * An offscreen image takes the size that the canvas has, until resize() is
-     * called.
-     *
-     * @throws std::runtime_error if the canvas can't draw on the surface: a
-     * window, if it isn't already the one of the canvas, or an offscreen image,
-     * if the backend doesn't support it.
+     * It can be called before each paint: the drawers are told only if the size
+     * of the canvas changes.
      */
-    static void setSurface(RenderApp* r, const CanvasSurface& surface)
+    static void setParentSurface(RenderApp* r, const ParentSurface& surface)
     {
-        r->wmSetSurface(surface);
+        r->wmSetParentSurface(surface);
     }
 
     /**
@@ -832,16 +826,6 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     static CanvasViewport canvasViewport(const RenderApp* r)
     {
         return r->CanvasType::viewport();
-    }
-
-    static decltype(auto) canvasSurface(const RenderApp* r)
-    {
-        return r->CanvasType::surface();
-    }
-
-    static bool canvasSubmitsFrame(const RenderApp* r)
-    {
-        return r->CanvasType::submitsFrame();
     }
 
     /**
