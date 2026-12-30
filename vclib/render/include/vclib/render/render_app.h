@@ -758,6 +758,13 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * @brief Sets what the canvas draws on (see CanvasSurface), at once: do not
      * call it during a paint. The drawers are told if the size of the canvas
      * changes. It does nothing if the surface is the one already set.
+     *
+     * An offscreen image takes the size that the canvas has, until resize() is
+     * called.
+     *
+     * @throws std::runtime_error if the canvas can't draw on the surface: a
+     * window, if it isn't already the one of the canvas, or an offscreen image,
+     * if the backend doesn't support it.
      */
     static void setSurface(RenderApp* r, const CanvasSurface& surface)
     {

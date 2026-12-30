@@ -52,7 +52,7 @@ public:
 private:
     CanvasSurface  mSurface;
     CanvasViewport mViewport;
-    Point2<uint>   mOwnSize = {0, 0}; // size of the window
+    CanvasRect     mArea; // where the canvas is in the frame buffer
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
 
@@ -66,7 +66,7 @@ public:
         uint height,
         void*                       = nullptr,
         vcl::NativeWindowHandleType = vcl::NativeWindowHandleType::DEFAULT) :
-            mViewport {0, 0, width, height}, mOwnSize(width, height)
+            mViewport {0, 0, width, height}, mArea {0, 0, width, height}
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
@@ -75,10 +75,7 @@ public:
 
     ~CanvasOpenGL2() {}
 
-    Point2<uint> size() const
-    {
-        return mSurface.isParent() ? mSurface.area().size() : mOwnSize;
-    }
+    Point2<uint> size() const { return mArea.size(); }
 
     CanvasViewport viewport() const { return mViewport; }
 
@@ -95,12 +92,11 @@ public:
      */
     CanvasRect frameBufferRect(const CanvasRect& rect) const
     {
-        const Point2<uint> origin = mSurface.area().origin();
-        const uint         height =
-            mSurface.isParent() ? mSurface.parentSize().y() : mOwnSize.y();
+        const uint surfaceHeight =
+            mSurface.isParent() ? mSurface.parentSize().y() : mArea.height;
         return {
-            origin.x() + rect.x,
-            height - (origin.y() + rect.y + rect.height),
+            mArea.x + rect.x,
+            surfaceHeight - (mArea.y + rect.y + rect.height),
             rect.width,
             rect.height};
     }
@@ -109,13 +105,23 @@ public:
 
     void setSurface(const CanvasSurface& surface)
     {
+        if (mSurface == surface)
+            return;
+
+        if (surface.isWindow()) {
+            throw std::runtime_error(
+                "CanvasOpenGL2: a canvas cannot be moved to a window.");
+        }
+
         if (surface.isOffscreen()) {
             throw std::runtime_error(
                 "CanvasOpenGL2: an offscreen surface is not supported in the "
                 "OpenGL2 backend.");
         }
 
+        // only the surface of the parent is left
         mSurface = surface;
+        mArea    = surface.area();
     }
 
     void onFrameSubmitted(uint32_t) {}
@@ -187,7 +193,12 @@ public:
      * @param width
      * @param height
      */
-    void onResize(uint width, uint height) { mOwnSize = {width, height}; }
+    void onResize(uint width, uint height)
+    {
+        // on the surface of the parent, the size is the one of the area
+        if (!mSurface.isParent())
+            mArea = {0, 0, width, height};
+    }
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window asks

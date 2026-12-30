@@ -458,7 +458,7 @@ TEST_CASE("CanvasSurface state transitions, ownership, and error handling")
     REQUIRE_FALSE(bgfx::isValid(canvas.colorTexture()));
     REQUIRE(canvas.frameBuffer().idx == extFbh.idx);
 
-    // A window surface on a headless canvas (no native window handle) throws.
+    // A canvas can't be moved to a window.
     REQUIRE_THROWS_AS(
         canvas.setCanvasSurface(vcl::CanvasSurface::window()),
         std::runtime_error);
@@ -654,11 +654,15 @@ TEST_CASE("The size of the canvas does not depend on the viewport")
             vcl::CanvasSurface::parent({256, 128}, fbh, {200, 20, 150, 200}));
         REQUIRE(canvas.canvasSize() == Size(56, 108));
 
-        // the window of the canvas is another surface
+        // only the parent changes the size of the area
         canvas.resizeWindow(300, 50);
         REQUIRE(canvas.canvasSize() == Size(56, 108));
 
+        // the image has the size of the canvas, until it is resized
         canvas.setCanvasSurface(vcl::CanvasSurface::offscreen());
+        REQUIRE(canvas.canvasSize() == Size(56, 108));
+        REQUIRE(bgfx::isValid(canvas.colorTexture()));
+        canvas.resizeWindow(300, 50);
         REQUIRE(canvas.canvasSize() == Size(300, 50));
         REQUIRE(canvas.canvasViewport() == vcl::CanvasViewport {0, 0, 300, 50});
 

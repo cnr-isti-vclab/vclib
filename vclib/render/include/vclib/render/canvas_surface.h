@@ -124,6 +124,9 @@ public:
 
     /**
      * @brief The canvas is its own window, and submits its frames.
+     *
+     * A canvas may only be created on its window: it can't be moved to it later
+     * from another surface.
      */
     static CanvasSurface window() { return CanvasSurface(); }
 

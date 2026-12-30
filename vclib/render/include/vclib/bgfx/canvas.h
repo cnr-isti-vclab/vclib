@@ -55,11 +55,8 @@ private:
     // surface and viewport of the canvas
     CanvasSurface  mSurface;
     CanvasViewport mViewport;
-    // position of the canvas in the frame buffer mFbh: the one of its area, on
-    // the surface of the parent
-    Point2<uint> mOrigin = {0, 0};
-    // size of the window, or of the image
-    Point2<uint>   mOwnSize          = {0, 0};
+    // where the canvas is in the frame buffer mFbh
+    CanvasRect     mArea;
     bool           mSurfaceSuspended = false;
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
@@ -99,10 +96,7 @@ public:
 
     ~CanvasBGFX() { onClose(); }
 
-    Point2<uint> size() const
-    {
-        return mSurface.isParent() ? mSurface.area().size() : mOwnSize;
-    }
+    Point2<uint> size() const { return mArea.size(); }
 
     CanvasViewport viewport() const { return mViewport; }
 
@@ -120,11 +114,7 @@ public:
      */
     CanvasRect frameBufferRect(const CanvasRect& rect) const
     {
-        return {
-            mOrigin.x() + rect.x,
-            mOrigin.y() + rect.y,
-            rect.width,
-            rect.height};
+        return {mArea.x + rect.x, mArea.y + rect.y, rect.width, rect.height};
     }
 
     /**
@@ -146,10 +136,9 @@ public:
         if (mSurface == surface)
             return;
 
-        if (surface.isWindow() && mWinId == nullptr) {
+        if (surface.isWindow()) {
             throw std::runtime_error(
-                "CanvasBGFX: a window surface requires a native window "
-                "handle.");
+                "CanvasBGFX: a canvas cannot be moved to a window.");
         }
 
         // Changing only who submits the frame keeps the existing FBO.
@@ -171,17 +160,20 @@ public:
         }
 
         mFbh              = BGFX_INVALID_HANDLE;
-        mOrigin           = surface.area().origin();
         mSurface          = surface;
         mSurfaceSuspended = false;
 
         if (mSurface.isParent()) {
-            mFbh = mSurface.parentFrameBuffer();
+            mArea = mSurface.area();
+            mFbh  = mSurface.parentFrameBuffer();
             if (validView)
                 setViewsFrameBuffer(mFbh);
         }
-        else if (validView) {
-            updateOwnSurface();
+        else {
+            // the image has the size of the canvas, until it is resized
+            mArea = {0, 0, mArea.width, mArea.height};
+            if (validView)
+                updateOffscreenFramebuffer();
         }
     }
 
@@ -331,9 +323,12 @@ public:
      */
     void onResize(uint width, uint height)
     {
-        mOwnSize = {width, height};
-        if (ownsSurface())
-            updateOwnSurface();
+        // on the surface of the parent, the size is the one of the area
+        if (!ownsSurface())
+            return;
+
+        mArea = {0, 0, width, height};
+        updateOwnSurface();
     }
 
     /**
@@ -559,7 +554,7 @@ private:
             uint16_t(rect.height));
     }
 
-    // gives the size mOwnSize to the window or to the image
+    // gives the size of the canvas to the window or to the image
     void updateOwnSurface()
     {
         if (mSurface.isWindow())
@@ -582,8 +577,8 @@ private:
             // destroy the old native surface before its queued destruction.
             bgfx::SwapChain swapChain;
             swapChain.nwh                = mWinId;
-            swapChain.width              = mOwnSize.x();
-            swapChain.height             = mOwnSize.y();
+            swapChain.width              = mArea.width;
+            swapChain.height             = mArea.height;
             swapChain.formatColor        = Context::DEFAULT_COLOR_FORMAT;
             swapChain.formatDepthStencil = Context::defaultDepthFormat();
             bgfx::updateSwapChain(mFbh, swapChain);
@@ -593,8 +588,8 @@ private:
             mFbh = ctx.createFramebufferAndInitView(
                 mWinId,
                 mViewId,
-                mOwnSize.x(),
-                mOwnSize.y(),
+                mArea.width,
+                mArea.height,
                 true,
                 mDefaultClearColor.rgba());
         }
@@ -606,13 +601,13 @@ private:
     {
         assert(mSurface.isOffscreen());
 
-        if (mOwnSize.x() == 0 || mOwnSize.y() == 0)
+        if (mArea.empty())
             return;
 
         const bgfx::FrameBufferHandle oldFbh = mFbh;
 
         mFbh = Context::instance().createOffscreenFramebuffer(
-            mOwnSize.x(), mOwnSize.y());
+            mArea.width, mArea.height);
         assert(bgfx::isValid(mFbh));
 
         setViewsFrameBuffer(mFbh);
@@ -627,7 +622,7 @@ private:
 
         const CanvasViewport originalViewport = mViewport;
         const auto           originalFbh      = mFbh;
-        const auto           originalOrigin   = mOrigin;
+        const CanvasRect     originalArea     = mArea;
         const auto           originalViewId   = mViewId;
 
         // Use a permanent view ID for offscreen rendering.
@@ -654,8 +649,9 @@ private:
         DerivedRenderApp::CNV::resizeDrawers(
             derived(), mViewport.width, mViewport.height);
 
-        mFbh    = mReadRequest->frameBuffer();
-        mOrigin = {0, 0};
+        // the frame buffer of the read request contains only the viewport
+        mFbh  = mReadRequest->frameBuffer();
+        mArea = {0, 0, mArea.width, mArea.height};
 
         bgfx::setViewFrameBuffer(mViewId, mFbh);
 
@@ -692,7 +688,7 @@ private:
         // Restore view state for the main view now that the frame has been
         // submitted
         mFbh      = originalFbh;
-        mOrigin   = originalOrigin;
+        mArea     = originalArea;
         mViewport = originalViewport;
         mViewId   = originalViewId;
 
