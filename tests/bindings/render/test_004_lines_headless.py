@@ -70,7 +70,7 @@ def test_lines_shading_modes_gt(inner_name, shading):
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, inner_name, setup, zoom=-150.0)
+    run_render_test(TEST_NAME, inner_name, setup, zoom=150.0)
 
 
 def test_lines_color_user_gt():
@@ -84,7 +84,7 @@ def test_lines_color_user_gt():
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, "color_user", setup, zoom=-150.0)
+    run_render_test(TEST_NAME, "color_user", setup, zoom=150.0)
 
 
 def test_lines_color_mesh_gt():
@@ -98,7 +98,7 @@ def test_lines_color_mesh_gt():
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, "color_mesh", setup, zoom=-150.0)
+    run_render_test(TEST_NAME, "color_mesh", setup, zoom=150.0)
 
 
 @pytest.mark.parametrize(
@@ -118,7 +118,7 @@ def test_lines_color_modes_gt(inner_name, color_mode):
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, inner_name, setup, zoom=-150.0)
+    run_render_test(TEST_NAME, inner_name, setup, zoom=150.0)
 
 
 def test_lines_edge_selection_gt():
@@ -139,4 +139,4 @@ def test_lines_edge_selection_gt():
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, "edge_selection", setup, zoom=-150.0)
+    run_render_test(TEST_NAME, "edge_selection", setup, zoom=150.0)

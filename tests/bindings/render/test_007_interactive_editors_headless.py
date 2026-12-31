@@ -42,7 +42,7 @@ def test_info_editor(inner_name, mesh_rel, poly, angle_y):
         inner_name,
         setup,
         angle_y=angle_y,
-        zoom=-150.0,
+        zoom=150.0,
         max_diff=2,
         fail_percentage=0.005,
         post_setup=post_setup,

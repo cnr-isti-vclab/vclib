@@ -36,7 +36,7 @@ TEST_CASE("Points Shading Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.0f,
-            -150.0f);
+            150.0f);
     }
 
     SECTION("Shading Vert")
@@ -58,7 +58,7 @@ TEST_CASE("Points Shading Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.0f,
-            -150.0f);
+            150.0f);
     }
 }
 
@@ -84,7 +84,7 @@ TEST_CASE("Points Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.0f,
-            -150.0f);
+            150.0f);
     }
 
     SECTION("Color Mesh")
@@ -111,7 +111,7 @@ TEST_CASE("Points Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.0f,
-            -150.0f);
+            150.0f);
     }
 
     SECTION("Color Vertex")
@@ -146,7 +146,7 @@ TEST_CASE("Points Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.0f,
-            -150.0f);
+            150.0f);
     }
 }
 
@@ -171,7 +171,7 @@ TEST_CASE("Points Shape Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.0f,
-            -150.0f);
+            150.0f);
     }
 
     SECTION("Shape Circle")
@@ -193,7 +193,7 @@ TEST_CASE("Points Shape Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.0f,
-            -150.0f);
+            150.0f);
     }
 }
 
@@ -227,7 +227,7 @@ TEST_CASE("Points Selection")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.0f,
-            -150.0f);
+            150.0f);
     }
 }
 
@@ -258,7 +258,7 @@ TEST_CASE("Points Depth Offset")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.0f,
-            -150.0f);
+            150.0f);
     }
 }
 

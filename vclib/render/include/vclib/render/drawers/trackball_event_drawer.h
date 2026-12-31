@@ -512,11 +512,20 @@ private:
         if (!motion.has_value())
             return;
 
-        // the roll takes an angle, the other motions take the pixels
-        const bool isRoll = motion.value() == TrackballMotionType::ROLL;
         mTrackball.applyAtomicMotion(
-            motion.value(),
-            isRoll ? Scalar(pixelDelta * SCROLL_ROLL_STEP) : pixelDelta);
+            motion.value(), scrollStep(motion.value(), pixelDelta));
+    }
+
+    // converts the pixels of the scroll into the step taken by the motion
+    static Scalar scrollStep(TrackballMotionType motion, Scalar pixelDelta)
+    {
+        switch (motion) {
+        case TrackballMotionType::ROLL:
+            return Scalar(pixelDelta * SCROLL_ROLL_STEP);
+        case TrackballMotionType::SCALE:
+            return -pixelDelta; // a positive scroll zooms out
+        default: return pixelDelta;
+        }
     }
 
     void keyPress(Key::Enum key)

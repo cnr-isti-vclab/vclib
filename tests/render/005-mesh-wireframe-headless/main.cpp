@@ -54,7 +54,7 @@ TEST_CASE("Wireframe Shading Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 
     SECTION("Shading Vert")
@@ -82,7 +82,7 @@ TEST_CASE("Wireframe Shading Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 }
 
@@ -111,7 +111,7 @@ TEST_CASE("Wireframe Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 
     SECTION("Color Mesh")
@@ -143,7 +143,7 @@ TEST_CASE("Wireframe Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 
     SECTION("Color Vertex")
@@ -169,7 +169,7 @@ TEST_CASE("Wireframe Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 }
 
@@ -205,6 +205,6 @@ TEST_CASE("Wireframe Depth Offset")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 }

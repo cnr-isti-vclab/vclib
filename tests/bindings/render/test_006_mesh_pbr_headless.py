@@ -61,7 +61,7 @@ def test_pbr_gt(mesh_rel, panorama_name, angle_idx, angle):
         inner_name,
         setup,
         angle_y=angle,
-        zoom=-150.0,
+        zoom=150.0,
         max_diff=10,
         fail_percentage=0.02,
     )

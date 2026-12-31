@@ -915,13 +915,14 @@ private:
     void performScale(Scalar pixelDelta)
     {
         pixelDelta /= 60;
-        const auto factor = std::pow(1.2f, -pixelDelta);
+        const auto factor = std::pow(1.2f, pixelDelta);
         changeScale(factor);
     }
 
     void dragScale()
     {
-        Scalar pixelDelta = mCurrMousePosition.y() - mPrevMousePosition.y();
+        // dragging down zooms in
+        Scalar pixelDelta = mPrevMousePosition.y() - mCurrMousePosition.y();
         performScale(pixelDelta);
     }
 

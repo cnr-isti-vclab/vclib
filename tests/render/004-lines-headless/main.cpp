@@ -84,7 +84,7 @@ TEST_CASE("Lines Shading Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 
     SECTION("Shading Smooth")
@@ -104,7 +104,7 @@ TEST_CASE("Lines Shading Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 }
 
@@ -128,7 +128,7 @@ TEST_CASE("Lines Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 
     SECTION("Color Mesh")
@@ -151,7 +151,7 @@ TEST_CASE("Lines Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 
     SECTION("Color Vertex")
@@ -171,7 +171,7 @@ TEST_CASE("Lines Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 
     SECTION("Color Edge")
@@ -191,7 +191,7 @@ TEST_CASE("Lines Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 }
 
@@ -226,7 +226,7 @@ TEST_CASE("Lines Selection")
                 mv.pushDrawableObject(std::move(mesh));
             },
             0.f,
-            -150.f);
+            150.f);
     }
 }
 

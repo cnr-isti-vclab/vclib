@@ -116,7 +116,7 @@ TEST_CASE("Headless Camera glTF Rendering", "[render][camera][gltf]")
             "save_and_reload_camera_gltf",
             setupDamagedHelmet,
             0.6f,
-            -20.0f,
+            20.0f,
             2,
             0.005f,
             [&](vcl::HeadlessMeshViewer& mv) {
@@ -139,7 +139,7 @@ TEST_CASE("Headless Camera glTF Rendering", "[render][camera][gltf]")
             "save_and_reload_camera_glb",
             setupDamagedHelmet,
             -0.75f,
-            -15.0f,
+            15.0f,
             2,
             0.005f,
             [&](vcl::HeadlessMeshViewer& mv) {
@@ -200,7 +200,7 @@ TEST_CASE(
             setupDamagedHelmet(mv1);
             mv1.fitScene();
             mv1.trackballRotate(vcl::Point3f(0.0f, 1.0f, 0.0f), 0.7f);
-            mv1.trackballZoom(-25.0f);
+            mv1.trackballZoom(25.0f);
             origCam = mv1.camera();
             mv1.screenshot(imgBefore);
             REQUIRE_FALSE(imgBefore.isNull());

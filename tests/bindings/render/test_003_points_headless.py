@@ -38,7 +38,7 @@ def test_points_modes_gt(inner_name, mode):
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, inner_name, setup, zoom=-150.0)
+    run_render_test(TEST_NAME, inner_name, setup, zoom=150.0)
 
 
 def test_points_color_user_gt():
@@ -53,7 +53,7 @@ def test_points_color_user_gt():
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, "color_user", setup, zoom=-150.0)
+    run_render_test(TEST_NAME, "color_user", setup, zoom=150.0)
 
 
 def test_points_color_mesh_gt():
@@ -69,7 +69,7 @@ def test_points_color_mesh_gt():
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, "color_mesh", setup, zoom=-150.0)
+    run_render_test(TEST_NAME, "color_mesh", setup, zoom=150.0)
 
 
 def test_points_color_vertex_gt():
@@ -94,7 +94,7 @@ def test_points_color_vertex_gt():
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, "color_vertex", setup, zoom=-150.0)
+    run_render_test(TEST_NAME, "color_vertex", setup, zoom=150.0)
 
 
 def test_points_selection_gt():
@@ -114,7 +114,7 @@ def test_points_selection_gt():
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, "selection", setup, zoom=-150.0)
+    run_render_test(TEST_NAME, "selection", setup, zoom=150.0)
 
 
 def test_points_depth_offset_gt():
@@ -130,4 +130,4 @@ def test_points_depth_offset_gt():
         mesh.render_settings = settings
         mv.push_drawable_object(mesh)
 
-    run_render_test(TEST_NAME, "depth_offset", setup, zoom=-150.0)
+    run_render_test(TEST_NAME, "depth_offset", setup, zoom=150.0)

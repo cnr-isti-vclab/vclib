@@ -25,7 +25,7 @@ static void testFaceInfo()
             mv.pushDrawableObject(std::move(mesh));
         },
         0.0f,
-        -150.0f,
+        150.0f,
         2,
         0.005f,
         [](vcl::HeadlessMeshViewer& mv) {
@@ -122,7 +122,7 @@ TEST_CASE("Info Editor Rendering")
                 mv.pushDrawableObject(std::move(mesh));
             },
             1.57079632679f,
-            -150.0f,
+            150.0f,
             2,
             0.005f,
             [](vcl::HeadlessMeshViewer& mv) {

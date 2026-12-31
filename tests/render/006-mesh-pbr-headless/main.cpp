@@ -64,7 +64,7 @@ TEST_CASE("PBR Rendering")
                             mv.setViewerSettings(viewerSettings);
                         },
                         angle,
-                        -150.0f,
+                        150.0f,
                         10,
                         0.02f);
                 }
