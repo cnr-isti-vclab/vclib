@@ -536,6 +536,8 @@ private:
             auto it = mAtomicActionRegistry.find(actionNameOpt.value());
             if (it != mAtomicActionRegistry.end()) {
                 it->second(*this);
+                // a drag in progress restarts from the new view
+                mTrackball.endDragMotion(currentMotion());
             }
         }
 
