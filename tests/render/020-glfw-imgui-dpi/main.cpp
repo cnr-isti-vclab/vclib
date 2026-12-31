@@ -8,6 +8,21 @@
 #include "window_test.h"
 
 // include imgui BEFORE glfw (on linux/x11)
+#include <imgui/imgui.h>
+
+#include <imgui/backends/imgui_impl_glfw.h>
+
+// The scale of the display, or a forced one when it is 1, so the conversion to
+// logical pixels is tested on every machine.
+inline float testScale(GLFWwindow* window)
+{
+    const float scale = ImGui_ImplGlfw_GetContentScaleForWindow(window);
+    return scale > 1.0f ? scale : 1.5f;
+}
+
+// the ImGuiDrawer below asks for the scale to the function above
+#define ImGui_ImplGlfw_GetContentScaleForWindow testScale
+
 #include <vclib/imgui/imgui_drawer.h>
 
 #include <vclib/glfw/application.h>
@@ -16,32 +31,33 @@
 #include <vclib/render/drawers/event_drawer.h>
 #include <vclib/render/render_app.h>
 
-#include <imgui/imgui.h>
-
 #include <GLFW/glfw3.h>
 
 #include <cmath>
 #include <iostream>
 #include <memory>
+#include <string>
 
-// Records the ImGui display scaling and mouse position seen during each frame.
+// Records what ImGui knows in each frame.
 template<typename App>
-class DpiProbe : public vcl::imgui::ImGuiDrawer<App>
+class ImGuiProbe : public vcl::imgui::ImGuiDrawer<App>
 {
     using Base = vcl::imgui::ImGuiDrawer<App>;
 
 public:
     using Base::Base;
 
-    ImVec2 displaySize             = ImVec2(0.0f, 0.0f);
-    ImVec2 displayFramebufferScale = ImVec2(0.0f, 0.0f);
-    ImVec2 imguiMousePos           = ImVec2(-1.0f, -1.0f);
+    ImVec2 displaySize;
+    ImVec2 scale;
+    ImVec2 mousePos;
+    ImVec2 clickPos;
+    int    clicks = 0;
 
     void onInit(vcl::uint viewId) override
     {
         Base::onInit(viewId);
-        ImGuiIO& io                 = ImGui::GetIO();
-        io.IniFilename              = nullptr;
+        ImGuiIO& io                   = ImGui::GetIO();
+        io.IniFilename                = nullptr;
         io.ConfigDebugIgnoreFocusLoss = true;
     }
 
@@ -49,187 +65,164 @@ public:
     {
         Base::onDraw(viewId);
 
-        const ImGuiIO& io       = ImGui::GetIO();
-        displaySize             = io.DisplaySize;
-        displayFramebufferScale = io.DisplayFramebufferScale;
-        imguiMousePos           = io.MousePos;
+        const ImGuiIO& io = ImGui::GetIO();
+        displaySize       = io.DisplaySize;
+        scale             = io.DisplayFramebufferScale;
+        mousePos          = io.MousePos;
+        if (io.MouseClicked[0]) {
+            clickPos = io.MouseClickedPos[0];
+            ++clicks;
+        }
     }
 };
 
-// Records raw physical canvas coordinates delivered to non-ImGui drawers.
+// Records the position of the mouse given to the drawers.
 template<typename App>
-class CanvasMouseProbe : public vcl::EventDrawer<App>
+class MouseProbe : public vcl::EventDrawer<App>
 {
 public:
     using vcl::EventDrawer<App>::EventDrawer;
 
-    double canvasMouseX = -1.0;
-    double canvasMouseY = -1.0;
+    double mouseX = -1.0;
+    double mouseY = -1.0;
 
     bool onMouseMove(double x, double y, const vcl::KeyModifiers&) override
     {
-        canvasMouseX = x;
-        canvasMouseY = y;
+        mouseX = x;
+        mouseY = y;
         return false;
     }
 };
 
-using Viewer = vcl::RenderApp<
-    vcl::glfw::WindowManager,
-    vcl::Canvas,
-    DpiProbe,
-    CanvasMouseProbe>;
+using Viewer = vcl::
+    RenderApp<vcl::glfw::WindowManager, vcl::Canvas, ImGuiProbe, MouseProbe>;
 
-bool checkViewerDpiAndMouse(Viewer& viewer, double rawX, double rawY)
+// ImGui keeps only the integer part of the positions
+bool checkNear(
+    const std::string& what,
+    double             x,
+    double             y,
+    double             expectedX,
+    double             expectedY,
+    double             tolerance = 1.0)
 {
-    GLFWwindow* win = viewer.glfwWindow();
-    if (!win) {
-        std::cerr << "GLFW window is null\n";
-        return false;
-    }
-
-    int fbW = 0;
-    int fbH = 0;
-    glfwGetFramebufferSize(win, &fbW, &fbH);
-
-    float sx = 1.0f;
-    float sy = 1.0f;
-    glfwGetWindowContentScale(win, &sx, &sy);
-
-    viewer.paint();
-
-    const float scaledW =
-        viewer.displaySize.x * viewer.displayFramebufferScale.x;
-    const float scaledH =
-        viewer.displaySize.y * viewer.displayFramebufferScale.y;
-    if (std::round(scaledW) != float(fbW) ||
-        std::round(scaledH) != float(fbH)) {
-        std::cerr << "DisplaySize * DisplayFramebufferScale (" << scaledW
-                  << "x" << scaledH << ") does not match framebuffer size ("
-                  << fbW << "x" << fbH << ")\n";
-        return false;
-    }
-
-    const int  platform = glfwGetPlatform();
-    const bool physicalWindowCoords =
-        platform == GLFW_PLATFORM_WIN32 || platform == GLFW_PLATFORM_X11;
-
-    if (physicalWindowCoords && sx > 0.0f && sy > 0.0f) {
-        if (std::abs(viewer.displayFramebufferScale.x - sx) > 1e-3f ||
-            std::abs(viewer.displayFramebufferScale.y - sy) > 1e-3f) {
-            std::cerr << "DisplayFramebufferScale ("
-                      << viewer.displayFramebufferScale.x << ", "
-                      << viewer.displayFramebufferScale.y
-                      << ") does not match window content scale (" << sx << ", "
-                      << sy << ")\n";
-            return false;
-        }
-    }
-
-    auto enterCb = glfwSetCursorEnterCallback(win, nullptr);
-    glfwSetCursorEnterCallback(win, enterCb);
-    auto cursorCb = glfwSetCursorPosCallback(win, nullptr);
-    glfwSetCursorPosCallback(win, cursorCb);
-    if (!enterCb || !cursorCb) {
-        std::cerr << "Expected GLFW cursor callbacks to be installed\n";
-        return false;
-    }
-
-    // a focused window takes the position of the real mouse at each frame
-    if (glfwGetWindowAttrib(win, GLFW_FOCUSED))
-        glfwGetCursorPos(win, &rawX, &rawY);
-
-    enterCb(win, GLFW_TRUE);
-    cursorCb(win, rawX, rawY);
-    viewer.paint();
-
-    const float expectedImguiX =
-        physicalWindowCoords && sx > 0.0f ?
-            std::floor(static_cast<float>(rawX / double(sx))) :
-            std::floor(static_cast<float>(rawX));
-    const float expectedImguiY =
-        physicalWindowCoords && sy > 0.0f ?
-            std::floor(static_cast<float>(rawY / double(sy))) :
-            std::floor(static_cast<float>(rawY));
-
-    if (viewer.imguiMousePos.x != expectedImguiX ||
-        viewer.imguiMousePos.y != expectedImguiY) {
-        std::cerr << "ImGui mouse pos (" << viewer.imguiMousePos.x << ", "
-                  << viewer.imguiMousePos.y << ") != expected logical ("
-                  << expectedImguiX << ", " << expectedImguiY << ")\n";
-        return false;
-    }
-
-    const double expectedCanvasX =
-        physicalWindowCoords ? rawX : rawX * double(viewer.dpiScale().x());
-    const double expectedCanvasY =
-        physicalWindowCoords ? rawY : rawY * double(viewer.dpiScale().y());
-
-    if (std::abs(viewer.canvasMouseX - expectedCanvasX) > 1e-3 ||
-        std::abs(viewer.canvasMouseY - expectedCanvasY) > 1e-3) {
-        std::cerr << "Canvas mouse pos (" << viewer.canvasMouseX << ", "
-                  << viewer.canvasMouseY << ") != expected physical ("
-                  << expectedCanvasX << ", " << expectedCanvasY << ")\n";
-        return false;
-    }
-
-    return true;
+    if (std::abs(x - expectedX) <= tolerance &&
+        std::abs(y - expectedY) <= tolerance)
+        return true;
+    std::cerr << what << ": " << x << ", " << y << " instead of " << expectedX
+              << ", " << expectedY << "\n";
+    return false;
 }
 
-bool checkPolledMousePosition(Viewer& viewer)
+// Clicks in the point (x, y) of the window, in the coordinates of GLFW.
+bool checkSizeAndClick(Viewer& viewer, double x, double y)
 {
-    GLFWwindow* win = viewer.glfwWindow();
-    const int platform = glfwGetPlatform();
-    if ((platform != GLFW_PLATFORM_WIN32 && platform != GLFW_PLATFORM_X11) ||
-        !glfwGetWindowAttrib(win, GLFW_FOCUSED)) {
-        std::cerr << "Skipping polled cursor check: requires a focused Win32 "
-                     "or X11 window\n";
-        return true;
+    GLFWwindow* window = viewer.glfwWindow();
+
+    // let the events of a new window arrive
+    for (int i = 0; i < 3; ++i) {
+        glfwPollEvents();
+        viewer.paint();
     }
 
-    double rawX = 0.0;
-    double rawY = 0.0;
-    glfwGetCursorPos(win, &rawX, &rawY);
-    const float sx        = viewer.displayFramebufferScale.x;
-    const float sy        = viewer.displayFramebufferScale.y;
-    const float expectedX = std::floor(float(rawX / sx));
-    const float expectedY = std::floor(float(rawY / sy));
-    const float rawPixelX = std::floor(float(rawX));
-    const float rawPixelY = std::floor(float(rawY));
-    if (expectedX == rawPixelX && expectedY == rawPixelY) {
-        std::cerr << "Skipping polled cursor check: raw and logical positions "
-                     "round to the same coordinates\n";
-        return true;
-    }
+    int winW = 0, winH = 0, fbW = 0, fbH = 0;
+    glfwGetWindowSize(window, &winW, &winH);
+    glfwGetFramebufferSize(window, &fbW, &fbH);
+    const double scale = testScale(window);
+    // 1 on Windows and X11, the density of the display on macOS and Wayland
+    const double density = double(fbW) / double(winW);
 
-    auto enterCb = glfwSetCursorEnterCallback(win, nullptr);
-    glfwSetCursorEnterCallback(win, enterCb);
-    auto cursorCb = glfwSetCursorPosCallback(win, nullptr);
-    glfwSetCursorPosCallback(win, cursorCb);
+    bool ok = checkNear(
+        "Scale of the framebuffer",
+        viewer.scale.x,
+        viewer.scale.y,
+        scale * density,
+        scale * density,
+        1e-3);
+    ok &= checkNear(
+        "Size of the framebuffer",
+        viewer.displaySize.x * viewer.scale.x,
+        viewer.displaySize.y * viewer.scale.y,
+        fbW,
+        fbH,
+        1e-2);
 
-    // Make the last queued logical position equal the next raw polled sample.
-    // ImGui filters the raw sample, that must not count as the last position.
-    enterCb(win, GLFW_FALSE);
-    cursorCb(win, (rawPixelX + 0.5) * sx, (rawPixelY + 0.5) * sy);
+    // the callbacks that GLFW would call
+    const auto cursorPos = glfwSetCursorPosCallback(window, nullptr);
+    glfwSetCursorPosCallback(window, cursorPos);
+    const auto mouseButton = glfwSetMouseButtonCallback(window, nullptr);
+    glfwSetMouseButtonCallback(window, mouseButton);
+
+    const int clicks = viewer.clicks;
+    cursorPos(window, x, y);
+    mouseButton(window, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0);
+    viewer.paint();
+    mouseButton(window, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE, 0);
+    viewer.paint();
     viewer.paint();
 
-    if (viewer.imguiMousePos.x != expectedX ||
-        viewer.imguiMousePos.y != expectedY) {
-        std::cerr << "Polled ImGui mouse pos (" << viewer.imguiMousePos.x << ", "
-                  << viewer.imguiMousePos.y << ") != expected logical ("
-                  << expectedX << ", " << expectedY << ")\n";
-        return false;
+    if (viewer.clicks != clicks + 1) {
+        std::cerr << "ImGui got " << viewer.clicks - clicks
+                  << " clicks instead of 1\n";
+        ok = false;
+    }
+    ok &= checkNear(
+        "Click in ImGui",
+        viewer.clickPos.x,
+        viewer.clickPos.y,
+        x / scale,
+        y / scale);
+    ok &= checkNear(
+        "Mouse in the canvas",
+        viewer.mouseX,
+        viewer.mouseY,
+        x * density,
+        y * density);
+    return ok;
+}
+
+// When the mouse is out of a focused window, the ImGui backend reads its
+// position by itself.
+bool checkMouseOutside(Viewer& viewer)
+{
+    GLFWwindow* window = viewer.glfwWindow();
+
+    glfwFocusWindow(window);
+    for (int i = 0; i < 20 && !glfwGetWindowAttrib(window, GLFW_FOCUSED); ++i)
+        glfwWaitEventsTimeout(0.05);
+    if (!glfwGetWindowAttrib(window, GLFW_FOCUSED)) {
+        std::cerr << "Mouse outside not checked: the window has no focus\n";
+        return true;
     }
 
-    return true;
+    const auto cursorEnter = glfwSetCursorEnterCallback(window, nullptr);
+    glfwSetCursorEnterCallback(window, cursorEnter);
+    cursorEnter(window, GLFW_FALSE);
+
+    // repeat it if the real mouse moves in the meantime
+    double x = 0.0, y = 0.0, newX = 0.0, newY = 0.0;
+    for (int i = 0; i < 10; ++i) {
+        glfwGetCursorPos(window, &x, &y);
+        viewer.paint();
+        viewer.paint();
+        glfwGetCursorPos(window, &newX, &newY);
+        if (x == newX && y == newY)
+            break;
+    }
+    const double scale = testScale(window);
+    return checkNear(
+        "Mouse outside",
+        viewer.mousePos.x,
+        viewer.mousePos.y,
+        x / scale,
+        y / scale);
 }
 
 /**
- * @brief Test that GLFW + ImGui exposes logical display coordinates and
- * `io.DisplayFramebufferScale` consistently across platforms (including Win32
- * and X11), translates cursor positions to logical pixels for ImGui while
- * keeping physical pixels for non-ImGui drawers, and handles multiple windows
- * and polled cursor positions.
+ * @brief Test that ImGui works in logical pixels in a GLFW window of a display
+ * with a scale: the size, the scale of the framebuffer and the clicks, while
+ * the canvas keeps the physical pixels. With two windows, closing one of them
+ * leaves the other as it is.
  */
 int main(int argc, char** argv)
 {
@@ -242,20 +235,18 @@ int main(int argc, char** argv)
     auto second = std::make_unique<Viewer>("Second", 400, 300);
     first->show();
     second->show();
-    glfwPollEvents();
 
-    if (!checkViewerDpiAndMouse(*first, 123.0, 234.0))
-        return 1;
-    if (!checkViewerDpiAndMouse(*second, 90.0, 150.0))
-        return 1;
+    float displayScale = 1.0f;
+    glfwGetWindowContentScale(first->glfwWindow(), &displayScale, nullptr);
+    std::cerr << "Scale of the display " << displayScale << ", tested "
+              << testScale(first->glfwWindow()) << "\n";
 
-    // Closing the first window must not disturb the second window's scaling or
-    // callbacks.
+    bool ok = checkSizeAndClick(*first, 123.0, 234.0);
+    ok &= checkSizeAndClick(*second, 90.0, 150.0);
+
     first.reset();
-    if (!checkViewerDpiAndMouse(*second, 180.0, 210.0))
-        return 1;
-    if (!checkPolledMousePosition(*second))
-        return 1;
+    ok &= checkSizeAndClick(*second, 180.0, 210.0);
+    ok &= checkMouseOutside(*second);
 
-    return 0;
+    return ok ? 0 : 1;
 }
