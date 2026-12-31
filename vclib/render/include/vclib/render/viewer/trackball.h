@@ -441,7 +441,8 @@ public:
      *
      * Possible motion types and supported step values are:
      * - ROLL:
-     *   - Scalar (positive counter-clockwise roll, negative otherwise)
+     *   - Scalar, in radians (positive counter-clockwise roll, negative
+     *     otherwise)
      * - SCALE:
      *   - Scalar (positive zoom in, negative zoom out)
      * - ARC:

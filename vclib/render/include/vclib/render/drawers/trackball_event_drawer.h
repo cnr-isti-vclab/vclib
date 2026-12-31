@@ -50,6 +50,9 @@ private:
     static constexpr double DISCRETE_TRANSLATION_STEP = 0.1;
     static constexpr double DISCRETE_ROTATION_STEP    = M_PI_4 / 3.0; // 15 deg
 
+    // roll angle for each pixel of scroll: 60 pixels are a rotation step
+    static constexpr double SCROLL_ROLL_STEP = DISCRETE_ROTATION_STEP / 60.0;
+
     uint mWidth  = 1024;
     uint mHeight = 768;
 
@@ -495,25 +498,25 @@ private:
 
     void scroll(Scalar pixelDeltaX, Scalar pixelDeltaY)
     {
-        if (pixelDeltaX == 0 && pixelDeltaY == 0) {
+        scrollAxis(ScrollAxis::HORIZONTAL, pixelDeltaX);
+        scrollAxis(ScrollAxis::VERTICAL, pixelDeltaY);
+    }
+
+    void scrollAxis(ScrollAxis::Enum axis, Scalar pixelDelta)
+    {
+        if (pixelDelta == 0)
             return;
-        }
 
-        if (pixelDeltaX != 0) {
-            auto actionOpt = scrollAtomicMap().action(
-                {ScrollAxis::HORIZONTAL, mCurrentKeyModifiers});
-            if (actionOpt.has_value()) {
-                mTrackball.applyAtomicMotion(actionOpt.value(), pixelDeltaX);
-            }
-        }
+        const auto motion =
+            scrollAtomicMap().action({axis, mCurrentKeyModifiers});
+        if (!motion.has_value())
+            return;
 
-        if (pixelDeltaY != 0) {
-            auto actionOpt = scrollAtomicMap().action(
-                {ScrollAxis::VERTICAL, mCurrentKeyModifiers});
-            if (actionOpt.has_value()) {
-                mTrackball.applyAtomicMotion(actionOpt.value(), pixelDeltaY);
-            }
-        }
+        // the roll takes an angle, the other motions take the pixels
+        const bool isRoll = motion.value() == TrackballMotionType::ROLL;
+        mTrackball.applyAtomicMotion(
+            motion.value(),
+            isRoll ? Scalar(pixelDelta * SCROLL_ROLL_STEP) : pixelDelta);
     }
 
     void keyPress(Key::Enum key)
