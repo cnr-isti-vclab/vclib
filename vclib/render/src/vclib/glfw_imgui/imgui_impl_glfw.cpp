@@ -14,8 +14,6 @@
 
 #include <GLFW/glfw3.h>
 
-#include <cfloat>
-#include <cmath>
 #include <unordered_map>
 
 namespace vcl::glfw {
@@ -24,10 +22,10 @@ namespace {
 
 struct WindowState
 {
-    GLFWwindow*        window          = nullptr;
-    bool               callbacksHooked = false;
+    ImGuiContext*      context         = nullptr;
     GLFWcursorposfun   prevCursorPos   = nullptr;
     GLFWcursorenterfun prevCursorEnter = nullptr;
+    bool               cursorInside    = false;
     float              scaleX          = 1.0f;
     float              scaleY          = 1.0f;
 };
@@ -48,11 +46,18 @@ bool usesPhysicalWindowCoords()
     return platform == GLFW_PLATFORM_WIN32 || platform == GLFW_PLATFORM_X11;
 }
 
-void updateContentScale(WindowState& state)
+bool usesLogicalScaling(const WindowState& state)
+{
+    // ImGui's multi-viewport backend expects absolute OS coordinates.
+    return !(ImGui::GetIO(state.context).ConfigFlags &
+             ImGuiConfigFlags_ViewportsEnable);
+}
+
+void updateContentScale(GLFWwindow* window, WindowState& state)
 {
     float sx = 1.0f;
     float sy = 1.0f;
-    glfwGetWindowContentScale(state.window, &sx, &sy);
+    glfwGetWindowContentScale(window, &sx, &sy);
     // Guard against virtual monitors / transient states reporting 0.0f (#7902).
     if (sx > 0.0f && sy > 0.0f) {
         state.scaleX = sx;
@@ -62,45 +67,32 @@ void updateContentScale(WindowState& state)
 
 void cursorPosCallback(GLFWwindow* window, double x, double y)
 {
-    auto& states = windowStates();
-    auto  it     = states.find(window);
-    if (it == states.end()) {
-        ImGui_ImplGlfw_CursorPosCallback(window, x, y);
-        return;
-    }
-
-    WindowState& state = it->second;
+    WindowState& state = windowStates().at(window);
     if (state.prevCursorPos)
         state.prevCursorPos(window, x, y);
 
-    updateContentScale(state);
-    ImGui_ImplGlfw_CursorPosCallback(
-        window,
-        x / static_cast<double>(state.scaleX),
-        y / static_cast<double>(state.scaleY));
+    if (usesLogicalScaling(state)) {
+        updateContentScale(window, state);
+        x /= static_cast<double>(state.scaleX);
+        y /= static_cast<double>(state.scaleY);
+    }
+    ImGui_ImplGlfw_CursorPosCallback(window, x, y);
 }
 
 void cursorEnterCallback(GLFWwindow* window, int entered)
 {
-    auto& states = windowStates();
-    auto  it     = states.find(window);
-    if (it == states.end()) {
-        ImGui_ImplGlfw_CursorEnterCallback(window, entered);
-        return;
-    }
-
-    WindowState& state = it->second;
+    WindowState& state = windowStates().at(window);
     if (state.prevCursorEnter)
         state.prevCursorEnter(window, entered);
 
-    if (entered) {
-        // Update ImGui's cached LastValidMousePos in logical coordinates before
-        // ImGui_ImplGlfw_CursorEnterCallback re-emits it (UpdateMouseData may
-        // have cached raw physical pixels while the cursor was outside).
+    state.cursorInside = entered != 0;
+    if (entered && usesLogicalScaling(state)) {
+        // Refresh the cached position before the enter callback re-emits it:
+        // the upstream backend may have last polled it in physical pixels.
         double mx = 0.0;
         double my = 0.0;
         glfwGetCursorPos(window, &mx, &my);
-        updateContentScale(state);
+        updateContentScale(window, state);
         ImGui_ImplGlfw_CursorPosCallback(
             window,
             mx / static_cast<double>(state.scaleX),
@@ -110,83 +102,61 @@ void cursorEnterCallback(GLFWwindow* window, int entered)
     ImGui_ImplGlfw_CursorEnterCallback(window, entered);
 }
 
-// Scales any fallback MousePos events pushed by ImGui_ImplGlfw_UpdateMouseData()
-// during ImGui_ImplGlfw_NewFrame() (when the window is focused and the cursor
-// is outside it), dropping duplicates of the previous logical mouse position.
-void fixupFallbackMouseEvents(
-    ImGuiContext* ctx,
-    int           prevEventCount,
-    float         sx,
-    float         sy)
+void replacePolledMousePosition(
+    GLFWwindow*        window,
+    ImGuiContext&      ctx,
+    const WindowState& state,
+    int                prevEventCount)
 {
-    auto& queue = ctx->InputEventsQueue;
-    if (prevEventCount >= queue.Size)
-        return;
-
-    ImVec2 latestPos = ctx->IO.MousePos;
-    for (int i = prevEventCount - 1; i >= 0; --i) {
-        if (queue[i].Type == ImGuiInputEventType_MousePos) {
-            latestPos = ImVec2(queue[i].MousePos.PosX, queue[i].MousePos.PosY);
-            break;
-        }
-    }
-
+    // NewFrame polls when focused without a cursor-enter event. Replace that
+    // sample even if ImGui already discarded it as a duplicate in raw pixels.
+    auto& queue = ctx.InputEventsQueue;
     for (int i = prevEventCount; i < queue.Size;) {
-        ImGuiInputEvent& e = queue[i];
-        if (e.Type == ImGuiInputEventType_MousePos &&
-            e.MousePos.PosX > -FLT_MAX && e.MousePos.PosY > -FLT_MAX) {
-            const float lx = std::floor(e.MousePos.PosX / sx);
-            const float ly = std::floor(e.MousePos.PosY / sy);
-            if (lx == latestPos.x && ly == latestPos.y) {
-                queue.erase(queue.Data + i);
-                continue;
-            }
-            e.MousePos.PosX = lx;
-            e.MousePos.PosY = ly;
-            latestPos       = ImVec2(lx, ly);
+        if (queue[i].Type == ImGuiInputEventType_MousePos) {
+            queue.erase(queue.Data + i);
         }
-        ++i;
+        else {
+            ++i;
+        }
     }
+
+    double x = 0.0;
+    double y = 0.0;
+    glfwGetCursorPos(window, &x, &y);
+    ctx.IO.AddMousePosEvent(
+        static_cast<float>(x / static_cast<double>(state.scaleX)),
+        static_cast<float>(y / static_cast<double>(state.scaleY)));
 }
 
-bool initImpl(GLFWwindow* window, bool installCallbacks, bool forOpenGL)
+bool initImpl(GLFWwindow* window, bool forOpenGL)
 {
-    const bool logicalScaling = window != nullptr && usesPhysicalWindowCoords();
+    const bool physicalCoords = usesPhysicalWindowCoords();
+    WindowState state;
 
-    GLFWcursorposfun   prevCursorPos   = nullptr;
-    GLFWcursorenterfun prevCursorEnter = nullptr;
-
-    if (logicalScaling && installCallbacks) {
+    if (physicalCoords) {
         // Temporarily detach existing cursor callbacks so ImGui_ImplGlfw does
         // not chain to them with our scaled logical coordinates.
-        prevCursorPos   = glfwSetCursorPosCallback(window, nullptr);
-        prevCursorEnter = glfwSetCursorEnterCallback(window, nullptr);
+        state.prevCursorPos   = glfwSetCursorPosCallback(window, nullptr);
+        state.prevCursorEnter = glfwSetCursorEnterCallback(window, nullptr);
     }
 
     const bool ok =
-        forOpenGL ? ImGui_ImplGlfw_InitForOpenGL(window, installCallbacks) :
-                    ImGui_ImplGlfw_InitForOther(window, installCallbacks);
+        forOpenGL ? ImGui_ImplGlfw_InitForOpenGL(window, true) :
+                    ImGui_ImplGlfw_InitForOther(window, true);
     if (!ok) {
-        if (logicalScaling && installCallbacks) {
-            glfwSetCursorPosCallback(window, prevCursorPos);
-            glfwSetCursorEnterCallback(window, prevCursorEnter);
+        if (physicalCoords) {
+            glfwSetCursorPosCallback(window, state.prevCursorPos);
+            glfwSetCursorEnterCallback(window, state.prevCursorEnter);
         }
         return false;
     }
 
-    if (logicalScaling) {
-        WindowState state;
-        state.window          = window;
-        state.callbacksHooked = installCallbacks;
-        state.prevCursorPos   = prevCursorPos;
-        state.prevCursorEnter = prevCursorEnter;
-        updateContentScale(state);
-        windowStates()[window] = state;
-
-        if (installCallbacks) {
-            glfwSetCursorPosCallback(window, &cursorPosCallback);
-            glfwSetCursorEnterCallback(window, &cursorEnterCallback);
-        }
+    if (physicalCoords) {
+        state.context = ImGui::GetCurrentContext();
+        updateContentScale(window, state);
+        windowStates().emplace(window, state);
+        glfwSetCursorPosCallback(window, &cursorPosCallback);
+        glfwSetCursorEnterCallback(window, &cursorEnterCallback);
     }
 
     return true;
@@ -194,58 +164,46 @@ bool initImpl(GLFWwindow* window, bool installCallbacks, bool forOpenGL)
 
 } // namespace
 
-bool imguiInitForOpenGL(GLFWwindow* window, bool installCallbacks)
+bool imguiInitForOpenGL(GLFWwindow* window)
 {
-    return initImpl(window, installCallbacks, true);
+    return initImpl(window, true);
 }
 
-bool imguiInitForOther(GLFWwindow* window, bool installCallbacks)
+bool imguiInitForOther(GLFWwindow* window)
 {
-    return initImpl(window, installCallbacks, false);
+    return initImpl(window, false);
 }
 
 void imguiShutdown()
 {
-    GLFWwindow* window = nullptr;
-    if (ImGui::GetCurrentContext()) {
-        window =
-            static_cast<GLFWwindow*>(ImGui::GetMainViewport()->PlatformHandle);
-    }
-
+    auto* window =
+        static_cast<GLFWwindow*>(ImGui::GetMainViewport()->PlatformHandle);
     ImGui_ImplGlfw_Shutdown();
 
-    if (window) {
-        auto& states = windowStates();
-        auto  it     = states.find(window);
-        if (it != states.end()) {
-            if (it->second.callbacksHooked) {
-                glfwSetCursorPosCallback(window, it->second.prevCursorPos);
-                glfwSetCursorEnterCallback(window, it->second.prevCursorEnter);
-            }
-            states.erase(it);
-        }
+    auto& states = windowStates();
+    auto  it     = states.find(window);
+    if (it != states.end()) {
+        // Restore our callbacks after the upstream backend restores its own.
+        glfwSetCursorPosCallback(window, it->second.prevCursorPos);
+        glfwSetCursorEnterCallback(window, it->second.prevCursorEnter);
+        states.erase(it);
     }
 }
 
 void imguiNewFrame()
 {
     ImGuiContext* ctx = ImGui::GetCurrentContext();
-    if (!ctx) {
-        ImGui_ImplGlfw_NewFrame();
-        return;
-    }
-
     auto* window =
         static_cast<GLFWwindow*>(ImGui::GetMainViewport()->PlatformHandle);
     auto& states = windowStates();
     auto  it     = states.find(window);
-    if (it == states.end()) {
+    if (it == states.end() || !usesLogicalScaling(it->second)) {
         ImGui_ImplGlfw_NewFrame();
         return;
     }
 
     WindowState& state = it->second;
-    updateContentScale(state);
+    updateContentScale(window, state);
     const float sx = state.scaleX;
     const float sy = state.scaleY;
 
@@ -255,8 +213,9 @@ void imguiNewFrame()
     // target position into physical GLFW window coordinates before
     // ImGui_ImplGlfw_NewFrame() processes io.WantSetMousePos.
     const bool wantSetMousePos = io.WantSetMousePos;
+    const bool focused = glfwGetWindowAttrib(window, GLFW_FOCUSED) != 0;
     if (wantSetMousePos) {
-        if (glfwGetWindowAttrib(window, GLFW_FOCUSED) != 0) {
+        if (focused) {
             const ImGuiViewport* vp = ImGui::GetMainViewport();
             glfwSetCursorPos(
                 window,
@@ -277,7 +236,9 @@ void imguiNewFrame()
     io.DisplaySize.y /= sy;
     io.DisplayFramebufferScale = ImVec2(sx, sy);
 
-    fixupFallbackMouseEvents(ctx, prevEventCount, sx, sy);
+    if (focused && !state.cursorInside) {
+        replacePolledMousePosition(window, *ctx, state, prevEventCount);
+    }
 }
 
 } // namespace vcl::glfw

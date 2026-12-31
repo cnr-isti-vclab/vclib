@@ -102,8 +102,8 @@ bool checkViewerDpiAndMouse(Viewer& viewer, double rawX, double rawY)
         viewer.displaySize.x * viewer.displayFramebufferScale.x;
     const float scaledH =
         viewer.displaySize.y * viewer.displayFramebufferScale.y;
-    if (std::abs(scaledW - float(fbW)) > 1.0f ||
-        std::abs(scaledH - float(fbH)) > 1.0f) {
+    if (std::round(scaledW) != float(fbW) ||
+        std::round(scaledH) != float(fbH)) {
         std::cerr << "DisplaySize * DisplayFramebufferScale (" << scaledW
                   << "x" << scaledH << ") does not match framebuffer size ("
                   << fbW << "x" << fbH << ")\n";
@@ -172,11 +172,60 @@ bool checkViewerDpiAndMouse(Viewer& viewer, double rawX, double rawY)
     return true;
 }
 
+bool checkPolledMousePosition(Viewer& viewer)
+{
+    GLFWwindow* win = viewer.glfwWindow();
+    const int platform = glfwGetPlatform();
+    if ((platform != GLFW_PLATFORM_WIN32 && platform != GLFW_PLATFORM_X11) ||
+        !glfwGetWindowAttrib(win, GLFW_FOCUSED)) {
+        std::cerr << "Skipping polled cursor check: requires a focused Win32 "
+                     "or X11 window\n";
+        return true;
+    }
+
+    double rawX = 0.0;
+    double rawY = 0.0;
+    glfwGetCursorPos(win, &rawX, &rawY);
+    const float sx        = viewer.displayFramebufferScale.x;
+    const float sy        = viewer.displayFramebufferScale.y;
+    const float expectedX = std::floor(float(rawX / sx));
+    const float expectedY = std::floor(float(rawY / sy));
+    const float rawPixelX = std::floor(float(rawX));
+    const float rawPixelY = std::floor(float(rawY));
+    if (expectedX == rawPixelX && expectedY == rawPixelY) {
+        std::cerr << "Skipping polled cursor check: raw and logical positions "
+                     "round to the same coordinates\n";
+        return true;
+    }
+
+    auto enterCb = glfwSetCursorEnterCallback(win, nullptr);
+    glfwSetCursorEnterCallback(win, enterCb);
+    auto cursorCb = glfwSetCursorPosCallback(win, nullptr);
+    glfwSetCursorPosCallback(win, cursorCb);
+
+    // Make the last queued logical position equal the next raw polled sample.
+    // ImGui would filter the raw sample before the wrapper could scale it.
+    enterCb(win, GLFW_FALSE);
+    cursorCb(win, (rawPixelX + 0.5) * sx, (rawPixelY + 0.5) * sy);
+    viewer.paint();
+
+    if (viewer.imguiMousePos.x != expectedX ||
+        viewer.imguiMousePos.y != expectedY) {
+        std::cerr << "Polled ImGui mouse pos (" << viewer.imguiMousePos.x << ", "
+                  << viewer.imguiMousePos.y << ") != expected logical ("
+                  << expectedX << ", " << expectedY << ")\n";
+        return false;
+    }
+
+    return true;
+}
+
 /**
  * @brief Test that GLFW + ImGui exposes logical display coordinates and
  * `io.DisplayFramebufferScale` consistently across platforms (including Win32
  * and X11), translates cursor positions to logical pixels for ImGui while
- * keeping physical pixels for non-ImGui drawers, and handles multiple windows.
+ * keeping physical pixels for non-ImGui drawers, and handles multiple windows
+ * and polled cursor positions.
  */
 int main(int argc, char** argv)
 {
@@ -200,6 +249,8 @@ int main(int argc, char** argv)
     // callbacks.
     first.reset();
     if (!checkViewerDpiAndMouse(*second, 180.0, 210.0))
+        return 1;
+    if (!checkPolledMousePosition(*second))
         return 1;
 
     return 0;

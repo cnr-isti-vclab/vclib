@@ -17,35 +17,42 @@ struct GLFWwindow;
 namespace vcl::glfw {
 
 /**
- * @brief Initializes the Dear ImGui GLFW backend for OpenGL with transparent
- * HiDPI scaling across all platforms.
+ * @brief Initializes the Dear ImGui GLFW platform backend for OpenGL.
  *
- * On platforms where GLFW reports window and cursor coordinates in physical
- * pixels (Windows and X11), this wrapper translates window dimensions and mouse
- * positions into logical coordinates and reports the monitor content scale via
- * `io.DisplayFramebufferScale`, matching the behavior of GLFW on macOS/Wayland
- * and Qt on all platforms.
+ * The backend installs GLFW callbacks, chaining to any existing callbacks
+ * without changing their coordinates. In single-viewport mode on Win32 and
+ * X11, ImGui receives logical display and mouse coordinates; the display
+ * framebuffer scale is the window content scale. Other platforms and ImGui
+ * multi-viewport mode use the upstream GLFW behavior.
+ *
+ * @param[in] window The GLFW window bound to the current ImGui context.
+ * @return Whether the platform backend was initialized.
  */
-bool imguiInitForOpenGL(GLFWwindow* window, bool installCallbacks);
+bool imguiInitForOpenGL(GLFWwindow* window);
 
 /**
- * @brief Initializes the Dear ImGui GLFW backend for non-OpenGL renderers
- * (e.g. bgfx) with transparent HiDPI scaling across all platforms.
+ * @brief Initializes the Dear ImGui GLFW platform backend for a non-OpenGL
+ * renderer (e.g. bgfx).
  *
+ * @param[in] window The GLFW window bound to the current ImGui context.
+ * @return Whether the platform backend was initialized.
  * @see imguiInitForOpenGL()
  */
-bool imguiInitForOther(GLFWwindow* window, bool installCallbacks);
+bool imguiInitForOther(GLFWwindow* window);
 
 /**
- * @brief Shuts down the Dear ImGui GLFW backend and restores any callbacks
- * wrapped by `imguiInitForOpenGL()` / `imguiInitForOther()`.
+ * @brief Shuts down the GLFW backend of the current ImGui context and restores
+ * the previous GLFW callbacks.
+ *
+ * Call before destroying the GLFW window or the ImGui context.
  */
 void imguiShutdown();
 
 /**
- * @brief Starts a new Dear ImGui GLFW platform frame with logical display
- * coordinates and `io.DisplayFramebufferScale` set consistently across
- * platforms.
+ * @brief Updates the GLFW platform state of the current ImGui context before
+ * `ImGui::NewFrame()`.
+ *
+ * @see imguiInitForOpenGL()
  */
 void imguiNewFrame();
 

@@ -13,6 +13,8 @@ vclib_add_test(
 
 # This test requires a display server; it skips with code 77 in CI or headless
 # environments (opt out with VCLIB_SKIP_WINDOW_TESTS=1 or `ctest -LE window`).
+# Run on Win32 or X11 at non-default display scaling to exercise the
+# physical-to-logical cursor conversion, including ImGui's polling fallback.
 if(TEST 020-glfw-imgui-dpi)
     set_tests_properties(
         020-glfw-imgui-dpi

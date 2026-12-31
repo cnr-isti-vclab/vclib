@@ -104,10 +104,10 @@ public:
             GLFWwindow* mWindow = derived()->glfwWindow();
             // setup platform/RenderApp backends (GLFW and ImGui)
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
-            glfw::imguiInitForOpenGL(mWindow, true);
+            glfw::imguiInitForOpenGL(mWindow);
             ImGui_ImplOpenGL2_Init();
 #elif defined(VCLIB_RENDER_BACKEND_BGFX)
-            glfw::imguiInitForOther(mWindow, true);
+            glfw::imguiInitForOther(mWindow);
             ImGui_ImplBgfx_Init();
 #endif // VCLIB_RENDER_BACKEND_*
         }
