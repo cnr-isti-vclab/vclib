@@ -22,11 +22,8 @@ TextView::~TextView()
     destroy();
 }
 
-void TextView::init(uint width, uint height)
+void TextView::init()
 {
-    mWidth  = width;
-    mHeight = height;
-
     const bx::Vec3 at  = {0.0f, 0.0f, 0.0f};
     const bx::Vec3 eye = {0.0f, 0.0f, -1.0f};
 
@@ -97,55 +94,49 @@ void TextView::appendTransientText(
     mTextManager.appendTransientText(pos, text, color);
 }
 
-void TextView::frame(bgfx::ViewId parentViewId, bgfx::FrameBufferHandle fbh)
+void TextView::frame(
+    bgfx::ViewId            parentViewId,
+    bgfx::FrameBufferHandle fbh,
+    const CanvasRect&       rect)
 {
-    if (isTextEnabled()) {
-        auto&        ctx = Context::instance();
-        bgfx::ViewId myView;
+    if (!isTextEnabled() || rect.empty())
+        return;
 
-        auto it = mViews.find(parentViewId);
-        if (it == mViews.end()) {
-            myView               = ctx.requestViewId();
-            mViews[parentViewId] = myView;
-            bgfx::setViewRect(myView, 0, 0, mWidth, mHeight);
-        }
-        else {
-            myView = it->second;
-        }
+    auto&        ctx = Context::instance();
+    bgfx::ViewId myView;
 
-        bgfx::setViewFrameBuffer(myView, fbh);
-        bgfx::touch(myView);
-
-        // computed at each frame from the current size: the text may be
-        // enabled after the last resize
-        updateProjMatrix();
-        bgfx::setViewTransform(myView, mTextViewMatrix, mTextProjMatrix);
-
-        mTextManager.submit(myView);
+    auto it = mViews.find(parentViewId);
+    if (it == mViews.end()) {
+        myView               = ctx.requestViewId();
+        mViews[parentViewId] = myView;
     }
+    else {
+        myView = it->second;
+    }
+
+    bgfx::setViewFrameBuffer(myView, fbh);
+    bgfx::setViewRect(
+        myView,
+        uint16_t(rect.x),
+        uint16_t(rect.y),
+        uint16_t(rect.width),
+        uint16_t(rect.height));
+    bgfx::touch(myView);
+
+    updateProjMatrix(rect.width, rect.height);
+    bgfx::setViewTransform(myView, mTextViewMatrix, mTextProjMatrix);
+
+    mTextManager.submit(myView);
 }
 
-void TextView::resize(uint width, uint height)
-{
-    mWidth  = width;
-    mHeight = height;
-
-    if (isTextEnabled()) {
-        for (auto& pair : mViews) {
-            bgfx::setViewRect(pair.second, 0, 0, mWidth, mHeight);
-            bgfx::touch(pair.second);
-        }
-    }
-}
-
-void TextView::updateProjMatrix()
+void TextView::updateProjMatrix(uint width, uint height)
 {
     const bgfx::Caps* caps = bgfx::getCaps();
     bx::mtxOrtho(
         mTextProjMatrix,
         0.0f,
-        float(mWidth),
-        float(mHeight),
+        float(width),
+        float(height),
         0.0f,
         0.0f,
         100.0f,

@@ -304,6 +304,12 @@ public:
      */
     bool performRead(uint32_t currFrame);
 
+    /**
+     * @brief Clears any stored completion callback without altering GPU
+     * readback state (used when the owner of an in-flight readback is closing).
+     */
+    void clearCallback() { mReadCallback = nullptr; }
+
     // -------------------------------------------------------------------------
     // COMPUTE_BUFFER: direct result access
     // -------------------------------------------------------------------------

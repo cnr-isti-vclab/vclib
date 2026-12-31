@@ -13,6 +13,7 @@
 
 #include <vclib/base.h>
 
+#include <vclib/bgfx/read_from_gpu_buffer.h>
 #include <vclib/bgfx/uniform.h>
 
 namespace vcl {
@@ -146,7 +147,7 @@ bool Context::supportsCompute() const
 
 bgfx::ViewId Context::requestViewId(bool highPriority)
 {
-    std::lock_guard<std::mutex> lock(sMutex);
+    std::lock_guard<std::mutex> lock(mViewMutex);
     bgfx::ViewId                viewId = BGFX_INVALID_HANDLE;
     if (mViewSet.size() > 0) {
         std::set<bgfx::ViewId>::iterator it;
@@ -165,7 +166,7 @@ bgfx::ViewId Context::requestViewId(bool highPriority)
 
 void Context::releaseViewId(bgfx::ViewId viewId)
 {
-    std::lock_guard<std::mutex> lock(sMutex);
+    std::lock_guard<std::mutex> lock(mViewMutex);
     mViewSet.insert(viewId);
 }
 
@@ -352,6 +353,102 @@ void Context::registerStaticUniform(vcl::Uniform& u)
     mStaticUniforms.push_back(std::ref(u));
 }
 
+void Context::releaseReadbackAfterFrame(
+    std::unique_ptr<detail::ReadFromGPUBuffer> readback)
+{
+    if (!readback)
+        return;
+
+    std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
+    mWaitingReadbacks.push_back(std::move(readback));
+}
+
+void Context::releaseViewAfterFrame(
+    bgfx::ViewId            viewId,
+    bgfx::FrameBufferHandle fbh)
+{
+    if (!isValidViewId(viewId) && !bgfx::isValid(fbh))
+        return;
+
+    std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
+    mWaitingViews.push_back(WaitingView {
+        viewId,
+        fbh,
+        mLastFrame,
+        mHasLastFrame,
+    });
+}
+
+uint32_t Context::submitFrame()
+{
+    const uint32_t frame = bgfx::frame();
+    releaseWaitingResources(frame);
+    return frame;
+}
+
+uint32_t Context::lastFrame() const
+{
+    std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
+    return mLastFrame;
+}
+
+// currentFrame is the last submitted frame
+void Context::releaseWaitingResources(uint32_t currentFrame)
+{
+    std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> doneReadbacks;
+    std::vector<WaitingView>                                doneViews;
+    {
+        std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
+        mHasLastFrame = true;
+        if (currentFrame > mLastFrame)
+            mLastFrame = currentFrame;
+
+        if (!mWaitingReadbacks.empty()) {
+            std::size_t writeIdx = 0;
+            for (std::size_t i = 0; i < mWaitingReadbacks.size(); ++i) {
+                auto& r = mWaitingReadbacks[i];
+                if (!r || !r->isSubmitted() || r->isAvailable(currentFrame)) {
+                    doneReadbacks.push_back(std::move(r));
+                }
+                else {
+                    if (writeIdx != i)
+                        mWaitingReadbacks[writeIdx] = std::move(r);
+                    ++writeIdx;
+                }
+            }
+            mWaitingReadbacks.resize(writeIdx);
+        }
+
+        if (!mWaitingViews.empty()) {
+            std::size_t writeIdx = 0;
+            for (std::size_t i = 0; i < mWaitingViews.size(); ++i) {
+                auto& v = mWaitingViews[i];
+                if (!v.hasLastFrame || currentFrame > v.lastFrame) {
+                    doneViews.push_back(v);
+                }
+                else {
+                    if (writeIdx != i)
+                        mWaitingViews[writeIdx] = v;
+                    ++writeIdx;
+                }
+            }
+            mWaitingViews.resize(writeIdx);
+        }
+    }
+
+    // Completed views and readbacks are cleaned up here, outside
+    // mWaitingResourcesMutex.
+    for (const auto& v : doneViews) {
+        if (isValidViewId(v.viewId)) {
+            bgfx::setViewFrameBuffer(v.viewId, BGFX_INVALID_HANDLE);
+            releaseViewId(v.viewId);
+        }
+        if (bgfx::isValid(v.fbh)) {
+            bgfx::destroy(v.fbh);
+        }
+    }
+}
+
 Context::Context(
     void*                       windowHandle,
     void*                       displayHandle,
@@ -434,6 +531,23 @@ Context::Context(
 
 Context::~Context()
 {
+    if (!mWaitingReadbacks.empty()) {
+        // Wait for bgfx's render thread to complete the waiting GPU readbacks
+        // before freeing their CPU buffers and GPU handles.
+        bgfx::frame();
+        bgfx::frame();
+        mWaitingReadbacks.clear();
+    }
+    for (const auto& v : mWaitingViews) {
+        if (isValidViewId(v.viewId)) {
+            bgfx::setViewFrameBuffer(v.viewId, BGFX_INVALID_HANDLE);
+            releaseViewId(v.viewId);
+        }
+        if (bgfx::isValid(v.fbh)) {
+            bgfx::destroy(v.fbh);
+        }
+    }
+    mWaitingViews.clear();
     delete mFontManager;
     delete mProgramManager;
     for (auto& uRef : mStaticUniforms) {

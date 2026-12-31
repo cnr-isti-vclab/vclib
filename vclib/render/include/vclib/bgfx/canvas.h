@@ -9,470 +9,246 @@
 #define VCL_BGFX_CANVAS_H
 
 #include <vclib/base.h>
+#include <vclib/bgfx/canvas_reads.h>
 #include <vclib/bgfx/context.h>
-#include <vclib/bgfx/read_from_gpu_buffer.h>
-#include <vclib/io/image.h>
+#include <vclib/bgfx/surface.h>
+#include <vclib/render/canvas_surface.h>
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/input.h>
 #include <vclib/render/read_buffer_types.h>
 
-#include <optional>
+#include <utility>
 
 namespace vcl {
 
 /**
- * @brief The Canvas class describes a canvas on which bgfx can draw.
+ * @brief The canvas for bgfx (see CanvasConcept).
+ *
+ * It draws on a surface of its own, a window or an offscreen image, or on an
+ * area of the surface of its parent.
  */
-// TODO: write documentation here
 template<typename DerivedRenderApp>
 class CanvasBGFX
 {
-    using ReadFromGPUBuffer = detail::ReadFromGPUBuffer;
-
-protected:
-    using FloatData = ReadBufferTypes::FloatData;
-    using ByteData  = ReadBufferTypes::ByteData;
-    using ReadData  = ReadBufferTypes::ReadData;
+    using Reads = detail::CanvasReadsBGFX;
 
 public:
     using CallbackReadBuffer = ReadBufferTypes::CallbackReadBuffer;
+    using CallbackImage      = ReadBufferTypes::CallbackImage;
 
     static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = true;
 
 private:
-    void* mWinId = nullptr;
+    // where the drawers draw: an area of a frame buffer
+    struct Target
+    {
+        bgfx::ViewId            viewId      = BGFX_INVALID_VIEW;
+        bgfx::FrameBufferHandle frameBuffer = BGFX_INVALID_HANDLE;
+        CanvasRect              area;
+    };
 
-    // frame buffer for drawing the canvas
-    // BGFX_INVALID_HANDLE represents the default frame buffer of the window
-    bgfx::ViewId            mViewId          = BGFX_INVALID_VIEW;
-    bgfx::ViewId            mOffscreenViewId = BGFX_INVALID_VIEW;
-    bgfx::FrameBufferHandle mFbh             = BGFX_INVALID_HANDLE;
-
-    // size of the canvas
-    Point2<uint> mSize             = {0, 0};
-    bool         mSurfaceSuspended = false;
-
-    vcl::Color mDefaultClearColor = vcl::Color::Black;
-
-    // current frame
-    uint32_t mCurrFrame = 0;
-
-    // offscreen readback request
-    std::optional<ReadFromGPUBuffer> mReadRequest = std::nullopt;
+    SurfaceBGFX mOwnSurface;
+    bool        mHasParent = false;
+    Target      mTarget;
+    Color       mClearColor = Color::Black;
+    Reads       mReads;
 
 public:
     CanvasBGFX(
-        void*                       winId,
-        uint                        width,
-        uint                        height,
-        void*                       displayId = nullptr,
-        vcl::NativeWindowHandleType windowType =
-            vcl::NativeWindowHandleType::DEFAULT) : mWinId(winId)
+        void*                  winId,
+        uint                   width,
+        uint                   height,
+        void*                  displayId  = nullptr,
+        NativeWindowHandleType windowType = NativeWindowHandleType::DEFAULT) :
+            mOwnSurface(winId)
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
             "The DerivedRenderApp must satisfy the RenderAppConcept.");
 
-        // on screen framebuffer
-        mViewId =
-            Context::instance(mWinId, displayId, windowType).requestViewId();
-
-        // (re)create the framebuffers
+        auto& ctx      = Context::instance(winId, displayId, windowType);
+        mTarget.viewId = ctx.requestViewId();
         onResize(width, height);
     }
 
     ~CanvasBGFX() { onClose(); }
 
-    Point2<uint> size() const { return mSize; }
+    Point2<uint> size() const { return mTarget.area.size(); }
 
-    bgfx::ViewId viewId() const { return mViewId; }
+    bgfx::ViewId viewId() const { return mTarget.viewId; }
 
-    bgfx::FrameBufferHandle frameBuffer() const { return mFbh; }
+    bgfx::FrameBufferHandle frameBuffer() const { return mTarget.frameBuffer; }
 
-    void setDefaultClearColor(const Color& color)
+    CanvasRect frameBufferRect() const { return mTarget.area; }
+
+    void setDefaultClearColor(const Color& color) { mClearColor = color; }
+
+    void setParentSurface(const ParentSurface& surface)
     {
-        mDefaultClearColor = color;
-        bgfx::setViewClear(
-            mViewId,
-            BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
-            color.rgba());
+        // from now on the canvas doesn't use the surface of its own
+        const bgfx::FrameBufferHandle own = mOwnSurface.release();
+        mOwnSurface                       = SurfaceBGFX();
+        mHasParent                        = true;
+        mTarget.frameBuffer               = surface.frameBuffer;
+        mTarget.area = surface.area.clippedTo(surface.size);
+        bgfx::setViewFrameBuffer(mTarget.viewId, mTarget.frameBuffer);
+        if (bgfx::isValid(own))
+            bgfx::destroy(own);
     }
 
-    /**
-     * @brief Request a screenshot of the canvas.
-     *
-     * The screenshot will be saved asynchronously.
-     *
-     * @param[in] filename: The filename where the screenshot will be saved.
-     * @param[in] multiplier: The multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     */
-    bool screenshot(const std::string& filename, uint multiplier = 1)
-    {
-        return onScreenshot(filename, multiplier);
-    }
-
-    /**
-     * @brief Request a screenshot of the canvas in memory.
-     *
-     * The screenshot will be populated asynchronously.
-     *
-     * @param[in] image: The image where the screenshot will be saved.
-     * @param[in] multiplier: The multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     */
-    bool screenshot(vcl::Image& image, uint multiplier = 1)
-    {
-        return onScreenshot(image, multiplier);
-    }
-
-    /// Functions called by the DerivedRenderApp.
-
-    /**
-     * @brief Automatically called by the DerivedRenderApp when the window
-     * initializes.
-     * Initialization is requires in some backends+window manager combinations,
-     * and therefore it must be implemented (also if empty) in every Canvas
-     * class.
-     */
     void onInit() {}
 
-    /**
-     * @brief Automatically called by the DerivedRenderApp when the window is
-     * closed, before the native window is destroyed. It releases all the bgfx
-     * resources bound to the window. The canvas is left empty.
-     */
     void onClose()
     {
-        if (!Context::isInitialized())
+        if (!Context::isInitialized() || mTarget.viewId == BGFX_INVALID_VIEW)
             return;
 
-        if (bgfx::isValid(mFbh) || Context::instance().isValidViewId(mViewId)) {
-            releaseResources();
-            // Wait for the render thread to process deferred destruction and
-            // to complete a submitted read, which writes into mReadRequest
-            bgfx::frame();
-            bgfx::frame();
+        auto& ctx = Context::instance();
+        mReads.close();
+        ctx.releaseViewAfterFrame(
+            std::exchange(mTarget.viewId, BGFX_INVALID_VIEW),
+            mOwnSurface.release());
+
+        // the native window must live until bgfx has stopped using it
+        if (!mHasParent) {
+            for (int i = 0; i < 3; ++i)
+                ctx.submitFrame();
         }
-        mReadRequest = std::nullopt;
     }
 
     void onSurfaceHidden()
     {
-        if (mWinId && bgfx::isValid(mFbh)) {
-            // Qt may destroy the native surface when a window is hidden.
-            mSurfaceSuspended = true;
-            bgfx::setViewFrameBuffer(mViewId, BGFX_INVALID_HANDLE);
-            bgfx::destroy(mFbh);
-            mFbh = BGFX_INVALID_HANDLE;
-            bgfx::frame();
-            bgfx::frame();
-        }
+        if (mHasParent)
+            return;
+        bgfx::setViewFrameBuffer(mTarget.viewId, BGFX_INVALID_HANDLE);
+        mOwnSurface.hide();
+        mTarget.frameBuffer = mOwnSurface.frameBuffer();
     }
 
     void onSurfaceShown(void* winId)
     {
-        if (mSurfaceSuspended) {
-            mWinId            = winId;
-            mSurfaceSuspended = false;
-            onResize(mSize.x(), mSize.y());
-        }
+        if (mHasParent)
+            return;
+        const bool wasHidden = mOwnSurface.isHidden();
+        mOwnSurface.show(winId);
+        if (wasHidden)
+            onResize(size().x(), size().y());
     }
 
-    /**
-     * @brief Automatically called by the DerivedRenderApp when the window
-     * is resized.
-     * @param width
-     * @param height
-     */
     void onResize(uint width, uint height)
     {
-        mSize = {width, height};
-        if (mSurfaceSuspended)
+        if (mHasParent) // the parent decides the size
             return;
-
-        auto& ctx = Context::instance();
-        if (mWinId && bgfx::isValid(mFbh)) {
-            // Recreating a swapchain in the same frame can cause bgfx to
-            // destroy the old native surface before its queued destruction.
-            bgfx::SwapChain swapChain;
-            swapChain.nwh                = mWinId;
-            swapChain.width              = width;
-            swapChain.height             = height;
-            swapChain.formatColor        = Context::DEFAULT_COLOR_FORMAT;
-            swapChain.formatDepthStencil = Context::defaultDepthFormat();
-            bgfx::updateSwapChain(mFbh, swapChain);
-            bgfx::setViewRect(mViewId, 0, 0, width, height);
-            bgfx::touch(mViewId);
-        }
-        else {
-            if (bgfx::isValid(mFbh))
-                bgfx::destroy(mFbh);
-            mFbh = ctx.createFramebufferAndInitView(
-                mWinId,
-                mViewId,
-                width,
-                height,
-                true,
-                mDefaultClearColor.rgba());
-        }
-        // the canvas framebuffer is non valid for the default window
-        assert(ctx.isDefaultWindow(mWinId) == !bgfx::isValid(mFbh));
+        mTarget.area = {0, 0, width, height};
+        mOwnSurface.resize(size(), mTarget.viewId);
+        mTarget.frameBuffer = mOwnSurface.frameBuffer();
     }
 
-    /**
-     * @brief Automatically called by the DerivedRenderApp when the window asks
-     * to repaint.
-     */
     void onPaint()
     {
-        if (mSurfaceSuspended)
+        // A window without size (minimized) is painted all the same: its event
+        // loop may wait only in bgfx::frame().
+        if (mOwnSurface.isHidden() ||
+            (mTarget.area.empty() && !mOwnSurface.isWindow()))
             return;
 
-        const bool newReadRequested =
-            (mReadRequest != std::nullopt && mReadRequest->isPending());
+        // what has been read in the frames that the parent has submitted
+        if (mHasParent)
+            completeReads();
+        const bool reading = mReads.isPending() && drawReadRequest();
 
-        bool solicit = false;
-        if (newReadRequested) {
-            solicit = offscreenFrame();
-        }
-
-        bgfx::setViewFrameBuffer(mViewId, mFbh);
-        bgfx::touch(mViewId);
-        bgfx::setViewClear(
-            mViewId,
-            BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
-            mDefaultClearColor.rgba());
-        bgfx::setViewRect(mViewId, 0, 0, mSize.x(), mSize.y());
-
-        // ask the derived frame to draw all the drawer objects:
+        clearTarget(mClearColor);
         DerivedRenderApp::CNV::draw(derived());
         DerivedRenderApp::CNV::postDraw(derived());
 
-        mCurrFrame = bgfx::frame();
-
-        if (solicit) {
-            // solicit new frame
-            derived()->update();
+        if (!mHasParent) {
+            Context::instance().submitFrame();
+            completeReads();
         }
-
-        if (mReadRequest != std::nullopt) {
-            // read depth data if available
-            const bool done = mReadRequest->performRead(mCurrFrame);
-            if (done)
-                mReadRequest = std::nullopt;
-            // solicit new frame
+        else if (reading) {
             derived()->update();
         }
     }
 
-    /**
-     * @brief Automatically called by the DerivedRenderApp when a drawer asks
-     * to read the depth buffer at a specific point.
-     *
-     * @param point
-     * @param callback
-     * @return
-     */
-    [[nodiscard]] bool onReadDepth(
+    bool onReadDepth(const Point2i& point, CallbackReadBuffer callback)
+    {
+        return mReads.request(
+            Reads::Target::DEPTH,
+            size(),
+            mClearColor,
+            point,
+            std::move(callback));
+    }
+
+    bool onReadId(
         const Point2i&     point,
-        CallbackReadBuffer callback = nullptr)
+        CallbackReadBuffer callback,
+        uint               radius)
     {
-        if (mReadRequest != std::nullopt      // read already requested
-            || point.x() < 0 || point.y() < 0 // point out of bounds
-            || point.x() >= mSize.x() || point.y() >= mSize.y()) {
-            return false;
-        }
-
-        mReadRequest.emplace(
-            ReadFromGPUBuffer::Target::DEPTH, mSize, mDefaultClearColor);
-        mReadRequest->setPendingRead(point, callback);
-        return true;
+        return mReads.request(
+            Reads::Target::ID,
+            size(),
+            Color::White, // UINT_NULL
+            point,
+            std::move(callback),
+            radius);
     }
 
-    /**
-     * @brief Automatically called by the DerivedRenderApp when a drawer asks
-     * for a screenshot. Also called by the public member function screenshot().
-     *
-     * @param filename
-     * @param multiplier multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     * @note this function is asynchronous, the screenshot will be saved later.
-     */
-    bool onScreenshot(const std::string& filename, uint multiplier = 1)
+    bool onScreenshot(CallbackImage callback, uint multiplier)
     {
-        if (mReadRequest != std::nullopt) { // read already requested
-            return false;
-        }
-
-        // get size
-        auto size = mSize * multiplier;
-
-        // color data callback
-        CallbackReadBuffer callback = [=](const ReadData& data) {
-            assert(std::holds_alternative<ReadFromGPUBuffer::ByteData>(data));
-            const auto& d = std::get<ReadFromGPUBuffer::ByteData>(data);
-
-            // save rgb image data into file using stb depending on file
-            // TODO: maybe useful to save it asynchronously
-            try {
-                vcl::saveImageData(filename, size.x(), size.y(), d.data());
-            }
-            catch (const std::exception& e) {
-                std::cerr << "Error saving image: " << e.what() << std::endl;
-            }
-        };
-
-        mReadRequest.emplace(
-            ReadFromGPUBuffer::Target::COLOR, size, mDefaultClearColor);
-        mReadRequest->setPendingRead(callback);
-        return true;
-    }
-
-    /**
-     * @brief Automatically called by the DerivedRenderApp when a drawer asks
-     * for a screenshot in memory. Also called by the public member function
-     * screenshot().
-     *
-     * @param image
-     * @param multiplier multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     * @note this function is asynchronous, the screenshot will be populated
-     * later.
-     */
-    bool onScreenshot(vcl::Image& image, uint multiplier = 1)
-    {
-        if (mReadRequest != std::nullopt) { // read already requested
-            return false;
-        }
-
-        // get size
-        auto size = mSize * multiplier;
-
-        // color data callback
-        CallbackReadBuffer callback = [&image, size](const ReadData& data) {
-            assert(std::holds_alternative<ReadFromGPUBuffer::ByteData>(data));
-            const auto& d = std::get<ReadFromGPUBuffer::ByteData>(data);
-
-            image = vcl::Image(
-                d.data(),
-                size.x(),
-                size.y(),
-                false,
-                vcl::Color::Format::ABGR); // BGFX reads back in RGBA bytes,
-                                           // which is ABGR as uint32_t
-        };
-
-        mReadRequest.emplace(
-            ReadFromGPUBuffer::Target::COLOR, size, mDefaultClearColor);
-        mReadRequest->setPendingRead(callback);
-        return true;
-    }
-
-    /**
-     * @brief Automatically called by the DerivedRenderApp when a drawer asks
-     * to read the ID at a specific point.
-     *
-     * @param point: The point where the ID must be read.
-     * @param callback: The callback function that will be called when the ID is
-     * read.
-     * @param radius: The radius of the area around the point where the ID must
-     * be read. If radius is 0, only the point is read.
-     * @return true id the red Id request is successfully submitted, false
-     * otherwise.
-     */
-    [[nodiscard]] bool onReadId(
-        const Point2i&     point,
-        CallbackReadBuffer callback = nullptr,
-        uint               radius   = 0)
-    {
-        if (mReadRequest != std::nullopt      // read already requested
-            || point.x() < 0 || point.y() < 0 // point out of bounds
-            || point.x() >= mSize.x() || point.y() >= mSize.y()) {
-            return false;
-        }
-
-        mReadRequest.emplace(
-            ReadFromGPUBuffer::Target::ID, mSize, vcl::Color::White);
-        mReadRequest->setPendingRead(point, callback, radius);
-        return true;
+        return mReads.requestImage(
+            size() * multiplier, mClearColor, std::move(callback));
     }
 
 private:
-    // draw offscreen frame
-    bool offscreenFrame()
+    // sets the view to draw on the target, after clearing it
+    void clearTarget(const Color& color)
     {
-        assert(mReadRequest != std::nullopt && mReadRequest->isPending());
-
-        auto originalSize   = mSize;
-        auto originalFbh    = mFbh;
-        auto originalViewId = mViewId;
-
-        // Use a permanent view ID for offscreen rendering.
-        // It's high priority so it gets a low view ID and executes before the
-        // readback blit.
-        if (mOffscreenViewId == BGFX_INVALID_VIEW) {
-            mOffscreenViewId = Context::instance().requestViewId(true);
-        }
-        mViewId = mOffscreenViewId;
-
-        // the view mode depends on the type of read request (e.g. Sequential
-        // for ID picking)
-        bgfx::setViewMode(mOffscreenViewId, mReadRequest->preferredViewMode());
-
-        // Disable clear on the read request view, since its ID is higher and
-        // it executes after additional views. We use mViewId to clear instead.
-        bgfx::setViewClear(mReadRequest->viewId(), BGFX_CLEAR_NONE);
-        bgfx::setViewFrameBuffer(
-            mReadRequest->viewId(), mReadRequest->frameBuffer());
-        bgfx::touch(mReadRequest->viewId());
-
-        mSize = mReadRequest->size();
-        DerivedRenderApp::CNV::resizeDrawers(derived(), mSize.x(), mSize.y());
-
-        mFbh = mReadRequest->frameBuffer();
-
-        bgfx::setViewFrameBuffer(mViewId, mFbh);
-
-        uint32_t clearValue = mDefaultClearColor.rgba();
-        if (mReadRequest->target() == ReadFromGPUBuffer::Target::ID) {
-            clearValue = Color(UINT_NULL, Color::Format::RGBA).abgr();
-        }
+        const auto& [view, fbh, area] = mTarget;
+        bgfx::setViewFrameBuffer(view, fbh);
+        bgfx::setViewRect(view, area.x, area.y, area.width, area.height);
         bgfx::setViewClear(
-            mViewId,
+            view,
             BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL,
-            clearValue);
+            color.rgba());
+        bgfx::touch(view);
+    }
 
-        bgfx::setViewRect(mViewId, 0, 0, mSize.x(), mSize.y());
+    // the data comes some frames after the request
+    void completeReads()
+    {
+        if (mReads.complete(Context::instance().lastFrame()))
+            derived()->update();
+    }
 
-        bgfx::touch(mViewId);
+    // draws the content of the canvas in the frame buffer of the request
+    bool drawReadRequest()
+    {
+        const auto&  request = mReads.current();
+        const Target read    = {
+            mReads.begin(),
+            request.frameBuffer(),
+            {0, 0, request.size().x(), request.size().y()}
+        };
+        const bool   isId   = request.target() == Reads::Target::ID;
+        const Target canvas = std::exchange(mTarget, read);
 
-        switch (mReadRequest->target()) {
-        case ReadFromGPUBuffer::Target::COLOR:
-        case ReadFromGPUBuffer::Target::DEPTH:
-            DerivedRenderApp::CNV::drawContent(derived());
-            break;
-        case ReadFromGPUBuffer::Target::ID:
+        resizeDrawers();
+        clearTarget(isId ? Color(Color::White) : mClearColor);
+        if (isId)
             DerivedRenderApp::CNV::drawId(derived());
-            break;
-        default: assert(false && "unsupported readback type"); break;
-        }
+        else
+            DerivedRenderApp::CNV::drawContent(derived());
+        const bool submitted = mReads.submit();
 
-        // submit the calls for blitting the offscreen depth buffer BEFORE
-        // frame() so it happens in the same execution pass
-        // (mViewOffscreenId executes last)
-        const bool solecit = mReadRequest->submit();
+        mTarget = canvas;
+        resizeDrawers();
+        return submitted;
+    }
 
-        // Restore view state for the main view now that the frame has been
-        // submitted
-        mFbh    = originalFbh;
-        mSize   = originalSize;
-        mViewId = originalViewId;
-
-        // Restore drawers size
-        DerivedRenderApp::CNV::resizeDrawers(derived(), mSize.x(), mSize.y());
-
-        return solecit;
+    void resizeDrawers()
+    {
+        DerivedRenderApp::CNV::resizeDrawers(derived(), size().x(), size().y());
     }
 
     auto* derived() { return static_cast<DerivedRenderApp*>(this); }
@@ -480,22 +256,6 @@ private:
     const auto* derived() const
     {
         return static_cast<const DerivedRenderApp*>(this);
-    }
-
-    void releaseResources()
-    {
-        if (bgfx::isValid(mFbh))
-            bgfx::destroy(mFbh);
-        mFbh = BGFX_INVALID_HANDLE;
-
-        auto& ctx = Context::instance();
-        if (ctx.isValidViewId(mOffscreenViewId))
-            ctx.releaseViewId(mOffscreenViewId);
-        mOffscreenViewId = BGFX_INVALID_VIEW;
-
-        if (ctx.isValidViewId(mViewId))
-            ctx.releaseViewId(mViewId);
-        mViewId = BGFX_INVALID_VIEW;
     }
 };
 

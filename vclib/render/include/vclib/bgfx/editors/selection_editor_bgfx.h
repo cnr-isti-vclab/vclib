@@ -473,7 +473,7 @@ private:
     }
 
     /**
-     * @brief Converts a window-space box (top-left origin, in pixels) to NDC
+     * @brief Converts a box in pixels of the canvas (top-left origin) to NDC
      * space ([-1, 1] x [-1, 1], bottom-left origin).
      */
     Box2d windowBoxToNDC(const Box2d& box) const

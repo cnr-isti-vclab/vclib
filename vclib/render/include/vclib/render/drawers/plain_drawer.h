@@ -28,6 +28,9 @@ namespace vcl {
  *   `onInit` of a drawer throws, the drawers initialized before it are
  *   closed, in reverse order, then the canvas; its own `onClose` is not
  *   called, and no other member function is called afterwards.
+ * - `onResize` receives the size of the canvas, that may be only a part of the
+ *   window. Everything a drawer draws or receives is in physical pixels from
+ *   the top left corner of the canvas.
  * - `onResize`, the draw member functions (`onDraw`, `onDrawContent`,
  *   `onDrawId`, `onPostDraw`) and the input events are called only after
  *   `onInit` and before `onClose`. If the window has been resized before

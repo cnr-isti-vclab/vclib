@@ -735,6 +735,11 @@ public:
         return DRA::DRW::canvasFrameBuffer(derived());
     }
 
+    auto canvasFrameBufferRect() const
+    {
+        return DRA::DRW::canvasFrameBufferRect(derived());
+    }
+
     auto canvasSize() const { return DRA::DRW::canvasSize(derived()); }
 
     auto dpiScale() const { return DRA::DRW::dpiScale(derived()); }
@@ -771,7 +776,7 @@ public:
                 return;
             }
 
-            // unproject the point (p is in window coordinates, top-left origin)
+            // unproject the point, given from the top left corner
             const Point3f winPos(p.x(), p.y(), depth);
             auto          unproj = unprojectWindowPosition(
                 winPos, MatrixType(proj * view), vp, homogeneousNDC);
@@ -787,10 +792,10 @@ public:
 
     /**
      * @brief Requests the canvas to read the Object ID, Custom ID, and Element
-     * ID at the given window coordinates.
+     * ID at the given point.
      *
-     * @param[in] x: The x coordinate of the point, in window pixels.
-     * @param[in] y: The y coordinate of the point, in window pixels.
+     * @param[in] x: The x coordinate of the point, in the canvas.
+     * @param[in] y: The y coordinate of the point, in the canvas.
      * @param[in] idCallback: Callback invoked asynchronously with
      * `(objectId, customId, elementId)`, where `objectId` is unpacked from the
      * lower 16 bits and `customId` from the upper 16 bits of the first 32-bit

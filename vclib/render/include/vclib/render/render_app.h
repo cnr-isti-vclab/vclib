@@ -15,9 +15,11 @@
 #include "input.h"
 #include "read_buffer_types.h"
 
+#include <vclib/io/image.h>
 #include <vclib/space/core/point.h>
 
 #include <exception>
+#include <iostream>
 #include <optional>
 
 namespace vcl {
@@ -125,6 +127,7 @@ class RenderApp :
     std::optional<Point2<uint>> mPendingDrawersSize;
 
     // hide CanvasType member functions
+    using CanvasType::frameBufferRect;
     using CanvasType::onClose;
     using CanvasType::onInit;
     using CanvasType::onPaint;
@@ -134,6 +137,7 @@ class RenderApp :
     using CanvasType::onSurfaceHidden;
     using CanvasType::onSurfaceShown;
     using CanvasType::setDefaultClearColor;
+    using CanvasType::setParentSurface;
     using CanvasType::size;
 
     // hide WindowManagerType member functions
@@ -193,6 +197,42 @@ public:
     {
         if (mRenderState == RenderState::INITIALIZED)
             WindowManagerType::runInRenderContext([this] { wmClose(); });
+    }
+
+    /**
+     * @brief Requests a screenshot of the canvas, saved to a file as soon as
+     * it is ready: it may take some frames.
+     *
+     * @param[in] filename: The file where the screenshot will be saved.
+     * @param[in] multiplier: The multiplier applied to the size of the image.
+     * @return true if the screenshot is requested, false otherwise.
+     */
+    bool screenshot(const std::string& filename, uint multiplier = 1)
+    {
+        auto save = [filename](Image&& image) {
+            try {
+                saveImage(image, filename);
+            }
+            catch (const std::exception& e) {
+                std::cerr << "Error saving image: " << e.what() << std::endl;
+            }
+        };
+        return requestScreenshot(save, multiplier);
+    }
+
+    /**
+     * @brief Requests a screenshot of the canvas in memory. It may take some
+     * frames: the image must live until then.
+     *
+     * @param[out] image: The image that will be set.
+     * @param[in] multiplier: The multiplier applied to the size of the image.
+     * @return true if the screenshot is requested, false otherwise.
+     */
+    bool screenshot(Image& image, uint multiplier = 1)
+    {
+        return requestScreenshot(
+            [&image](Image&& result) { image = std::move(result); },
+            multiplier);
     }
 
 private:
@@ -348,10 +388,27 @@ private:
             return;
 
         CanvasType::onResize(width, height);
+        updateDrawersSize();
+    }
+
+    void updateDrawersSize()
+    {
+        const Point2<uint> size = CanvasType::size();
         if (mRenderState == RenderState::INITIALIZED)
-            cnvResizeDrawers(width, height);
+            cnvResizeDrawers(size.x(), size.y());
         else
-            mPendingDrawersSize = Point2<uint>(width, height);
+            mPendingDrawersSize = size;
+    }
+
+    void wmSetParentSurface(const ParentSurface& surface)
+    {
+        if (mRenderState == RenderState::CLOSED)
+            return;
+
+        const Point2<uint> oldSize = CanvasType::size();
+        CanvasType::setParentSurface(surface);
+        if (CanvasType::size() != oldSize)
+            updateDrawersSize();
     }
 
     void wmPaint()
@@ -560,11 +617,16 @@ private:
 
     auto dCanvasFrameBuffer() const { return CanvasType::frameBuffer(); }
 
+    CanvasRect dCanvasFrameBufferRect() const
+    {
+        return CanvasType::frameBufferRect();
+    }
+
     [[nodiscard]] bool dReadDepth(
         const Point2i&                      point,
         ReadBufferTypes::CallbackReadBuffer callback = nullptr)
     {
-        return CanvasType::onReadDepth(point, callback);
+        return isInCanvas(point) && CanvasType::onReadDepth(point, callback);
     }
 
     [[nodiscard]] bool dReadId(
@@ -572,12 +634,24 @@ private:
         ReadBufferTypes::CallbackReadBuffer callback = nullptr,
         uint                                radius   = 0)
     {
-        return CanvasType::onReadId(point, callback, radius);
+        return isInCanvas(point) &&
+               CanvasType::onReadId(point, callback, radius);
     }
 
-    void dScreenshot(const std::string& filename, uint multiplier = 1)
+    bool isInCanvas(const Point2i& point) const
     {
-        CanvasType::onScreenshot(filename, multiplier);
+        const Point2<uint> size = CanvasType::size();
+        return point.x() >= 0 && point.y() >= 0 && uint(point.x()) < size.x() &&
+               uint(point.y()) < size.y();
+    }
+
+    bool requestScreenshot(
+        ReadBufferTypes::CallbackImage callback,
+        uint                           multiplier)
+    {
+        const Point2<uint> size = CanvasType::size();
+        return size.x() > 0 && size.y() > 0 && multiplier > 0 &&
+               CanvasType::onScreenshot(std::move(callback), multiplier);
     }
 
     void dSetContinuousRedraw(bool enabled)
@@ -656,6 +730,19 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
     static void resize(RenderApp* r, uint width, uint height)
     {
         r->wmResize(width, height);
+    }
+
+    /**
+     * @brief Gives the canvas an area of the surface of its parent (see
+     * ParentSurface), at once: do not call it during a paint. From now on, the
+     * parent submits the frames.
+     *
+     * It can be called before each paint: the drawers are told only if the size
+     * of the canvas changes.
+     */
+    static void setParentSurface(RenderApp* r, const ParentSurface& surface)
+    {
+        r->wmSetParentSurface(surface);
     }
 
     /**
@@ -739,8 +826,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * Drawer object that is a EventDrawer object, by calling the
      * `onMouseMove(double, double, KeyModifiers)` member function.
      *
-     * @param x
-     * @param y
+     * @param x, y: the position, in physical pixels from the top left corner of
+     * the canvas.
      */
     static void mouseMove(RenderApp* r, double x, double y)
     {
@@ -757,8 +844,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * function.
      *
      * @param button
-     * @param x
-     * @param y
+     * @param x, y: the position, in physical pixels from the top left corner of
+     * the canvas.
      */
     static void mousePress(
         RenderApp*        r,
@@ -779,8 +866,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * function.
      *
      * @param button
-     * @param x
-     * @param y
+     * @param x, y: the position, in physical pixels from the top left corner of
+     * the canvas.
      */
     static void mouseRelease(
         RenderApp*        r,
@@ -801,8 +888,8 @@ class RenderApp<WindowManagerT, CanvasT, Drawers...>::WM
      * member function.
      *
      * @param button
-     * @param x
-     * @param y
+     * @param x, y: the position, in physical pixels from the top left corner of
+     * the canvas.
      */
     static void mouseDoubleClick(
         RenderApp*        r,
@@ -933,10 +1020,9 @@ public:
     static uint canvasViewId(const RenderApp* r) { return r->dCanvasViewId(); }
 
     /**
-     * @brief A Drawer object can request the size of the canvas. This function
-     * is called by the Drawer object to request the size of the canvas.
+     * @brief A Drawer object can request the size of the canvas.
      *
-     * @return The size of the canvas.
+     * @return The size of the canvas, in physical pixels.
      */
     static Point2<uint> canvasSize(const RenderApp* r)
     {
@@ -955,8 +1041,8 @@ public:
     /**
      * @brief A Drawer object can set the default clear color of the canvas.
      *
-     * This function is called by the Drawer object to set the default clear
-     * color of the canvas.
+     * This function is called by the Drawer object to set the color that clears
+     * the canvas at each paint.
      *
      * @param color: The new default clear color of the canvas.
      */
@@ -981,12 +1067,28 @@ public:
     }
 
     /**
+     * @brief A Drawer object can request where the canvas is in its frame
+     * buffer, that may be larger.
+     *
+     * It is needed only by a Drawer object that doesn't draw in the view of the
+     * canvas: e.g. in the two halves of a split screen, each one with its own
+     * bgfx view.
+     *
+     * @return The rectangle to give to `bgfx::setViewRect()` or to
+     * `glViewport()`.
+     */
+    static CanvasRect canvasFrameBufferRect(const RenderApp* r)
+    {
+        return r->dCanvasFrameBufferRect();
+    }
+
+    /**
      * @brief A Drawer object can request the depth value at a specific point
      * on the canvas. This function is called by the Drawer object to request
      * the depth value at the specified point.
      *
-     * @param[in] point: The point on the canvas where the depth value must be
-     * read.
+     * @param[in] point: The point where the depth value must be read, from
+     * the top left corner of the canvas.
      * @param[in] callback: The callback function that will be called when the
      * depth value is read. The callback function should have the following
      * signature: `void callback(const ReadData& value)`, where `value` float
@@ -1008,7 +1110,8 @@ public:
      * canvas. This function is called by the Drawer object to request the ID at
      * the specified point.
      *
-     * @param[in] point: The point on the canvas where the ID must be read.
+     * @param[in] point: The point where the ID must be read, from the top
+     * left corner of the canvas.
      * @param[in] callback: The callback function that will be called when the
      * ID is read. The callback function should have the following signature:
      * `void callback(const ReadData& value)`, where `value` is a `ByteData`
@@ -1045,7 +1148,7 @@ public:
         const std::string& filename,
         uint               multiplier = 1)
     {
-        r->dScreenshot(filename, multiplier);
+        r->screenshot(filename, multiplier);
     }
 
     /**

@@ -8,6 +8,8 @@
 #ifndef VCL_RENDER_READ_BUFFER_TYPES_H
 #define VCL_RENDER_READ_BUFFER_TYPES_H
 
+#include <vclib/space/core/image.h>
+
 #include <cstdint>
 #include <functional>
 #include <variant>
@@ -21,6 +23,7 @@ struct ReadBufferTypes
     using ByteData           = std::vector<uint8_t>;
     using ReadData           = std::variant<FloatData, ByteData>;
     using CallbackReadBuffer = std::function<void(const ReadData&)>;
+    using CallbackImage      = std::function<void(Image&&)>;
 };
 
 } // namespace vcl

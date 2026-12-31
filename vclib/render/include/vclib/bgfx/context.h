@@ -18,6 +18,7 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <vector>
@@ -27,6 +28,10 @@
 namespace vcl {
 
 class Uniform;
+
+namespace detail {
+class ReadFromGPUBuffer;
+} // namespace detail
 
 class Context
 {
@@ -41,6 +46,7 @@ class Context
     // ordered set of views (high priority from top, low priority at the
     // bottom)
     std::set<bgfx::ViewId> mViewSet;
+    std::mutex             mViewMutex;
 
     Callback        mCallBack;
     FontManager*    mFontManager    = nullptr;
@@ -57,7 +63,20 @@ class Context
     inline static std::atomic<Context*> sInstancePtr = nullptr;
     inline static std::mutex            sMutex;
 
-    std::vector<std::reference_wrapper<vcl::Uniform>> mStaticUniforms;
+    struct WaitingView
+    {
+        bgfx::ViewId            viewId            = BGFX_INVALID_VIEW;
+        bgfx::FrameBufferHandle fbh               = BGFX_INVALID_HANDLE;
+        uint32_t                lastFrame         = 0;
+        bool                    hasLastFrame      = false;
+    };
+
+    std::vector<std::reference_wrapper<vcl::Uniform>>       mStaticUniforms;
+    mutable std::mutex mWaitingResourcesMutex;
+    uint32_t                                                mLastFrame    = 0;
+    bool                                                    mHasLastFrame = false;
+    std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> mWaitingReadbacks;
+    std::vector<WaitingView>                                mWaitingViews;
 
 public:
     // default values, used for optional parameters
@@ -226,6 +245,41 @@ public:
     void registerStaticUniform(vcl::Uniform& u);
 
     /**
+     * @brief Keeps an in-flight GPU readback, whose canvas has been closed
+     * without calling `bgfx::frame()`, until the GPU has finished writing to
+     * its CPU buffer; then destroys it.
+     */
+    void releaseReadbackAfterFrame(
+        std::unique_ptr<detail::ReadFromGPUBuffer> readback);
+
+    /**
+     * @brief Releases the view id, and destroys the framebuffer if it is valid,
+     * once the current frame has been submitted. For a canvas that doesn't
+     * submit its frames: its parent does it, after the canvas has been closed.
+     */
+    void releaseViewAfterFrame(
+        bgfx::ViewId            viewId,
+        bgfx::FrameBufferHandle fbh = BGFX_INVALID_HANDLE);
+
+    /**
+     * @brief Submits the frame of the whole program with `bgfx::frame()`, then
+     * releases what releaseReadbackAfterFrame() and releaseViewAfterFrame()
+     * have left waiting for it.
+     *
+     * A canvas on its own surface calls it at each paint. The parent of other
+     * canvases calls it once for all of them: with `bgfx::frame()` alone, what
+     * they are reading would never arrive.
+     *
+     * @return The number of the frame.
+     */
+    uint32_t submitFrame();
+
+    /**
+     * @brief Returns the number of the last frame submitted by submitFrame().
+     */
+    uint32_t lastFrame() const;
+
+    /**
      * @brief Given a template type T, allocate an array of T of given size,
      * and return a pair containing the pointer to the allocated buffer and
      * a release function that can be used to free the buffer.
@@ -252,6 +306,8 @@ private:
         vcl::NativeWindowHandleType windowType);
 
     ~Context();
+
+    void releaseWaitingResources(uint32_t currentFrame);
 
     static uint resetFlags();
 

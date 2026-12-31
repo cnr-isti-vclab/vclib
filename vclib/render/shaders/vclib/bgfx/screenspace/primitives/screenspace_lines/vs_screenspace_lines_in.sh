@@ -93,17 +93,17 @@ void main()
         // Final position in screenspace
         vec2 finalPos = linePos + offsetScreen;
 
-        // Convert from screen space (0..1 relative to viewRect) to clip space (-1..1)
+        // Convert from viewport coordinates (0..viewRect.zw) to clip space (-1..1)
         gl_Position = vec4(
-            (finalPos.x - u_viewRect.x) / u_viewRect.z * 2.0 - 1.0,
-            1.0 - (finalPos.y - u_viewRect.y) / u_viewRect.w * 2.0,
+            finalPos.x / u_viewRect.z * 2.0 - 1.0,
+            1.0 - finalPos.y / u_viewRect.w * 2.0,
             0.0,
             1.0);
     } else {
         // Degenerate line: render as a point at p0
         gl_Position = vec4(
-            (p0.x - u_viewRect.x) / u_viewRect.z * 2.0 - 1.0,
-            1.0 - (p0.y - u_viewRect.y) / u_viewRect.w * 2.0,
+            p0.x / u_viewRect.z * 2.0 - 1.0,
+            1.0 - p0.y / u_viewRect.w * 2.0,
             0.0,
             1.0);
     }

@@ -8,12 +8,12 @@
 #ifndef VCL_OPENGL2_CANVAS_H
 #define VCL_OPENGL2_CANVAS_H
 
+#include <vclib/render/canvas_surface.h>
 #include <vclib/render/concepts/render_app.h>
 #include <vclib/render/read_buffer_types.h>
 #include <vclib/render/window_managers.h>
 
 #include <vclib/base.h>
-#include <vclib/io.h>
 #include <vclib/space/core.h>
 
 #ifdef __APPLE__
@@ -30,7 +30,7 @@ namespace vcl {
 /**
  * @brief Canvas that draws into the window manager's current OpenGL context.
  *
- * Construction stores the initial viewport size. RenderApp calls onInit()
+ * Construction stores the initial size. RenderApp calls onInit()
  * when the context is ready and onPaint() to draw each frame.
  */
 template<typename DerivedRenderApp>
@@ -43,11 +43,14 @@ protected:
 
 public:
     using CallbackReadBuffer = ReadBufferTypes::CallbackReadBuffer;
+    using CallbackImage      = ReadBufferTypes::CallbackImage;
 
     static constexpr bool NEEDS_NATIVE_WINDOW_HANDLE = false;
 
 private:
-    Point2<uint> mSize = {0, 0};
+    CanvasRect mArea; // of the surface
+    bool       mHasParent    = false;
+    uint       mParentHeight = 0;
 
     vcl::Color mDefaultClearColor = vcl::Color::Black;
 
@@ -61,7 +64,7 @@ public:
         uint height,
         void*                       = nullptr,
         vcl::NativeWindowHandleType = vcl::NativeWindowHandleType::DEFAULT) :
-            mSize(width, height)
+            mArea {0, 0, width, height}
     {
         static_assert(
             RenderAppConcept<DerivedRenderApp>,
@@ -70,35 +73,34 @@ public:
 
     ~CanvasOpenGL2() {}
 
-    Point2<uint> size() const { return mSize; }
+    Point2<uint> size() const { return mArea.size(); }
 
     uint viewId() const { return 0; }
+
+    /**
+     * @brief Returns where the canvas is in the frame buffer, as `glViewport()`
+     * needs it: its position is from the bottom left corner.
+     */
+    CanvasRect frameBufferRect() const
+    {
+        const uint surfaceHeight = mHasParent ? mParentHeight : mArea.height;
+        return {
+            mArea.x,
+            surfaceHeight - (mArea.y + mArea.height),
+            mArea.width,
+            mArea.height};
+    }
+
+    void setParentSurface(const ParentSurface& surface)
+    {
+        mHasParent    = true;
+        mParentHeight = surface.size.y();
+        mArea         = surface.area.clippedTo(surface.size);
+    }
 
     void setDefaultClearColor(const Color& color)
     {
         mDefaultClearColor = color;
-    }
-
-    /**
-     * @brief Request a screenshot of the canvas.
-     * @param[in] filename: The filename where the screenshot will be saved.
-     * @param[in] multiplier: The multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     */
-    bool screenshot(const std::string& filename, uint multiplier = 1)
-    {
-        return onScreenshot(filename, multiplier);
-    }
-
-    /**
-     * @brief Request a screenshot of the canvas in memory.
-     * @param[in] image: The image where the screenshot will be saved.
-     * @param[in] multiplier: The multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     */
-    bool screenshot(vcl::Image& image, uint multiplier = 1)
-    {
-        return onScreenshot(image, multiplier);
     }
 
     /// Functions called by the DerivedRenderApp.
@@ -141,7 +143,12 @@ public:
      * @param width
      * @param height
      */
-    void onResize(uint width, uint height) { mSize = {width, height}; }
+    void onResize(uint width, uint height)
+    {
+        // on the surface of the parent, the size is the one of the area
+        if (!mHasParent)
+            mArea = {0, 0, width, height};
+    }
 
     /**
      * @brief Automatically called by the DerivedRenderApp when the window asks
@@ -149,7 +156,8 @@ public:
      */
     void onPaint()
     {
-        glViewport(0, 0, mSize.x(), mSize.y());
+        const ScopedViewportAndScissor scope(frameBufferRect());
+
         glClearColor(
             mDefaultClearColor.redF(),
             mDefaultClearColor.greenF(),
@@ -179,85 +187,31 @@ public:
         const Point2i&     point,
         CallbackReadBuffer callback = nullptr)
     {
-        if (point.x() < 0 || point.y() < 0 || // point out of bounds
-            point.x() >= mSize.x() || point.y() >= mSize.y()) {
-            return false;
-        }
-
         mReadDepthPoint     = point;
         mReadBufferCallback = callback;
         return true;
     }
 
     /**
-     * @brief Automatically called by the DerivedRenderApp when a drawer asks
-     * for a screenshot.
-     *
-     * @param filename
-     * @param width
-     * @param height
-     * @return
+     * @brief Automatically called by the DerivedRenderApp when a screenshot is
+     * requested. The multiplier is not supported.
      */
-    bool onScreenshot(const std::string& filename, uint multiplier = 1)
+    bool onScreenshot(CallbackImage callback, uint)
     {
-        (void) multiplier; // not used
-
-        std::vector<std::uint8_t> buffer(mSize.x() * mSize.y() * 4);
-        // read pixels
+        const CanvasRect          rect = frameBufferRect();
+        std::vector<std::uint8_t> buffer(rect.width * rect.height * 4);
         glReadPixels(
-            0,
-            0,
-            GLsizei(mSize.x()),
-            GLsizei(mSize.y()),
+            GLint(rect.x),
+            GLint(rect.y),
+            GLsizei(rect.width),
+            GLsizei(rect.height),
             GL_RGBA,
             GL_UNSIGNED_BYTE,
             buffer.data());
 
-        // write image using stb
-        bool ret = true;
-        stbi_flip_vertically_on_write(1);
-        try {
-            saveImageData(filename, mSize.x(), mSize.y(), buffer.data());
-        }
-        catch (const std::exception& e) {
-            ret = false;
-        }
-        stbi_flip_vertically_on_write(0);
-
-        return ret;
-    }
-
-    /**
-     * @brief Automatically called by the DerivedRenderApp when a drawer asks
-     * for a screenshot in memory. Also called by the public member function
-     * screenshot().
-     *
-     * @param image
-     * @param multiplier multiplier applied to the canvas image.
-     * @return true if the screenshot is requested, false otherwise.
-     */
-    bool onScreenshot(vcl::Image& image, uint multiplier = 1)
-    {
-        (void) multiplier; // not used
-
-        std::vector<std::uint8_t> buffer(mSize.x() * mSize.y() * 4);
-        // read pixels
-        glReadPixels(
-            0,
-            0,
-            GLsizei(mSize.x()),
-            GLsizei(mSize.y()),
-            GL_RGBA,
-            GL_UNSIGNED_BYTE,
-            buffer.data());
-
-        image = vcl::Image(
-            buffer.data(),
-            mSize.x(),
-            mSize.y(),
-            true, // flip vertically since opengl origin is bottom-left
-            vcl::Color::Format::ABGR);
-
+        // the first row is the bottom one
+        callback(Image(
+            buffer.data(), rect.width, rect.height, true, Color::Format::ABGR));
         return true;
     }
 
@@ -282,26 +236,70 @@ public:
     }
 
 private:
+    struct ScopedViewportAndScissor
+    {
+        GLint     prevViewport[4]   = {0, 0, 0, 0};
+        GLint     prevScissorBox[4] = {0, 0, 0, 0};
+        GLboolean prevScissorTest   = GL_FALSE;
+
+        ScopedViewportAndScissor(const CanvasRect& rect)
+        {
+            const GLint   x = GLint(rect.x), y = GLint(rect.y);
+            const GLsizei w = GLsizei(rect.width), h = GLsizei(rect.height);
+
+            glGetIntegerv(GL_VIEWPORT, prevViewport);
+            glGetIntegerv(GL_SCISSOR_BOX, prevScissorBox);
+            prevScissorTest = glIsEnabled(GL_SCISSOR_TEST);
+
+            glViewport(x, y, w, h);
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(x, y, w, h);
+        }
+
+        ~ScopedViewportAndScissor()
+        {
+            glViewport(
+                prevViewport[0],
+                prevViewport[1],
+                prevViewport[2],
+                prevViewport[3]);
+            glScissor(
+                prevScissorBox[0],
+                prevScissorBox[1],
+                prevScissorBox[2],
+                prevScissorBox[3]);
+            if (prevScissorTest)
+                glEnable(GL_SCISSOR_TEST);
+            else
+                glDisable(GL_SCISSOR_TEST);
+        }
+    };
+
     void readDepthData()
     {
         // get depth range
         std::array<GLfloat, 2> depthRange = {0, 0};
         glGetFloatv(GL_DEPTH_RANGE, depthRange.data());
 
-        // get viewport heigth only
+        // get current viewport (x, y, width, height) in OpenGL bottom-left
+        // coordinates
         GLint viewport[4];
         glGetIntegerv(GL_VIEWPORT, viewport);
 
-        // read depth
+        // read the depth at the point, given from the top left corner
         GLfloat depth = depthRange[1];
-        glReadPixels(
-            GLint(mReadDepthPoint.x()),
-            GLint(viewport[3] - mReadDepthPoint.y() - 1),
-            1,
-            1,
-            GL_DEPTH_COMPONENT,
-            GL_FLOAT,
-            &depth);
+        if (mReadDepthPoint.x() >= 0 && mReadDepthPoint.y() >= 0 &&
+            mReadDepthPoint.x() < viewport[2] &&
+            mReadDepthPoint.y() < viewport[3]) {
+            glReadPixels(
+                viewport[0] + GLint(mReadDepthPoint.x()),
+                viewport[1] + viewport[3] - GLint(mReadDepthPoint.y()) - 1,
+                1,
+                1,
+                GL_DEPTH_COMPONENT,
+                GL_FLOAT,
+                &depth);
+        }
 
         // normalize depth into [0,1] interval
         depth = (depth - depthRange[0]) / (depthRange[1] - depthRange[0]);

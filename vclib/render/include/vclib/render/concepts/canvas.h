@@ -8,6 +8,7 @@
 #ifndef VCL_RENDER_CONCEPTS_CANVAS_H
 #define VCL_RENDER_CONCEPTS_CANVAS_H
 
+#include <vclib/render/canvas_surface.h>
 #include <vclib/render/window_managers.h>
 
 #include <vclib/space/core.h>
@@ -66,6 +67,8 @@ namespace vcl {
  * - `CallbackReadBuffer`: A type that represents the signature of the callback
  * function that will be called when the depth value is read from the depth
  * buffer of the Canvas. See the `onReadDepth` member function for more details.
+ * - `CallbackImage`: The type of the callback function that receives the image
+ * asked to the `onScreenshot` member function.
  *
  * @par Static constants
  *
@@ -76,16 +79,34 @@ namespace vcl {
  * current graphics context), RenderApp passes `nullptr` for `winId` without
  * asking the window manager for a handle.
  *
+ * @par Surface, coordinates and frames
+ *
+ * A canvas has a surface of its own, a window or an offscreen image, or an area
+ * of the surface of its parent (see @ref vcl::ParentSurface). In both cases the
+ * canvas is all that its drawers know: every point given to them, or received
+ * from them (also by `onReadDepth` and `onReadId`), is in physical pixels from
+ * the top left corner of the canvas.
+ *
+ * A canvas on its own surface submits its frames. Otherwise the parent submits
+ * the frame, once for all its canvases (with bgfx, by
+ * `Context::submitFrame()`), and what they are reading (screenshots, depth,
+ * ids) arrives at their next paints.
+ *
  * @par Member functions
  *
  * The class must have the following member functions:
- * - `size() -> Point2Concept`: Returns the size of the canvas, as a Point2i
- * object having the width as x() and height as y().
+ * - `size() -> Point2Concept`: Returns the size of the canvas (its window, its
+ * image or its area), as a Point2i object having the width as x() and height as
+ * y().
  * - `viewId() -> uint`: Returns an unsigned integer that represents the view
  * id of the canvas. The view id is used to identify the canvas when drawing
  * content on it, and it is passed to the Drawer objects at each draw call.
- * - `setDefaultClearColor(const Color& color) -> void`: Sets the default clear
- * color of the canvas to the specified color.
+ * - `frameBufferRect() -> CanvasRect`: Returns where the canvas is in the frame
+ * buffer, that may be larger, in the coordinates of the backend.
+ * - `setDefaultClearColor(const Color& color) -> void`: Sets the color that
+ * clears the canvas at each paint.
+ * - `setParentSurface(const ParentSurface& surface) -> void`: Makes the canvas
+ * draw on an area of the surface of its parent, instead of on its own.
  * - `onInit() -> void`: Called once, when the rendering context is ready. This
  * function should contain all the initialization calls that cannot be done in
  * the constructor (e.g. because the WindowManager could not guarantee the
@@ -112,21 +133,15 @@ namespace vcl {
  * function is called by the RenderApp class when the WindowManager of the
  * vcl::RenderApp is repainted. The function should draw the content of the
  * canvas, by calling the vcl::RenderApp::CNV::draw() member function of the
- * RenderApp class.
- * - `onReadDepth(const vcl::Point2i& point, CallbackReadBuffer callback) ->
- * bool`: Called when a Drawer object asks to read the depth value at the
- * specified point on the canvas. The function should read the depth value at
- * the specified point and call the callback function with the depth value.
- * - `onReadId(const vcl::Point2i& point, CallbackReadBuffer callback, uint
- * radius) -> bool`: Called when a Drawer object asks to read the id of the
- * object drawn at the specified point (within `radius` pixels) on the canvas.
- * A canvas that cannot read ids returns `false`.
- * - `onScreenshot(const std::string& filename, uint multiplier = 1)
- * -> bool`: Called when a Drawer object asks for a screenshot of the canvas.
- * The function should take a screenshot of the canvas and save it to the
- * specified filename.
- * - `onScreenshot(vcl::Image& image, uint multiplier = 1) -> bool`:
- * Called when a Drawer object asks for a screenshot of the canvas in memory.
+ * RenderApp class. Before, it clears the canvas with the default clear color.
+ * - `onReadDepth(const Point2i& point, CallbackReadBuffer callback) -> bool`:
+ * Called to read the depth at a point of the canvas, that is given to the
+ * callback, now or some frames later. Returns `false` if it can't be read.
+ * - `onReadId(const Point2i& point, CallbackReadBuffer callback, uint radius)
+ * -> bool`: The same for the id of the object drawn at the point (within
+ * `radius` pixels). A canvas that cannot read ids returns `false`.
+ * - `onScreenshot(CallbackImage callback, uint multiplier) -> bool`: The same
+ * for the image of the canvas, with its size multiplied.
  *
  * With the bgfx backend, the class must also have:
  * - `frameBuffer() -> bgfx::FrameBufferHandle`: Returns the frame buffer of
@@ -140,9 +155,9 @@ concept CanvasConcept = requires (
     uint                                      u,
     vcl::Point2i                              p,
     vcl::Color                                c,
+    vcl::ParentSurface                        srf,
     typename RemoveRef<T>::CallbackReadBuffer cbrb,
-    std::string                               str,
-    vcl::Image&                               img) {
+    typename RemoveRef<T>::CallbackImage      cbi) {
     typename RemoveRef<T>::CallbackReadBuffer;
 
     { RemoveRef<T>::NEEDS_NATIVE_WINDOW_HANDLE } -> std::same_as<const bool&>;
@@ -150,6 +165,7 @@ concept CanvasConcept = requires (
     RemoveRef<T>(vPtr, u, u, vPtr, NativeWindowHandleType::DEFAULT);
 
     { obj.size() } -> Point2Concept;
+    { obj.frameBufferRect() } -> std::same_as<CanvasRect>;
     { obj.viewId() } -> std::convertible_to<uint>;
 #ifdef VCLIB_RENDER_BACKEND_BGFX
     { obj.frameBuffer() } -> std::same_as<bgfx::FrameBufferHandle>;
@@ -158,6 +174,7 @@ concept CanvasConcept = requires (
     // non const requirements
     requires IsConst<T> || requires {
         { obj.setDefaultClearColor(c) } -> std::same_as<void>;
+        { obj.setParentSurface(srf) } -> std::same_as<void>;
 
         { obj.onInit() } -> std::same_as<void>; // qt+opengl requires init
         { obj.onResize(u, u) } -> std::same_as<void>;
@@ -168,10 +185,7 @@ concept CanvasConcept = requires (
 
         { obj.onReadDepth(p, cbrb) } -> std::same_as<bool>;
         { obj.onReadId(p, cbrb, u) } -> std::same_as<bool>;
-        { obj.onScreenshot(str) } -> std::same_as<bool>;
-        { obj.onScreenshot(str, u) } -> std::same_as<bool>;
-        { obj.onScreenshot(img) } -> std::same_as<bool>;
-        { obj.onScreenshot(img, u) } -> std::same_as<bool>;
+        { obj.onScreenshot(cbi, u) } -> std::same_as<bool>;
     };
 };
 

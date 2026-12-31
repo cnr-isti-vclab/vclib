@@ -153,15 +153,12 @@ public:
 
         auto size = Base::viewerCanvasSize();
         if (!mTextViewInitialized) {
-            mTextView.init(size.x(), size.y());
+            mTextView.init();
             auto dpi = Base::viewerDpiScale();
             mTextView.setTextFont(
                 vcl::VclFont::DROID_SANS, mTextSize * dpi.x());
             mTextView.enableText(Base::isActive());
             mTextViewInitialized = true;
-        }
-        else {
-            mTextView.resize(size.x(), size.y());
         }
 
         mTextView.clearText();
@@ -183,7 +180,10 @@ public:
             }
         }
 
-        mTextView.frame(viewId, Base::viewerCanvasFrameBuffer());
+        mTextView.frame(
+            viewId,
+            Base::viewerCanvasFrameBuffer(),
+            Base::viewerCanvasFrameBufferRect());
     }
 
     // the text buffers, created at the first draw, are destroyed while bgfx is
