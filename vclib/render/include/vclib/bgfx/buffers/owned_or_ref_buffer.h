@@ -20,9 +20,8 @@ namespace detail {
 
 template<typename U, typename OwnedT, typename WrapperT>
 concept MovableIntoOwnedBuffer =
-    std::same_as<U, std::remove_cvref_t<U>> &&
-    (!std::same_as<U, WrapperT>) && (!std::same_as<U, OwnedT>) &&
-    std::constructible_from<OwnedT, U&&>;
+    std::same_as<U, std::remove_cvref_t<U>> && (!std::same_as<U, WrapperT>) &&
+    (!std::same_as<U, OwnedT>) && std::constructible_from<OwnedT, U&&>;
 
 } // namespace detail
 

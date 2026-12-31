@@ -85,10 +85,11 @@ void primitivesStaticAsserts()
     checkPrimitiveBufferCtors.template operator()<ScreenSpaceLines>();
 
     // Move-only color views (e.g. std::ranges::owning_view) must instantiate
-    // cleanly through setVertexColors / setLineColors -> detail::colorRawBuffer.
-    // A `requires` expression would only check the template signature without
-    // instantiating the body; an uninvoked lambda forces full instantiation at
-    // compile time without touching bgfx/GPU at runtime.
+    // cleanly through setVertexColors / setLineColors ->
+    // detail::colorRawBuffer. A `requires` expression would only check the
+    // template signature without instantiating the body; an uninvoked lambda
+    // forces full instantiation at compile time without touching bgfx/GPU at
+    // runtime.
     [[maybe_unused]] auto checkMoveOnlyColorViews = []() {
         using MoveOnlyColors = std::ranges::owning_view<Colors>;
         MoveOnlyColors    lv(Colors {});

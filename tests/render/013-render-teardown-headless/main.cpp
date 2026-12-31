@@ -9,10 +9,10 @@
 
 #include <vclib/bgfx/buffers.h>
 #include <vclib/bgfx/context.h>
+#include <vclib/bgfx/drawers/text_drawer.h>
 #include <vclib/bgfx/primitives/lines.h>
 #include <vclib/bgfx/primitives/points.h>
 #include <vclib/bgfx/read_from_gpu_buffer.h>
-#include <vclib/bgfx/drawers/text_drawer.h>
 #include <vclib/render/application.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/drawable/drawable_mesh.h>
@@ -123,11 +123,7 @@ TEST_CASE("ComputeBuffer access tracking and validation")
     released = false;
     REQUIRE_THROWS_AS(
         emptyBuf.create(
-            &released,
-            3,
-            vcl::PrimitiveType::UCHAR,
-            bgfx::Access::Read,
-            relFn),
+            &released, 3, vcl::PrimitiveType::UCHAR, bgfx::Access::Read, relFn),
         std::invalid_argument);
     REQUIRE(released);
     REQUIRE_FALSE(emptyBuf.isValid());
@@ -147,11 +143,7 @@ TEST_CASE("ComputeBuffer access tracking and validation")
     // Move-conversion preserves compute capability and clears moved-from state
     vcl::VertexBuffer vb;
     vb.create(
-        data.data(),
-        1,
-        bgfx::Attrib::Position,
-        4,
-        vcl::PrimitiveType::FLOAT);
+        data.data(), 1, bgfx::Attrib::Position, 4, vcl::PrimitiveType::FLOAT);
     REQUIRE(vb.canComputeRead());
     vcl::RawBuffer movedFromVb(std::move(vb));
     REQUIRE_FALSE(vb.isValid());

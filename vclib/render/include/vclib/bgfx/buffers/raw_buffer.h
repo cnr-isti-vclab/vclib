@@ -225,9 +225,8 @@ public:
      *
      * If the buffer is invalid, it is not bound.
      */
-    void bindCompute(
-        uint               stage,
-        bgfx::Access::Enum access = bgfx::Access::Read) const
+    void bindCompute(uint stage, bgfx::Access::Enum access = bgfx::Access::Read)
+        const
     {
         if (isValid())
             get().bindCompute(stage, access);

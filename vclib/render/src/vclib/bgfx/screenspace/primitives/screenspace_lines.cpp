@@ -13,9 +13,7 @@
 
 namespace vcl {
 
-ScreenSpaceLines::ScreenSpaceLines(
-    uint                vertexCount,
-    OwnedOrRefRawBuffer verts)
+ScreenSpaceLines::ScreenSpaceLines(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
     setVertices(vertexCount, std::move(verts));
 }

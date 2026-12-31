@@ -54,8 +54,8 @@ protected:
         bgfx::DynamicIndexBufferHandle,
         bgfx::DynamicVertexBufferHandle>;
 
-    HandleVariant mHandle       = bgfx::IndexBufferHandle BGFX_INVALID_HANDLE;
-    uint16_t      mComputeFlags = BGFX_BUFFER_NONE;
+    HandleVariant mHandle  = bgfx::IndexBufferHandle BGFX_INVALID_HANDLE;
+    uint16_t mComputeFlags = BGFX_BUFFER_NONE;
 
 public:
     /**
@@ -228,11 +228,11 @@ protected:
     template<ComputeBufferHandleConcept HandleType>
     void setHandle(HandleType handle, uint64_t flags) noexcept
     {
-        mHandle       = handle;
-        mComputeFlags = bgfx::isValid(handle)
-                            ? static_cast<uint16_t>(
-                                  flags & BGFX_BUFFER_COMPUTE_READ_WRITE)
-                            : BGFX_BUFFER_NONE;
+        mHandle = handle;
+        mComputeFlags =
+            bgfx::isValid(handle) ?
+                static_cast<uint16_t>(flags & BGFX_BUFFER_COMPUTE_READ_WRITE) :
+                BGFX_BUFFER_NONE;
     }
 
     static uint64_t flagsForAccess(bgfx::Access::Enum access)
@@ -280,8 +280,7 @@ protected:
 private:
     void invalidateInPlace() noexcept
     {
-        std::visit(
-            [](auto& handle) { handle = BGFX_INVALID_HANDLE; }, mHandle);
+        std::visit([](auto& handle) { handle = BGFX_INVALID_HANDLE; }, mHandle);
         mComputeFlags = BGFX_BUFFER_NONE;
     }
 };

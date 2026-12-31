@@ -293,8 +293,7 @@ public:
     requires std::integral<std::ranges::range_value_t<R>>
     void setIndices(R&& indices)
     {
-        setIndices(
-            std::ranges::size(indices), detail::uintRawBuffer(indices));
+        setIndices(std::ranges::size(indices), detail::uintRawBuffer(indices));
     }
 
     /**
