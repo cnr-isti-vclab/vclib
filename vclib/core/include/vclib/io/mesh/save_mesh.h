@@ -13,7 +13,7 @@
 #include "ply/save.h"
 #include "stl/save.h"
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include "gltf/save.h"
 #endif
 
@@ -47,7 +47,7 @@ inline std::set<FileFormat> saveMeshFormats()
     ff.insert(plyFileFormat());
     ff.insert(stlFileFormat());
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     ff.insert(gltfFileFormat());
 #endif
 
@@ -93,7 +93,7 @@ void saveMesh(
     else if (ff == stlFileFormat()) {
         saveStl(m, filename, settings, log);
     }
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     else if (ff == gltfFileFormat()) {
         saveGltf(m, filename, settings, log);
     }

@@ -96,6 +96,10 @@ struct ViewerSettings : public TrackballSettings
 
     /**
      * @brief The path to the panorama environment map.
+     *
+     * With the bgfx backend, the viewer loads the panorama when the path
+     * changes, and sets the path of the environment given to
+     * ViewerDrawerBGFX::setEnvironment().
      */
     std::string panoramaPath = "";
 

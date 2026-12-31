@@ -195,6 +195,30 @@ TEST_CASE("Mesh Surface Color Modes")
                 mv.pushDrawableObject(std::move(mesh));
             });
     }
+
+    // two textured squares: the material of the second one loses its texture,
+    // and is drawn with its base color
+    SECTION("Color Wedge Texcoord - Material Without Texture")
+    {
+        runRenderTest(
+            TEST_NAME,
+            "color_wedge_texcoord_no_texture",
+            [](vcl::HeadlessMeshViewer& mv) {
+                auto mesh = getDrawableMesh<vcl::TriMesh>("TextureDouble.obj");
+
+                mesh.material(1).baseColorTextureDescriptor() =
+                    vcl::TextureDescriptor();
+                mesh.material(1).baseColor() = vcl::Color(255, 128, 0);
+                mesh.updateBuffers({vcl::MeshRenderInfo::Buffers::TEXTURES});
+
+                auto settings = mesh.renderSettings();
+                settings.setSurface(
+                    vcl::MeshRenderInfo::Surface::COLOR_WEDGE_TEX);
+                mesh.setRenderSettings(settings);
+
+                mv.pushDrawableObject(std::move(mesh));
+            });
+    }
 }
 
 TEST_CASE("Mesh Surface Selection")

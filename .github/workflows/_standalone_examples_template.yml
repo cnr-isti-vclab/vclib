@@ -15,14 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ['ubuntu-26.04', 'ubuntu-26.04-arm', 'macos-26-intel', 'macos-latest', 'windows-latest']
+        os: ['ubuntu-26.04', 'ubuntu-26.04-arm', 'macos-latest', 'windows-latest']
         module: ['core', 'external', 'render']
         integration_mode: ['${{ inputs.integration_mode }}']
         exclude:
-          - os: 'macos-26-intel'
-            integration_mode: 'installer'
           - os: 'macos-latest'
             integration_mode: 'installer'
+
     steps:
     - uses: actions/checkout@v7
       with:
@@ -51,13 +50,10 @@ jobs:
         fi
 
     - name: Install dependencies
-      if: runner.os == 'macOS'
+      if: runner.os == 'macOS' && matrix.module == 'external'
       shell: bash
       run: |
-        brew install cmake ninja tbb
-        if [ "${{ matrix.module }}" == "external" ]; then
-          brew install embree gmp mpfr
-        fi
+        brew install embree gmp mpfr
 
     - name: Install dependencies
       if: runner.os == 'Windows'
@@ -131,6 +127,7 @@ jobs:
         else
           ARGS="-DVCLIB_STANDALONE_USE_FETCHCONTENT=OFF -DCMAKE_PREFIX_PATH=${{ github.workspace }}/install-vclib"
         fi
+        ARGS="$ARGS -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
         echo "BASE_CMAKE_ARGS=$ARGS" >> $GITHUB_ENV
 
     - name: Configure Standalone Examples
@@ -148,8 +145,6 @@ jobs:
         cmake -S examples/standalone -B examples/standalone/build \
           -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           $BASE_CMAKE_ARGS \
           $EXTRA_ARGS
 
@@ -187,8 +182,6 @@ jobs:
         cmake -S examples/standalone/core-template-project -B b-c \
           -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           $BASE_CMAKE_ARGS
         cmake --build b-c
 
@@ -199,8 +192,6 @@ jobs:
         cmake -S examples/standalone/external-template-project -B b-e \
           -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           $BASE_CMAKE_ARGS
         cmake --build b-e
 
@@ -211,8 +202,6 @@ jobs:
         cmake -S examples/standalone/render-template-project-custom-shader -B b-rc \
           -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           $BASE_CMAKE_ARGS
         cmake --build b-rc
 
@@ -223,7 +212,5 @@ jobs:
         cmake -S examples/standalone/render-template-project-mesh-viewer -B b-rm \
           -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           $BASE_CMAKE_ARGS
         cmake --build b-rm

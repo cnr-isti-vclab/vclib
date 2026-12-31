@@ -10,6 +10,7 @@ project(vclib-core-test-${TEST_NAME})
 
 set(HEADERS
     const_correctness.h
+    import_export.h
     loggers.h
     iterators.h
     mesh.h
@@ -70,6 +71,7 @@ set(HEADERS
     space/principal_curvature.h
     space/point_sampler.h
     space/segment.h
+    space/small_vector.h
     space/sphere.h
     space/tex_coord.h
     space/texture_descriptor.h

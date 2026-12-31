@@ -14,6 +14,7 @@ void initUpdateAlgorithms(pybind11::module& m)
     detail::initUpdateTransformBoundingBoxAlgorithms(m);
     detail::initUpdateColorAlgorithms(m);
     detail::initUpdateNormalAlgorithms(m);
+    detail::initUpdateTangentAlgorithms(m);
     detail::initUpdateCurvatureQualityAlgorithms(m);
     detail::initUpdateSelectionTopologyBorderAlgorithms(m);
 }

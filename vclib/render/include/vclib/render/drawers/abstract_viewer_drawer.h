@@ -60,6 +60,8 @@ private:
     };
 
 protected:
+    using Base::derived;
+
     /// @brief Manages the history of undoable actions performed in the viewer.
     UndoRedoStack mUndoRedoStack;
 
@@ -77,6 +79,7 @@ protected:
 public:
     using EditorType = Editor<AbstractViewerDrawer>;
     using ViewerType = AbstractViewerDrawer;
+    using Base::requestUpdate;
 
     TrackballSettings& trackballSettings() override { return mViewerSettings; }
 
@@ -140,6 +143,11 @@ public:
             requestUpdate();
     }
 
+    /**
+     * @brief Clears all actions from the undo/redo stack.
+     */
+    void clearUndoRedoStack() { mUndoRedoStack.clear(); }
+
     void setOnEditorsEventsEnabledChangedCallback(
         std::function<void(bool)> callback)
     {
@@ -186,10 +194,7 @@ public:
     void setDrawableObjectVector(const std::shared_ptr<DrawableObjectVector>& v)
     {
         mDrawList = v;
-
-        for (auto obj : *mDrawList) {
-            obj->init();
-        }
+        mUndoRedoStack.clear();
 
         for (std::shared_ptr<EditorType>& editor : mEditors) {
             if (editor) {
@@ -226,6 +231,7 @@ public:
         mViewerSettings = settings;
         DRA::DRW::setCanvasDefaultClearColor(
             derived(), settings.backgroundColor);
+        requestUpdate();
     }
 
     void loadSettings(const nlohmann::json& j)
@@ -240,6 +246,7 @@ public:
                 if (editor)
                     editor->loadSettings(j["Editors"]);
             }
+            requestUpdate();
         }
     }
 
@@ -282,24 +289,27 @@ public:
         return editor;
     }
 
+    /**
+     * @brief Tells the editors that the drawable objects have changed, and asks
+     * for a paint.
+     */
     void refreshEditors()
     {
         for (std::shared_ptr<EditorType>& editor : mEditors) {
             editor->refresh();
         }
+        requestUpdate();
     }
 
     /**
      * @brief Helper function to add a DrawableObject to the scene.
      *
      * In addition to pushing the object to the underlying vector, this helper
-     * safely calls `init()` on the newly added object (required to initialize
-     * OpenGL/BGFX buffers) and calls `refreshEditors()` to update any GUI
-     * components.
+     * calls `refreshEditors()` to update any GUI components.
      *
      * If you choose to manually manipulate the vector via
-     * `drawableObjectVector()`, you are responsible for calling `init()` on new
-     * elements and `refreshEditors()`.
+     * `drawableObjectVector()`, you are responsible for calling
+     * `refreshEditors()`.
      */
     template<typename U>
     requires std::derived_from<std::remove_cvref_t<U>, DrawableObject> &&
@@ -307,7 +317,6 @@ public:
     uint pushDrawableObject(U&& obj)
     {
         mDrawList->pushBack(std::forward<U>(obj));
-        mDrawList->back()->init();
         refreshEditors();
         return mDrawList->size() - 1;
     }
@@ -317,14 +326,11 @@ public:
      * scene.
      *
      * In addition to pushing the object to the underlying vector, this helper
-     * safely calls `init()` on the newly added object (required to initialize
-     * OpenGL/BGFX buffers) and calls `refreshEditors()` to update any GUI
-     * components.
+     * calls `refreshEditors()` to update any GUI components.
      */
     uint pushDrawableObject(std::shared_ptr<DrawableObject> obj)
     {
         mDrawList->pushBack(std::move(obj));
-        mDrawList->back()->init();
         refreshEditors();
         return mDrawList->size() - 1;
     }
@@ -334,9 +340,8 @@ public:
      * the scene in batch.
      *
      * In addition to pushing the objects to the underlying vector, this helper
-     * safely calls `init()` on each newly added object (required to initialize
-     * OpenGL/BGFX buffers) and calls `refreshEditors()` once at the end to
-     * update any GUI components, avoiding redundant editor refreshes.
+     * calls `refreshEditors()` once at the end to update any GUI components,
+     * avoiding redundant editor refreshes.
      *
      * @tparam R A range type satisfying std::ranges::input_range.
      * @param[in] objs: The range of objects to add (either concrete
@@ -377,7 +382,6 @@ public:
                     mDrawList->pushBack(obj);
                 }
             }
-            mDrawList->back()->init();
         }
         if (mDrawList->size() > startIdx) {
             refreshEditors();
@@ -391,15 +395,13 @@ public:
             return false;
         mDrawList->erase(id);
         refreshEditors();
-        requestUpdate();
         return true;
     }
 
     /**
      * @brief Helper function to insert a DrawableObject at a specific position.
      *
-     * Safely calls `init()` on the newly added object and calls
-     * `refreshEditors()`.
+     * Calls `refreshEditors()` to update any GUI components.
      */
     template<typename U>
     requires std::derived_from<std::remove_cvref_t<U>, DrawableObject> &&
@@ -409,7 +411,6 @@ public:
         if (pos > mDrawList->size())
             return false;
         mDrawList->insert(pos, std::forward<U>(obj));
-        mDrawList->at(pos)->init();
         refreshEditors();
         return true;
     }
@@ -418,15 +419,13 @@ public:
      * @brief Helper function to insert a shared_ptr of DrawableObject at a
      * specific position.
      *
-     * Safely calls `init()` on the newly added object and calls
-     * `refreshEditors()`.
+     * Calls `refreshEditors()` to update any GUI components.
      */
     bool insertDrawableObject(uint pos, std::shared_ptr<DrawableObject> obj)
     {
         if (pos > mDrawList->size())
             return false;
         mDrawList->insert(pos, std::move(obj));
-        mDrawList->at(pos)->init();
         refreshEditors();
         return true;
     }
@@ -440,7 +439,6 @@ public:
     {
         mDrawList->clear();
         refreshEditors();
-        requestUpdate();
     }
 
     /**
@@ -514,13 +512,27 @@ public:
     {
         mViewerSettings.backgroundColor = color;
         DRA::DRW::setCanvasDefaultClearColor(derived(), color);
+        requestUpdate();
     }
 
     void onInit(uint) override
     {
         DRA::DRW::setCanvasDefaultClearColor(
             derived(), mViewerSettings.backgroundColor);
-        mDrawList->init();
+    }
+
+    void onClose() override
+    {
+        // the editors may be held elsewhere (e.g. by GUI frames) and outlive
+        // the viewer: they release their rendering resources now
+        for (const auto& editor : mEditors) {
+            if (editor)
+                editor->onClose();
+        }
+        // drop the editors and our reference to the drawable objects, so that
+        // their resources are released (if they are not shared elsewhere)
+        mEditors.clear();
+        mDrawList = std::make_shared<DrawableObjectVector>();
     }
 
     void onDrawContent(uint viewId) override
@@ -765,13 +777,12 @@ public:
                 winPos, MatrixType(proj * view), vp, homogeneousNDC);
 
             this->focus(unproj);
-            derived()->update();
         };
 
         mReadRequested =
             DRA::DRW::readDepth(derived(), Point2i(p.x(), p.y()), callback);
         if (mReadRequested)
-            derived()->update();
+            requestUpdate();
     }
 
     /**
@@ -861,15 +872,13 @@ public:
             mReadRequested = false;
 
             idCallback(bestObjectId, bestCustomId, bestElementId);
-            derived()->update();
+            requestUpdate();
         };
 
         mReadRequested = DRA::DRW::readId(derived(), p, callback, radius);
         if (mReadRequested)
-            derived()->update();
+            requestUpdate();
     }
-
-    void requestUpdate() { derived()->update(); }
 
     void setContinuousRedraw(bool enabled)
     {
@@ -917,10 +926,6 @@ private:
                     this->mCustomShortcutToggleTrackballCallback();
             });
     }
-
-    auto* derived() { return static_cast<DRA*>(this); }
-
-    const auto* derived() const { return static_cast<const DRA*>(this); }
 };
 
 } // namespace vcl

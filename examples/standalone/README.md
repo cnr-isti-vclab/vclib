@@ -4,43 +4,49 @@ This directory contains the infrastructure for testing VCLib as an external depe
 
 ## 1. Automated Integration Tests
 
-The root `CMakeLists.txt` in this directory is a unified project designed to test how VCLib is consumed by external projects. Instead of duplicating the example source code, it dynamically compiles the `main.cpp` files from the original `../core/` examples.
+The root `CMakeLists.txt` in this directory is a unified project designed to test how VCLib is consumed by external projects. Instead of duplicating the example source code, it compiles the original examples of the `../core/`, `../external/` and `../render/` directories. Only the core ones are enabled by default: use `VCLIB_STANDALONE_BUILD_EXTERNAL` and `VCLIB_STANDALONE_BUILD_RENDER` for the others.
 
 ### Configuration Modes
 
 You can configure this project to test two different integration methods:
 
-#### `find_package` (Default)
+#### `find_package`
 Tests the consumption of VCLib through an installed version on the system.
 ```bash
 mkdir build && cd build
-cmake .. -DCMAKE_PREFIX_PATH=/path/to/your/vclib/install
+cmake .. -DVCLIB_STANDALONE_USE_FETCHCONTENT=OFF -DCMAKE_PREFIX_PATH=/path/to/your/vclib/install
 cmake --build .
 ctest --output-on-failure
 ```
 
-#### `FetchContent`
-Tests the consumption of VCLib by downloading and embedding the repository at configure time.
+#### `FetchContent` (Default)
+Tests the consumption of VCLib as a part of the project, with the sources of this repository.
 ```bash
 mkdir build && cd build
-cmake .. -DVCLIB_STANDALONE_USE_FETCHCONTENT=ON
+cmake ..
 cmake --build .
 ctest --output-on-failure
 ```
 
-## 2. Template Project (`template-project`)
+## 2. Template Projects
 
-If you are looking for a quick, ready-to-use boilerplate to start a new project with VCLib, check out the `template-project` directory. 
-It contains a minimal self-contained `CMakeLists.txt` and a `main.cpp` that demonstrate how to fetch VCLib via `FetchContent` and create a basic mesh. You can copy this folder anywhere on your computer and start coding immediately!
+If you are looking for a quick, ready-to-use boilerplate to start a new project with VCLib, check out these directories:
+
+- `core-template-project`
+- `external-template-project`
+- `render-template-project-mesh-viewer`
+- `render-template-project-custom-shader`
+
+Each one contains a minimal self-contained `CMakeLists.txt` and a `main.cpp`, and fetches VCLib via `FetchContent`. You can copy the folder anywhere on your computer and start coding immediately!
 
 ## CI Testing
 
-These tests are automatically executed on all supported platforms via GitHub Actions:
+These tests can be started manually on GitHub Actions, on:
 - **Ubuntu** (x86_64 and ARM)
-- **macOS** (Intel and Apple Silicon)
+- **macOS** (Apple Silicon)
 - **Windows** (x86_64)
 
-See [StandaloneExamples.yml](../../.github/workflows/StandaloneExamples.yml) for the workflow configuration.
+There is one workflow for each way of getting VCLib: [Archive](../../.github/workflows/StandaloneExamples_Archive.yml), [FetchContent](../../.github/workflows/StandaloneExamples_FetchContent.yml) and [Installer](../../.github/workflows/StandaloneExamples_Installer.yml).
 
 ## License
 

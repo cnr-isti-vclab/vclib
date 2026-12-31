@@ -8,8 +8,8 @@
 #ifndef VCL_BGFX_READ_FROM_GPU_BUFFER_H
 #define VCL_BGFX_READ_FROM_GPU_BUFFER_H
 
+#include <vclib/bgfx/buffers/compute_buffer.h>
 #include <vclib/bgfx/buffers/frame_buffer.h>
-#include <vclib/bgfx/buffers/index_buffer.h>
 #include <vclib/bgfx/context.h>
 #include <vclib/bgfx/uniform.h>
 #include <vclib/render/read_buffer_types.h>
@@ -49,6 +49,11 @@ namespace vcl::detail {
  * In both cases, performRead() delivers results via the stored callback once
  * the GPU data is available, and resets the object so it can be submitted
  * again.
+ *
+ * bgfx writes the read data into the memory of this object when it executes
+ * the submitted frame, possibly on its render thread: a submitted object must
+ * be neither destroyed nor reassigned before the data is available (see
+ * isAvailable()).
  */
 class ReadFromGPUBuffer
 {
@@ -270,7 +275,8 @@ public:
      * @brief Dispatch the buffer-to-texture compute shader, blit the result to
      * the CPU-readable texture, and schedule bgfx readback.
      *
-     * @param[in] buf: The source index buffer (must be compute-capable).
+     * @param[in] buf: The source compute buffer (must be valid and created with
+     * `BGFX_BUFFER_COMPUTE_READ`).
      * @param[in] elementCount: Number of elements to copy.
      * @param[in] elementBitSize: Bit width of each element.
      * @param[in] callback: Called by performRead() when data is available.
@@ -279,10 +285,10 @@ public:
      * performRead() or getResultsCopy(). Returns 0 on failure.
      */
     uint submit(
-        const IndexBuffer& buf,
-        uint               elementCount,
-        uint               elementBitSize,
-        CallbackReadBuffer callback);
+        const ComputeBuffer& buf,
+        uint                 elementCount,
+        uint                 elementBitSize,
+        CallbackReadBuffer   callback);
 
     // -------------------------------------------------------------------------
     // Common: result delivery

@@ -168,19 +168,14 @@ endif()
             PRIVATE ${VCLIB_CORE_INCLUDE_DIR}
         )
 
-        # eigen
-        set(EIGEN_DIR ${VCLIB_CORE_INCLUDE_DIR}/../external/eigen-3.4.0/)
-        target_include_directories(${TARGET_NAME} PRIVATE ${EIGEN_DIR})
-
-        # Tbb and Threads if available - needed for gcc
-        if(TARGET vclib-3rd-tbb)
-            target_link_libraries(${TARGET_NAME} PRIVATE vclib-3rd-tbb)
-        endif()
-
-        if(${test})
-            # Catch2
-            target_link_libraries(${TARGET_NAME} PRIVATE vclib-3rd-catch2)
-        endif()
+        # the third-party libraries of vclib-core (Eigen, TBB, ...), with
+        # their include directories and compile definitions
+        target_link_libraries(
+            ${TARGET_NAME}
+            PRIVATE
+                ${VCLIB_CORE_3RDPARTY_LIBRARIES}
+                ${VCLIB_CORE_OPTIONAL_SYSTEM_LIBRARIES}
+        )
     endif()
 
     if(${ARG_TEST})

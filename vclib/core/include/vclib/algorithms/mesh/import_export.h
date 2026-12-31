@@ -13,6 +13,7 @@
 #include "import_export/export_matrix.h"
 #include "import_export/import_buffer.h"
 #include "import_export/import_matrix.h"
+#include "import_export/matrix_map.h"
 
 /**
  * @defgroup import_export Import/Export Mesh Algorithms

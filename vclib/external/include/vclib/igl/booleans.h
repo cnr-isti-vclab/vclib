@@ -578,96 +578,118 @@ MeshType meshBoolean(const MeshType& m0, const MeshType& m1, MeshBoolean op)
 
     using EigenMatrixX3m = Eigen::Matrix<ScalarType, Eigen::Dynamic, 3>;
 
-    // vcl to eigen meshes
-    auto V0 = vcl::vertexPositionsMatrix<EigenMatrixX3m>(m0);
+    // zero-copy views over the vertex positions of both input meshes
+    auto V0 = vcl::vertexPositionsMatrixMap(m0);
+    auto V1 = vcl::vertexPositionsMatrixMap(m1);
+
+    auto runBoolean = [&](const auto&              F0,
+                          const auto&              F1,
+                          const TriPolyIndexBiMap& m0BiMap,
+                          const TriPolyIndexBiMap& m1BiMap) -> MeshType {
+        EigenMatrixX3m  VR;
+        Eigen::MatrixXi FR;
+        Eigen::VectorXi indices; // mapping indices for birth faces
+
+        bool result = ::igl::copyleft::cgal::mesh_boolean(
+            V0,
+            F0,
+            V1,
+            F1,
+            static_cast<::igl::MeshBooleanType>(op),
+            VR,
+            FR,
+            indices);
+
+        if (!result) {
+            throw std::runtime_error(
+                "Mesh inputs must induce a piecewise constant winding number "
+                "field. Make sure that both the input meshes are watertight "
+                "(closed).");
+        }
+
+        Eigen::MatrixXi FRTri      = FR;
+        Eigen::VectorXi indicesTri = indices;
+
+        Eigen::VectorXi outIndices;
+        if constexpr (vcl::PolygonMeshConcept<MeshType>) {
+            FR = detail::rebuildPolygons<ScalarType>(
+                FR,
+                indices,
+                F0.rows(),
+                m0.faceContainerSize(),
+                m0BiMap,
+                m1BiMap,
+                outIndices);
+            indices = outIndices; // to map back to original polygon indices
+        }
+        else {
+            // if one of the meshes has deleted faces, we need to remap the
+            // indices to the original face indices
+            if (m0.faceContainerSize() != m0.faceCount() ||
+                m1.faceContainerSize() != m1.faceCount()) {
+                outIndices.resize(indices.size());
+                uint m0Size = m0.faceContainerSize();
+                for (int i = 0; i < indices.size(); ++i) {
+                    int j = indices[i];
+                    if (j < F0.rows()) {
+                        outIndices[i] = m0BiMap.polygon(j);
+                    }
+                    else {
+                        outIndices[i] = m0Size + m1BiMap.polygon(j - F0.rows());
+                    }
+                }
+                indices = outIndices;
+            }
+        }
+
+        auto out = vcl::meshFromMatrices<MeshType>(VR, FR);
+
+        using FNormalType = detail::
+            NormalTypeHelper<FaceType<MeshType>, Point3<ScalarType>>::type;
+        using VNormalType = detail::
+            NormalTypeHelper<VertexType<MeshType>, Point3<ScalarType>>::type;
+
+        detail::transferFaceComponents(
+            m0, m1, indices, out, FNormalType(), Color::Gray, 0.0);
+
+        detail::transferVertexComponents(
+            m0,
+            m1,
+            F0,
+            F1,
+            FRTri,
+            indicesTri,
+            out,
+            VNormalType(),
+            Color::Gray,
+            0.0);
+
+        return out;
+    };
+
+    if constexpr (TriangleMeshConcept<MeshType>) {
+        if (m0.faces().isCompact() && m1.faces().isCompact()) {
+            vcl::detail::checkBufferIndexCapacity<int>(m0.vertexCount());
+            vcl::detail::checkBufferIndexCapacity<int>(m1.vertexCount());
+
+            auto F0Map = vcl::faceVertexIndicesMatrixMap(m0);
+            auto F1Map = vcl::faceVertexIndicesMatrixMap(m1);
+            auto F0    = F0Map.template cast<int>();
+            auto F1    = F1Map.template cast<int>();
+
+            TriPolyIndexBiMap emptyBiMap;
+            return runBoolean(F0, F1, emptyBiMap, emptyBiMap);
+        }
+    }
+
     auto [F0, m0BiMap] =
         vcl::triangulatedFaceVertexIndicesMatrixWithIndexMap<Eigen::MatrixX3i>(
             m0);
-
-    auto V1 = vcl::vertexPositionsMatrix<EigenMatrixX3m>(m1);
     auto [F1, m1BiMap] =
         vcl::triangulatedFaceVertexIndicesMatrixWithIndexMap<Eigen::MatrixX3i>(
             m1);
 
-    EigenMatrixX3m  VR;
-    Eigen::MatrixXi FR;
-    Eigen::VectorXi indices; // mapping indices for birth faces
-
-    bool result = ::igl::copyleft::cgal::mesh_boolean(
-        V0,
-        F0,
-        V1,
-        F1,
-        static_cast<::igl::MeshBooleanType>(op),
-        VR,
-        FR,
-        indices);
-
-    if (!result) {
-        throw std::runtime_error(
-            "Mesh inputs must induce a piecewise constant winding number "
-            "field. Make sure that both the input meshes are watertight "
-            "(closed).");
-    }
-
-    Eigen::MatrixXi FRTri      = FR;
-    Eigen::VectorXi indicesTri = indices;
-
-    Eigen::VectorXi outIndices;
-    if constexpr (vcl::PolygonMeshConcept<MeshType>) {
-        FR = detail::rebuildPolygons<ScalarType>(
-            FR,
-            indices,
-            F0.rows(),
-            m0.faceContainerSize(),
-            m0BiMap,
-            m1BiMap,
-            outIndices);
-        indices = outIndices; // to map back to original polygon indices
-    }
-    else {
-        // if one of the meshes has deleted faces, we need to remap the indices
-        // to the original face indices
-        if (m0.faceContainerSize() != m0.faceCount() ||
-            m1.faceContainerSize() != m1.faceCount()) {
-            outIndices.resize(indices.size());
-            uint m0Size = m0.faceContainerSize();
-            for (int i = 0; i < indices.size(); ++i) {
-                int j = indices[i];
-                if (j < F0.rows()) {
-                    outIndices[i] = m0BiMap.polygon(j);
-                }
-                else {
-                    outIndices[i] = m0Size + m1BiMap.polygon(j - F0.rows());
-                }
-            }
-            indices = outIndices;
-        }
-    }
-
-    auto out = vcl::meshFromMatrices<MeshType>(VR, FR);
-
-    using FNormalType =
-        detail::NormalTypeHelper<FaceType<MeshType>, Point3<ScalarType>>::type;
-    using VNormalType = detail::
-        NormalTypeHelper<VertexType<MeshType>, Point3<ScalarType>>::type;
-
-    detail::transferFaceComponents(
-        m0, m1, indices, out, FNormalType(), Color::Gray, 0.0);
-
-    detail::transferVertexComponents(
-        m0,
-        m1,
-        F0,
-        F1,
-        FRTri,
-        indicesTri,
-        out,
-        VNormalType(),
-        Color::Gray,
-        0.0);
-
-    return out;
+    return runBoolean(F0, F1, m0BiMap, m1BiMap);
 }
 
 } // namespace vcl::igl

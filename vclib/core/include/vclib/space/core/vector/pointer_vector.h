@@ -79,7 +79,7 @@ public:
     using Base::SIZE;
 
     // constructors
-    using Base::Vector;
+    using Base::Base;
 
     // exposing members of base class, later we will redefine the accessor
     // member functions
@@ -101,13 +101,13 @@ public:
     // here deducing this cannot be used because we are changing the return
     // type of the const member function, so we need to define both of them
 
-    Reference at(uint i) { return Base::at(i); }
+    Reference at(std::size_t i) { return Base::at(i); }
 
-    ConstValueType at(uint i) const { return Base::at(i); }
+    ConstValueType at(std::size_t i) const { return Base::at(i); }
 
-    Reference atMod(int i) { return Base::atMod(i); }
+    Reference atMod(std::ptrdiff_t i) { return Base::atMod(i); }
 
-    ConstValueType atMod(int i) const { return Base::atMod(i); }
+    ConstValueType atMod(std::ptrdiff_t i) const { return Base::atMod(i); }
 
     Reference front() { return Base::front(); }
 
@@ -121,20 +121,26 @@ public:
 
     ConstPointer data() const { return Base::data(); }
 
-    Iterator find(const MakeConstPointer<T>& e) { return Base::find(e); }
+    Iterator find(const MakeConstPointerT<T>& e) { return Base::find(e); }
 
-    ConstIterator find(const MakeConstPointer<T>& e) const
+    ConstIterator find(const MakeConstPointerT<T>& e) const
     {
         return Base::find(e);
     }
 
-    Reference operator[](uint i) { return Base::operator[](i); }
+    Reference operator[](std::size_t i) { return Base::operator[](i); }
 
-    ConstValueType operator[](uint i) const { return Base::operator[](i); }
+    ConstValueType operator[](std::size_t i) const
+    {
+        return Base::operator[](i);
+    }
 
-    Reference operator()(uint i) { return Base::operator()(i); }
+    Reference operator()(std::size_t i) { return Base::operator()(i); }
 
-    ConstValueType operator()(uint i) const { return Base::operator()(i); }
+    ConstValueType operator()(std::size_t i) const
+    {
+        return Base::operator()(i);
+    }
 
     Iterator begin() { return Base::begin(); }
 

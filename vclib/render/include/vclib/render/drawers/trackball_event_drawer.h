@@ -109,11 +109,13 @@ public:
     {
         mTrackball.reset(
             mDefaultTrackBallCenter, 1.5 / mDefaultTrackBallRadius);
+        requestUpdate();
     }
 
     void focus(const Point3<Scalar>& center)
     {
         mTrackball.applyAtomicMotion(TrackballMotionType::FOCUS, center);
+        requestUpdate();
     }
 
     void fitScene(const Point3<Scalar>& center, Scalar radius)
@@ -127,11 +129,16 @@ public:
     void fitView(const Point3<Scalar>& center)
     {
         mTrackball.adaptCurrentViewToCenter(center);
+        requestUpdate();
     }
 
     Camera<Scalar> camera() const { return mTrackball.camera(); }
 
-    void setCamera(const Camera<Scalar>& cam) { mTrackball.setCamera(cam); }
+    void setCamera(const Camera<Scalar>& cam)
+    {
+        mTrackball.setCamera(cam);
+        requestUpdate();
+    }
 
     DirectionalLight<Scalar> light() const { return mTrackball.light(); }
 
@@ -224,10 +231,13 @@ public:
 
     /**
      * @brief Toggles the visibility of the trackball.
+     *
+     * Flips the visibility state of the trackball and requests a viewer update.
      */
     void toggleTrackBallVisibility()
     {
         mTrackballGizmo.setVisibility(!mTrackballGizmo.isVisible());
+        requestUpdate();
     }
 
     /**
@@ -409,6 +419,8 @@ public:
     }
 
 protected:
+    using Base::derived;
+
     bool isDragging() const { return mTrackball.isDragging(); }
 
     TrackballMotionType currentMotion() const
@@ -416,7 +428,7 @@ protected:
         return mTrackball.currentMotion();
     }
 
-    void requestUpdate() { static_cast<DerivedRenderApp*>(this)->update(); }
+    void requestUpdate() { derived()->update(); }
 
 private:
     void resizeViewer(uint w, uint h)
@@ -447,13 +459,6 @@ private:
     {
         // if dragging, do not update the current mouse button
         if (mTrackball.isDragging()) {
-            return;
-        }
-
-        // ignore spurious single-click press events emitted by some systems
-        // immediately after a double-click event
-        if (mCurrentMouseButton == input.button && mIsDoubleClick &&
-            !input.isDoubleClick) {
             return;
         }
 

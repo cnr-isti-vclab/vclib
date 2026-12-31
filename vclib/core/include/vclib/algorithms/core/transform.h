@@ -340,6 +340,65 @@ void multiplyNormalsByMatrix(
 }
 
 /**
+ * @brief Multiplies tangents by the given 3x3 matrix.
+ *
+ * Each tangent is a pair of its direction and of a flag telling whether the
+ * tangent frame is right-handed, as stored by the tangent component. The
+ * directions are multiplied by the matrix with its scaling removed (as
+ * normals), and the flags are flipped if the matrix has a negative
+ * determinant (it mirrors the space).
+ *
+ * @param[in,out] tangents: The range of (direction, right-handed) pairs.
+ * @param[in] mat: The 3x3 matrix.
+ */
+template<Range R, Matrix33Concept MatrixType>
+void multiplyTangentsByMatrix(R&& tangents, const MatrixType& mat)
+    requires Point3Concept<
+                 typename std::ranges::range_value_t<R>::first_type> &&
+             std::same_as<
+                 typename std::ranges::range_value_t<R>::second_type,
+                 bool>
+{
+    using PointType  = std::ranges::range_value_t<R>::first_type;
+    using ScalarType = PointType::ScalarType;
+
+    Matrix33<ScalarType> m33        = mat.template cast<ScalarType>();
+    const bool           flipHanded = m33.determinant() < 0;
+    removeScalingFromMatrixInPlace(m33);
+
+    parallelFor(tangents, [&](auto& tangent) {
+        tangent.first = m33 * tangent.first;
+        if (flipHanded)
+            tangent.second = !tangent.second;
+    });
+}
+
+/**
+ * @brief Multiplies tangents by the 3x3 part of the given 4x4 matrix.
+ *
+ * See the 3x3 overload.
+ *
+ * @param[in,out] tangents: The range of (direction, right-handed) pairs.
+ * @param[in] mat: The 4x4 matrix.
+ */
+template<Range R, Matrix44Concept MatrixType>
+void multiplyTangentsByMatrix(R&& tangents, const MatrixType& mat)
+    requires Point3Concept<
+                 typename std::ranges::range_value_t<R>::first_type> &&
+             std::same_as<
+                 typename std::ranges::range_value_t<R>::second_type,
+                 bool>
+{
+    using PointType  = std::ranges::range_value_t<R>::first_type;
+    using ScalarType = PointType::ScalarType;
+
+    Matrix33<ScalarType> m33 =
+        mat.template cast<ScalarType>().block(0, 0, 3, 3);
+
+    multiplyTangentsByMatrix(tangents, m33);
+}
+
+/**
  * @brief Transforms an N-dimensional box by applying a transformation matrix to
  * all its vertices, and returns the axis-aligned bounding box that contains the
  * transformed vertices.

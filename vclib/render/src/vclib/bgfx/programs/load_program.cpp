@@ -91,7 +91,15 @@ bgfx::ProgramHandle loadProgram(
     bgfx::ShaderHandle vsh = loadShader(reader, vsName);
     bgfx::ShaderHandle fsh = BGFX_INVALID_HANDLE;
     if (!fsName.empty()) {
-        fsh = loadShader(reader, fsName);
+        try {
+            fsh = loadShader(reader, fsName);
+        }
+        catch (...) {
+            // createProgram has not taken ownership of the vertex shader yet.
+            if (bgfx::isValid(vsh))
+                bgfx::destroy(vsh);
+            throw;
+        }
     }
 
     return bgfx::createProgram(vsh, fsh, true);

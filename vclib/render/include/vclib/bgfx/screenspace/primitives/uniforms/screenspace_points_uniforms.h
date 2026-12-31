@@ -15,7 +15,7 @@
 #include <array>
 #include <bit>
 
-namespace vcl {
+namespace vcl::detail {
 
 class ScreenSpacePointsUniforms
 {
@@ -56,6 +56,6 @@ public:
     static void bind() { sPointsSettingsUniform.bind(sPointsSettings.data()); }
 };
 
-} // namespace vcl
+} // namespace vcl::detail
 
 #endif // VCL_BGFX_SCREENSPACE_PRIMITIVES_UNIFORMS_SCREENSPACE_POINTS_UNIFORMS_H

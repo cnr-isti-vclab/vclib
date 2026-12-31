@@ -32,6 +32,15 @@ inline void testPositionsComponentView(MyMesh& mesh)
     REQUIRE(mesh.vertex(0).position() == Point3f(0.1f, 0.2f, 1.3f));
     posView[0] = Point3f(0.0f, 0.0f, 1.0f); // restore
 
+    // Test contiguous span access on compact view
+    auto posSpan = posView.span();
+    REQUIRE(posSpan.size() == 4);
+    REQUIRE(posSpan.data() == posView.data());
+    REQUIRE(posSpan[0] == Point3f(0.0f, 0.0f, 1.0f));
+    posSpan[0] = Point3f(0.5f, 0.5f, 0.5f);
+    REQUIRE(mesh.vertex(0).position() == Point3f(0.5f, 0.5f, 0.5f));
+    posSpan[0] = Point3f(0.0f, 0.0f, 1.0f); // restore
+
     // Iterate directly over positions
     std::size_t posCount = 0;
     for (Point3f& p : mesh.vertices().positions()) {

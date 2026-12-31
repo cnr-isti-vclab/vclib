@@ -7,19 +7,23 @@
 
 #include "drawers.h"
 
+#include "buffers.h"
 #include "canvas.h"
 #include "directional_light.h"
 #include "drawable_object.h"
+#include "primitives.h"
 #include "render_app.h"
 #include "viewer.h"
 #include "window_manager.h"
 
 int main()
 {
+    buffersStaticAsserts();
     canvasStaticAsserts();
     directionalLightStaticAsserts();
     drawableObjectStaticAsserts();
     drawersStaticAsserts();
+    primitivesStaticAsserts();
     renderAppStaticAsserts();
     viewerStaticAsserts();
     windowManagerStaticAsserts();

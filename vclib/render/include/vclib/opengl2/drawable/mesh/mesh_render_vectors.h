@@ -10,7 +10,6 @@
 
 #include <vclib/algorithms/core.h>
 #include <vclib/algorithms/mesh.h>
-#include <vclib/io.h>
 #include <vclib/mesh.h>
 #include <vclib/space/complex.h>
 #include <vclib/space/core.h>
@@ -38,16 +37,12 @@ class MeshRenderVectors : public MeshRenderData
     std::vector<uint32_t> mTris;
     std::vector<float>    mTNormals;
     std::vector<uint32_t> mTColors;
-    std::vector<uint32_t> mVTexIds;
-    std::vector<uint32_t> mWTexIds;
 
     std::vector<uint32_t> mEdges;
     std::vector<float>    mENormals;
     std::vector<uint32_t> mEColors;
 
     std::vector<uint32_t> mWireframe;
-
-    std::vector<vcl::Image> mTextures;
 
     std::array<float, 4> mMeshColor = {0.5, 0.5, 0.5, 1};
 
@@ -74,13 +69,10 @@ public:
         swap(mTris, other.mTris);
         swap(mTNormals, other.mTNormals);
         swap(mTColors, other.mTColors);
-        swap(mVTexIds, other.mVTexIds);
-        swap(mWTexIds, other.mWTexIds);
         swap(mEdges, other.mEdges);
         swap(mENormals, other.mENormals);
         swap(mEColors, other.mEColors);
         swap(mWireframe, other.mWireframe);
-        swap(mTextures, other.mTextures);
         swap(mMeshColor, other.mMeshColor);
     }
 
@@ -91,13 +83,6 @@ public:
     uint edgeCount() const { return mEdges.size() / 2; }
 
     uint wireframeEdgeCount() const { return mWireframe.size() / 2; }
-
-    uint textureCount() const { return mTextures.size(); }
-
-    vcl::Point2i textureSize(uint ti) const
-    {
-        return vcl::Point2i(mTextures[ti].width(), mTextures[ti].height());
-    }
 
     const float* vertexBufferData() const
     {
@@ -170,25 +155,11 @@ public:
         return mVTexCoords.data();
     }
 
-    const uint32_t* vertexTextureIDsBufferData() const
-    {
-        if (mVTexIds.empty())
-            return nullptr;
-        return mVTexIds.data();
-    }
-
     const float* wedgeTexCoordsBufferData() const
     {
         if (mWTexCoords.empty())
             return nullptr;
         return mWTexCoords.data();
-    }
-
-    const uint32_t* wedgeTextureIDsBufferData() const
-    {
-        if (mWTexIds.empty())
-            return nullptr;
-        return mWTexIds.data();
     }
 
     const float* edgeNormalBufferData() const
@@ -206,11 +177,6 @@ public:
     }
 
     const float* meshColorBufferData() const { return mMeshColor.data(); }
-
-    const unsigned char* textureBufferData(uint ti) const
-    {
-        return mTextures[ti].data();
-    }
 
 private:
     void setVertexPositionsBuffer(const MeshType& mesh) // override
@@ -285,26 +251,6 @@ private:
         Base::fillTriangleColors(mesh, mTColors.data(), Color::Format::ABGR);
     }
 
-    void setVertexMaterialIndicesBuffer(const MeshType& mesh) // override
-    {
-        if (mesh.isVertexMaterialIndexAvailable()) {
-            uint nt = Base::numTris();
-
-            mVTexIds.resize(nt);
-
-            Base::fillVertexMaterialIndices(mesh, mVTexIds.data());
-        }
-    }
-
-    void setFaceMaterialIndicesBuffer(const MeshType& mesh) // override
-    {
-        uint nt = Base::numTris();
-
-        mWTexIds.resize(nt);
-
-        Base::fillFaceMaterialIndices(mesh, mWTexIds.data());
-    }
-
     void setEdgeIndicesBuffer(const MeshType& mesh) // override
     {
         uint ne = Base::numEdges();
@@ -339,39 +285,6 @@ private:
         mWireframe.resize(nw * 2);
 
         Base::fillWireframeIndices(mesh, mWireframe.data());
-    }
-
-    void setTextures(const MeshType& mesh) // override
-    {
-        mTextures.clear();
-
-        if constexpr (vcl::HasMaterials<MeshType>) {
-            mTextures.reserve(mesh.materialCount());
-            for (ushort i = 0; i < mesh.materialCount(); ++i) {
-                const auto& texture =
-                    mesh.material(i).baseColorTextureDescriptor();
-
-                vcl::Image txt = mesh.textureImage(texture.path());
-
-                if (txt.isNull()) {
-                    if (!texture.path().empty()) {
-                        try {
-                            txt = vcl::loadImage(
-                                mesh.meshBasePath() + texture.path());
-                        }
-                        catch (...) {
-                            // do nothing
-                        }
-                    }
-                }
-
-                if (txt.isNull()) {
-                    txt = vcl::createCheckBoardImage(512);
-                }
-                txt.mirror();
-                mTextures.push_back(txt);
-            }
-        }
     }
 
     void setMeshAdditionalData(const MeshType& m) // override

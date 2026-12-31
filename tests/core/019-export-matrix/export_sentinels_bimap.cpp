@@ -108,11 +108,65 @@ TEST_CASE("TriPolyIndexBiMap - isMappingTrivial and exportBuffer cleanup")
         gapMap.insert(0, 0);
         gapMap.insert(1, 2); // polygon 1 was deleted
         REQUIRE_FALSE(gapMap.isMappingTrivial());
+
+        // Out-of-order identity inserts fall back to scan and still return true
+        vcl::TriPolyIndexBiMap outOfOrderMap;
+        outOfOrderMap.insert(1, 1);
+        outOfOrderMap.insert(0, 0);
+        REQUIRE(outOfOrderMap.isMappingTrivial());
+
+        // Duplicate insert breaks triviality
+        vcl::TriPolyIndexBiMap dupMap;
+        dupMap.insert(0, 0);
+        dupMap.insert(0, 0);
+        REQUIRE_FALSE(dupMap.isMappingTrivial());
+    }
+
+    SECTION("setTrivial and transitions")
+    {
+        vcl::TriPolyIndexBiMap map;
+        map.setTrivial(0);
+        REQUIRE(map.triangleCount() == 0);
+        REQUIRE(map.polygonCount() == 0);
+        REQUIRE(map.isMappingTrivial());
+
+        map.setTrivial(5);
+        REQUIRE(map.triangleCount() == 5);
+        REQUIRE(map.polygonCount() == 5);
+        REQUIRE(map.isMappingTrivial());
+        for (std::size_t i = 0; i < 5; ++i) {
+            REQUIRE(map.polygon(i) == i);
+            REQUIRE(map.triangleBegin(i) == i);
+            REQUIRE(map.triangleCount(i) == 1);
+        }
+
+        // Sequential identity insert keeps triviality
+        map.insert(5, 5);
+        REQUIRE(map.triangleCount() == 6);
+        REQUIRE(map.polygonCount() == 6);
+        REQUIRE(map.isMappingTrivial());
+
+        // Non-identity insert invalidates triviality
+        map.insert(6, 5);
+        REQUIRE_FALSE(map.isMappingTrivial());
+
+        // setTrivial resets a previously non-trivial map cleanly
+        map.setTrivial(3);
+        REQUIRE(map.triangleCount() == 3);
+        REQUIRE(map.polygonCount() == 3);
+        REQUIRE(map.isMappingTrivial());
+
+        // clear resets to empty trivial map
+        map.insert(3, 0);
+        REQUIRE_FALSE(map.isMappingTrivial());
+        map.clear();
+        REQUIRE(map.triangleCount() == 0);
+        REQUIRE(map.polygonCount() == 0);
+        REQUIRE(map.isMappingTrivial());
     }
 
     SECTION(
-        "triangulatedFaceVertexIndicesToBuffer clears detail::indexMap on "
-        "TriMesh")
+        "triangulatedFaceVertexIndicesToBuffer leaves detail::indexMap empty")
     {
         vcl::TriMesh tm;
         tm.addVertices(3);
@@ -125,7 +179,20 @@ TEST_CASE("TriPolyIndexBiMap - isMappingTrivial and exportBuffer cleanup")
         // Call using default indexMap argument (&detail::indexMap)
         vcl::triangulatedFaceVertexIndicesToBuffer(tm, buffer.data());
 
-        // detail::indexMap should be empty after the call
+        // detail::indexMap should remain empty after the call
+        REQUIRE(vcl::detail::indexMap.triangleCount() == 0);
+        REQUIRE(vcl::detail::indexMap.polygonCount() == 0);
+
+        vcl::PolyMesh pm;
+        pm.addVertices(4);
+        pm.vertex(0).position() = vcl::Point3d(0, 0, 0);
+        pm.vertex(1).position() = vcl::Point3d(1, 0, 0);
+        pm.vertex(2).position() = vcl::Point3d(1, 1, 0);
+        pm.vertex(3).position() = vcl::Point3d(0, 1, 0);
+        pm.addFace(0, 1, 2, 3);
+
+        std::vector<vcl::uint> polyBuf(6);
+        vcl::triangulatedFaceVertexIndicesToBuffer(pm, polyBuf.data());
         REQUIRE(vcl::detail::indexMap.triangleCount() == 0);
         REQUIRE(vcl::detail::indexMap.polygonCount() == 0);
     }

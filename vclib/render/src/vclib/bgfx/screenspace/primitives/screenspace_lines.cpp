@@ -13,42 +13,40 @@
 
 namespace vcl {
 
-ScreenSpaceLines::ScreenSpaceLines(
-    const uint          vertexCount,
-    const VertexBuffer& verts)
+ScreenSpaceLines::ScreenSpaceLines(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
-    setVertices(vertexCount, verts);
+    setVertices(vertexCount, std::move(verts));
 }
 
-void ScreenSpaceLines::setVertices(uint vertexCount, const VertexBuffer& verts)
+void ScreenSpaceLines::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
-    mVerPosCount = vertexCount;
-    mVertexPositions.setReferenced(&verts);
+    mVerPosCount           = vertexCount;
+    mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
-void ScreenSpaceLines::setIndices(uint indexCount, const IndexBuffer& indices)
+void ScreenSpaceLines::setIndices(uint indexCount, OwnedOrRefRawBuffer indices)
 {
-    mIndexCount = indexCount;
-    mIndices.setReferenced(&indices);
+    mIndexCount            = indexCount;
+    mIndices               = std::move(indices);
     mIsUpdateProgramNeeded = true;
 }
 
 void ScreenSpaceLines::setVertexColors(
     uint                vColsCount,
-    const VertexBuffer& vertexColors)
+    OwnedOrRefRawBuffer vertexColors)
 {
-    mVerColCount = vColsCount;
-    mVertexColors.setReferenced(&vertexColors);
+    mVerColCount           = vColsCount;
+    mVertexColors          = std::move(vertexColors);
     mIsUpdateProgramNeeded = true;
 }
 
 void ScreenSpaceLines::setLineColors(
-    uint               lColorCount,
-    const IndexBuffer& lineColors)
+    uint                lColorCount,
+    OwnedOrRefRawBuffer lineColors)
 {
-    mLineColorCount = lColorCount;
-    mLineColors.setReferenced(&lineColors);
+    mLineColorCount        = lColorCount;
+    mLineColors            = std::move(lineColors);
     mIsUpdateProgramNeeded = true;
 }
 
@@ -71,21 +69,21 @@ void ScreenSpaceLines::draw(bgfx::ViewId viewId) const
 
     checkAndUpdateProgram();
 
-    ScreenSpaceLinesUniforms::setWidth(mWidth);
-    ScreenSpaceLinesUniforms::setGeneralColor(mGeneralColor);
+    detail::ScreenSpaceLinesUniforms::setWidth(mWidth);
+    detail::ScreenSpaceLinesUniforms::setGeneralColor(mGeneralColor);
 
     // Bind the vertex buffer as a compute buffer (SSBO) for vertex shader
     // access (vertex pulling) - always needed
-    mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
-    if (mVertexColors.isValid() && mColorSetting == ColorSetting::PER_VERTEX) {
-        mVertexColors.get().bindCompute(V_COL_STAGE, bgfx::Access::Read);
+    if (hasVertexColors() && mColorSetting == ColorSetting::PER_VERTEX) {
+        mVertexColors.bindCompute(V_COL_STAGE, bgfx::Access::Read);
     }
-    if (mLineColors.isValid() && mColorSetting == ColorSetting::PER_LINE) {
-        mLineColors.get().bind(L_COL_STAGE, bgfx::Access::Read);
+    if (hasLineColors() && mColorSetting == ColorSetting::PER_LINE) {
+        mLineColors.bindCompute(L_COL_STAGE, bgfx::Access::Read);
     }
-    if (mIndices.isValid()) {
-        mIndices.get().bind(L_IND_STAGE, bgfx::Access::Read);
+    if (hasIndices()) {
+        mIndices.bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
 
     // Vertex Pulling: the vertex shader will generate the line geometry
@@ -97,7 +95,7 @@ void ScreenSpaceLines::draw(bgfx::ViewId viewId) const
         0 | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
         BGFX_STATE_DEPTH_TEST_ALWAYS | BGFX_STATE_BLEND_ALPHA);
 
-    ScreenSpaceLinesUniforms::bind();
+    detail::ScreenSpaceLinesUniforms::bind();
     bgfx::submit(viewId, mProgram);
 }
 
@@ -114,6 +112,10 @@ void ScreenSpaceLines::checkAndUpdateProgram() const
         return;
     }
 
+    detail::checkComputeReadable(
+        mVertexPositions, "ScreenSpaceLines", "Vertex positions");
+    detail::checkComputeReadable(mIndices, "ScreenSpaceLines", "Index");
+
     uint        nv      = mIndices.isValid() ? mIndexCount : mVerPosCount;
     std::string primstr = mIndices.isValid() ? "indices" : "vertices";
 
@@ -123,7 +125,7 @@ void ScreenSpaceLines::checkAndUpdateProgram() const
     if (mTopology == Topology::LINES && nv % 2 != 0) {
         throw std::runtime_error(
             "ScreenSpaceLines: For LINES topology, the number of " + primstr +
-            "must be even (each line requires 2 endpoints).");
+            " must be even (each line requires 2 endpoints).");
     }
     if (mTopology == Topology::LINE_STRIP && nv < 2) {
         throw std::runtime_error(
@@ -131,10 +133,10 @@ void ScreenSpaceLines::checkAndUpdateProgram() const
             " are required to form a line.");
     }
     if (mColorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasVertexColors()) {
             throw std::runtime_error(
                 "ScreenSpaceLines: PER_VERTEX color setting requires a "
-                "valid vertex color buffer.");
+                "valid compute-readable vertex color buffer.");
         }
         if (mVerColCount != mVerPosCount) {
             throw std::runtime_error(
@@ -143,10 +145,10 @@ void ScreenSpaceLines::checkAndUpdateProgram() const
         }
     }
     if (mColorSetting == ColorSetting::PER_LINE) {
-        if (!mLineColors.isValid()) {
+        if (!hasLineColors()) {
             throw std::runtime_error(
                 "ScreenSpaceLines: PER_LINE color setting requires a valid "
-                "line color buffer.");
+                "compute-readable line color buffer.");
         }
         if (mTopology == Topology::LINES && mLineColorCount != nv / 2) {
             throw std::runtime_error(

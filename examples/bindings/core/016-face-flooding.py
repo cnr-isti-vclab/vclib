@@ -67,9 +67,9 @@ def face_flooding():
     flooded_faces = vcl.flood_face_patch(m.face(seed_face_id), upward_facing_selector)
 
     # Color flooded faces in green
-    for f_ptr in flooded_faces:
-        if f_ptr.index() != seed_face_id:
-            m.face(f_ptr.index()).set_color(vcl.Color.GREEN)
+    for ff in flooded_faces:
+        if ff.index() != seed_face_id:
+            ff.set_color(vcl.Color.GREEN)
 
     print(f"Flooded {len(flooded_faces)} faces")
     

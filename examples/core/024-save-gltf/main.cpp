@@ -18,7 +18,7 @@ int main()
     // Test saving a PolyMesh
 
     vcl::LoadSettings loadSettings;
-    loadSettings.loadTextureImages = true;
+    loadSettings.loadTextureImages = vcl::LoadSettings::TextureLoadingMode::ALL;
 
     auto helmet = vcl::loadMesh<vcl::PolyMesh>(
         VCLIB_EXAMPLE_MESHES_PATH "/greek_helmet.obj", loadSettings);
@@ -74,7 +74,7 @@ int main()
     // Test saving a PointCloud
 
     vcl::LoadSettings lS;
-    lS.loadTextureImages = true;
+    lS.loadTextureImages = vcl::LoadSettings::TextureLoadingMode::ALL;
 
     auto pointCloud = vcl::loadMesh<vcl::PointCloud>(
         VCLIB_EXAMPLE_MESHES_PATH "/gltf/FlowerPointCloud/scene.gltf", lS);
@@ -136,7 +136,6 @@ int main()
 
     saveSettings.binary            = false;
     saveSettings.saveTextureImages = true;
-    saveSettings.embedBuffers      = true;
     std::filesystem::create_directories(
         VCLIB_CORE_RESULTS_PATH "/024_damaged_helmet");
     vcl::saveMesh(
@@ -174,7 +173,6 @@ int main()
 
     saveSettings.binary            = false;
     saveSettings.saveTextureImages = true;
-    saveSettings.embedBuffers      = false;
     std::filesystem::create_directories(
         VCLIB_CORE_RESULTS_PATH "/024_spot_quadrangulated");
     vcl::saveMesh(

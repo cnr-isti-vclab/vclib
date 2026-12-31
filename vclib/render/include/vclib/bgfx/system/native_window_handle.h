@@ -13,32 +13,15 @@ namespace vcl {
 #ifdef __APPLE__
 namespace detail {
 
-void* cretateCocoaWindow(
-    const char* title,
-    int         width,
-    int         height,
-    bool        hidden = false);
+// Creates a CAMetalLayer that is not attached to any window: the Metal backend
+// of bgfx can use it as the surface of a headless context. Unlike a window, it
+// does not need a connection to the window server nor the main thread. The
+// caller owns the returned layer and must free it with releaseMetalLayer().
+void* createMetalLayer();
 
-void closeCocoaWindow(void* window);
+void releaseMetalLayer(void* layer);
 
 } // namespace detail
-#endif // __APPLE__
-
-#ifdef __APPLE__
-void* createWindow(
-    const char* title,
-    int         width,
-    int         height,
-    void*&      display,
-    bool        hidden = false);
-
-void* createWindow(
-    const char* title,
-    int         width,
-    int         height,
-    bool        hidden = false);
-
-void closeWindow(void* window, void* display = nullptr);
 #endif // __APPLE__
 
 } // namespace vcl

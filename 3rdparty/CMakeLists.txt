@@ -17,6 +17,7 @@ set(VCLIB_3RDPARTY_INSTALL_BINDIR "${CMAKE_INSTALL_BINDIR}/vclib/3rdparty")
 set(VCLIB_3RDPARTY_INSTALL_DATADIR "${CMAKE_INSTALL_DATADIR}/vclib/3rdparty")
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/vclib_3rdparty_install_scope.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/vclib_3rdparty_helpers.cmake)
 
 include(FetchContent)
 
@@ -126,20 +127,20 @@ if(VCLIB_BUILD_CORE_WITH_3RDPARTY_IO_LIBRARIES OR VCLIB_BUILD_MODULE_RENDER)
     option(VCLIB_ALLOW_SYSTEM_QT "Allow use of system-provided Qt" ON)
     include(qt.cmake)
 
-    # tinygltf
+    # fastgltf
     option(
-        VCLIB_ALLOW_DOWNLOAD_TINYGLTF
-        "Allow use of downloaded tinygltf source"
+        VCLIB_ALLOW_DOWNLOAD_FASTGLTF
+        "Allow use of downloaded fastgltf source"
         ON
     )
     cmake_dependent_option(
-        VCLIB_ALLOW_INSTALL_TINYGLTF
-        "Allow install tinygltf source"
+        VCLIB_ALLOW_INSTALL_FASTGLTF
+        "Allow install fastgltf source"
         ON
         "VCLIB_ALLOW_INSTALL_3RDPARTY_LIBRARIES"
         OFF
     )
-    include(tinygltf.cmake)
+    include(fastgltf.cmake)
 endif()
 
 if(VCLIB_BUILD_MODULE_EXTERNAL)
@@ -225,6 +226,11 @@ if(VCLIB_BUILD_MODULE_RENDER)
     ### bgfx
     if(VCLIB_RENDER_BACKEND STREQUAL "bgfx")
         # Wayland (optional)
+        option(
+            VCLIB_ALLOW_SYSTEM_WAYLAND
+            "Allow use of system-provided Wayland"
+            ON
+        )
         include(wayland.cmake)
 
         # bgfx
@@ -241,7 +247,7 @@ if(VCLIB_BUILD_MODULE_RENDER)
         )
         cmake_dependent_option(
             VCLIB_ALLOW_INSTALL_BGFX
-            "Allow install bgfx source"
+            "Install bgfx built from source or downloaded precompiled"
             ON
             "VCLIB_ALLOW_INSTALL_3RDPARTY_LIBRARIES"
             OFF

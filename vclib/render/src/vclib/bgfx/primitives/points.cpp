@@ -14,99 +14,48 @@
 
 namespace vcl {
 
-/**
- * @brief Constructs a point set by referencing existing VertexBuffers.
- *
- * @param[in] vertexCount: Number of points.
- * @param[in] verts: VertexBuffer containing point positions.
- * Expected layout: an array of `float` with 3 components per point (x, y,
- * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
- * yn-1, zn-1]. The buffer must remain valid for the lifetime of this object.
- * @param[in] normals: Optional VertexBuffer containing per-point normals.
- * Expected layout: an array of `float` with 3 components per normal (x, y,
- * z), stored as consecutive floats: [nx0, ny0, nz0, nx1, ny1, nz1, ...,
- * nxn-1, nyn-1, nzn-1]. The buffer must remain valid for the lifetime of this
- * object.
- * @param[in] vertColors: Optional VertexBuffer containing per-point colors.
- * Expected layout: an array of `uint` with 4 channels per color in ABGR
- * order (A, B, G, R packed as a single 32-bit integer). The buffer must remain
- * valid for the lifetime of this object.
- */
 Points::Points(
-    const uint          vertexCount,
-    const VertexBuffer& verts,
-    const VertexBuffer& normals,
-    const VertexBuffer& vertColors)
+    uint                vertexCount,
+    OwnedOrRefRawBuffer verts,
+    OwnedOrRefRawBuffer normals,
+    OwnedOrRefRawBuffer vertColors)
 {
-    setVertices(vertexCount, verts);
+    setVertices(vertexCount, std::move(verts));
     if (normals.isValid()) {
-        setVertexNormals(vertexCount, normals);
+        setVertexNormals(vertexCount, std::move(normals));
     }
     if (vertColors.isValid()) {
-        setVertexColors(vertexCount, vertColors);
+        setVertexColors(vertexCount, std::move(vertColors));
     }
 }
 
-/**
- * @brief Sets point positions by referencing an existing VertexBuffer.
- *
- * @param[in] vertexCount: Number of points in the VertexBuffer.
- * @param[in] verts: VertexBuffer containing point positions.
- * Expected layout: an array of `float` with 3 components per point (x, y,
- * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
- * yn-1, zn-1]. The buffer must remain valid for the lifetime of this object.
- */
-void Points::setVertices(const uint vertexCount, const VertexBuffer& verts)
+void Points::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
-    mVerPosCount = vertexCount;
-    mVertexPositions.setReferenced(&verts);
+    mVerPosCount           = vertexCount;
+    mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
-/**
- * @brief Sets per-point normals by referencing an existing VertexBuffer.
- *
- * @param[in] vNorCount: Number of normals in the VertexBuffer.
- * @param[in] vertNormals: VertexBuffer containing per-point normals.
- * Expected layout: an array of `float` with 3 components per normal (x, y,
- * z), stored as consecutive floats: [nx0, ny0, nz0, nx1, ny1, nz1, ...,
- * nxn-1, nyn-1, nzn-1]. The buffer must remain valid for the lifetime of this
- * object.
- */
-void Points::setVertexNormals(uint vNorCount, const VertexBuffer& vertNormals)
+void Points::setVertexNormals(uint vNorCount, OwnedOrRefRawBuffer vertNormals)
 {
-    mVerNorCount = vNorCount;
-    mVertexNormals.setReferenced(&vertNormals);
+    mVerNorCount           = vNorCount;
+    mVertexNormals         = std::move(vertNormals);
     mIsUpdateProgramNeeded = true;
 }
 
-/**
- * @brief Sets per-point colors by referencing an existing VertexBuffer.
- *
- * @param[in] vColsCount: Number of colors in the VertexBuffer.
- * @param[in] vertColors: VertexBuffer containing per-point colors.
- * Expected layout: an array of `uint` with 4 channels per color in
- * ABGR order (A, B, G, R packed as a single 32-bit integer). The buffer
- * must remain valid for the lifetime of this object.
- */
-void Points::setVertexColors(uint vColsCount, const VertexBuffer& vertColors)
+void Points::setVertexColors(uint vColsCount, OwnedOrRefRawBuffer vertColors)
 {
-    mVerColCount = vColsCount;
-    mVertexColors.setReferenced(&vertColors);
+    mVerColCount           = vColsCount;
+    mVertexColors          = std::move(vertColors);
     mIsUpdateProgramNeeded = true;
 }
 
-/**
- * @brief Sets per-point selection state by referencing an existing
- * BooleanBuffer.
- *
- * @param[in] vSelCount: Number of selection states in the BooleanBuffer.
- * @param[in] vertSels: The BooleanBuffer containing selection state.
- */
-void Points::setVertexSelection(uint vSelCount, const BooleanBuffer& vertSels)
+void Points::setVertexSelection(
+    uint                            vSelCount,
+    OwnedOrRefBuffer<BooleanBuffer> vertSels)
 {
-    mVerSelCount = vSelCount;
-    mSelectionBuffer.setReferenced(&vertSels);
+    mVerSelCount           = vSelCount;
+    mSelectionBuffer       = std::move(vertSels);
     mIsUpdateProgramNeeded = true;
 }
 
@@ -130,24 +79,21 @@ void Points::draw(bgfx::ViewId viewId, uint64_t state) const
     checkAndUpdateProgram();
 
     // Upload rendering settings to the shader via uniform.
-    PointsUniforms::setWidth(mSettings.width);
-    PointsUniforms::setGeneralColor(mSettings.generalColor);
-    PointsUniforms::setDepthOffset(mSettings.depthOffset);
-    PointsUniforms::setSelectionColor(mSettings.selectionColor);
+    detail::PointsUniforms::setWidth(mSettings.width);
+    detail::PointsUniforms::setGeneralColor(mSettings.generalColor);
+    detail::PointsUniforms::setDepthOffset(mSettings.depthOffset);
+    detail::PointsUniforms::setSelectionColor(mSettings.selectionColor);
 
     // Bind the position buffer as a compute buffer (SSBO) for vertex shader
     // access. The point positions are read by the vertex pulling mechanism.
-    mVertexPositions.get().bindCompute(
-        POINTS_POSITIONS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
-    if (mVertexNormals.isValid()) {
-        mVertexNormals.get().bindCompute(
-            POINTS_NORMALS_STAGE, bgfx::Access::Read);
+    if (hasNormals()) {
+        mVertexNormals.bindCompute(POINTS_NORMALS_STAGE, bgfx::Access::Read);
     }
 
-    if (mVertexColors.isValid()) {
-        mVertexColors.get().bindCompute(
-            POINTS_COLORS_STAGE, bgfx::Access::Read);
+    if (hasColors()) {
+        mVertexColors.bindCompute(POINTS_COLORS_STAGE, bgfx::Access::Read);
     }
 
     if (mSettings.selectionVisibility) {
@@ -159,7 +105,7 @@ void Points::draw(bgfx::ViewId viewId, uint64_t state) const
     bgfx::setState(state);
 
     // Bind the updated uniforms to the shader stage.
-    PointsUniforms::bind();
+    detail::PointsUniforms::bind();
 
     bgfx::submit(viewId, mProgram);
 }
@@ -180,21 +126,20 @@ void Points::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
     checkAndUpdateProgram();
 
     // Upload rendering settings to the shader via uniform.
-    PointsUniforms::setWidth(mSettings.width);
-    PointsUniforms::setDepthOffset(mSettings.depthOffset);
-    PointsUniforms::setId(id);
+    detail::PointsUniforms::setWidth(mSettings.width);
+    detail::PointsUniforms::setDepthOffset(mSettings.depthOffset);
+    detail::PointsUniforms::setId(id);
 
     // Bind the position buffer as a compute buffer (SSBO) for vertex shader
     // access. The point positions are read by the vertex pulling mechanism.
-    mVertexPositions.get().bindCompute(
-        POINTS_POSITIONS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
     bgfx::setVertexCount(mVerPosCount * 6);
 
     bgfx::setState(state);
 
     // Bind the updated uniforms to the shader stage.
-    PointsUniforms::bind();
+    detail::PointsUniforms::bind();
 
     bgfx::submit(viewId, mIdProgram);
 }
@@ -212,11 +157,14 @@ void Points::checkAndUpdateProgram() const
         return;
     }
 
+    detail::checkComputeReadable(
+        mVertexPositions, "Points", "Vertex positions");
+
     if (mSettings.colorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasColors()) {
             throw std::runtime_error(
-                "Points: PER_VERTEX color setting requires a valid vertex "
-                "color buffer.");
+                "Points: PER_VERTEX color setting requires a valid "
+                "compute-readable vertex color buffer.");
         }
         if (mVerColCount != mVerPosCount) {
             throw std::runtime_error(
@@ -225,10 +173,10 @@ void Points::checkAndUpdateProgram() const
         }
     }
     if (mSettings.shading == Shading::PER_VERTEX) {
-        if (!mVertexNormals.isValid()) {
+        if (!hasNormals()) {
             throw std::runtime_error(
-                "Points: PER_VERTEX shading setting requires a valid vertex "
-                "normal buffer.");
+                "Points: PER_VERTEX shading setting requires a valid "
+                "compute-readable vertex normal buffer.");
         }
         if (mVerNorCount != mVerPosCount) {
             throw std::runtime_error(

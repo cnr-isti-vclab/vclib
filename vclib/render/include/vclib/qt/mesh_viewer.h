@@ -20,6 +20,7 @@
 #include <vclib/render/drawable/drawable_object_vector.h>
 #include <vclib/render/editors.h>
 #include <vclib/render/settings.h>
+#include <vclib/render/settings/render_settings_io.h>
 #include <vclib/render/settings/viewer_settings.h>
 
 #include <vclib/base.h>
@@ -28,7 +29,6 @@
 
 #include <QMainWindow>
 
-#include <fstream>
 #include <ranges>
 
 class QDockWidget;
@@ -107,13 +107,21 @@ public:
     /**
      * @brief Adds a drawable object to the end of the scene.
      * @param[in] obj: The object to add.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to the added object.
      * @return The ID assigned to the new object.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    uint pushDrawableObject(ObjType&& obj)
+    uint pushDrawableObject(
+        ObjType&& obj,
+        bool      applyDefaultRenderSettings = true)
     {
-        applyDefaultMeshRenderSettings(obj);
         uint id = viewer().pushDrawableObject(std::forward<ObjType>(obj));
+        if (applyDefaultRenderSettings) {
+            vcl::applyMeshRenderSettings(
+                viewer().drawableObjectVector().at(id),
+                mDefaultMeshRenderSettings);
+        }
         updateGUI();
         return id;
     }
@@ -121,12 +129,20 @@ public:
     /**
      * @brief Adds a shared_ptr to a drawable object to the end of the scene.
      * @param[in] obj: The object to add.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to the added object.
      * @return The ID assigned to the new object.
      */
-    uint pushDrawableObject(std::shared_ptr<vcl::DrawableObject> obj)
+    uint pushDrawableObject(
+        std::shared_ptr<vcl::DrawableObject> obj,
+        bool                                 applyDefaultRenderSettings = true)
     {
-        applyDefaultMeshRenderSettings(obj);
         uint id = viewer().pushDrawableObject(std::move(obj));
+        if (applyDefaultRenderSettings) {
+            vcl::applyMeshRenderSettings(
+                viewer().drawableObjectVector().at(id),
+                mDefaultMeshRenderSettings);
+        }
         updateGUI();
         return id;
     }
@@ -135,18 +151,24 @@ public:
      * @brief Adds a collection/range of drawable objects to the end of the
      * scene.
      * @param[in] objs: The range of objects to add.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to each added object.
      * @return The starting ID assigned to the new objects.
      */
     template<typename R>
     requires std::ranges::input_range<R>
-    uint pushDrawableObjects(R&& objs)
+    uint pushDrawableObjects(R&& objs, bool applyDefaultRenderSettings = true)
     {
-        for (auto&& obj : objs) {
-            applyDefaultMeshRenderSettings(obj);
+        uint startId = viewer().pushDrawableObjects(std::forward<R>(objs));
+        if (applyDefaultRenderSettings) {
+            auto& drawList = viewer().drawableObjectVector();
+            for (uint i = startId; i < drawList.size(); ++i) {
+                vcl::applyMeshRenderSettings(
+                    drawList.at(i), mDefaultMeshRenderSettings);
+            }
         }
-        uint id = viewer().pushDrawableObjects(std::forward<R>(objs));
         updateGUI();
-        return id;
+        return startId;
     }
 
     /**
@@ -160,16 +182,26 @@ public:
      * @brief Inserts a drawable object at a specific position in the scene.
      * @param[in] pos: The position to insert the object at.
      * @param[in] obj: The object to insert.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to the inserted object.
      * @return True if the insertion was successful, false otherwise.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    bool insertDrawableObject(uint pos, ObjType&& obj)
+    bool insertDrawableObject(
+        uint      pos,
+        ObjType&& obj,
+        bool      applyDefaultRenderSettings = true)
     {
-        applyDefaultMeshRenderSettings(obj);
         bool success =
             viewer().insertDrawableObject(pos, std::forward<ObjType>(obj));
-        if (success)
+        if (success) {
+            if (applyDefaultRenderSettings) {
+                vcl::applyMeshRenderSettings(
+                    viewer().drawableObjectVector().at(pos),
+                    mDefaultMeshRenderSettings);
+            }
             updateGUI();
+        }
         return success;
     }
 
@@ -178,16 +210,24 @@ public:
      * in the scene.
      * @param[in] pos: The position to insert the object at.
      * @param[in] obj: The object to insert.
+     * @param[in] applyDefaultRenderSettings: If true, applies the viewer's
+     * default mesh render settings to the inserted object.
      * @return True if the insertion was successful, false otherwise.
      */
     bool insertDrawableObject(
         uint                                 pos,
-        std::shared_ptr<vcl::DrawableObject> obj)
+        std::shared_ptr<vcl::DrawableObject> obj,
+        bool                                 applyDefaultRenderSettings = true)
     {
-        applyDefaultMeshRenderSettings(obj);
         bool success = viewer().insertDrawableObject(pos, std::move(obj));
-        if (success)
+        if (success) {
+            if (applyDefaultRenderSettings) {
+                vcl::applyMeshRenderSettings(
+                    viewer().drawableObjectVector().at(pos),
+                    mDefaultMeshRenderSettings);
+            }
             updateGUI();
+        }
         return success;
     }
 
@@ -199,19 +239,7 @@ public:
     template<template<typename> typename EditorT>
     auto pushEditor(bool active = false)
     {
-        nlohmann::json j;
-        std::string    filePath = mSettingsFilePath;
-        std::ifstream  in(filePath);
-        if (in.is_open()) {
-            try {
-                in >> j;
-            }
-            catch (...) {
-                // Ignore parse errors and reset to empty object to avoid
-                // crashes
-                j = nlohmann::json::object();
-            }
-        }
+        const nlohmann::json j = vcl::loadRenderSettingsJson(mSettingsFilePath);
 
         auto editor = viewer().template pushEditor<EditorT>(active, j);
 
@@ -318,29 +346,6 @@ protected:
     }
 
 private:
-    void applyDefaultMeshRenderSettings(auto& obj)
-    {
-        using ValType = std::remove_cvref_t<decltype(obj)>;
-        if constexpr (std::is_convertible_v<
-                          ValType,
-                          std::shared_ptr<vcl::DrawableObject>>) {
-            auto mesh =
-                std::dynamic_pointer_cast<vcl::AbstractDrawableMesh>(obj);
-            if (mesh) {
-                MeshRenderSettings rs = mesh->renderSettings();
-                rs.updateIfCapable(mDefaultMeshRenderSettings);
-                mesh->setRenderSettings(rs);
-            }
-        }
-        else if constexpr (std::is_base_of_v<
-                               vcl::AbstractDrawableMesh,
-                               ValType>) {
-            auto rs = obj.renderSettings();
-            rs.updateIfCapable(mDefaultMeshRenderSettings);
-            obj.setRenderSettings(rs);
-        }
-    }
-
     void setupSettingsButton();
 
 private slots:

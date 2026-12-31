@@ -71,7 +71,8 @@ public:
         bgfx::ReleaseFn    releaseFn = nullptr)
     {
         if (vertNum != 0) {
-            uint64_t flags = flagsForType(attribType, attribNumPerVertex);
+            Context::instance(); // creates the context, if not done yet
+            uint64_t flags = flagsForType(attribType);
             flags |= flagsForAccess(access);
 
             bgfx::VertexLayout layout;
@@ -199,8 +200,9 @@ public:
     {
         destroy();
 
-        mHandle = bgfx::createVertexBuffer(data, layout, flags);
-        assert(bgfx::isValid(mHandle));
+        Context::instance(); // creates the context, if not done yet
+        setHandle(bgfx::createVertexBuffer(data, layout, flags), flags);
+        assert(isValid());
     }
 
     /**
@@ -208,33 +210,12 @@ public:
      *
      * If the buffer is invalid, it is not bound.
      *
-     * @param[in] stream: the stream (or stage, in case of compute) to which the
-     * vertex buffer is bound.
+     * @param[in] stream: the stream to which the vertex buffer is bound.
      */
     void bind(uint stream) const
     {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::setVertexBuffer(stream, mHandle);
-        }
-    }
-
-    /**
-     * @brief Bind the vertex buffer to the compute shader.
-     *
-     * If the buffer is invalid, it is not bound.
-     *
-     * @param[in] stage: the stage to which the vertex buffer is bound.
-     * @param[in] access: the access type for the buffer.
-     *
-     * @note This function is used to bind the vertex buffer to a compute
-     * shader. It is similar to the bind function, but it uses the
-     * bgfx::setBuffer function to bind the buffer.
-     */
-    void bindCompute(uint stage, bgfx::Access::Enum access = bgfx::Access::Read)
-        const
-    {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::setBuffer(stage, mHandle, access);
+        if (bgfx::isValid(handle())) {
+            bgfx::setVertexBuffer(stream, handle());
         }
     }
 };

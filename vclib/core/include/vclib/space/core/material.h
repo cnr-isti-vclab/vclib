@@ -418,6 +418,22 @@ public:
         default: return Image::ColorSpace::LINEAR;
         }
     }
+
+    /**
+     * @brief Determines whether a given texture type is a tangent-space normal
+     * map.
+     *
+     * Normal maps store unit vectors: they need their own filtering (e.g. their
+     * mipmaps are renormalized instead of averaged as colors).
+     *
+     * @param[in] type: The texture type.
+     * @return true for TextureType::NORMAL and TextureType::CLEARCOAT_NORMAL.
+     */
+    static bool textureTypeIsNormalMap(TextureType type)
+    {
+        return type == TextureType::NORMAL ||
+               type == TextureType::CLEARCOAT_NORMAL;
+    }
 };
 
 /* Concepts */

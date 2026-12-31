@@ -70,9 +70,9 @@ inline auto faceFlooding()
         vcl::floodFacePatch(m.face(seedFaceId), upwardFacingSelector);
 
     // Color flooded faces in green
-    for (auto&& ff : floodedFaces) {
+    for (auto ff : floodedFaces) {
         if (ff.index() != seedFaceId) {
-            m.face(ff.index()).color() = vcl::Color::Green;
+            ff.color() = vcl::Color::Green;
         }
     }
 

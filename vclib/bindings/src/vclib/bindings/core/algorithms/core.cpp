@@ -500,6 +500,34 @@ void initCoreAlgorithms(pybind11::module& m)
         "viewport"_a,
         "homogeneous_ndc"_a);
 
+    m.def(
+        "project_window_position",
+        [](const Point3d&   pt,
+           const Matrix44d& modelViewProjection,
+           const Point4d&   viewport,
+           bool             homogeneousNDC) {
+            return vcl::projectWindowPosition<Matrix44d>(
+                pt, modelViewProjection, viewport, homogeneousNDC);
+        },
+        "point"_a,
+        "model_view_projection"_a,
+        "viewport"_a,
+        "homogeneous_ndc"_a);
+
+    m.def(
+        "unproject_window_position",
+        [](const Point3d&   windowPos,
+           const Matrix44d& modelViewProjection,
+           const Point4d&   viewport,
+           bool             homogeneousNDC) {
+            return vcl::unprojectWindowPosition<Matrix44d>(
+                windowPos, modelViewProjection, viewport, homogeneousNDC);
+        },
+        "window_pos"_a,
+        "model_view_projection"_a,
+        "viewport"_a,
+        "homogeneous_ndc"_a);
+
     // --- Visibility (core/visibility.h) ---
 
     m.def(

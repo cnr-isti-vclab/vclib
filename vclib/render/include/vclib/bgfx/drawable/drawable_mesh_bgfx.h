@@ -197,8 +197,6 @@ public:
 
     // DrawableObject implementation
 
-    void init() override {}
-
     void draw(const DrawObjectSettings& settings) override
     {
         using enum VertFragProgram;

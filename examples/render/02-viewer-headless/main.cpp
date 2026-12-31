@@ -8,12 +8,16 @@
 #include "get_drawable_mesh.h"
 
 #include <vclib/io.h>
+#include <vclib/render/application.h>
 #include <vclib/render/headless_viewer.h>
 
 #include <iostream>
 
 int main(int argc, char** argv)
 {
+    // Shut down the render context when main returns (see HeadlessApplication).
+    vcl::HeadlessApplication app(argc, argv);
+
     vcl::HeadlessViewer tw("Viewer Headless");
 
     // load and set up a drawable mesh
@@ -29,12 +33,6 @@ int main(int argc, char** argv)
     std::string screenshotFilename = "screenshot.png";
     std::cout << "Requesting screenshot: " << screenshotFilename << std::endl;
 
-    // We must initialize the application explicitly if we want to take a
-    // screenshot before the show() method is called. This guarantees that
-    // the Drawers have been properly initialized (including their default
-    // clear color like DarkGray).
-    tw.init();
-
     tw.screenshot(screenshotFilename);
 
     // Run the headless app
@@ -44,5 +42,5 @@ int main(int argc, char** argv)
     std::cout << "Rendering loop finished. Check " << screenshotFilename
               << " for the output." << std::endl;
 
-    return 0;
+    return app.exec();
 }

@@ -9,52 +9,11 @@
 #define VCL_QT_UNDO_REDO_ACTIONS_DELETE_DRAWABLE_OBJECT_ACTION_H
 
 #include <vclib/qt/mesh_viewer.h>
-
-#include <vclib/space/core.h>
+#include <vclib/render/undo_redo/delete_drawable_object_action.h>
 
 namespace vcl::qt {
 
-/**
- * @brief Action for undoing/redoing the deletion of a drawable object.
- */
-class DeleteDrawableObjectAction : public vcl::UndoRedoAction
-{
-    MeshViewer*                          mViewer;
-    uint                                 mIndex;
-    std::shared_ptr<vcl::DrawableObject> mObj;
-    bool                                 mIsDeleted = true;
-
-public:
-    DeleteDrawableObjectAction(
-        MeshViewer*                          viewer,
-        uint                                 index,
-        std::shared_ptr<vcl::DrawableObject> obj) :
-            mViewer(viewer), mIndex(index), mObj(std::move(obj))
-    {
-    }
-
-    void undo() override { toggleState(); }
-
-    void redo() override { toggleState(); }
-
-    std::string name() const override { return "Delete Drawable Object"; }
-
-private:
-    void toggleState()
-    {
-        if (!mViewer || !mObj)
-            return;
-
-        if (mIsDeleted) {
-            mViewer->insertDrawableObject(mIndex, mObj);
-            mIsDeleted = false;
-        }
-        else {
-            mViewer->removeDrawableObject(mIndex);
-            mIsDeleted = true;
-        }
-    }
-};
+using DeleteDrawableObjectAction = vcl::DeleteDrawableObjectAction<MeshViewer>;
 
 } // namespace vcl::qt
 

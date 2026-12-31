@@ -5,7 +5,6 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#include <vclib/bindings/render/application.h>
 #include <vclib/bindings/render/headless_mesh_viewer.h>
 #include <vclib/bindings/render/mesh_viewer_common.h>
 #include <vclib/render/headless_mesh_viewer.h>
@@ -13,7 +12,6 @@
 
 #include <pybind11/stl.h>
 
-#include <memory>
 #include <vector>
 
 namespace vcl::bind {
@@ -22,14 +20,10 @@ void initHeadlessMeshViewer(pybind11::module& m)
 {
     namespace py = pybind11;
 
-    py::class_<HeadlessMeshViewer, std::shared_ptr<HeadlessMeshViewer>> c(
-        m, "HeadlessMeshViewer");
+    py::class_<HeadlessMeshViewer> c(m, "HeadlessMeshViewer");
 
     c.def(
-        py::init([](const std::string& title, uint width, uint height) {
-            return makeContextBoundShared<HeadlessMeshViewer>(
-                title, width, height);
-        }),
+        py::init<const std::string&, uint, uint>(),
         py::arg("title")  = "VCLib Headless Mesh Viewer",
         py::arg("width")  = 1024,
         py::arg("height") = 768);

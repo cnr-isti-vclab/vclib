@@ -15,12 +15,13 @@ namespace vcl::comp {
 
 /**
  * @brief Base class for all components that store a collection of elements
- * (statically sized with std::array if N >= 0, or dynamically with std::vector
- * if N < 0).
+ * (statically sized with `std::array` if `N >= 0`, or dynamically with
+ * `vcl::SmallVector` if `N < 0`).
  *
- * It wraps vcl::Vector<T, N> and provides type information and access helpers
- * for derived components, without polluting the ElementProxy interface with
- * generic methods that would cause collisions in multiple inheritance.
+ * It wraps `vcl::Vector<T, N, SMALL_SIZE>` and provides type information and
+ * access helpers for derived components, without polluting the ElementProxy
+ * interface with generic methods that would cause collisions in multiple
+ * inheritance.
  *
  * ### ContainerComponent vs ElementContainer Indexing
  *
@@ -48,7 +49,8 @@ namespace vcl::comp {
  * dynamic size.
  * @tparam TTVC: True if the component's container size is tied to the vertex
  * count of the parent element.
- * @tparam Container: The container type to use. Defaults to vcl::Vector<T, N>.
+ * @tparam Container: The container type to use. Defaults to
+ * `vcl::Vector<T, N, (N < 0 ? (TTVC ? 4 : 8) : 0)>`.
  */
 template<
     CompId COMP_ID,
@@ -56,7 +58,7 @@ template<
     int  N,
     bool TTVC,
     bool OPT           = false,
-    typename Container = vcl::Vector<T, N>>
+    typename Container = vcl::Vector<T, N, (N < 0 ? (TTVC ? 4 : 8) : 0)>>
 class ContainerComponent : public Component<COMP_ID, Container, OPT>
 {
     using Base = Component<COMP_ID, Container, OPT>;

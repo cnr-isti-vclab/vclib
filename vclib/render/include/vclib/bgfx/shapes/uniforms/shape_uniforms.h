@@ -12,7 +12,7 @@
 #include <vclib/bgfx/static_uniform.h>
 #include <vclib/space/core/color.h>
 
-namespace vcl {
+namespace vcl::detail {
 
 /**
  * @brief The ShapeUniforms class is responsible for managing the shader
@@ -53,6 +53,6 @@ public:
     }
 };
 
-} // namespace vcl
+} // namespace vcl::detail
 
 #endif // VCL_BGFX_SHAPES_UNIFORMS_SHAPE_UNIFORMS_H

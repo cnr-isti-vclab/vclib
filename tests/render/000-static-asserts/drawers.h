@@ -36,7 +36,7 @@
 template<typename DR>
 using WMQ = vcl::qt::WidgetManager<DR>;
 #endif
-#if VCLIB_WITH_GLFW
+#ifdef VCLIB_WITH_GLFW
 template<typename DR>
 using WMG = vcl::glfw::WindowManager<DR>;
 #endif
@@ -388,7 +388,7 @@ void drawersStaticAsserts()
     drawersStaticAssertsWM<WMQ>();
 #endif
 
-#if VCLIB_WITH_GLFW
+#ifdef VCLIB_WITH_GLFW
     drawersStaticAssertsWM<WMG>();
 #endif
 }

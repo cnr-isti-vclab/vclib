@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <iterator>
 #include <thread>
 #include <type_traits>
 #include <vector>
@@ -26,6 +27,7 @@ namespace detail {
 // element iterators) and that may skip deleted elements while iterating.
 template<typename It>
 concept IndexedSkippingIterator = requires (const It& it, const It& end) {
+    typename It::IndexType;
     { it.parentContainer() } -> std::convertible_to<const void*>;
     { it.index() } -> std::convertible_to<std::size_t>;
     { it.jumpDeleted() } -> std::same_as<bool>;
@@ -33,46 +35,77 @@ concept IndexedSkippingIterator = requires (const It& it, const It& end) {
     it.parentContainer()->isElementDeleted(it.index());
 };
 
+template<typename It>
+concept LegacyRandomAccessIterator =
+    std::random_access_iterator<It> &&
+    requires { typename std::iterator_traits<It>::iterator_category; } &&
+    std::derived_from<
+        typename std::iterator_traits<It>::iterator_category,
+        std::random_access_iterator_tag>;
+
 template<typename Policy, typename Iterator, typename Lambda>
 void parallelForImpl(Policy&& p, Iterator begin, Iterator end, Lambda&& F)
 {
     if constexpr (IndexedSkippingIterator<Iterator>) {
-        // Iterators that jump deleted elements do not have a constant-time
-        // `begin + i` nor `end - begin`: using them with parallel algorithms
-        // would cost O(n^2). In this case, we split the index range in chunks,
-        // and each chunk is visited sequentially, skipping deleted elements.
-        if (begin.jumpDeleted() && begin.parentContainer()) {
-            auto*             container = begin.parentContainer();
-            const std::size_t first     = begin.index();
-            const std::size_t last      = end.index();
-            if (first >= last) {
-                return;
-            }
+        // Mesh element and component iterators are bidirectional because
+        // skipping deleted elements cannot offer O(1) random-access arithmetic.
+        // Split the underlying container index range into chunks and execute
+        // each chunk in parallel, skipping deleted elements only when needed.
+        using IndexType = typename Iterator::IndexType;
 
-            const std::size_t n       = last - first;
-            const std::size_t nChunks = std::min<std::size_t>(
-                n, 8 * std::max(1u, std::thread::hardware_concurrency()));
-            const std::size_t chunkSize = (n + nChunks - 1) / nChunks;
+        auto* container = begin.parentContainer();
+        if (!container) {
+            return;
+        }
+        const std::size_t first = begin.index();
+        const std::size_t last  = end.index();
+        if (first >= last) {
+            return;
+        }
 
-            std::vector<std::size_t> chunkStarts;
-            chunkStarts.reserve(nChunks);
-            for (std::size_t s = first; s < last; s += chunkSize) {
-                chunkStarts.push_back(s);
-            }
+        const std::size_t n       = last - first;
+        const std::size_t nChunks = std::min<std::size_t>(
+            n, 8 * std::max(1u, std::thread::hardware_concurrency()));
+        const std::size_t chunkSize = (n + nChunks - 1) / nChunks;
 
+        std::vector<std::size_t> chunkStarts;
+        chunkStarts.reserve(nChunks);
+        for (std::size_t s = first; s < last; s += chunkSize) {
+            chunkStarts.push_back(s);
+        }
+
+        if (begin.jumpDeleted()) {
             std::for_each(
                 p, chunkStarts.begin(), chunkStarts.end(), [&](std::size_t s) {
                     const std::size_t e = std::min(s + chunkSize, last);
                     for (std::size_t i = s; i < e; ++i) {
-                        if (!container->isElementDeleted(i)) {
-                            F(*Iterator(*container, i, false));
+                        const auto idx = static_cast<IndexType>(i);
+                        if (!container->isElementDeleted(idx)) {
+                            F(*Iterator(*container, idx, false));
                         }
                     }
                 });
-            return;
+        }
+        else {
+            std::for_each(
+                p, chunkStarts.begin(), chunkStarts.end(), [&](std::size_t s) {
+                    const std::size_t e = std::min(s + chunkSize, last);
+                    for (std::size_t i = s; i < e; ++i) {
+                        F(*Iterator(
+                            *container, static_cast<IndexType>(i), false));
+                    }
+                });
+        }
+        return;
+    }
+    if constexpr (LegacyRandomAccessIterator<Iterator>) {
+        std::for_each(p, begin, end, F);
+    }
+    else {
+        for (; begin != end; ++begin) {
+            F(*begin);
         }
     }
-    std::for_each(p, begin, end, F);
 }
 
 } // namespace detail
@@ -97,14 +130,13 @@ void parallelForImpl(Policy&& p, Iterator begin, Iterator end, Lambda&& F)
  *     });
  * @endcode
  *
- * @note When iterating over the elements (or the components) of a mesh
- * container that contains deleted elements, the iterators jump the deleted
- * elements, and their random access operations (`begin + i`, `end - begin`)
- * are not constant-time. To avoid a quadratic cost, in this case the index
- * range is split into chunks that are processed in parallel, each one visiting
- * its elements sequentially and skipping the deleted ones. There is no need to
- * compact the mesh before calling this function. The same applies to the
- * overloads taking a range.
+ * @note When iterating over the elements or components of a mesh container,
+ * the index range is split into chunks that are processed in parallel. When the
+ * container has deleted elements and the iterator skips them, each chunk skips
+ * deleted entries without requiring prior compaction; when the container is
+ * compact (or `jumpDeleted == false`), chunks iterate directly without
+ * per-element deletion checks. The same applies to the overloads taking a
+ * range.
  *
  * @param[in] p: execution policy to use for the parallel for
  * @param[in] begin: iterator of the first element to iterate

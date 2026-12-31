@@ -45,7 +45,8 @@ namespace vcl {
  *
  * - **Resource & Lifecycle Management**: TextView allocates secondary view IDs
  * from the global Context on demand and automatically releases them when text
- * is disabled (@ref enableText(false)) or upon destruction.
+ * is disabled (@ref enableText(false)). @ref destroy (also called upon
+ * destruction) releases them and the text buffers.
  */
 class TextView
 {
@@ -69,8 +70,7 @@ public:
     TextView();
 
     /**
-     * @brief Destructor. Disables text rendering and releases all managed
-     * bgfx views back to the Context.
+     * @brief Destructor. Calls destroy().
      */
     ~TextView();
 
@@ -82,6 +82,14 @@ public:
      * @param[in] height: Viewport height in pixels.
      */
     void init(uint width, uint height);
+
+    /**
+     * @brief Disables text rendering and destroys the text buffers (see
+     * TextManager::destroy()). Does nothing if they are already destroyed, so
+     * it can be called more than once; init() makes the text view usable
+     * again.
+     */
+    void destroy();
 
     /**
      * @brief Enables or disables text rendering.
@@ -159,8 +167,8 @@ public:
      *
      * If an overlay view has not yet been allocated for @p parentViewId, one is
      * requested from the Context. The overlay view is configured with the
-     * target framebuffer @p fbh and the 2D screen-space transform, and text
-     * draw calls are submitted.
+     * target framebuffer @p fbh and the 2D screen-space transform of the
+     * current size, and text draw calls are submitted.
      *
      * @param[in] parentViewId: The view ID of the parent view to overlay text
      * on.
@@ -169,7 +177,8 @@ public:
     void frame(bgfx::ViewId parentViewId, bgfx::FrameBufferHandle fbh);
 
     /**
-     * @brief Updates the viewport size and recalculates the projection matrix.
+     * @brief Updates the viewport size, used by the projection matrix of the
+     * next frame.
      *
      * Also updates the view rectangle for all currently active overlay views.
      *

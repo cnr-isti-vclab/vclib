@@ -8,10 +8,18 @@ try {
     if (Test-Path $pythonExe) {
         Write-Host "Running Python examples using '$venvName'..." -ForegroundColor Cyan
         $failed = @()
-        $examples = Get-ChildItem -Path "examples\bindings\core\*.py" | Sort-Object Name
+        $examples = @(
+            Get-ChildItem -Path "examples\bindings\core\*.py" | Sort-Object Name
+            Get-ChildItem -Path "examples\bindings\render\*.py" | Sort-Object Name
+        )
+        $guiExample = Join-Path $projectRoot "examples\bindings\render\999-misc.py"
 
         foreach ($f in $examples) {
             $relPath = Resolve-Path -Relative $f.FullName
+            if ($f.FullName -eq $guiExample) {
+                Write-Host "=== Skipping GUI example $relPath ===`n"
+                continue
+            }
             Write-Host "=== Running $relPath ==="
             & $pythonExe $f.FullName
             if ($LASTEXITCODE -ne 0) {

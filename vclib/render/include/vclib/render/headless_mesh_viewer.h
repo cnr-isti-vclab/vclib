@@ -17,6 +17,7 @@
 #include <vclib/render/render_app.h>
 #include <vclib/render/settings/viewer_settings.h>
 
+#include <memory>
 #include <ranges>
 
 namespace vcl {
@@ -42,7 +43,6 @@ public:
         uint               width  = 1024,
         uint               height = 768) : mApp(title, width, height)
     {
-        mApp.init();
     }
 
     /**
@@ -154,10 +154,14 @@ public:
     /**
      * @brief Adds a drawable object to the end of the scene.
      * @param[in] obj: The drawable object to add.
+     * @param[in] applyDefaultRenderSettings: Unused in headless mode (kept for
+     * `MeshViewerConcept` compatibility).
      * @return The ID assigned to the new object.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    uint pushDrawableObject(ObjType&& obj)
+    uint pushDrawableObject(
+        ObjType&&             obj,
+        [[maybe_unused]] bool applyDefaultRenderSettings = true)
     {
         return mApp.pushDrawableObject(std::forward<ObjType>(obj));
     }
@@ -165,9 +169,13 @@ public:
     /**
      * @brief Adds a shared_ptr to a drawable object to the end of the scene.
      * @param[in] obj: The drawable object to add.
+     * @param[in] applyDefaultRenderSettings: Unused in headless mode (kept for
+     * `MeshViewerConcept` compatibility).
      * @return The ID assigned to the new object.
      */
-    uint pushDrawableObject(std::shared_ptr<vcl::DrawableObject> obj)
+    uint pushDrawableObject(
+        std::shared_ptr<vcl::DrawableObject> obj,
+        [[maybe_unused]] bool                applyDefaultRenderSettings = true)
     {
         return mApp.pushDrawableObject(std::move(obj));
     }
@@ -176,11 +184,15 @@ public:
      * @brief Adds a collection/range of drawable objects to the end of the
      * scene.
      * @param[in] objs: The range of objects to add.
+     * @param[in] applyDefaultRenderSettings: Unused in headless mode (kept for
+     * `MeshViewerConcept` compatibility).
      * @return The starting ID assigned to the new objects.
      */
     template<typename R>
     requires std::ranges::input_range<R>
-    uint pushDrawableObjects(R&& objs)
+    uint pushDrawableObjects(
+        R&&                   objs,
+        [[maybe_unused]] bool applyDefaultRenderSettings = true)
     {
         return mApp.pushDrawableObjects(std::forward<R>(objs));
     }
@@ -196,10 +208,15 @@ public:
      * @brief Inserts a drawable object at a specific position in the scene.
      * @param[in] pos: The position to insert the object at.
      * @param[in] obj: The object to insert.
+     * @param[in] applyDefaultRenderSettings: Unused in headless mode (kept for
+     * `MeshViewerConcept` compatibility).
      * @return True if the insertion was successful, false otherwise.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    bool insertDrawableObject(uint pos, ObjType&& obj)
+    bool insertDrawableObject(
+        uint                  pos,
+        ObjType&&             obj,
+        [[maybe_unused]] bool applyDefaultRenderSettings = true)
     {
         return mApp.insertDrawableObject(pos, std::forward<ObjType>(obj));
     }
@@ -209,11 +226,14 @@ public:
      * in the scene.
      * @param[in] pos: The position to insert the object at.
      * @param[in] obj: The object to insert.
+     * @param[in] applyDefaultRenderSettings: Unused in headless mode (kept for
+     * `MeshViewerConcept` compatibility).
      * @return True if the insertion was successful, false otherwise.
      */
     bool insertDrawableObject(
         uint                                 pos,
-        std::shared_ptr<vcl::DrawableObject> obj)
+        std::shared_ptr<vcl::DrawableObject> obj,
+        [[maybe_unused]] bool                applyDefaultRenderSettings = true)
     {
         return mApp.insertDrawableObject(pos, std::move(obj));
     }
@@ -356,6 +376,30 @@ public:
         sts.panoramaPath   = panorama;
         setViewerSettings(sts);
     }
+
+#ifdef VCLIB_RENDER_BACKEND_BGFX
+    /**
+     * @brief Returns the environment of the viewer, null if there is none.
+     */
+    const std::shared_ptr<const DrawableEnvironment>& environment() const
+    {
+        return mApp.environment();
+    }
+
+    /**
+     * @brief Sets the environment of the viewer, used from the next frame.
+     *
+     * The environment can be shared with other viewers, and swapped at any
+     * time without loading it again. The panorama path of the viewer settings
+     * becomes the one of the environment (empty if `env` is null).
+     *
+     * @param[in] env: The environment; null for no environment.
+     */
+    void setEnvironment(std::shared_ptr<const DrawableEnvironment> env)
+    {
+        mApp.setEnvironment(std::move(env));
+    }
+#endif // VCLIB_RENDER_BACKEND_BGFX
 
     /**
      * @brief Retrieves the current directional light.

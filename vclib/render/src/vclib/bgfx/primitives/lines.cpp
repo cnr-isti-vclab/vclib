@@ -15,65 +15,60 @@
 
 namespace vcl {
 
-Lines::Lines(const uint vertexCount, const VertexBuffer& verts)
+Lines::Lines(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
-    setVertices(vertexCount, verts);
+    setVertices(vertexCount, std::move(verts));
 }
 
-void Lines::setVertices(uint vertexCount, const VertexBuffer& verts)
+void Lines::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
-    if (vertexCount != mVerPosCount)
-        mIsUpdateProgramNeeded = true;
-    mVerPosCount = vertexCount;
-    mVertexPositions.setReferenced(&verts);
+    mVerPosCount           = vertexCount;
+    mVertexPositions       = std::move(verts);
+    mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setIndices(uint indexCount, const IndexBuffer& indices)
+void Lines::setIndices(uint indexCount, OwnedOrRefRawBuffer indices)
 {
-    if (indexCount != mIndexCount)
-        mIsUpdateProgramNeeded = true;
-    mIndexCount = indexCount;
-    mIndices.setReferenced(&indices);
+    mIndexCount            = indexCount;
+    mIndices               = std::move(indices);
+    mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setVertexColors(uint vColsCount, const VertexBuffer& vertexColors)
+void Lines::setVertexColors(uint vColsCount, OwnedOrRefRawBuffer vertexColors)
 {
-    if (vColsCount != mVerColCount)
-        mIsUpdateProgramNeeded = true;
-    mVerColCount = vColsCount;
-    mVertexColors.setReferenced(&vertexColors);
+    mVerColCount           = vColsCount;
+    mVertexColors          = std::move(vertexColors);
+    mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setLineColors(uint lColorCount, const IndexBuffer& lineColors)
+void Lines::setLineColors(uint lColorCount, OwnedOrRefRawBuffer lineColors)
 {
-    if (lColorCount != mLineColorCount)
-        mIsUpdateProgramNeeded = true;
-    mLineColorCount = lColorCount;
-    mLineColors.setReferenced(&lineColors);
+    mLineColorCount        = lColorCount;
+    mLineColors            = std::move(lineColors);
+    mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setVertexNormals(uint vNorCount, const VertexBuffer& vertexNormals)
+void Lines::setVertexNormals(uint vNorCount, OwnedOrRefRawBuffer vertexNormals)
 {
-    if (vNorCount != mVerNorCount)
-        mIsUpdateProgramNeeded = true;
-    mVerNorCount = vNorCount;
-    mVertexNormals.setReferenced(&vertexNormals);
+    mVerNorCount           = vNorCount;
+    mVertexNormals         = std::move(vertexNormals);
+    mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setLineNormals(uint lNorCount, const VertexBuffer& lineNormals)
+void Lines::setLineNormals(uint lNorCount, OwnedOrRefRawBuffer lineNormals)
 {
-    if (lNorCount != mLineNorCount)
-        mIsUpdateProgramNeeded = true;
-    mLineNorCount = lNorCount;
-    mLineNormals.setReferenced(&lineNormals);
+    mLineNorCount          = lNorCount;
+    mLineNormals           = std::move(lineNormals);
+    mIsUpdateProgramNeeded = true;
 }
 
-void Lines::setLineSelections(uint lSelCount, const BooleanBuffer& lineSels)
+void Lines::setLineSelections(
+    uint                            lSelCount,
+    OwnedOrRefBuffer<BooleanBuffer> lineSels)
 {
-    if (lSelCount != mLineSelCount)
-        mIsUpdateProgramNeeded = true;
-    mLineSelCount = lSelCount;
-    mLineSelections.setReferenced(&lineSels);
+    mLineSelCount          = lSelCount;
+    mLineSelections        = std::move(lineSels);
+    mIsUpdateProgramNeeded = true;
 }
 
 /**
@@ -95,29 +90,29 @@ void Lines::draw(bgfx::ViewId viewId, uint64_t state) const
 
     checkAndUpdateProgram();
 
-    LinesUniforms::setWidth(mWidth);
-    LinesUniforms::setGeneralColor(mGeneralColor);
-    LinesUniforms::setDepthOffset(mDepthOffset);
-    LinesUniforms::setSelectionColor(mSelectionColor);
-    LinesUniforms::setVectorLength(mVectorLength);
+    detail::LinesUniforms::setWidth(mWidth);
+    detail::LinesUniforms::setGeneralColor(mGeneralColor);
+    detail::LinesUniforms::setDepthOffset(mDepthOffset);
+    detail::LinesUniforms::setSelectionColor(mSelectionColor);
+    detail::LinesUniforms::setVectorLength(mVectorLength);
 
     // Bind buffers for compute / vertex pulling
-    mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
-    if (mVertexColors.isValid() && mColorSetting == ColorSetting::PER_VERTEX) {
-        mVertexColors.get().bindCompute(V_COL_STAGE, bgfx::Access::Read);
+    if (hasVertexColors() && mColorSetting == ColorSetting::PER_VERTEX) {
+        mVertexColors.bindCompute(V_COL_STAGE, bgfx::Access::Read);
     }
-    if (mLineColors.isValid() && mColorSetting == ColorSetting::PER_LINE) {
-        mLineColors.get().bind(L_COL_STAGE, bgfx::Access::Read);
+    if (hasLineColors() && mColorSetting == ColorSetting::PER_LINE) {
+        mLineColors.bindCompute(L_COL_STAGE, bgfx::Access::Read);
     }
-    if (mIndices.isValid()) {
-        mIndices.get().bind(L_IND_STAGE, bgfx::Access::Read);
+    if (hasIndices()) {
+        mIndices.bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
-    if (mVertexNormals.isValid() && mShading == Shading::PER_VERTEX) {
-        mVertexNormals.get().bindCompute(V_NOR_STAGE, bgfx::Access::Read);
+    if (hasVertexNormals() && mShading == Shading::PER_VERTEX) {
+        mVertexNormals.bindCompute(V_NOR_STAGE, bgfx::Access::Read);
     }
-    if (mLineNormals.isValid() && mShading == Shading::PER_LINE) {
-        mLineNormals.get().bindCompute(L_NOR_STAGE, bgfx::Access::Read);
+    if (hasLineNormals() && mShading == Shading::PER_LINE) {
+        mLineNormals.bindCompute(L_NOR_STAGE, bgfx::Access::Read);
     }
     if (mSelectionVisibility) {
         mLineSelections.get().bind(L_SEL_STAGE, bgfx::Access::Read);
@@ -125,7 +120,7 @@ void Lines::draw(bgfx::ViewId viewId, uint64_t state) const
 
     bgfx::setVertexCount(vertexPullingInstances());
     bgfx::setState(state);
-    LinesUniforms::bind();
+    detail::LinesUniforms::bind();
     bgfx::submit(viewId, mProgram);
 }
 
@@ -137,21 +132,21 @@ void Lines::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
 
     checkAndUpdateProgram();
 
-    LinesUniforms::setWidth(mWidth);
-    LinesUniforms::setDepthOffset(mDepthOffset);
-    LinesUniforms::setId(id);
-    LinesUniforms::setVectorLength(mVectorLength);
+    detail::LinesUniforms::setWidth(mWidth);
+    detail::LinesUniforms::setDepthOffset(mDepthOffset);
+    detail::LinesUniforms::setId(id);
+    detail::LinesUniforms::setVectorLength(mVectorLength);
 
     // Bind buffers for compute / vertex pulling
-    mVertexPositions.get().bindCompute(V_POS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(V_POS_STAGE, bgfx::Access::Read);
 
-    if (mIndices.isValid()) {
-        mIndices.get().bind(L_IND_STAGE, bgfx::Access::Read);
+    if (hasIndices()) {
+        mIndices.bindCompute(L_IND_STAGE, bgfx::Access::Read);
     }
 
     bgfx::setVertexCount(vertexPullingInstances());
     bgfx::setState(state);
-    LinesUniforms::bind();
+    detail::LinesUniforms::bind();
     bgfx::submit(viewId, mIdProgram);
 }
 
@@ -160,6 +155,9 @@ void Lines::checkAndUpdateProgram() const
     if (!mIsUpdateProgramNeeded) {
         return;
     }
+
+    detail::checkComputeReadable(mVertexPositions, "Lines", "Vertex positions");
+    detail::checkComputeReadable(mIndices, "Lines", "Index");
 
     uint        nv      = mIndices.isValid() ? mIndexCount : mVerPosCount;
     std::string primstr = mIndices.isValid() ? "indices" : "vertices";
@@ -180,10 +178,10 @@ void Lines::checkAndUpdateProgram() const
     }
 
     if (mColorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasVertexColors()) {
             throw std::runtime_error(
-                "Lines: PER_VERTEX color setting requires a valid vertex color "
-                "buffer.");
+                "Lines: PER_VERTEX color setting requires a valid "
+                "compute-readable vertex color buffer.");
         }
         if (mVerColCount != mVerPosCount) {
             throw std::runtime_error(
@@ -192,10 +190,10 @@ void Lines::checkAndUpdateProgram() const
         }
     }
     else if (mColorSetting == ColorSetting::PER_LINE) {
-        if (!mLineColors.isValid()) {
+        if (!hasLineColors()) {
             throw std::runtime_error(
-                "Lines: PER_LINE color setting requires a valid line color "
-                "buffer.");
+                "Lines: PER_LINE color setting requires a valid "
+                "compute-readable line color buffer.");
         }
         if ((mTopology == Topology::LINES || mTopology == Topology::VECTORS) &&
             mLineColorCount != nv / 2) {
@@ -213,10 +211,10 @@ void Lines::checkAndUpdateProgram() const
     }
 
     if (mShading == Shading::PER_VERTEX) {
-        if (!mVertexNormals.isValid()) {
+        if (!hasVertexNormals()) {
             throw std::runtime_error(
-                "Lines: PER_VERTEX shading setting requires a valid vertex "
-                "normal buffer.");
+                "Lines: PER_VERTEX shading setting requires a valid "
+                "compute-readable vertex normal buffer.");
         }
         if (mVerNorCount != mVerPosCount) {
             throw std::runtime_error(
@@ -225,10 +223,10 @@ void Lines::checkAndUpdateProgram() const
         }
     }
     else if (mShading == Shading::PER_LINE) {
-        if (!mLineNormals.isValid()) {
+        if (!hasLineNormals()) {
             throw std::runtime_error(
-                "Lines: PER_LINE shading setting requires a valid line normal "
-                "buffer.");
+                "Lines: PER_LINE shading setting requires a valid "
+                "compute-readable line normal buffer.");
         }
         if ((mTopology == Topology::LINES || mTopology == Topology::VECTORS) &&
             mLineNorCount != nv / 2) {

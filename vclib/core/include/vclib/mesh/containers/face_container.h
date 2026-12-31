@@ -17,6 +17,9 @@
 
 #include <vclib/algorithms/core.h>
 #include <vclib/base.h>
+#include <vclib/space/core/vector/small_vector.h>
+
+#include <array>
 
 namespace vcl::mesh {
 
@@ -136,6 +139,11 @@ public:
      * @brief Adds a new face into the Face container, returning the index of
      * the added face.
      *
+     * @note Reallocation of the face container preserves existing face indices
+     * and `Face` handles, but invalidates direct references and component views
+     * (e.g., `vertexIndices()`, `vertices()`, `adjFaceIndices()`, `wedges()`)
+     * pointing into this container's storage.
+     *
      * @return The index of the new face.
      */
     Index addFace() { return Base::addElement(); }
@@ -143,6 +151,9 @@ public:
     /**
      * @brief Adds a new face with the given vertices or vertex indices into the
      * Face container, returning the index of the added face.
+     *
+     * Safe even if arguments reference storage owned by this same face
+     * container.
      *
      * @tparam Args: The types of the vertex arguments (references or indices).
      * @param[in] args: The vertices or vertex indices of the new face.
@@ -153,14 +164,24 @@ public:
         sizeof...(Args) >= 3 &&
         (sizeof...(Args) == Face::VERTEX_COUNT || Face::VERTEX_COUNT < 0))
     {
+        const std::array<Index, sizeof...(Args)> indices = {
+            toVertexIndex(args)...};
         Index fid = addFace();
-        face(fid).setVertices(args...);
+        face(fid).setVertices(indices);
         return fid;
     }
 
     /**
      * @brief Adds a new face with the vertices or vertex indices contained in
      * the given range, returning the index of the added face.
+     *
+     * Safe even if `rng` is a view into an existing face of this same container
+     * (e.g., `m.addFace(m.face(0).vertexIndices())` or
+     * `m.addFace(m.face(0).vertices())`).
+     *
+     * @throws vcl::WrongSizeException if this container stores fixed-size faces
+     * (`Face::VERTEX_COUNT > 0`) and `rng` does not contain exactly
+     * `Face::VERTEX_COUNT` elements (the mesh is left unchanged).
      *
      * @tparam Rng: An input range type containing vertices or vertex indices.
      * @param[in] rng: The range of vertices or vertex indices of the new face.
@@ -169,9 +190,48 @@ public:
     template<std::ranges::input_range Rng>
     Index addFace(Rng&& rng)
     {
-        Index fid = addFace();
-        face(fid).setVertices(std::forward<Rng>(rng));
-        return fid;
+        if constexpr (Face::VERTEX_COUNT > 0) {
+            constexpr std::size_t N =
+                static_cast<std::size_t>(Face::VERTEX_COUNT);
+            if constexpr (std::ranges::sized_range<Rng>) {
+                if (std::ranges::size(rng) != N) {
+                    throw WrongSizeException(
+                        "addFace: expected " + std::to_string(N) +
+                        " vertices, got " +
+                        std::to_string(std::ranges::size(rng)) + ".");
+                }
+            }
+            std::array<Index, N> indices;
+            std::size_t          i = 0;
+            for (auto&& v : rng) {
+                if (i == N) {
+                    throw WrongSizeException(
+                        "addFace: range has more than " + std::to_string(N) +
+                        " vertices.");
+                }
+                indices[i++] = toVertexIndex(v);
+            }
+            if (i != N) {
+                throw WrongSizeException(
+                    "addFace: expected " + std::to_string(N) +
+                    " vertices, got " + std::to_string(i) + ".");
+            }
+            Index fid = addFace();
+            face(fid).setVertices(indices);
+            return fid;
+        }
+        else {
+            SmallVector<Index, 8> indices;
+            if constexpr (std::ranges::sized_range<Rng>) {
+                indices.reserve(std::ranges::size(rng));
+            }
+            for (auto&& v : rng) {
+                indices.pushBack(toVertexIndex(v));
+            }
+            Index fid = addFace();
+            face(fid).setVertices(indices);
+            return fid;
+        }
     }
 
     /**
@@ -187,6 +247,9 @@ public:
      * @brief Adds an arbitrary number of faces with the vertices or vertex
      * indices contained in the given range of ranges, returning the index of
      * the first added face.
+     *
+     * @warning `rng` must not reference storage owned by this same face
+     * container unless sufficient capacity has been reserved beforehand.
      *
      * @tparam Rng: A range of ranges containing vertices or vertex indices.
      * @param[in] rng: A range of ranges containing the vertices or vertex
@@ -818,6 +881,16 @@ protected:
     }
 
 private:
+    static Index toVertexIndex(const auto& v)
+    {
+        if constexpr (requires { v.index(); }) {
+            return static_cast<Index>(v.index());
+        }
+        else {
+            return static_cast<Index>(v);
+        }
+    }
+
     template<std::unsigned_integral OtherIndex>
     static constexpr Index castIndex(OtherIndex idx) noexcept
     {

@@ -30,6 +30,7 @@ class Uniform
     bgfx::UniformHandle     mUniformHandle = BGFX_INVALID_HANDLE;
     std::string             mUniformName;
     bgfx::UniformType::Enum mUniformType = bgfx::UniformType::Count;
+    bgfx::UniformFreq::Enum mUniformFreq = bgfx::UniformFreq::Draw;
     uint16_t mArraySize = 1; // for array uniforms, the number of elements
 
 public:
@@ -45,14 +46,19 @@ public:
      * @param[in] type: The data type of the uniform.
      * @param[in] size: The number of elements for array uniforms (default is 1
      * for non-array uniforms).
+     * @param[in] freq: How often the uniform changes: at each draw call (set it
+     * with bind()) or at each view (set it with bindToView()).
      */
     Uniform(
         const std::string&      name,
         bgfx::UniformType::Enum type,
-        uint16_t                size = 1) :
-            mUniformName(name), mUniformType(type), mArraySize(size)
+        uint16_t                size = 1,
+        bgfx::UniformFreq::Enum freq = bgfx::UniformFreq::Draw) :
+            mUniformName(name), mUniformType(type), mUniformFreq(freq),
+            mArraySize(size)
     {
-        mUniformHandle = bgfx::createUniform(name.c_str(), type, size);
+        Context::instance(); // creates the context, if not done yet
+        mUniformHandle = bgfx::createUniform(name.c_str(), freq, type, size);
     }
 
     // Copying a Uniform is not allowed
@@ -76,8 +82,9 @@ public:
     void destroy()
     {
         if (bgfx::isValid(mUniformHandle)) {
-            assert(Context::isInitialized());
-            bgfx::destroy(mUniformHandle);
+            // after the context shutdown, bgfx has already freed it
+            if (Context::isInitialized())
+                bgfx::destroy(mUniformHandle);
             mUniformHandle = BGFX_INVALID_HANDLE;
         }
     }
@@ -106,6 +113,7 @@ public:
         swap(mUniformHandle, oth.mUniformHandle);
         swap(mUniformName, oth.mUniformName);
         swap(mUniformType, oth.mUniformType);
+        swap(mUniformFreq, oth.mUniformFreq);
         swap(mArraySize, oth.mArraySize);
     }
 
@@ -149,36 +157,59 @@ public:
     uint16_t arraySize() const { return mArraySize; }
 
     /**
-     * @brief Sets the uniform data for the current shader program.
+     * @brief Sets the uniform data for the next draw call.
      *
-     * This function should be called after a shader program has been set with
-     * bgfx::submit(). The data pointer must point to a memory block that
-     * matches the uniform's type and size.
+     * Call it before the bgfx::submit() (or bgfx::dispatch()) that needs the
+     * data. The data pointer must point to a memory block that matches the
+     * uniform's type and size.
+     *
+     * The uniform must have been created with `bgfx::UniformFreq::Draw`.
      *
      * @param[in] data: A pointer to the uniform data.
      */
     void bind(const void* data) const
     {
+        assert(mUniformFreq == bgfx::UniformFreq::Draw);
         bgfx::setUniform(mUniformHandle, data, mArraySize);
     }
 
     /**
-     * @brief Sets the uniform data for the current shader program, specifying
-     * the number of elements for array uniforms.
+     * @brief Sets the uniform data for the next draw call, specifying the
+     * number of elements for array uniforms.
      *
-     * This function should be called after a shader program has been set with
-     * bgfx::submit(). The data pointer must point to a memory block that
-     * matches the uniform's type and size. The numElements parameter specifies
-     * how many elements of the array uniform to set (for non-array uniforms,
+     * Call it before the bgfx::submit() (or bgfx::dispatch()) that needs the
+     * data. The data pointer must point to a memory block that matches the
+     * uniform's type and the given number of elements (for non-array uniforms,
      * this should be 1).
+     *
+     * The uniform must have been created with `bgfx::UniformFreq::Draw`.
      *
      * @param[in] data: A pointer to the uniform data.
      * @param[in] numElements: The number of elements to set for array uniforms.
      */
     void bind(const void* data, uint16_t numElements) const
     {
+        assert(mUniformFreq == bgfx::UniformFreq::Draw);
         assert(numElements <= mArraySize);
         bgfx::setUniform(mUniformHandle, data, numElements);
+    }
+
+    /**
+     * @brief Sets the uniform data for all the draw calls of a view.
+     *
+     * Use it for the data shared by the draw calls of a view (e.g. the light of
+     * a viewer). Data set once with bind() belongs only to the next draw call,
+     * and reaches the others only if bgfx, which sorts them, draws them later.
+     *
+     * The uniform must have been created with `bgfx::UniformFreq::View`.
+     *
+     * @param[in] viewId: The view.
+     * @param[in] data: A pointer to the uniform data.
+     */
+    void bindToView(bgfx::ViewId viewId, const void* data) const
+    {
+        assert(mUniformFreq == bgfx::UniformFreq::View);
+        bgfx::setViewUniform(viewId, mUniformHandle, data, mArraySize);
     }
 };
 

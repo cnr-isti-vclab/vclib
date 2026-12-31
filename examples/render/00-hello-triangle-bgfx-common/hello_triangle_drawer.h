@@ -10,6 +10,7 @@
 
 #include "common.h"
 
+#include <vclib/bgfx/context.h>
 #include <vclib/render/drawers/plain_drawer.h>
 
 template<typename DerivedRenderApp>
@@ -18,15 +19,19 @@ class HelloTriangleDrawer : public vcl::PlainDrawer<DerivedRenderApp>
 public:
     HelloTriangleDrawer(vcl::uint width = 1024, vcl::uint height = 768) {}
 
-    ~HelloTriangleDrawer()
+    void onInit(vcl::uint viewId) override { setUpBGFX(viewId, vbh, program); }
+
+    // the resources created in onInit are released here, not in the
+    // destructor (see vcl::PlainDrawer)
+    void onClose() override
     {
+        if (!vcl::Context::isInitialized())
+            return;
         if (bgfx::isValid(vbh))
             bgfx::destroy(vbh);
         if (bgfx::isValid(program))
             bgfx::destroy(program);
     }
-
-    void onInit(vcl::uint viewId) override { setUpBGFX(viewId, vbh, program); }
 
     void onResize(vcl::uint width, vcl::uint height) override
     {
@@ -42,9 +47,9 @@ public:
     void onDraw(vcl::uint viewId) override { onDrawContent(viewId); }
 
 private:
-    bgfx::VertexBufferHandle vbh;
+    bgfx::VertexBufferHandle vbh = BGFX_INVALID_HANDLE;
 
-    bgfx::ProgramHandle program;
+    bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
 };
 
 #endif // HELLO_TRIANGLE_DRAWER_H

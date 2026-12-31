@@ -15,6 +15,8 @@
 #include <vclib/mesh.h>
 #include <vclib/space/complex.h>
 
+#include <algorithm>
+
 namespace vcl {
 
 /**
@@ -67,8 +69,8 @@ class MeshRenderData
 public:
     struct TriangleMaterialChunk
     {
-        uint   startIndex     = 0; // start index in the triangle index buffer
-        uint   indexCount     = 0; // num indices in the triangle index buffer
+        uint   startIndex     = 0; // first triangle in the index buffer
+        uint   indexCount     = 0; // number of triangles
         ushort vertMaterialId = USHORT_NULL; // material id associated to verts
         ushort faceMaterialId = USHORT_NULL; // material id associated to faces
     };
@@ -112,6 +114,8 @@ private:
     MRI::BuffersBitSet mBuffersToFill = MRI::BUFFERS_ALL;
 
     std::vector<TriangleMaterialChunk> mMaterialChunks;
+    bool                               mHasVertMaterial = false;
+    bool                               mHasFaceMaterial = false;
 
 public:
     /**
@@ -274,10 +278,18 @@ public:
     {
         using enum MeshRenderInfo::Surface;
 
-        if (mrs.isSurface(COLOR_FACE) || mrs.isSurface(COLOR_WEDGE_TEX))
-            return mMaterialChunks[chunkNumber].faceMaterialId;
-        else
-            return mMaterialChunks[chunkNumber].vertMaterialId;
+        const auto& chunk = mMaterialChunks[chunkNumber];
+        if (mHasFaceMaterial && mHasVertMaterial) {
+            if (mrs.isSurface(COLOR_FACE) || mrs.isSurface(COLOR_WEDGE_TEX))
+                return chunk.faceMaterialId;
+            else
+                return chunk.vertMaterialId;
+        }
+        if (mHasFaceMaterial)
+            return chunk.faceMaterialId;
+        if (mHasVertMaterial)
+            return chunk.vertMaterialId;
+        return USHORT_NULL;
     }
 
 protected:
@@ -301,6 +313,8 @@ protected:
         swap(mIndexMap, other.mIndexMap);
         swap(mBuffersToFill, other.mBuffersToFill);
         swap(mMaterialChunks, other.mMaterialChunks);
+        swap(mHasVertMaterial, other.mHasVertMaterial);
+        swap(mHasFaceMaterial, other.mHasFaceMaterial);
     }
 
     /**
@@ -472,42 +486,90 @@ protected:
         replaceTriangulatedFaceVertexIndicesByVertexDuplicationToBuffer(
             mesh, mVertsToDuplicate, mFacesToReassign, mIndexMap, buffer);
 
-        // comparator of faces
-        // ordering first by per-vertex material index (if available),
-        // then by per-face material index (if available)
-        auto faceComp = [&](FaceType f1, FaceType f2) {
-            if constexpr (HasVertexMaterialIndex<MeshType>) {
-                if (mesh.isVertexMaterialIndexAvailable()) {
-                    uint id1 = f1.vertex(0).materialIndex();
-                    uint id2 = f2.vertex(0).materialIndex();
-                    if (id1 != id2) { // do not return true if equal
-                        return id1 < id2;
-                    }
-                }
-            }
-            if constexpr (HasFaceMaterialIndex<MeshType>) {
-                if (mesh.isFaceMaterialIndexAvailable()) {
-                    uint id1 = f1.materialIndex();
-                    uint id2 = f2.materialIndex();
-                    if (id1 != id2) { // do not return true if equal
-                        return id1 < id2;
-                    }
-                }
-            }
+        mHasVertMaterial = false;
+        mHasFaceMaterial = false;
+        if (mNumTris == 0) {
+            mMaterialChunks.clear();
+            return;
+        }
 
-            // if both per-vertex and per-face material indices are equal, sort
-            // by face index to have a stable sorting
-            return f1.index() < f2.index();
-        };
+        if constexpr (HasVertexMaterialIndex<MeshType>) {
+            mHasVertMaterial = mesh.isVertexMaterialIndexAvailable();
+        }
+        if constexpr (HasFaceMaterialIndex<MeshType>) {
+            mHasFaceMaterial = mesh.isFaceMaterialIndexAvailable();
+        }
 
-        // permute the triangulated face vertex indices according to the face
-        // sorting by material ID (the function also edits the index map from
-        // polygonal faces (which still refers to the mesh ones) to the
-        // triangulated faces (which refers to the sorted triangles))
-        permuteFaceVertexIndicesByFunctionToBuffer(
-            mesh, buffer, faceComp, mIndexMap);
+        if (!mHasVertMaterial && !mHasFaceMaterial) {
+            mMaterialChunks.clear();
+            mMaterialChunks.push_back({0, mNumTris, USHORT_NULL, USHORT_NULL});
+            return;
+        }
+
+        bool                      isSorted = true;
+        bool                      allSame  = true;
+        bool                      hasFirst = false;
+        std::pair<ushort, ushort> prevIds  = {USHORT_NULL, USHORT_NULL};
+
+        for (const auto& f : mesh.faces()) {
+            auto curIds = faceMaterialIds<MeshType>(f);
+            if (!hasFirst) {
+                prevIds  = curIds;
+                hasFirst = true;
+            }
+            else if (curIds != prevIds) {
+                allSame = false;
+                if (curIds < prevIds) {
+                    isSorted = false;
+                    break;
+                }
+                prevIds = curIds;
+            }
+        }
+
+        if (allSame) {
+            mMaterialChunks.clear();
+            mMaterialChunks.push_back(
+                {0, mNumTris, prevIds.first, prevIds.second});
+            mHasVertMaterial = prevIds.first != USHORT_NULL;
+            mHasFaceMaterial = prevIds.second != USHORT_NULL;
+            return;
+        }
+
+        if (!isSorted) {
+            // comparator of faces
+            // ordering first by per-vertex material index (if available),
+            // then by per-face material index (if available)
+            auto faceComp = [&](FaceType f1, FaceType f2) {
+                auto ids1 = faceMaterialIds<MeshType>(f1);
+                auto ids2 = faceMaterialIds<MeshType>(f2);
+                if (ids1 != ids2) {
+                    return ids1 < ids2;
+                }
+
+                // if both per-vertex and per-face material indices are equal,
+                // sort by face index to have a stable sorting
+                return f1.index() < f2.index();
+            };
+
+            // permute the triangulated face vertex indices according to the
+            // face sorting by material ID (the function also edits the index
+            // map from polygonal faces (which still refers to the mesh ones) to
+            // the triangulated faces (which refers to the sorted triangles))
+            permuteFaceVertexIndicesByFunctionToBuffer(
+                mesh, buffer, faceComp, mIndexMap);
+        }
 
         fillChunks(mesh);
+
+        mHasVertMaterial =
+            std::ranges::any_of(mMaterialChunks, [](const auto& c) {
+                return c.vertMaterialId != USHORT_NULL;
+            });
+        mHasFaceMaterial =
+            std::ranges::any_of(mMaterialChunks, [](const auto& c) {
+                return c.faceMaterialId != USHORT_NULL;
+            });
     }
 
     /**
@@ -539,41 +601,6 @@ protected:
         Color::Format               fmt)
     {
         triangulatedFaceColorsToBuffer(mesh, buffer, mIndexMap, fmt);
-    }
-
-    /**
-     * @brief Given the mesh and a pointer to a buffer, fills the buffer with
-     * the vertex material indices of the mesh.
-     *
-     * Although the materials are associated to the vertices, for rendering
-     * purposes the index of each vertex material is associated to the triangles
-     * (that must be triangulated accordingly).
-     *
-     * The buffer must be preallocated with the correct size: `numTris()`.
-     *
-     * @param[in] mesh: the input mesh
-     * @param[out] buffer: the buffer to fill
-     */
-    void fillVertexMaterialIndices(
-        const FaceMeshConcept auto& mesh,
-        auto*                       buffer)
-    {
-        vertexMaterialIndicesAsTriangulatedFaceMaterialIndicesToBuffer(
-            mesh, buffer, mIndexMap);
-    }
-
-    /**
-     * @brief Given the mesh and a pointer to a buffer, fills the buffer with
-     * the wedge texture indices of the mesh.
-     *
-     * The buffer must be preallocated with the correct size: `numTris()`.
-     *
-     * @param[in] mesh: the input mesh
-     * @param[out] buffer: the buffer to fill
-     */
-    void fillFaceMaterialIndices(const FaceMeshConcept auto& mesh, auto* buffer)
-    {
-        triangulatedFaceMaterialIndicesToBuffer(mesh, buffer, mIndexMap);
     }
 
     /**
@@ -864,52 +891,6 @@ protected:
     }
 
     /**
-     * @brief Function that sets the content of vertex material indices buffer
-     * and sends the data to the GPU.
-     *
-     * Although the materials are associated to the vertices, for rendering
-     * purposes the index of each material is associated to the triangles
-     * (that must be triangulated accordingly).
-     *
-     * The function should allocate and fill a cpu buffer to store the vertex
-     * material indices using the `numTris()` and `fillVertexMaterialIndices()`
-     * functions, and then send the data to the GPU using the rendering backend.
-     *
-     * There is no need to check whether the Mesh can provide per-vertex
-     * material indices since the function is called only if the mesh has them.
-     *
-     * See the @ref MeshRenderData class documentation for an example of
-     * implementation.
-     *
-     * @param[in] mesh: the input mesh from which to get the data
-     */
-    void setVertexMaterialIndicesBuffer(
-        [[maybe_unused]] const FaceMeshConcept auto& mesh)
-    {
-    }
-
-    /**
-     * @brief Function that sets the content of face material indices buffer and
-     * sends the data to the GPU.
-     *
-     * The function should allocate and fill a cpu buffer to store the face
-     * material indices using the `numTris()` and `fillFaceMaterialIndices()`
-     * functions, and then send the data to the GPU using the rendering backend.
-     *
-     * There is no need to check whether the Mesh can provide per-face material
-     * indices since the function is called only if the mesh has them.
-     *
-     * See the @ref MeshRenderData class documentation for an example of
-     * implementation.
-     *
-     * @param[in] mesh: the input mesh from which to get the data
-     */
-    void setFaceMaterialIndicesBuffer(
-        [[maybe_unused]] const FaceMeshConcept auto& mesh)
-    {
-    }
-
-    /**
      * @brief Function that sets the content of wireframe indices buffer and
      * sends the data to the GPU.
      *
@@ -1157,26 +1138,6 @@ private:
                 }
             }
 
-            // material indices are stored per face (each face has its own
-            // material index)
-            if constexpr (HasVertexMaterialIndex<MeshType>) {
-                if (mesh.isVertexMaterialIndexAvailable()) {
-                    if (btu[toUnderlying(VERT_TEXCOORDS)]) {
-                        // triangle vertex material indices buffer
-                        self.setVertexMaterialIndicesBuffer(mesh);
-                    }
-                }
-            }
-
-            if constexpr (HasFaceMaterialIndex<MeshType>) {
-                if (mesh.isFaceMaterialIndexAvailable()) {
-                    if (btu[toUnderlying(WEDGE_TEXCOORDS)]) {
-                        // triangle material indices buffer
-                        self.setFaceMaterialIndicesBuffer(mesh);
-                    }
-                }
-            }
-
             if (btu[toUnderlying(WIREFRAME)]) {
                 // wireframe index buffer
                 self.setWireframeIndicesBuffer(mesh);
@@ -1250,6 +1211,26 @@ private:
         }
     }
 
+    template<FaceMeshConcept MeshType>
+    std::pair<ushort, ushort> faceMaterialIds(const auto& face) const
+    {
+        ushort vMatId = USHORT_NULL;
+        if constexpr (HasVertexMaterialIndex<MeshType>) {
+            if (mHasVertMaterial && face.vertexCount() > 0) {
+                vMatId = face.vertex(0).materialIndex();
+            }
+        }
+
+        ushort fMatId = USHORT_NULL;
+        if constexpr (HasFaceMaterialIndex<MeshType>) {
+            if (mHasFaceMaterial) {
+                fMatId = face.materialIndex();
+            }
+        }
+
+        return {vMatId, fMatId};
+    }
+
     void fillChunks(const FaceMeshConcept auto& mesh)
     {
         using MeshType = std::decay_t<decltype(mesh)>;
@@ -1265,21 +1246,8 @@ private:
         ushort currentFaceMatID = USHORT_NULL;
 
         for (uint i = 0; i < mIndexMap.triangleCount(); ++i) {
-            uint fIndex = mIndexMap.polygon(i);
-
-            ushort vMatId = USHORT_NULL;
-            if constexpr (HasVertexMaterialIndex<MeshType>) {
-                if (mesh.isVertexMaterialIndexAvailable()) {
-                    vMatId = mesh.face(fIndex).vertex(0).materialIndex();
-                }
-            }
-
-            ushort fMatId = USHORT_NULL;
-            if constexpr (HasFaceMaterialIndex<MeshType>) {
-                if (mesh.isFaceMaterialIndexAvailable()) {
-                    fMatId = mesh.face(fIndex).materialIndex();
-                }
-            }
+            const auto [vMatId, fMatId] =
+                faceMaterialIds<MeshType>(mesh.face(mIndexMap.polygon(i)));
 
             if (i == 0) {
                 currentVertMatID = vMatId;

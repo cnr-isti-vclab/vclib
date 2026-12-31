@@ -5,10 +5,8 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
-include(FetchContent)
-
-set(BGFX_VERSION 1.175.9677-624)
-set(BGFX_PRECOMPILED_TAG v1.1.3)
+set(BGFX_VERSION 1.178.9699-627)
+set(BGFX_PRECOMPILED_TAG v1.1.6)
 
 function(_vclib_download_precompiled_bgfx OUT_DIR OUT_PLATFORM)
     set(${OUT_DIR} "" PARENT_SCOPE)
@@ -36,11 +34,7 @@ function(_vclib_download_precompiled_bgfx OUT_DIR OUT_PLATFORM)
     endif()
 
     if(_PLATFORM)
-        get_property(
-            _IS_MULTI_CONFIG
-            GLOBAL
-            PROPERTY GENERATOR_IS_MULTI_CONFIG
-        )
+        get_property(_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
         if(NOT _IS_MULTI_CONFIG AND CMAKE_BUILD_TYPE STREQUAL "Debug")
             set(_PLATFORM "${_PLATFORM}-Debug")
         endif()
@@ -126,27 +120,32 @@ function(_vclib_download_precompiled_bgfx OUT_DIR OUT_PLATFORM)
     unset(_TEST_SHADERC CACHE)
 
     if(_SANITY_OK)
-        set(${OUT_DIR} "${_SOURCE_DIR}/lib/cmake/bgfx" PARENT_SCOPE)
+        set(${OUT_DIR} "${_SOURCE_DIR}" PARENT_SCOPE)
         set(${OUT_PLATFORM} "${_PLATFORM}" PARENT_SCOPE)
     endif()
 endfunction()
 
-if(VCLIB_ALLOW_SYSTEM_BGFX)
-    find_package(bgfx QUIET)
+# A previous configure may have cached the downloaded package as bgfx_DIR.
+# Keep it out of the system lookup so it is still bundled on reconfigure.
+set(_BGFX_ARCHIVE_DIR "${FETCHCONTENT_SOURCE_DIR_VCLIB_BGFX_PRECOMPILED}")
+if(NOT _BGFX_ARCHIVE_DIR)
+    set(_BGFX_ARCHIVE_DIR "${FETCHCONTENT_BASE_DIR}/vclib_bgfx_precompiled-src")
 endif()
+if(bgfx_DIR STREQUAL "${_BGFX_ARCHIVE_DIR}/lib/cmake/bgfx")
+    set(bgfx_DIR "bgfx_DIR-NOTFOUND")
+endif()
+vclib_find_system_3rdparty(NAME BGFX PACKAGE bgfx TARGET bgfx::bgfx)
 
 # If not found on system and precompiled is allowed, attempt to download and use precompiled binaries
-if(NOT bgfx_FOUND AND VCLIB_ALLOW_PRECOMPILED_BGFX)
-    _vclib_download_precompiled_bgfx(_BGFX_PRECOMPILED_DIR _BGFX_PLATFORM)
-    if(_BGFX_PRECOMPILED_DIR)
-        find_package(
-            bgfx
-            CONFIG
-            PATHS "${_BGFX_PRECOMPILED_DIR}"
-            NO_DEFAULT_PATH
-        )
+set(VCLIB_DOWNLOADED_PRECOMPILED_BGFX OFF)
+if(NOT VCLIB_USED_SYSTEM_BGFX AND VCLIB_ALLOW_PRECOMPILED_BGFX)
+    _vclib_download_precompiled_bgfx(_BGFX_PRECOMPILED_ROOT _BGFX_PLATFORM)
+    if(_BGFX_PRECOMPILED_ROOT)
+        set(bgfx_DIR "${_BGFX_PRECOMPILED_ROOT}/lib/cmake/bgfx")
+        find_package(bgfx CONFIG NO_DEFAULT_PATH)
         if(bgfx_FOUND)
             set(VCLIB_DOWNLOADED_PRECOMPILED_BGFX ON)
+            set(VCLIB_USED_SYSTEM_BGFX ON CACHE INTERNAL "")
             if(
                 NOT CMAKE_MAP_IMPORTED_CONFIG_DEBUG
                 AND NOT _BGFX_PLATFORM MATCHES "Debug"
@@ -162,38 +161,39 @@ if(NOT bgfx_FOUND AND VCLIB_ALLOW_PRECOMPILED_BGFX)
     endif()
 endif()
 
-if(bgfx_FOUND)
+if(VCLIB_USED_SYSTEM_BGFX)
     if(VCLIB_DOWNLOADED_PRECOMPILED_BGFX)
         message(
             STATUS
             "- bgfx - using downloaded precompiled library (${_BGFX_PLATFORM})"
         )
+        if(VCLIB_INSTALL_MODULE_RENDER AND VCLIB_ALLOW_INSTALL_BGFX)
+            # bgfxTargets.cmake locates its tools, libraries and headers
+            # relative to the archive root. Preserve that layout on install.
+            install(
+                DIRECTORY "${_BGFX_PRECOMPILED_ROOT}/"
+                DESTINATION "${VCLIB_3RDPARTY_INSTALL_LIBDIR}/bgfx"
+                USE_SOURCE_PERMISSIONS
+            )
+        endif()
     else()
         message(STATUS "- bgfx - using system-provided library")
     endif()
-    set(VCLIB_USED_SYSTEM_BGFX ON CACHE INTERNAL "")
 
-    add_library(vclib-3rd-bgfx INTERFACE)
-
-    target_link_libraries(
-        vclib-3rd-bgfx
-        INTERFACE
-            bgfx::bx
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-bgfx
+        MODULE RENDER
+        SYSTEM
+        LINK_LIBRARIES
             bgfx::bgfx
-            bgfx::bimg
             bgfx::bimg_decode
             bgfx::bimg_encode
+            bgfx::bimg
+            bgfx::bx
             vclib-3rd-stb
-    )
-
-    target_include_directories(
-        vclib-3rd-bgfx
-        INTERFACE
+        INCLUDE_DIRECTORIES
             $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/iconfontheaders/include>
-    )
-    target_include_directories(
-        vclib-3rd-bgfx
-        INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/sdf/include>
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/sdf/include>
     )
 
     # make sure that the imported targets are global
@@ -225,10 +225,7 @@ if(bgfx_FOUND)
         PROPERTIES BGFX_SHADER_INCLUDE_PATH "${BGFX_SHADER_INCLUDE_PATH}"
     )
 
-    list(APPEND VCLIB_RENDER_OPTIONAL_SYSTEM_LIBRARIES vclib-3rd-bgfx)
-
 elseif(VCLIB_ALLOW_DOWNLOAD_BGFX)
-
     message(STATUS "- bgfx - using downloaded source")
 
     # leave the option to build bgfx examples, but set it to OFF by default
@@ -254,43 +251,32 @@ elseif(VCLIB_ALLOW_DOWNLOAD_BGFX)
         GIT_TAG v${BGFX_VERSION}
         ${BGFX_EXCLUDE_FROM_ALL_OPTION}
     )
-
-    vclib_begin_3rdparty_install_scope()
-
-    FetchContent_MakeAvailable(bgfx.cmake)
-
-    vclib_end_3rdparty_install_scope()
+    vclib_make_available_3rdparty(bgfx.cmake)
 
     FetchContent_GetProperties(bgfx SOURCE_DIR BGFX_SOURCE_DIR)
 
     # there are some warnings that we need to ignore
     vclib_disable_target_warnings(spirv-cross) #bgfx 3rdparty
     vclib_disable_target_warnings(l-smash) #bgfx 3rdparty
-
     vclib_disable_target_warnings(bimg_encode) #bimg 3rdparty
 
-    add_library(vclib-3rd-bgfx INTERFACE)
-
-    target_link_libraries(
-        vclib-3rd-bgfx
-        INTERFACE bx bgfx bimg bimg_decode bimg_encode vclib-3rd-stb
-    )
-
-    target_include_directories(
-        vclib-3rd-bgfx
-        INTERFACE $<BUILD_INTERFACE:${BGFX_SOURCE_DIR}/3rdparty>
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-bgfx
+        MODULE RENDER
+        LINK_LIBRARIES bgfx bimg_decode bimg_encode bimg bx vclib-3rd-stb
+        INCLUDE_DIRECTORIES $<BUILD_INTERFACE:${BGFX_SOURCE_DIR}/3rdparty>
     )
 
     set_target_properties(
         vclib-3rd-bgfx
         PROPERTIES BGFX_SHADER_INCLUDE_PATH ${BGFX_SOURCE_DIR}/src
     )
-
-    list(APPEND VCLIB_RENDER_3RDPARTY_LIBRARIES vclib-3rd-bgfx)
 else()
-    message(
-        FATAL_ERROR
-        "bgfx is required - be sure to clone recursively the vclib repository."
+    vclib_3rdparty_not_found(
+        "bgfx"
+        REQUIRED
+        MESSAGE
+            "bgfx is required - enable VCLIB_ALLOW_SYSTEM_BGFX, VCLIB_ALLOW_PRECOMPILED_BGFX, or VCLIB_ALLOW_DOWNLOAD_BGFX."
     )
 endif()
 

@@ -71,6 +71,42 @@ inline bool ColorEdit4(
     return ret;
 }
 
+/**
+ * @brief Draws the label of a row, vertically aligned with the framed widgets
+ * that follow it on the same line.
+ *
+ * @param[in] label: the label of the row.
+ */
+inline void RowLabel(const char* label)
+{
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine();
+}
+
+inline bool ToggleButton(
+    const char*   label,
+    bool          active,
+    const ImVec2& size = ImVec2(0, 0))
+{
+    if (active) {
+        const ImVec4 activeCol =
+            ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+        const ImVec4 hoverCol = ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive);
+        ImGui::PushStyleColor(ImGuiCol_Button, activeCol);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hoverCol);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, activeCol);
+    }
+
+    const bool clicked = ImGui::Button(label, size);
+
+    if (active) {
+        ImGui::PopStyleColor(3);
+    }
+
+    return clicked;
+}
+
 } // namespace ImGui
 
 #endif // VCL_IMGUI_IMGUI_HELPERS_H

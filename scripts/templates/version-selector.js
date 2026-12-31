@@ -10,41 +10,44 @@
     'use strict';
 
     /**
-     * Get the current version from the URL path
+     * Resolve the base URL directory where version-selector.js and versions.json reside
+     * (e.g., "https://alemuntoni.github.io/vclib/" or "http://localhost:8000/")
+     * @returns {URL} Base directory URL
+     */
+    const baseUrl = (function() {
+        const script = document.currentScript ||
+            document.querySelector('script[src$="version-selector.js"]');
+        if (script && script.src) {
+            return new URL('.', script.src);
+        }
+        return new URL('/', window.location.href);
+    })();
+
+    /**
+     * Get the base pathname prefix ending with '/' (e.g., "/vclib/" or "/")
+     * @returns {string} Base pathname
+     */
+    function getBasePath() {
+        return baseUrl.pathname;
+    }
+
+    /**
+     * Get the current version from the URL path relative to the docs base path
      * @returns {string} Current version (e.g., 'devel', 'v1.0.0')
      */
     function getCurrentVersion() {
         const path = window.location.pathname;
-        const segments = path.split('/').filter(segment => segment !== '');
-        
-        // For a path like "/devel/" or "/v0.0.1/somepage.html"
-        // The first non-empty segment should be the version
+        const basePath = getBasePath();
+        const relativePath = path.startsWith(basePath)
+            ? path.slice(basePath.length)
+            : path.replace(/^\/+/, '');
+        const segments = relativePath.split('/').filter(segment => segment !== '');
+
         if (segments.length > 0) {
             return segments[0];
         }
-        
-        return 'unknown';
-    }
 
-    /**
-     * Get the base URL for version switching
-     * @returns {string} Base URL up to the version part
-     */
-    function getBaseUrl() {
-        const path = window.location.pathname;
-        const segments = path.split('/').filter(segment => segment !== '');
-        
-        // For a path like "/devel/" or "/v0.0.1/somepage.html"
-        // We want to return the base path without the version
-        // So for "/devel/somepage.html" we return "/"
-        
-        if (segments.length > 0) {
-            // Remove the first segment (version) and reconstruct the path
-            const baseSegments = segments.slice(0, -segments.length);
-            return '/';
-        }
-        
-        return '/';
+        return 'unknown';
     }
 
     /**
@@ -53,9 +56,8 @@
      */
     async function loadVersions() {
         try {
-            // The versions.json file is in the parent directory of all versions
-            // So from "/devel/" we need to go to "/versions.json"
-            const response = await fetch('/versions.json', {
+            const versionsUrl = new URL('versions.json', baseUrl);
+            const response = await fetch(versionsUrl.toString(), {
                 cache: 'no-cache'
             });
             
@@ -112,23 +114,18 @@
      */
     function switchToVersion(version) {
         const currentPath = window.location.pathname;
+        const basePath = getBasePath();
         const currentVersion = getCurrentVersion();
-        
-        console.log('switchToVersion - Target version:', version);
-        console.log('switchToVersion - Current path:', currentPath);
-        console.log('switchToVersion - Current version:', currentVersion);
-        
-        // Replace current version with new version in the path
-        const newPath = currentPath.replace(
-            `/${currentVersion}/`,
-            `/${version}/`
-        );
-        
-        console.log('switchToVersion - New path:', newPath);
-        
-        // Navigate to the new version
-        console.log('switchToVersion - Navigating to:', newPath);
-        window.location.href = newPath;
+
+        let newPath;
+        const versionPrefix = `${basePath}${currentVersion}/`;
+        if (currentPath.startsWith(versionPrefix)) {
+            newPath = `${basePath}${version}/${currentPath.slice(versionPrefix.length)}`;
+        } else {
+            newPath = `${basePath}${version}/`;
+        }
+
+        window.location.href = newPath + window.location.search + window.location.hash;
     }
 
     /**

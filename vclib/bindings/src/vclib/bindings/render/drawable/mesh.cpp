@@ -5,7 +5,6 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#include <vclib/bindings/render/application.h>
 #include <vclib/bindings/render/drawable/mesh.h>
 
 #include <vclib/bindings/core/mesh/mesh.h>
@@ -46,10 +45,7 @@ void initDrawableMeshes(pybind11::module& m)
         []<MeshConcept MeshType>(pybind11::module_& m, MeshType = MeshType()) {
             m.def(
                 "make_drawable",
-                [](const MeshType& mesh) {
-                    return makeContextBoundShared<vcl::DrawableMesh<MeshType>>(
-                        mesh);
-                },
+                [](const MeshType& mesh) { return vcl::makeDrawable(mesh); },
                 pybind11::arg("mesh"));
         };
     defForAllMeshTypes(m, defMakeDrawable);

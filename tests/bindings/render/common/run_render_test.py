@@ -50,22 +50,26 @@ def run_render_test(
 ):
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
-    mv = vcl.HeadlessMeshViewer("Headless Mesh Viewer", 1920, 1080)
+    with vcl.HeadlessApplication():
+        mv = vcl.HeadlessMeshViewer("Headless Mesh Viewer", 1920, 1080)
+        try:
+            setup(mv)
 
-    setup(mv)
+            mv.fit_scene()
 
-    mv.fit_scene()
+            if zoom != 0.0:
+                mv.trackball_zoom(zoom)
 
-    if zoom != 0.0:
-        mv.trackball_zoom(zoom)
+            if angle_y != 0.0:
+                mv.trackball_rotate(vcl.Point3(0.0, 1.0, 0.0), angle_y)
 
-    if angle_y != 0.0:
-        mv.trackball_rotate(vcl.Point3(0.0, 1.0, 0.0), angle_y)
+            if post_setup is not None:
+                post_setup(mv)
 
-    if post_setup is not None:
-        post_setup(mv)
+            rendered_image = mv.screenshot()
+        finally:
+            mv = None
 
-    rendered_image = mv.screenshot()
     assert not rendered_image.is_null()
 
     gt_filename = os.path.join(

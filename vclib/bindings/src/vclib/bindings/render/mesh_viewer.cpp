@@ -21,7 +21,7 @@ void initMeshViewer(pybind11::module& m)
     py::class_<MeshViewer, std::shared_ptr<MeshViewer>> c(m, "MeshViewer");
 
     c.def(py::init([]() {
-        auto state = currentApplicationContextState();
+        auto state = currentApplicationState();
         if (!state) {
             throw std::runtime_error(
                 "An Application instance must be created before MeshViewer.");

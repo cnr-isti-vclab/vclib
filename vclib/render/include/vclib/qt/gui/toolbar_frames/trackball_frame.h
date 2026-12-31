@@ -36,7 +36,6 @@ public:
 
         connect(editorButton, &QPushButton::clicked, this, [this]() {
             mViewer.toggleTrackBallVisibility();
-            mViewer.update();
         });
     }
 };

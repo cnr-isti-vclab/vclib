@@ -8,12 +8,16 @@
 #ifndef VCL_IMGUI_MESH_VIEWER_H
 #define VCL_IMGUI_MESH_VIEWER_H
 
+#ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/window_manager.h>
+#endif
+
 #include <vclib/imgui/gui/editor_frame.h>
 #include <vclib/imgui/imgui_drawer.h>
 #include <vclib/imgui/mesh_viewer_imgui_drawer.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/concepts/drawable_object.h>
+#include <vclib/render/drawable/drawable_mesh.h>
 #include <vclib/render/drawable/drawable_object_vector.h>
 #include <vclib/render/render_app.h>
 #include <vclib/render/settings/viewer_settings.h>
@@ -23,15 +27,15 @@
 namespace vcl::imgui {
 
 /**
- * @brief The MeshViewer class for the ImGui backend.
+ * @brief An ImGui mesh viewer hosted in a GLFW window or a Qt widget.
  *
- * This class provides a complete GUI for manipulating and rendering meshes
- * using GLFW and ImGui. It manages an internal `RenderApp` instance.
+ * @tparam WindowManagerT The window manager used by the internal RenderApp.
  */
-class MeshViewer
+template<template<typename> typename WindowManagerT>
+class MeshViewerT
 {
     using ViewerApp = vcl::RenderApp<
-        vcl::glfw::WindowManager,
+        WindowManagerT,
         vcl::Canvas,
         vcl::imgui::ImGuiDrawer,
         vcl::imgui::MeshViewerDrawerImgui>;
@@ -41,7 +45,7 @@ class MeshViewer
 public:
     using ViewerType = ViewerApp::ViewerType;
 
-    explicit MeshViewer(const std::string& title = "VCLib Mesh Viewer") :
+    explicit MeshViewerT(const std::string& title = "VCLib Mesh Viewer") :
             mApp(title)
     {
     }
@@ -91,10 +95,14 @@ public:
     /**
      * @brief Adds a drawable object to the end of the scene.
      * @param obj The drawable object to add.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return The ID assigned to the new object.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    uint pushDrawableObject(ObjType&& obj)
+    uint pushDrawableObject(
+        ObjType&&             obj,
+        [[maybe_unused]] bool applyDefaultRenderSettings = true)
     {
         return mApp.pushDrawableObject(std::forward<ObjType>(obj));
     }
@@ -102,9 +110,13 @@ public:
     /**
      * @brief Adds a shared_ptr to a drawable object to the end of the scene.
      * @param obj The drawable object to add.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return The ID assigned to the new object.
      */
-    uint pushDrawableObject(std::shared_ptr<vcl::DrawableObject> obj)
+    uint pushDrawableObject(
+        std::shared_ptr<vcl::DrawableObject> obj,
+        [[maybe_unused]] bool                applyDefaultRenderSettings = true)
     {
         return mApp.pushDrawableObject(std::move(obj));
     }
@@ -113,11 +125,15 @@ public:
      * @brief Adds a collection/range of drawable objects to the end of the
      * scene.
      * @param objs The range of objects to add.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return The starting ID assigned to the new objects.
      */
     template<typename R>
     requires std::ranges::input_range<R>
-    uint pushDrawableObjects(R&& objs)
+    uint pushDrawableObjects(
+        R&&                   objs,
+        [[maybe_unused]] bool applyDefaultRenderSettings = true)
     {
         return mApp.pushDrawableObjects(std::forward<R>(objs));
     }
@@ -133,10 +149,15 @@ public:
      * @brief Inserts a drawable object at a specific position in the scene.
      * @param pos The position to insert the object at.
      * @param obj The object to insert.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return True if the insertion was successful, false otherwise.
      */
     template<vcl::DrawableObjectConcept ObjType>
-    bool insertDrawableObject(uint pos, ObjType&& obj)
+    bool insertDrawableObject(
+        uint                  pos,
+        ObjType&&             obj,
+        [[maybe_unused]] bool applyDefaultRenderSettings = true)
     {
         return mApp.insertDrawableObject(pos, std::forward<ObjType>(obj));
     }
@@ -146,11 +167,14 @@ public:
      * in the scene.
      * @param pos The position to insert the object at.
      * @param obj The object to insert.
+     * @param applyDefaultRenderSettings Kept for `MeshViewerConcept`
+     * compatibility.
      * @return True if the insertion was successful, false otherwise.
      */
     bool insertDrawableObject(
         uint                                 pos,
-        std::shared_ptr<vcl::DrawableObject> obj)
+        std::shared_ptr<vcl::DrawableObject> obj,
+        [[maybe_unused]] bool                applyDefaultRenderSettings = true)
     {
         return mApp.insertDrawableObject(pos, std::move(obj));
     }
@@ -178,6 +202,8 @@ public:
     // does nothing for ImGui backend
     void updateGUI() {}
 
+    LoggerPanel& logger() { return mApp.logger(); }
+
     void refreshEditors() { mApp.refreshEditors(); }
 
     Camera<float> camera() const { return mApp.camera(); }
@@ -192,9 +218,15 @@ public:
 
     void showMaximized() { mApp.showMaximized(); }
 
-    void setViewerSettings(const ViewerSettings& settings);
+    void setViewerSettings(const ViewerSettings& settings)
+    {
+        mApp.setViewerSettings(settings);
+    }
 
-    const ViewerSettings& viewerSettings() const;
+    const ViewerSettings& viewerSettings() const
+    {
+        return mApp.viewerSettings();
+    }
 
     /**
      * @brief Changes the current zoom (scale) of the trackball.
@@ -227,6 +259,10 @@ public:
      */
     void trackballRoll(float angleRad) { mApp.trackballRoll(angleRad); }
 };
+
+#ifdef VCLIB_WITH_GLFW
+using MeshViewer = MeshViewerT<glfw::WindowManager>;
+#endif
 
 } // namespace vcl::imgui
 

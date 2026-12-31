@@ -47,9 +47,7 @@ MeshViewer::MeshViewer(QWidget* parent, const std::string& settingsFilePath) :
         mUI(new Ui::MeshViewer)
 {
     if (mSettingsFilePath.empty()) {
-        std::filesystem::path configDir = vcl::appConfigDirectory("vclib");
-        mSettingsFilePath =
-            (configDir / vcl::RENDER_SETTINGS_FILE_NAME).string();
+        mSettingsFilePath = vcl::defaultRenderSettingsFilePath();
     }
 
     mUI->setupUi(this);
@@ -117,7 +115,6 @@ MeshViewer::MeshViewer(QWidget* parent, const std::string& settingsFilePath) :
         this,
         [this](const ViewerSettings& settings) {
             mUI->viewer->setViewerSettings(settings);
-            mUI->viewer->update();
         });
 
     mViewerSettingsDockWidget = new QDockWidget("Viewer Settings", this);
@@ -268,29 +265,19 @@ MeshViewer::MeshViewer(QWidget* parent, const std::string& settingsFilePath) :
         });
 
     // Load default global settings
-    nlohmann::json j;
-    std::string    filePath = mSettingsFilePath;
-    std::ifstream  in(filePath);
-    if (in.is_open()) {
+    const nlohmann::json j = vcl::loadRenderSettingsJson(mSettingsFilePath);
+    if (!j.empty()) {
         try {
-            in >> j;
             viewer().loadSettings(j);
             setViewerSettings(viewer().viewerSettings());
             // Editors pushed later will load their own settings via pushEditor
         }
         catch (...) {
-            // Ignore parse errors and reset to empty object to avoid crashes
-            j = nlohmann::json::object();
+            // Ignore malformed Viewer/Editors settings to avoid startup crashes
         }
     }
 
-    mDefaultMeshRenderSettings.setAllCapabilities(true);
-    mDefaultMeshRenderSettings.setDefaultSettingsFromCapability();
-    if (j.contains("MeshRenderSettings")) {
-        MeshRenderSettings parsedSettings =
-            j.at("MeshRenderSettings").get<MeshRenderSettings>();
-        mDefaultMeshRenderSettings.updateIfCapable(parsedSettings);
-    }
+    mDefaultMeshRenderSettings = vcl::loadDefaultMeshRenderSettings(j);
 
     mSettingsData.addTab(std::make_shared<ViewerSettingsTabImpl>(this));
     mSettingsData.addTab(std::make_shared<ShortcutsSettingsTab>([this]() {
@@ -411,13 +398,11 @@ bool MeshViewer::isRightAreaVisible() const
 void MeshViewer::fitScene()
 {
     mUI->viewer->fitScene();
-    mUI->viewer->update();
 }
 
 void MeshViewer::fitView()
 {
     mUI->viewer->fitView();
-    mUI->viewer->update();
 }
 
 void MeshViewer::updateGUI()
@@ -595,15 +580,7 @@ void MeshViewer::meshRenderSettingsUpdated()
                 mUI->meshRenderSettingsFrame->meshRenderSettings();
 
             if (applyToAll) {
-                for (uint j = 0; j < mDrawableObjectVector->size(); ++j) {
-                    auto mesh = std::dynamic_pointer_cast<AbstractDrawableMesh>(
-                        mDrawableObjectVector->at(j));
-                    if (mesh) {
-                        MeshRenderSettings rs = mesh->renderSettings();
-                        rs.updateIfCapable(newSettings);
-                        mesh->setRenderSettings(rs);
-                    }
-                }
+                applyMeshRenderSettings(*mDrawableObjectVector, newSettings);
             }
             else {
                 m->setRenderSettings(newSettings);
@@ -644,7 +621,6 @@ void MeshViewer::renderModeChanged()
         sts.renderMode = RenderMode::GAUSSIAN_SPLAT;
     }
     setViewerSettings(sts);
-    mUI->viewer->update();
 }
 
 /**
@@ -691,7 +667,6 @@ void MeshViewer::loadCameraView()
         try {
             vcl::Camera<float> c = vcl::loadCamera<>(fileName.toStdString());
             viewer().setCamera(c);
-            viewer().update();
         }
         catch (const std::exception& e) {
             QMessageBox::warning(this, tr("Error loading camera"), e.what());

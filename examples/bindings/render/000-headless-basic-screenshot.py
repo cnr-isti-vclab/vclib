@@ -22,12 +22,14 @@ def main():
 
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
+    # Shut down the render context cleanly when app goes out of scope
+    app = vcl.HeadlessApplication(sys.argv)
+
     # Load a mesh and compute vertex/face normals for shading
     mesh = vcl.load_tri_mesh(f"{VCLIB_EXAMPLE_MESHES_PATH}/bunny.obj")
     vcl.update_vertex_and_face_normals(mesh)
 
-    # Create a HeadlessMeshViewer first (initializes the render context without
-    # requiring a vcl.Application or display server)
+    # Create a HeadlessMeshViewer (renders off-screen without requiring a display server)
     viewer = vcl.HeadlessMeshViewer("Basic Headless Screenshot", width=1280, height=720)
 
     # Convert the mesh into a drawable object and add it to the scene
@@ -65,7 +67,7 @@ def main():
     print(f"Resized screenshot: {img_resized.width()}x{img_resized.height()}")
 
     print("\nExample completed successfully.")
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":

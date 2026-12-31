@@ -6,6 +6,7 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 #include "const_correctness.h"
+#include "import_export.h"
 #include "iterators.h"
 #include "loggers.h"
 #include "mesh.h"
@@ -16,6 +17,7 @@
 int main()
 {
     constCorrectnessStaticAsserts();
+    importExportStaticAsserts();
     loggersStaticAsserts();
     iteratorsStaticAsserts();
     meshStaticAsserts();

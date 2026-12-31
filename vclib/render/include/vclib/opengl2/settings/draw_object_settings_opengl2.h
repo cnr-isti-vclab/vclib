@@ -18,7 +18,7 @@ namespace vcl {
  */
 struct DrawObjectSettingsOpenGL2
 {
-    /**< @brief The object ID to assign to the object. */
+    /** @brief The object ID to assign to the object. */
     uint objectId = 0;
 };
 

@@ -13,60 +13,30 @@
 
 namespace vcl {
 
-/**
- * @brief Constructs a point set by referencing existing VertexBuffers.
- *
- * @param[in] vertexCount: Number of points.
- * @param[in] verts: VertexBuffer containing point positions.
- * Expected layout: an array of `float` with 2 components per point (x, y),
- * stored as consecutive floats: [x0, y0, x1, y1, ..., xn-1, yn-1]. The
- * buffer must remain valid for the lifetime of this object.
- * @param[in] vertColors: Optional VertexBuffer containing per-point
- * colors. Expected layout: an array of `uint` with 4 channels per color in
- * ABGR order (A, B, G, R packed as a single 32-bit integer). The buffer
- * must remain valid for the lifetime of this object.
- */
 ScreenSpacePoints::ScreenSpacePoints(
-    const uint          vertexCount,
-    const VertexBuffer& verts,
-    const VertexBuffer& vertColors)
+    uint                vertexCount,
+    OwnedOrRefRawBuffer verts,
+    OwnedOrRefRawBuffer vertColors)
 {
-    setVertices(vertexCount, verts);
+    setVertices(vertexCount, std::move(verts));
     if (vertColors.isValid()) {
-        setVertexColors(vertColors);
+        setVertexColors(vertexCount, std::move(vertColors));
     }
 }
 
-/**
- * @brief Sets point positions by referencing an existing VertexBuffer.
- *
- * @param[in] vertexCount: Number of points (length of verts).
- * @param[in] verts: VertexBuffer containing point positions.
- * Expected layout: an array of `float` with 2 components per point (x, y),
- * stored as consecutive floats: [x0, y0, x1, y1, ..., xn-1, yn-1]. The
- * buffer must remain valid for the lifetime of this object.
- */
-void ScreenSpacePoints::setVertices(
-    const uint          vertexCount,
-    const VertexBuffer& verts)
+void ScreenSpacePoints::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
-    mVerPosCount = vertexCount;
-
-    mVertexPositions.setReferenced(&verts);
+    mVerPosCount           = vertexCount;
+    mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
-/**
- * @brief Sets per-point colors by referencing an existing VertexBuffer.
- *
- * @param[in] vertColors: VertexBuffer containing per-point colors.
- * Expected layout: an array of `uint` with 4 channels per color in
- * ABGR order (A, B, G, R packed as a single 32-bit integer). The buffer
- * must remain valid for the lifetime of this object.
- */
-void ScreenSpacePoints::setVertexColors(const VertexBuffer& vertColors)
+void ScreenSpacePoints::setVertexColors(
+    uint                vColsCount,
+    OwnedOrRefRawBuffer vertColors)
 {
-    mVertexColors.setReferenced(&vertColors);
+    mVerColCount           = vColsCount;
+    mVertexColors          = std::move(vertColors);
     mIsUpdateProgramNeeded = true;
 }
 
@@ -89,17 +59,15 @@ void ScreenSpacePoints::draw(bgfx::ViewId viewId) const
 
     checkAndUpdateProgram();
 
-    ScreenSpacePointsUniforms::setWidth(mWidth);
-    ScreenSpacePointsUniforms::setGeneralColor(mGeneralColor);
+    detail::ScreenSpacePointsUniforms::setWidth(mWidth);
+    detail::ScreenSpacePointsUniforms::setGeneralColor(mGeneralColor);
 
     // Bind the points buffer as a compute buffer (SSBO) for vertex shader
     // access
-    mVertexPositions.get().bindCompute(
-        POINTS_POSITIONS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
-    if (mVertexColors.isValid()) {
-        mVertexColors.get().bindCompute(
-            POINTS_COLORS_STAGE, bgfx::Access::Read);
+    if (hasColors()) {
+        mVertexColors.bindCompute(POINTS_COLORS_STAGE, bgfx::Access::Read);
     }
 
     // Set the number of vertices to generate procedurally
@@ -110,7 +78,7 @@ void ScreenSpacePoints::draw(bgfx::ViewId viewId) const
         0 | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
         BGFX_STATE_DEPTH_TEST_ALWAYS | BGFX_STATE_BLEND_ALPHA);
 
-    ScreenSpacePointsUniforms::bind();
+    detail::ScreenSpacePointsUniforms::bind();
     bgfx::submit(viewId, mProgram);
 }
 
@@ -127,11 +95,19 @@ void ScreenSpacePoints::checkAndUpdateProgram() const
         return;
     }
 
+    detail::checkComputeReadable(
+        mVertexPositions, "ScreenSpacePoints", "Vertex positions");
+
     if (mColorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasColors()) {
             throw std::runtime_error(
                 "ScreenSpacePoints: PER_VERTEX color setting requires a valid "
-                "vertex color buffer.");
+                "compute-readable vertex color buffer.");
+        }
+        if (mVerColCount != mVerPosCount) {
+            throw std::runtime_error(
+                "ScreenSpacePoints: The number of vertex colors must match "
+                "the number of vertices.");
         }
     }
 

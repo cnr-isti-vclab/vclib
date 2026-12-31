@@ -82,7 +82,7 @@ void initFaceTopologyAlgorithms(pybind11::module& m)
 
             m.def(
                 "flood_face_patch",
-                [](const FaceType& seed, pybind11::function selector) {
+                [](FaceType seed, pybind11::function selector) {
                     auto cppSelector = [selector](const FaceType& f) -> bool {
                         return selector(f).template cast<bool>();
                     };

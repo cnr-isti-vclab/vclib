@@ -8,6 +8,8 @@
 #ifndef VCL_IMGUI_GUI_TOOLBAR_FRAMES_SHOW_NORMALS_EDITOR_FRAME_H
 #define VCL_IMGUI_GUI_TOOLBAR_FRAMES_SHOW_NORMALS_EDITOR_FRAME_H
 
+#include "../../icons_codicons.h"
+#include "../../imgui_helpers.h"
 #include "../editor_frame.h"
 
 #include <vclib/render/editors/show_normals_editor.h>
@@ -42,14 +44,14 @@ public:
             return;
 
         bool snActive = mEditor->isActive();
-        if (ImGui::Button(snActive ? "[SN]" : " SN ")) {
+        if (ImGui::ToggleButton(ICON_CI_ARROW_UP "##SN", snActive)) {
             mEditor->setActive(!snActive);
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Show Normals");
 
         ImGui::SameLine(0, 2);
-        if (ImGui::Button("v##SNSettings")) {
+        if (ImGui::Button(ICON_CI_CHEVRON_DOWN "##SNSettings")) {
             ImGui::OpenPopup("##SNSettingsPopup");
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
@@ -70,8 +72,7 @@ private:
         static const char* editModeNames[] = {
             "None", "Selected Object", "Visible Objects", "All Objects"};
         int currentMode = vcl::toUnderlying(sts.editMode);
-        ImGui::Text("Apply to:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Apply to:");
         ImGui::SetNextItemWidth(150);
         if (ImGui::BeginCombo("##SNEditMode", editModeNames[currentMode])) {
             for (int n = 0; n < IM_ARRAYSIZE(editModeNames); n++) {
@@ -121,8 +122,7 @@ private:
 
         // Length Ratio
         float lengthRatio = sts.normalLengthRatio;
-        ImGui::Text("Length Ratio:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Length Ratio:");
         ImGui::SetNextItemWidth(150);
         if (ImGui::SliderFloat(
                 "##SNLengthRatio", &lengthRatio, 0.0f, 1.0f, "%.2f")) {
@@ -132,8 +132,7 @@ private:
 
         // Lines width
         float thickness = sts.thickness;
-        ImGui::Text("Lines Width:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Lines Width:");
         ImGui::SetNextItemWidth(150);
         if (ImGui::SliderFloat(
                 "##SNThickness", &thickness, 1.0f, 10.0f, "%.1f")) {

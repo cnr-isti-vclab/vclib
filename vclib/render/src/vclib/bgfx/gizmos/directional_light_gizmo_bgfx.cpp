@@ -77,8 +77,8 @@ void DirectionalLightGizmoBGFX::draw(uint viewId)
 
         bgfx::setTransform(mTransform.data());
 
-        DirectionalLightGizmoUniforms::setColor(mColor);
-        DirectionalLightGizmoUniforms::bind();
+        detail::DirectionalLightGizmoUniforms::setColor(mColor);
+        detail::DirectionalLightGizmoUniforms::bind();
 
         mVertexPosBuffer.bind(0);
 

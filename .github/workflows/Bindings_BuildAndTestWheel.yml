@@ -2,8 +2,42 @@ name: Bindings - Build and test Wheel
 
 on:
   push:
+    paths: &paths
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'VERSION'
+      - 'setup.py'
+      - 'cmake/**'
+      - '3rdparty/**'
+      - 'vclib/core/**'
+      - 'vclib/render/**'
+      - 'vclib/bindings/**'
+      - 'tests/bindings/**'
+      - 'examples/bindings/**'
+      - 'assets/**'
+      - '.github/actions/install-qt/**'
+      - '.github/actions/build-install-bgfx/**'
+      - '.github/actions/build-python-wheel/**'
+      - '.github/actions/run-python-examples/**'
+      - '.github/workflows/Bindings_BuildAndTestWheel.yml'
+      - '.github/workflows/_build_wheels.yml'
   pull_request:
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      build_all_versions:
+        description: 'Build all Python versions (3.12-3.15) and universal2 macOS wheels instead of CI mode (3.14 only)'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: bindings-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build_wheels:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/_build_wheels.yml
+    with:
+      ci_mode: ${{ !inputs.build_all_versions }}

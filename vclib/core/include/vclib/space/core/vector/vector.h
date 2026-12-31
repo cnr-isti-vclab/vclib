@@ -8,11 +8,15 @@
 #ifndef VCL_SPACE_CORE_VECTOR_VECTOR_H
 #define VCL_SPACE_CORE_VECTOR_VECTOR_H
 
+#include "small_vector.h"
+
 #include <vclib/base.h>
 
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cstddef>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,53 +42,68 @@ namespace vcl {
  * @tparam N: the size of the container. If `N` is greater than or equal to
  * zero, the container will have a fixed size of `N` elements, and it will use
  * an array to store the elements. If `N` is less than zero, the container will
- * have a dynamic size, and it will use a vector to store the elements.
+ * have a dynamic size, and it will use either `std::vector` (when
+ * `SMALL_SIZE == 0`) or `vcl::SmallVector<T, SMALL_SIZE>` (when
+ * `SMALL_SIZE > 0`) to store the elements.
+ * @tparam SMALL_SIZE: optional minimum inline capacity for dynamic vectors
+ * (`N < 0`). When `0` (default), dynamic storage uses `std::vector<T>`. When
+ * greater than `0`, dynamic storage uses `vcl::SmallVector<T, SMALL_SIZE>`.
+ * Ignored when `N >= 0`.
  *
  * @ingroup space_core
  */
-template<typename T, int N>
+template<typename T, int N, std::size_t SMALL_SIZE = 0>
 class Vector
 {
-    // if we use the vector, the size of the array will be 0
+    // if we use dynamic storage, the size of the array will be 0
     // actually the array will never be used and will not use memory, it's just
     // for declaration
-    static const int ARRAY_SIZE = N >= 0 ? N : 0;
+    static constexpr int ARRAY_SIZE = N >= 0 ? N : 0;
 
-    // the Container type will be array or vector, depending on N value
+    static constexpr bool USE_SMALL_VECTOR = (N < 0 && SMALL_SIZE > 0);
+
+    // dummy size 1 when SmallVector is not selected, just to keep the
+    // template argument valid inside std::conditional_t
+    static constexpr std::size_t SMALL_CAP = USE_SMALL_VECTOR ? SMALL_SIZE : 1;
+
+    // the Container type will be std::array, SmallVector, or std::vector
     using Container = std::conditional_t<
         (N >= 0),
-        typename std::array<T, ARRAY_SIZE>,
-        typename std::vector<T>>;
+        std::array<T, ARRAY_SIZE>,
+        std::conditional_t<
+            USE_SMALL_VECTOR,
+            SmallVector<T, SMALL_CAP>,
+            std::vector<T>>>;
 
 protected:
     Container mContainer;
 
 public:
     /** @brief The type of the elements stored in the Vector. */
-    using ValueType = Container::value_type;
+    using ValueType = std::ranges::range_value_t<Container>;
 
     /**
      * @brief A const reference to the type of the elements stored in the
      * Vector.
      */
-    using ConstReference = Container::const_reference;
+    using ConstReference = std::ranges::range_reference_t<const Container>;
 
     /** @brief A reference to the type of the elements stored in the Vector. */
-    using Reference = Container::reference;
+    using Reference = std::ranges::range_reference_t<Container>;
 
     /**
      * @brief A const pointer to the type of the elements stored in the Vector.
      */
-    using ConstPointer = Container::const_pointer;
+    using ConstPointer = const T*;
 
     /** @brief A pointer to the type of the elements stored in the Vector. */
-    using Pointer = Container::pointer;
+    using Pointer = T*;
 
     /** @brief An iterator to the elements of the Vector. */
-    using Iterator = Container::iterator;
+    using Iterator = std::ranges::iterator_t<Container>;
 
     /** @brief A const iterator to the elements of the Vector. */
-    using ConstIterator = Container::const_iterator;
+    using ConstIterator = std::ranges::iterator_t<const Container>;
 
     /**
      * @brief Size of the vector at compile time. It will be -1 if the Vector
@@ -119,7 +138,7 @@ public:
     Vector(std::size_t size, const T& value = T())
     {
         if constexpr (N >= 0) {
-            if (size != N) {
+            if (size != static_cast<std::size_t>(N)) {
                 throw WrongSizeException(
                     "Vector must have " + std::to_string(N) + " size.");
             }
@@ -223,7 +242,7 @@ public:
      * @throws std::out_of_range If `i` is not within the range of valid indices
      * for the Vector.
      */
-    decltype(auto) at(this auto&& self, uint i)
+    decltype(auto) at(this auto&& self, std::size_t i)
     {
         return self.mContainer.at(i);
     }
@@ -238,10 +257,11 @@ public:
      * @param[in] i: The position of the element.
      * @return A reference to the element at position i % size().
      */
-    decltype(auto) atMod(this auto&& self, int i)
+    decltype(auto) atMod(this auto&& self, std::ptrdiff_t i)
     {
-        int n = self.size(); // need to save n as int to avoid unwanted casts
-        return self.mContainer[(i % n + n) % n];
+        assert(!self.empty());
+        std::ptrdiff_t n = static_cast<std::ptrdiff_t>(self.size());
+        return self.mContainer[static_cast<std::size_t>(((i % n) + n) % n)];
     }
 
     /**
@@ -285,7 +305,7 @@ public:
      * @param[in] i: The position of the element.
      * @param[in] e: The new value of the element.
      */
-    void set(uint i, const T& e)
+    void set(std::size_t i, const T& e)
     {
         assert(i < size());
         mContainer[i] = e;
@@ -300,7 +320,7 @@ public:
      * @param[in] i: The position of the element.
      * @param[in] e: The new value of the element.
      */
-    void set(uint i, T&& e)
+    void set(std::size_t i, T&& e)
     {
         assert(i < size());
         mContainer[i] = std::move(e);
@@ -318,7 +338,7 @@ public:
     void set(ConstIterator it, const T& e)
     {
         assert(it < end());
-        mContainer[it - begin()] = e;
+        mContainer[static_cast<std::size_t>(it - begin())] = e;
     }
 
     /**
@@ -333,7 +353,7 @@ public:
     void set(ConstIterator it, T&& e)
     {
         assert(it < end());
-        mContainer[it - begin()] = std::move(e);
+        mContainer[static_cast<std::size_t>(it - begin())] = std::move(e);
     }
 
     /**
@@ -344,8 +364,9 @@ public:
      * first N elements from the range `r` (or all of them, if they are less
      * than N) are copied into the Vector using `std::copy_n()`. If the size of
      * the Vector is negative or not known at compile-time, the elements of the
-     * Vector are set to the values from the range `r` by constructing a new
-     * std::vector from the range `r`.
+     * Vector are replaced by the ones of the range `r`.
+     *
+     * The range `r` can be a view of this Vector.
      *
      * @tparam Rng: The type of the range, it must satisfy the Range concept and
      * the value type of the range must be convertible to T.
@@ -355,16 +376,18 @@ public:
     template<Range Rng>
     void set(Rng&& r) requires InputRange<Rng, T>
     {
+        // r can be a view of mContainer: do not write there while reading r
         if constexpr (N >= 0) {
-            uint n = std::min(
-                N,
-                (int) std::distance(
-                    std::ranges::begin(r), std::ranges::end(r)));
-            std::copy_n(std::ranges::begin(r), n, mContainer.begin());
+            Container   c {};
+            std::size_t n = std::min(
+                static_cast<std::size_t>(N),
+                static_cast<std::size_t>(
+                    std::distance(std::ranges::begin(r), std::ranges::end(r))));
+            auto last = std::copy_n(std::ranges::begin(r), n, c.begin());
+            std::move(c.begin(), last, mContainer.begin());
         }
         else {
-            mContainer =
-                std::vector<T>(std::ranges::begin(r), std::ranges::end(r));
+            mContainer = Container(std::ranges::begin(r), std::ranges::end(r));
         }
     }
 
@@ -417,26 +440,31 @@ public:
      *
      * Finds the first occurrence of the element specified by `e` in the Vector,
      * using the `std::find()` algorithm, and returns its index. If the element
-     * is not found in the Vector, the member function returns UINT_NULL.
+     * is not found in the Vector, the member function returns
+     * `NULL_INDEX<std::size_t>`.
      *
      * @param[in] e: The element to search for in the Vector.
      * @return The index of the first occurrence of the element in the Vector,
-     * or UINT_NULL if the element is not found.
+     * or `NULL_INDEX<std::size_t>` if the element is not found.
      */
-    uint indexOf(const MakeConstPointerT<T>& e) const
+    std::size_t indexOf(const MakeConstPointerT<T>& e) const
     {
         auto it = find(e);
         if (it == end())
-            return UINT_NULL;
+            return NULL_INDEX<std::size_t>;
         else
-            return it - begin();
+            return static_cast<std::size_t>(it - begin());
     }
 
     /**
      * @brief Swaps the contents of the container with those of other.
      * @param[in] other: Another Vector container of the same type.
      */
-    void swap(Vector& other) { mContainer.swap(other.mContainer); }
+    void swap(Vector& other) noexcept(
+        noexcept(mContainer.swap(other.mContainer)))
+    {
+        mContainer.swap(other.mContainer);
+    }
 
     /**
      * Specializes the swap function to allow the swapping of two Vector
@@ -446,7 +474,10 @@ public:
      * @param[in] a: The first Vector object.
      * @param[in] b: The second Vector object.
      */
-    friend void swap(Vector& a, Vector& b) { a.swap(b); }
+    friend void swap(Vector& a, Vector& b) noexcept(noexcept(a.swap(b)))
+    {
+        a.swap(b);
+    }
 
     /* Member functions specific for dynamic vector */
 
@@ -454,14 +485,14 @@ public:
      * @brief Resize the Vector to the specified size.
      *
      * Resizes the Vector to the specified size `n` by resizing the underlying
-     * `std::vector`. This member function is only available if the size of the
-     * Vector is not known at compile-time, as specified by the concept
+     * dynamic container. This member function is only available if the size of
+     * the Vector is not known at compile-time, as specified by the concept
      * requirement `requires (N < 0)`.
      *
      * @param[in] n: The new size of the Vector.
      * @param[in] v: The value to use to fill the new elements of the Vector.
      */
-    void resize(uint n, const T& v = T()) requires (N < 0)
+    void resize(std::size_t n, const T& v = T()) requires (N < 0)
     {
         mContainer.resize(n, v);
     }
@@ -469,66 +500,77 @@ public:
     /**
      * @brief Add a default-constructed element to the end of the Vector.
      *
-     * Appends a new element to the end of the Vector by calling the
-     * `emplace_back()` member function of the underlying `std::vector`. This
-     * member function is only available if the size of the Vector is not known
-     * at compile-time, as specified by the concept requirement `requires (N <
-     * 0)`.
+     * Appends a new element to the end of the Vector. This member function is
+     * only available if the size of the Vector is not known at compile-time, as
+     * specified by the concept requirement `requires (N < 0)`.
      */
-    void pushBack() requires (N < 0) { mContainer.emplace_back(); }
+    void pushBack() requires (N < 0)
+    {
+        if constexpr (USE_SMALL_VECTOR)
+            mContainer.pushBack();
+        else
+            mContainer.emplace_back();
+    }
 
     /**
      * @brief Add an element to the end of the Vector.
      *
-     * Adds the element `v` to the end of the Vector by calling the
-     * `push_back()` member function of the underlying `std::vector`. This
-     * member function is only available if the size of the Vector is not known
-     * at compile-time, as specified by the concept requirement `requires (N <
-     * 0)`.
+     * Adds the element `v` to the end of the Vector. This member function is
+     * only available if the size of the Vector is not known at compile-time, as
+     * specified by the concept requirement `requires (N < 0)`.
      *
      * @param[in] v: The value to add to the end of the Vector.
      */
-    void pushBack(const T& v) requires (N < 0) { mContainer.push_back(v); }
+    void pushBack(const T& v) requires (N < 0)
+    {
+        if constexpr (USE_SMALL_VECTOR)
+            mContainer.pushBack(v);
+        else
+            mContainer.push_back(v);
+    }
 
     /**
      * @brief Add an element to the end of the Vector.
      *
-     * Moves the element `v` to the end of the Vector by calling the
-     * `push_back()` member function of the underlying `std::vector`. This
-     * member function is only available if the size of the Vector is not known
-     * at compile-time, as specified by the concept requirement `requires (N <
-     * 0)`.
+     * Moves the element `v` to the end of the Vector. This member function is
+     * only available if the size of the Vector is not known at compile-time, as
+     * specified by the concept requirement `requires (N < 0)`.
      *
      * @param[in] v: The value to add to the end of the Vector.
      */
     void pushBack(T&& v) requires (N < 0)
     {
-        mContainer.push_back(std::move(v));
+        if constexpr (USE_SMALL_VECTOR)
+            mContainer.pushBack(std::move(v));
+        else
+            mContainer.push_back(std::move(v));
     }
 
     /**
      * @brief Insert a default-constructed element at the specified position in
      * the Vector.
      *
-     * Inserts a new element at the position specified by `i` in the Vector by
-     * calling the `emplace()` member function of the underlying `std::vector`.
+     * Inserts a new element at the position specified by `i` in the Vector.
      * This member function is only available if the size of the Vector is not
      * known at compile-time, as specified by the concept requirement `requires
      * (N < 0)`.
      *
      * @param[in] i: The index at which to insert the element.
      */
-    void insert(uint i) requires (N < 0)
+    void insert(std::size_t i) requires (N < 0)
     {
         assert(i < size() + 1);
-        mContainer.emplace(mContainer.begin() + i);
+        if constexpr (USE_SMALL_VECTOR)
+            mContainer.insert(i);
+        else
+            mContainer.emplace(
+                mContainer.begin() + static_cast<std::ptrdiff_t>(i));
     }
 
     /**
      * @brief Insert an element at the specified position in the Vector.
      *
-     * Inserts the element `v` at the position specified by `i` in the Vector by
-     * calling the `insert()` member function of the underlying `std::vector`.
+     * Inserts the element `v` at the position specified by `i` in the Vector.
      * This member function is only available if the size of the Vector is not
      * known at compile-time, as specified by the concept requirement `requires
      * (N < 0)`.
@@ -536,17 +578,20 @@ public:
      * @param[in] i: The index at which to insert the element.
      * @param[in] v: The value to insert into the Vector.
      */
-    void insert(uint i, const T& v) requires (N < 0)
+    void insert(std::size_t i, const T& v) requires (N < 0)
     {
         assert(i < size() + 1);
-        mContainer.insert(mContainer.begin() + i, v);
+        if constexpr (USE_SMALL_VECTOR)
+            mContainer.insert(i, v);
+        else
+            mContainer.insert(
+                mContainer.begin() + static_cast<std::ptrdiff_t>(i), v);
     }
 
     /**
      * @brief Insert an element at the specified position in the Vector.
      *
-     * Inserts the element `v` at the position specified by `i` in the Vector by
-     * calling the `insert()` member function of the underlying `std::vector`.
+     * Inserts the element `v` at the position specified by `i` in the Vector.
      * This member function is only available if the size of the Vector is not
      * known at compile-time, as specified by the concept requirement `requires
      * (N < 0)`.
@@ -554,18 +599,22 @@ public:
      * @param[in] i: The index at which to insert the element.
      * @param[in] v: The value to insert into the Vector.
      */
-    void insert(uint i, T&& v) requires (N < 0)
+    void insert(std::size_t i, T&& v) requires (N < 0)
     {
         assert(i < size() + 1);
-        mContainer.insert(mContainer.begin() + i, std::move(v));
+        if constexpr (USE_SMALL_VECTOR)
+            mContainer.insert(i, std::move(v));
+        else
+            mContainer.insert(
+                mContainer.begin() + static_cast<std::ptrdiff_t>(i),
+                std::move(v));
     }
 
     /**
      * @brief Insert an element at the specified position in the Vector.
      *
      * Inserts the newly constructed element with the args at the position
-     * specified by `i` in the Vector by calling the `emplace()` member function
-     * of the underlying `std::vector`. This member function is only available
+     * specified by `i` in the Vector. This member function is only available
      * if the size of the Vector is not known at compile-time, as specified by
      * the concept requirement `requires (N < 0)`.
      *
@@ -573,10 +622,15 @@ public:
      * @param[in] args: Arguments to forward to the constructor of the element.
      */
     template<typename... Args>
-    void emplace(uint i, Args&&... args) requires (N < 0)
+    void emplace(std::size_t i, Args&&... args) requires (N < 0)
     {
         assert(i < size() + 1);
-        mContainer.emplace(mContainer.begin() + i, std::forward<Args>(args)...);
+        if constexpr (USE_SMALL_VECTOR)
+            mContainer.emplace(i, std::forward<Args>(args)...);
+        else
+            mContainer.emplace(
+                mContainer.begin() + static_cast<std::ptrdiff_t>(i),
+                std::forward<Args>(args)...);
     }
 
     /**
@@ -589,18 +643,21 @@ public:
     /**
      * @brief Remove the element at the specified index from the Vector.
      *
-     * Removes the element at the position specified by `i` in the Vector by
-     * calling the `erase()` member function of the underlying `std::vector`.
-     * This member function is only available if the size of the Vector is not
-     * known at compile-time, as specified by the concept requirement `requires
-     * (N < 0)`.
+     * Removes the element at the position specified by `i` in the Vector. This
+     * member function is only available if the size of the Vector is not known
+     * at compile-time, as specified by the concept requirement `requires (N <
+     * 0)`.
      *
      * @param[in] i: The index of the element to remove from the Vector.
      */
-    void erase(uint i) requires (N < 0)
+    void erase(std::size_t i) requires (N < 0)
     {
         assert(i < size());
-        mContainer.erase(mContainer.begin() + i);
+        if constexpr (USE_SMALL_VECTOR)
+            mContainer.erase(i);
+        else
+            mContainer.erase(
+                mContainer.begin() + static_cast<std::ptrdiff_t>(i));
     }
 
     /**
@@ -625,7 +682,7 @@ public:
      * @param[in] i: Position of the element to return
      * @return A reference to the requested element.
      */
-    decltype(auto) operator[](this auto&& self, uint i)
+    decltype(auto) operator[](this auto&& self, std::size_t i)
     {
         return self.mContainer[i];
     }
@@ -636,7 +693,7 @@ public:
      * @param[in] i: Position of the element to return
      * @return A reference to the requested element.
      */
-    decltype(auto) operator()(this auto&& self, uint i)
+    decltype(auto) operator()(this auto&& self, std::size_t i)
     {
         return self.mContainer[i];
     }

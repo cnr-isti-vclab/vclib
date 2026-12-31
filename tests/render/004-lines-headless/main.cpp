@@ -7,7 +7,11 @@
 
 #include "run_render_test.h"
 
+#include <vclib/bgfx/drawable/drawable_lines.h>
 #include <vclib/meshes.h>
+
+#include <ranges>
+#include <vector>
 
 static const std::string TEST_NAME = "004-lines-headless";
 
@@ -223,5 +227,92 @@ TEST_CASE("Lines Selection")
             },
             0.f,
             -150.f);
+    }
+}
+
+// With these counts, most buffers are not a multiple of 16 bytes: DirectX would
+// cut the last lines if the shaders read them as vec4. Each line covers more
+// pixels than the test tolerates.
+TEST_CASE("Lines Small Counts")
+{
+    SECTION("1, 2 and 5 lines")
+    {
+        runRenderTest(
+            TEST_NAME, "small_counts", [](vcl::HeadlessMeshViewer& mv) {
+                using Lines = vcl::DrawableLines;
+
+                const std::vector<vcl::Color> colors = {
+                    vcl::Color::Red,
+                    vcl::Color::Green,
+                    vcl::Color::Blue,
+                    vcl::Color::Yellow,
+                    vcl::Color::Cyan};
+
+                for (double y = 0; uint n : {1, 2, 5}) {
+                    // two vertices per line
+                    std::vector<vcl::Point3d> left, right;
+                    std::vector<vcl::Point3d> vertNormals, lineNormals;
+                    std::vector<vcl::Color>   vertColors;
+                    for (uint i = 0; i < n; ++i, y += 1.0) {
+                        const auto normal =
+                            vcl::Point3d(0.0, double(i), 2.0).normalized();
+
+                        left.push_back({0.0, y, 0.0});
+                        left.push_back({5.0, y, 0.0});
+                        right.push_back({6.0, y, 0.0});
+                        right.push_back({11.0, y, 0.0});
+                        vertNormals.push_back(vcl::Point3d(0.0, 0.0, 1.0));
+                        vertNormals.push_back(normal);
+                        lineNormals.push_back(normal);
+                        vertColors.push_back(vcl::Color::White);
+                        vertColors.push_back(colors[i]);
+                    }
+
+                    Lines perVertex;
+                    perVertex.setVertices(left);
+                    perVertex.setVertexNormals(vertNormals);
+                    perVertex.setVertexColors(vertColors);
+                    perVertex.setShading(Lines::Shading::PER_VERTEX);
+                    perVertex.setColorSetting(Lines::ColorSetting::PER_VERTEX);
+                    perVertex.setWidth(50.0f);
+                    mv.pushDrawableObject(std::move(perVertex));
+
+                    Lines perLine;
+                    perLine.setVertices(right);
+                    perLine.setLineNormals(lineNormals);
+                    perLine.setLineColors(colors | std::views::take(n));
+                    perLine.setShading(Lines::Shading::PER_LINE);
+                    perLine.setColorSetting(Lines::ColorSetting::PER_LINE);
+                    perLine.setWidth(50.0f);
+                    mv.pushDrawableObject(std::move(perLine));
+                }
+            });
+    }
+
+    SECTION("5 edges of a mesh")
+    {
+        runRenderTest(
+            TEST_NAME, "small_counts_mesh", [](vcl::HeadlessMeshViewer& mv) {
+                vcl::EdgeMesh em;
+                em.enableEdgeNormal();
+                for (uint i = 0; i < 5; ++i) {
+                    const uint v = em.addVertices(
+                        vcl::Point3d(0.0, i, 0.0), vcl::Point3d(5.0, i, 0.0));
+                    em.edge(em.addEdge(v, v + 1)).normal() =
+                        vcl::Point3d(0.0, i, 2.0).normalized();
+                }
+
+                auto mesh     = vcl::makeDrawable(std::move(em));
+                auto settings = mesh.renderSettings();
+                settings.setPoints(vcl::MeshRenderInfo::Points::VISIBLE, false);
+                settings.setEdges(vcl::MeshRenderInfo::Edges::VISIBLE, true);
+                settings.setEdges(vcl::MeshRenderInfo::Edges::SHADING_FLAT);
+                settings.setEdges(vcl::MeshRenderInfo::Edges::COLOR_USER);
+                settings.setEdgesUserColor(vcl::Color::Yellow);
+                settings.setEdgesWidth(50);
+                mesh.setRenderSettings(settings);
+
+                mv.pushDrawableObject(std::move(mesh));
+            });
     }
 }

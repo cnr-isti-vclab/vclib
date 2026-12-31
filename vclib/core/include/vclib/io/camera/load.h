@@ -8,19 +8,22 @@
 #ifndef VCL_IO_CAMERA_LOAD_H
 #define VCL_IO_CAMERA_LOAD_H
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include "gltf/load.h"
 #endif
 
+#include <vclib/io/exceptions.h>
 #include <vclib/io/file_format.h>
+#include <vclib/io/file_info.h>
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include <vclib/io/mesh/gltf/capability.h>
 #endif
 
 #include <vclib/space/core.h>
 
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -38,7 +41,7 @@ inline std::set<FileFormat> loadCameraFormats()
 {
     std::set<FileFormat> ff;
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     ff.insert(gltfFileFormat());
 #endif
 
@@ -49,7 +52,7 @@ template<CameraConcept CameraType = Camera<float>>
 std::vector<CameraType> loadCameras(const std::string& filename)
 {
     FileFormat ff = FileInfo::fileFormat(filename);
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     if (ff == gltfFileFormat())
         return loadCamerasGltf<CameraType>(filename);
     else

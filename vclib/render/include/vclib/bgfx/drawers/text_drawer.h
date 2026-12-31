@@ -16,19 +16,28 @@ namespace vcl {
 template<typename DerivedRenderApp>
 class TextDrawer : public PlainDrawer<DerivedRenderApp>
 {
+    using Base = PlainDrawer<DerivedRenderApp>;
+
     TextView mTextView;
 
-public:
-    TextDrawer() : TextDrawer(1, 1) {}
+protected:
+    using Base::derived;
 
-    TextDrawer(uint width, uint height)
+public:
+    using PlainDrawer<DerivedRenderApp>::PlainDrawer;
+
+    // The RenderApp constructor calls it (no bgfx window manager defers the
+    // initialization): the text member functions can be used once the viewer
+    // is constructed.
+    void onInit(uint) override final
     {
-        // TODO: this should be done in the member function onInit()
-        // however, when using glfw the onInit is called just before the
-        // show method is called, making impossible to add text before
-        // the window is shown
-        mTextView.init(width, height);
+        const Point2<uint> size = DerivedRenderApp::DRW::canvasSize(derived());
+        mTextView.init(size.x(), size.y());
     }
+
+    // the text buffers are destroyed while bgfx is initialized, also when the
+    // viewer outlives its application
+    void onClose() override final { mTextView.destroy(); }
 
     void onResize(uint width, uint height) override final
     {
@@ -72,14 +81,6 @@ public:
         const Color&       color = Color::Black)
     {
         mTextView.appendTransientText(pos, text, color);
-    }
-
-private:
-    auto* derived() { return static_cast<DerivedRenderApp*>(this); }
-
-    const auto* derived() const
-    {
-        return static_cast<const DerivedRenderApp*>(this);
     }
 };
 

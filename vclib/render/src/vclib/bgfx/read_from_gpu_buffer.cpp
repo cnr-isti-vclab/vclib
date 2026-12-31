@@ -344,23 +344,28 @@ bool ReadFromGPUBuffer::submit()
 // ============================================================================
 
 uint ReadFromGPUBuffer::submit(
-    const IndexBuffer& buf,
-    uint               elementCount,
-    uint               elementBitSize,
-    CallbackReadBuffer callback)
+    const ComputeBuffer& buf,
+    uint                 elementCount,
+    uint                 elementBitSize,
+    CallbackReadBuffer   callback)
 {
     if (mSource != Source::COMPUTE_BUFFER) {
-        std::cerr << "ReadFromGPUBuffer::submit(IndexBuffer): called on a "
+        std::cerr << "ReadFromGPUBuffer::submit(ComputeBuffer): called on a "
                      "non-COMPUTE_BUFFER instance\n";
         return 0;
     }
     if (!buf.isValid()) {
-        std::cerr << "ReadFromGPUBuffer::submit(IndexBuffer): buffer is "
+        std::cerr << "ReadFromGPUBuffer::submit(ComputeBuffer): buffer is "
                      "invalid\n";
         return 0;
     }
+    if (!buf.canComputeRead()) {
+        std::cerr << "ReadFromGPUBuffer::submit(ComputeBuffer): buffer was not "
+                     "created with BGFX_BUFFER_COMPUTE_READ\n";
+        return 0;
+    }
     if (!bgfx::isValid(mGPUTexHandle) || !bgfx::isValid(mCPUTexHandle)) {
-        std::cerr << "ReadFromGPUBuffer::submit(IndexBuffer): called on an "
+        std::cerr << "ReadFromGPUBuffer::submit(ComputeBuffer): called on an "
                      "uninitialized instance\n";
         return 0;
     }
@@ -394,7 +399,7 @@ uint ReadFromGPUBuffer::submit(
     bgfx::setImage(
         4, mGPUTexHandle, 0, bgfx::Access::Write, bgfx::TextureFormat::RGBA8);
     mBufferToTexUnif.bind(unifData.data());
-    buf.bind(5, bgfx::Access::Read);
+    buf.bindCompute(5, bgfx::Access::Read);
     bgfx::dispatch(
         dispatchView,
         pm.getComputeProgram<vcl::ComputeProgram::BUFFER_TO_TEX>(),
@@ -453,23 +458,25 @@ std::vector<uint8_t> ReadFromGPUBuffer::getResultsCopy() const
 // Private helpers
 // ============================================================================
 
+// After the context shutdown, bgfx has already freed every resource: the
+// handles are just invalidated.
 void ReadFromGPUBuffer::destroyFramebufferResources()
 {
     if (bgfx::isValid(mBlitTexture[0])) {
-        assert(Context::isInitialized());
-        bgfx::destroy(mBlitTexture[0]);
+        if (Context::isInitialized())
+            bgfx::destroy(mBlitTexture[0]);
         mBlitTexture[0] = BGFX_INVALID_HANDLE;
     }
     if (bgfx::isValid(mBlitTexture[1])) {
-        assert(Context::isInitialized());
-        bgfx::destroy(mBlitTexture[1]);
+        if (Context::isInitialized())
+            bgfx::destroy(mBlitTexture[1]);
         mBlitTexture[1] = BGFX_INVALID_HANDLE;
     }
     // FrameBuffer handles its own destruction
     mOffscreenFbh.destroy();
     if (mViewOffscreenId != BGFX_INVALID_VIEW) {
-        assert(Context::isInitialized());
-        Context::instance().releaseViewId(mViewOffscreenId);
+        if (Context::isInitialized())
+            Context::instance().releaseViewId(mViewOffscreenId);
         mViewOffscreenId = BGFX_INVALID_VIEW;
     }
 }
@@ -477,13 +484,13 @@ void ReadFromGPUBuffer::destroyFramebufferResources()
 void ReadFromGPUBuffer::destroyComputeResources()
 {
     if (bgfx::isValid(mGPUTexHandle)) {
-        assert(Context::isInitialized());
-        bgfx::destroy(mGPUTexHandle);
+        if (Context::isInitialized())
+            bgfx::destroy(mGPUTexHandle);
         mGPUTexHandle = BGFX_INVALID_HANDLE;
     }
     if (bgfx::isValid(mCPUTexHandle)) {
-        assert(Context::isInitialized());
-        bgfx::destroy(mCPUTexHandle);
+        if (Context::isInitialized())
+            bgfx::destroy(mCPUTexHandle);
         mCPUTexHandle = BGFX_INVALID_HANDLE;
     }
 }

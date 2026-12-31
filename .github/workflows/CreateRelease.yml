@@ -22,9 +22,9 @@ jobs:
       with:
         submodules: recursive
     
-    - name: Update VERSION file
+    - name: Update version files
       run: |
-        echo "${{ github.event.inputs.version }}" > VERSION
+        python3 scripts/update_version.py "${{ github.event.inputs.version }}"
 
     - name: Run Linter
       uses: ./.github/actions/run-linter

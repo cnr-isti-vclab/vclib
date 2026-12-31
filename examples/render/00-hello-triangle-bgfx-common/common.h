@@ -46,11 +46,12 @@ inline void setUpBGFX(
         .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
         .end();
 
-    vbh = bgfx::createVertexBuffer(
-        bgfx::makeRef(vertices, sizeof(vertices)), layout);
-
+    // Load shaders before allocating the buffer. A failed onInit skips onClose.
     program = vcl::loadProgram(
         "shaders/vs_vertex_shader.sc", "shaders/fs_fragment_shader.sc");
+
+    vbh = bgfx::createVertexBuffer(
+        bgfx::makeRef(vertices, sizeof(vertices)), layout);
 
     bgfx::touch(viewId);
 }

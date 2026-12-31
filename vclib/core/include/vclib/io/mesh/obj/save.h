@@ -19,28 +19,53 @@
 #include <vclib/space/core.h>
 #include <vclib/version.h>
 
+#include <algorithm>
+#include <map>
+
 namespace vcl {
 
 namespace detail {
 
 template<MeshConcept MeshType, LoggerConcept LogType = NullLogger>
 std::vector<std::string> saveObjMaterials(
-    const MeshType&    m,
-    const std::string& meshBasePath,
-    std::ostream&      mtlfp,
-    LogType&           log = nullLogger)
+    const MeshType&                           m,
+    const std::string&                        meshBasePath,
+    std::ostream&                             mtlfp,
+    bool                                      saveTextureImages,
+    const std::map<std::string, std::string>& savedTexturePaths,
+    LogType&                                  log = nullLogger)
 {
     std::vector<std::string> materials;
     if constexpr (HasMaterials<MeshType>) {
+        using enum Material::TextureType;
         materials.reserve(m.materialCount());
         for (ushort i = 0; i < m.materialCount(); ++i) {
             const Material& mat = m.material(i);
             ObjMaterial     omat(mat, i);
-            std::string     matName = mat.name();
+            omat.map_Kd = resolveTexturePathForExport(
+                mat.baseColorTextureDescriptor(),
+                saveTextureImages,
+                savedTexturePaths,
+                log);
+            omat.map_Ke = resolveTexturePathForExport(
+                mat.textureDescriptor(EMISSIVE),
+                saveTextureImages,
+                savedTexturePaths,
+                log);
+            std::string matName = mat.name();
             if (matName.empty()) {
-                matName      = "MATERIAL_" + std::to_string(i);
-                omat.matName = matName;
+                matName = "MATERIAL_" + std::to_string(i);
             }
+
+            // the faces refer to the materials by name: names must be unique
+            const std::string baseName = matName;
+            for (uint n = 1;
+                 std::find(materials.begin(), materials.end(), matName) !=
+                 materials.end();
+                 ++n) {
+                matName = baseName + "_" + std::to_string(n);
+            }
+            omat.matName = matName;
 
             mtlfp << "newmtl " << matName << std::endl;
             mtlfp << omat << std::endl;
@@ -108,8 +133,23 @@ void saveObj(
         }
     }
 
+    std::map<std::string, std::string> savedTexturePaths;
+    const BitSet16                     objTextureTypes = {
+        Material::TextureType::BASE_COLOR, Material::TextureType::EMISSIVE};
+    if constexpr (HasMaterials<MeshType>) {
+        if (useMtl && settings.saveTextureImages) {
+            savedTexturePaths = buildTextureOutputPathMap(m, objTextureTypes);
+        }
+    }
+
     if (useMtl) {
-        materialNames = saveObjMaterials(m, meshBasePath, *mtlfp, log);
+        materialNames = saveObjMaterials(
+            m,
+            meshBasePath,
+            *mtlfp,
+            settings.saveTextureImages,
+            savedTexturePaths,
+            log);
     }
 
     ushort lastMaterial = USHORT_NULL;
@@ -237,8 +277,8 @@ void saveObj(
 
     if constexpr (HasMaterials<MeshType>) {
         if (useMtl && settings.saveTextureImages) {
-            using enum Material::TextureType;
-            saveTextureImages(m, meshBasePath, {BASE_COLOR, EMISSIVE}, log);
+            detail::saveTextureImages(
+                m, meshBasePath, objTextureTypes, savedTexturePaths, log);
         }
     }
 }

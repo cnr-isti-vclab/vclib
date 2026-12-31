@@ -42,6 +42,8 @@ def main():
 
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
+    app = vcl.HeadlessApplication(sys.argv)
+
     viewer = vcl.HeadlessMeshViewer("Batch Thumbnails", width=512, height=512)
     viewer.background_color = vcl.Color(240, 242, 245)
 
@@ -51,7 +53,10 @@ def main():
         full_path = os.path.join(VCLIB_EXAMPLE_MESHES_PATH, rel_path)
         stem = os.path.splitext(os.path.basename(rel_path))[0]
 
-        mesh = vcl.load_poly_mesh(full_path, load_texture_images=True)
+        mesh = vcl.load_poly_mesh(
+            full_path,
+            load_texture_images=vcl.TextureLoadingMode.ALL,
+        )
         vcl.update_vertex_and_face_normals(mesh)
 
         dm = vcl.make_drawable(mesh)
@@ -71,7 +76,7 @@ def main():
             print(f"  Saved {view}: {out_path}")
 
     print("\nExample completed successfully.")
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":

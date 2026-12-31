@@ -31,12 +31,14 @@ def main():
 
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
+    app = vcl.HeadlessApplication(sys.argv)
+
     bimba = vcl.load_tri_mesh(f"{VCLIB_EXAMPLE_MESHES_PATH}/bimba.obj")
     vcl.update_vertex_and_face_normals(bimba)
 
     spot = vcl.load_tri_mesh(
         f"{VCLIB_EXAMPLE_MESHES_PATH}/spot/spot_triangulated.obj",
-        load_texture_images=True,
+        load_texture_images=vcl.TextureLoadingMode.ALL,
     )
     vcl.update_vertex_and_face_normals(spot)
 
@@ -91,7 +93,7 @@ def main():
     print(f"Saved orthographic camera screenshot: {ortho_path}")
 
     print("\nExample completed successfully.")
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":

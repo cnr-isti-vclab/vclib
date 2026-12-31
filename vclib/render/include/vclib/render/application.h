@@ -11,7 +11,7 @@
 #ifdef VCLIB_WITH_QT
 #include <vclib/qt/application.h>
 #endif
-#if VCLIB_WITH_GLFW
+#ifdef VCLIB_WITH_GLFW
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/detail/window_manager_native.h>
 #endif
@@ -31,6 +31,8 @@ namespace detail {
 class HeadlessApplication
 {
 public:
+    HeadlessApplication() = default;
+
     HeadlessApplication(int& /*argc*/, char** /*argv*/) {}
 
     ~HeadlessApplication()
@@ -67,7 +69,7 @@ consteval auto toApplicationType()
     else if constexpr (AppType == ApplicationType::DEFAULT) {
 #ifdef VCLIB_WITH_QT
         return std::type_identity<qt::Application> {};
-#elif VCLIB_WITH_GLFW
+#elif defined(VCLIB_WITH_GLFW)
         return std::type_identity<glfw::Application> {};
 #else
         return std::type_identity<HeadlessApplication> {};
@@ -89,8 +91,7 @@ using ApplicationT =
  * main event loop across different backends. For instance, when using Qt, this
  * instantiates a QApplication (with appropriate platform flags on Linux) and
  * exec() will block until the application closes.
- * For GLFW, viewer.show() handles the event loop directly, and exec() simply
- * returns 0.
+ * For GLFW, exec() runs the event loop until all the windows are closed.
  *
  * Example usage:
  * @code{.cpp}
@@ -109,6 +110,30 @@ using ApplicationT =
  * corresponding application class (e.g., qt::Application or glfw::Application).
  */
 using Application = ApplicationT<ApplicationType::DEFAULT>;
+
+/**
+ * @brief The HeadlessApplication class is the Application to use when
+ * rendering without any window (e.g. with HeadlessViewer or
+ * HeadlessMeshViewer).
+ *
+ * It does not run any event loop: its only purpose is to shut down the render
+ * context when it goes out of scope. Viewers and drawable objects may be
+ * destroyed before or after it, as long as no other application (i.e. a new
+ * context) is created in the meantime: after the shutdown, bgfx has already
+ * released their GPU resources, and destroying them does not touch the
+ * context.
+ *
+ * @code{.cpp}
+ * int main(int argc, char** argv) {
+ *     vcl::HeadlessApplication app(argc, argv);
+ *     vcl::HeadlessViewer viewer;
+ *     // ...
+ *     viewer.show();
+ *     return app.exec();
+ * }
+ * @endcode
+ */
+using HeadlessApplication = ApplicationT<ApplicationType::HEADLESS>;
 
 /**
  * @brief Utility function to retrieve the display ID of the current

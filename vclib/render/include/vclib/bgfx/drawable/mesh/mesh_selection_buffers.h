@@ -249,7 +249,7 @@ public:
     bool vertexSelection(
         const SelectionParameters& params,
         const Matrix44f&           model,
-        const VertexBuffer&        vertPosBuf)
+        const ComputeBuffer&       vertPosBuf)
     {
         using enum SelectionDragAction;
 
@@ -283,8 +283,8 @@ public:
     bool faceSelection(
         const SelectionParameters&    params,
         const Matrix44f&              model,
-        const VertexBuffer&           vertPosBuf,
-        const IndexBuffer&            triIdxBuf,
+        const ComputeBuffer&          vertPosBuf,
+        const ComputeBuffer&          triIdxBuf,
         const MeshPolyMappingBuffers& polyMapping)
     {
         using enum SelectionDragAction;
@@ -351,19 +351,19 @@ public:
         uint64_t state = 0 | BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
                          BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL;
         bgfx::setState(state);
-        SelectionUniforms::setMeshIdForSelection(params.meshId);
-        SelectionUniforms::setSelectionWorkgroupSize(workGroupSize);
-        SelectionUniforms::bind();
+        detail::SelectionUniforms::setMeshIdForSelection(params.meshId);
+        detail::SelectionUniforms::setSelectionWorkgroupSize(workGroupSize);
+        detail::SelectionUniforms::bind();
         vertPosBuf.bind(0);
         triIdxBuf.bind();
         bgfx::setTransform(model.data());
         bgfx::submit(params.pass1ViewId, passProgram);
 
-        SelectionUniforms::setSelectionAction(
+        detail::SelectionUniforms::setSelectionAction(
             std::get<SelectionDragAction>(params.mode.action));
-        SelectionUniforms::setMeshIdForSelection(params.meshId);
-        SelectionUniforms::setSelectionWorkgroupSize(workGroupSize);
-        SelectionUniforms::bind();
+        detail::SelectionUniforms::setMeshIdForSelection(params.meshId);
+        detail::SelectionUniforms::setSelectionWorkgroupSize(workGroupSize);
+        detail::SelectionUniforms::bind();
         bgfx::setImage(
             0,
             params.primIdTex,
@@ -602,7 +602,7 @@ private:
     bool vertexSelectionNonAtomic(
         const SelectionParameters& params,
         const Matrix44f&           model,
-        const VertexBuffer&        vertPosBuf)
+        const ComputeBuffer&       vertPosBuf)
     {
         if (params.box.isNull()) {
             return false;
@@ -612,21 +612,22 @@ private:
         if (params.mode.isAction(SelectionDragAction::REGULAR)) {
             clearVertexSelection(params.drawViewId);
         }
-        SelectionUniforms::setSelectionAction(
+        detail::SelectionUniforms::setSelectionAction(
             std::get<SelectionDragAction>(params.mode.action));
 
         bgfx::ProgramHandle prog = getComputeProgramFromSelectionMode(
             Context::instance().programManager(), params.mode);
 
-        SelectionUniforms::setSelectionBox(params.box);
-        SelectionUniforms::setSelectionWorkgroupSize(
+        detail::SelectionUniforms::setSelectionBox(params.box);
+        detail::SelectionUniforms::setModelViewProj(
+            params.viewProjMatrix * model);
+        detail::SelectionUniforms::setSelectionWorkgroupSize(
             mVertexSelectionWorkgroupSize);
-        SelectionUniforms::setNumPrimitivesForSelection(
+        detail::SelectionUniforms::setNumPrimitivesForSelection(
             mVertexSelection.size());
-        SelectionUniforms::bind();
+        detail::SelectionUniforms::bind();
         mVertexSelection.bind(4, bgfx::Access::ReadWrite);
         vertPosBuf.bindCompute(0, bgfx::Access::Read);
-        bgfx::setTransform(model.data());
         dispatchVertexSelection(params.drawViewId, prog);
         return true;
     }
@@ -640,11 +641,11 @@ private:
     {
         bgfx::ProgramHandle prog = getComputeProgramFromSelectionMode(
             Context::instance().programManager(), params.mode);
-        SelectionUniforms::setSelectionWorkgroupSize(
+        detail::SelectionUniforms::setSelectionWorkgroupSize(
             mVertexSelectionAtomicWorkgroupSize);
-        SelectionUniforms::setNumPrimitivesForSelection(
+        detail::SelectionUniforms::setNumPrimitivesForSelection(
             mVertexSelection.bufferSize());
-        SelectionUniforms::bind();
+        detail::SelectionUniforms::bind();
         mVertexSelection.bind(4, bgfx::Access::ReadWrite);
         dispatchAtomicSelection(
             params.drawViewId, prog, mVertexSelectionAtomicWorkgroupSize);
@@ -666,8 +667,8 @@ private:
     bool faceSelectionNonAtomic(
         const SelectionParameters&    params,
         const Matrix44f&              model,
-        const VertexBuffer&           vertPosBuf,
-        const IndexBuffer&            triIdxBuf,
+        const ComputeBuffer&          vertPosBuf,
+        const ComputeBuffer&          triIdxBuf,
         const MeshPolyMappingBuffers& polyMapping)
     {
         if (params.box.isNull()) {
@@ -679,25 +680,27 @@ private:
             clearFaceSelection(params.drawViewId);
         }
 
-        SelectionUniforms::setSelectionAction(
+        detail::SelectionUniforms::setSelectionAction(
             std::get<SelectionDragAction>(params.mode.action));
 
         bgfx::ProgramHandle prog = getComputeProgramFromSelectionMode(
             Context::instance().programManager(), params.mode);
 
-        SelectionUniforms::setSelectionBox(params.box);
-        SelectionUniforms::setSelectionWorkgroupSize(
+        detail::SelectionUniforms::setSelectionBox(params.box);
+        detail::SelectionUniforms::setModelViewProj(
+            params.viewProjMatrix * model);
+        detail::SelectionUniforms::setSelectionWorkgroupSize(
             mFaceSelectionWorkgroupSize);
-        SelectionUniforms::setNumPrimitivesForSelection(mFaceSelection.size());
-        SelectionUniforms::bind();
+        detail::SelectionUniforms::setNumPrimitivesForSelection(
+            mFaceSelection.size());
+        detail::SelectionUniforms::bind();
         mFaceSelection.bind(
             VCL_MRB_PRIMITIVE_SELECTION_BUFFER, bgfx::Access::ReadWrite);
         vertPosBuf.bindCompute(0, bgfx::Access::Read);
-        triIdxBuf.bind(5, bgfx::Access::Read);
+        triIdxBuf.bindCompute(5, bgfx::Access::Read);
         polyMapping.bindTriToPolyBuffer();
         polyMapping.bindPolyToTriBeginBuffer();
         polyMapping.bindPolyToTriCountBuffer();
-        bgfx::setTransform(model.data());
         dispatchFaceSelection(params.drawViewId, prog);
         return true;
     }
@@ -711,11 +714,11 @@ private:
     {
         bgfx::ProgramHandle prog = getComputeProgramFromSelectionMode(
             Context::instance().programManager(), params.mode);
-        SelectionUniforms::setSelectionWorkgroupSize(
+        detail::SelectionUniforms::setSelectionWorkgroupSize(
             mFaceSelectionAtomicWorkgroupSize);
-        SelectionUniforms::setNumPrimitivesForSelection(
+        detail::SelectionUniforms::setNumPrimitivesForSelection(
             mFaceSelection.bufferSize());
-        SelectionUniforms::bind();
+        detail::SelectionUniforms::bind();
         mFaceSelection.bind(4, bgfx::Access::ReadWrite);
         dispatchAtomicSelection(
             params.drawViewId, prog, mFaceSelectionAtomicWorkgroupSize);

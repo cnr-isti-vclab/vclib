@@ -65,6 +65,8 @@ def main():
 
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
+    app = vcl.HeadlessApplication(sys.argv)
+
     original, smoothed, curvature = prepare_processed_meshes()
 
     viewer = vcl.HeadlessMeshViewer("Mesh Processing Comparison", width=1600, height=700)
@@ -122,7 +124,7 @@ def main():
         print(f"Saved individual screenshot ({tag}): {out_path}")
 
     print("\nExample completed successfully.")
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":

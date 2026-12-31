@@ -28,10 +28,10 @@ inline auto meshTextureAndTexCoords()
               << std::endl;
     vcl::TriMesh meshVertexTexCoords;
 
-    // note: by default, the texture images are not loaded when loading a mesh
-    // only the texture paths will be available
-    // To load the texture images, you can set the 'loadTextureImages' option of
-    // the LoadSettings object to true, that can be passed to the load function.
+    // note: by default (EMBEDDED_ONLY), external texture images are not loaded
+    // when loading a mesh: only the texture paths will be available.
+    // To load external texture images too, set 'loadTextureImages' in
+    // LoadSettings to TextureLoadingMode::ALL.
     // example of loading also the textures shown below (wedges)
     vcl::loadMesh(
         meshVertexTexCoords,
@@ -71,7 +71,8 @@ inline auto meshTextureAndTexCoords()
     vcl::TriMesh meshWedgeTexCoords;
 
     vcl::LoadSettings settings;
-    settings.loadTextureImages = true; // load texture images
+    settings.loadTextureImages =
+        vcl::LoadSettings::TextureLoadingMode::ALL; // load texture images
     vcl::loadMesh(
         meshWedgeTexCoords,
         VCLIB_EXAMPLE_MESHES_PATH "/bunny_textured.ply",
@@ -116,6 +117,11 @@ inline auto meshTextureAndTexCoords()
             meshWedgeTexCoords.material(i).baseColorTextureDescriptor();
         std::cout << "     Base Color Texture " << i << ": " << texture.path()
                   << std::endl;
+        // the images embedded in the mesh file (e.g. in a glb) have no file on
+        // disk: their path is a name that starts with a prefix
+        std::cout << "       Embedded (path starts with '"
+                  << vcl::TextureDescriptor::EMBEDDED_PREFIX
+                  << "'): " << texture.embedded() << std::endl;
         // if the images are not loaded, they will be empty
         // (width and height will be 0)
         const auto& image = meshWedgeTexCoords.textureImage(texture.path());

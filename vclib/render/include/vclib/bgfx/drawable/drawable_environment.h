@@ -18,6 +18,8 @@
 
 #include <bgfx/bgfx.h>
 
+#include <string>
+
 namespace vcl {
 
 /**
@@ -25,6 +27,10 @@ namespace vcl {
  *
  * It manages the setup of environment maps, including HDR textures, cubemaps,
  * irradiance maps, specular maps, and BRDF LUTs initialized from a Panorama.
+ *
+ * It does not depend on any viewer: it can be built once and shared by
+ * several viewers, which draw it without modifying it (see
+ * ViewerDrawerBGFX::setEnvironment()).
  */
 class DrawableEnvironment
 {
@@ -46,6 +52,9 @@ class DrawableEnvironment
     // Sampler of mBrdfLuTexture
     const Uniform mBrdfLutSamplerUniform =
         Uniform("s_brdfLut", bgfx::UniformType::Sampler);
+
+    // The path of the panorama the environment was built from
+    std::string mPanoramaPath;
 
     // The number of mip levels in the specular cubemap,
     // this value is needed by the shader to correctly sample the specular map.
@@ -95,11 +104,14 @@ public:
 
     /**
      * @brief Constructor that initializes the environment from a Panorama.
+     *
+     * The textures are generated on the GPU in the view reserved by the
+     * Context (Context::RESOURCE_VIEW_ID), so they are ready for every draw of
+     * the next frame.
+     *
      * @param[in] panorama: The panorama image data.
-     * @param[in] viewId: The view ID to use for compute shaders during
-     * initialization.
      */
-    DrawableEnvironment(const Panorama& panorama, uint viewId = UINT_NULL);
+    explicit DrawableEnvironment(const Panorama& panorama);
 
     DrawableEnvironment(const DrawableEnvironment& other) = delete;
 
@@ -118,6 +130,7 @@ public:
     void swap(DrawableEnvironment& other)
     {
         using std::swap;
+        swap(mPanoramaPath, other.mPanoramaPath);
         swap(mSpecularMipLevels, other.mSpecularMipLevels);
         swap(mHdrTexture, other.mHdrTexture);
         swap(mCubeMapTexture, other.mCubeMapTexture);
@@ -130,6 +143,12 @@ public:
     {
         first.swap(second);
     }
+
+    /**
+     * @brief Returns the path of the panorama the environment was built from
+     * (empty for a default constructed environment).
+     */
+    const std::string& panoramaPath() const { return mPanoramaPath; }
 
     uint8_t specularMipLevels() const { return mSpecularMipLevels; }
 
@@ -147,13 +166,12 @@ public:
     bool canDraw() const { return mCubeMapTexture.isValid(); }
 
 private:
-    void setAndGenerateTextures(const Panorama& panorama, uint viewId);
+    void setAndGenerateTextures(const Panorama& panorama);
 
     void generateTextures(
         const bimg::ImageContainer& image,
         uint                        cubeSide,
-        uint8_t                     cubeMips,
-        uint                        viewId);
+        uint8_t                     cubeMips);
 
     static vcl::VertexBuffer fullScreenTriangle();
 };

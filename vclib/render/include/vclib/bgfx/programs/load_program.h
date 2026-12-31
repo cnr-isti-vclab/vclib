@@ -23,11 +23,6 @@ bgfx::ProgramHandle loadProgram(
     const std::string& vsName,
     const std::string& fsName);
 
-bgfx::ProgramHandle loadProgram(
-    const bgfx::EmbeddedShader& vs,
-    const bgfx::EmbeddedShader& fs,
-    bgfx::RendererType::Enum    type);
-
 bgfx::ProgramHandle createProgram(
     bgfx::ShaderHandle vsHandle,
     bgfx::ShaderHandle fsHandle);

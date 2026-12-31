@@ -28,15 +28,10 @@ public:
     virtual ~AbstractGizmo() = default;
 
     /**
-     * @brief Initializes the gizmo's graphic resources (e.g. GPU buffers).
-     */
-    virtual void init() = 0;
-
-    /**
      * @brief Draws the gizmo.
      * @param[in] viewId The ID of the view/pass to draw into (mainly for BGFX).
      */
-    virtual void draw(uint viewId = 0) = 0;
+    virtual void draw(uint viewId) = 0;
 
     /**
      * @brief Checks if the gizmo is currently visible.

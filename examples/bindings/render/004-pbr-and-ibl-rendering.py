@@ -26,9 +26,11 @@ def main():
 
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
+    app = vcl.HeadlessApplication(sys.argv)
+
     mesh = vcl.load_tri_mesh(
         f"{VCLIB_EXAMPLE_MESHES_PATH}/gltf/DamagedHelmet/DamagedHelmet.gltf",
-        load_texture_images=True,
+        load_texture_images=vcl.TextureLoadingMode.ALL,
     )
 
     viewer = vcl.HeadlessMeshViewer("PBR & IBL Rendering", width=1280, height=720)
@@ -86,7 +88,7 @@ def main():
     viewer.reset_directional_light()
 
     print("\nExample completed successfully.")
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":

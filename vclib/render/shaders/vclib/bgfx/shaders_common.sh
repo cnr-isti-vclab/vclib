@@ -25,20 +25,18 @@
 #define vcl_FrontFacing (!gl_FrontFacing)
 
 /**
- * @brief Auxiliary macro to declare a function that fetches a vec3 from a vec4
- * buffer.
+ * @brief Auxiliary macro to declare a function that fetches a vec3 from a raw
+ * buffer of floats, that stores 3 consecutive floats per element.
  *
  * Buffers cannot be passed as arguments to functions, so we need to declare a
- * function for each buffer that is declared of vec4 but actually contains vec3
- * data.
- * This macro makes easier to declare such functions.
+ * function for each buffer. This macro makes it easier to declare them.
  *
  * @param[in] funcName: The name of the function to be generated.
- * @param[in] bufferName: The name of the vec4 buffer from which the vec3 will
- * be fetched.
+ * @param[in] bufferName: The name of the raw buffer from which the vec3 will be
+ * fetched.
  *
  * @code
- * BUFFER_RO(myBuffer, vec4, 0); // buffer of vec4, read only on stage 0
+ * BUFFER_RAW_RO(myBuffer, 0); // raw buffer, read only on stage 0
  * DECLARE_FETCH_VEC3(fetchMyBuffer, myBuffer) // declare the function
  * //...
  * vec3 pos = fetchMyBuffer(10); // fetch the 10-th vec3 from myBuffer
@@ -54,27 +52,19 @@
     }
 
 /**
- * @brief Auxiliary macro to declare a function that fetches a vec3 from a flat
- * float buffer.
+ * @brief Same as DECLARE_FETCH_VEC3, for a buffer that stores 2 consecutive
+ * floats per element.
  *
  * @param[in] funcName: The name of the function to be generated.
- * @param[in] bufferName: The name of the float buffer from which the vec3 will
- * be fetched.
- *
- * @code
- * BUFFER_RAW_RO(myBuffer, 0); // buffer of float, read only on stage 0
- * DECLARE_FETCH_VEC3_FROM_FLOAT(fetchMyBuffer, myBuffer) // declare the function
- * //...
- * vec3 pos = fetchMyBuffer(10); // fetch the 10-th vec3 from myBuffer
- * @endcode
+ * @param[in] bufferName: The name of the raw buffer from which the vec2 will be
+ * fetched.
  */
-#define DECLARE_FETCH_VEC3_FROM_FLOAT(funcName, bufferName) \
-    vec3 funcName(uint index) { \
-        uint idx = index * 3u; \
-        return vec3( \
+#define DECLARE_FETCH_VEC2(funcName, bufferName) \
+    vec2 funcName(uint index) { \
+        uint idx = index * 2u; \
+        return vec2( \
             rawLoadFloat(bufferName, idx), \
-            rawLoadFloat(bufferName, idx + 1u), \
-            rawLoadFloat(bufferName, idx + 2u)); \
+            rawLoadFloat(bufferName, idx + 1u)); \
     }
 
 /**

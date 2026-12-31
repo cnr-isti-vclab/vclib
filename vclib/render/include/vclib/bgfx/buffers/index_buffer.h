@@ -65,6 +65,7 @@ public:
         bgfx::ReleaseFn    releaseFn = nullptr)
     {
         if (bufferSize != 0) {
+            Context::instance(); // creates the context, if not done yet
             uint64_t flags = flagsForType(type);
             flags |= flagsForAccess(access);
             create(
@@ -148,31 +149,20 @@ public:
     {
         destroy();
 
-        mHandle = bgfx::createIndexBuffer(indices, flags);
-        assert(bgfx::isValid(mHandle));
+        Context::instance(); // creates the context, if not done yet
+        setHandle(bgfx::createIndexBuffer(indices, flags), flags);
+        assert(isValid());
     }
 
     /**
      * @brief Bind the index buffer to the rendering pipeline.
      *
-     * If the stage is not specified, the index buffer is bound to the rendering
-     * pipeline. Otherwise, it is bound to the compute shader with the specified
-     * stage and the given access type (Read, Write, ReadWrite).
-     *
-     * @param[in] stage: the stage to which the buffer is bound.
-     * @param[in] access: the access type for the buffer.
+     * If the buffer is invalid, it is not bound.
      */
-    void bind(
-        uint               stage  = UINT_NULL,
-        bgfx::Access::Enum access = bgfx::Access::Read) const
+    void bind() const
     {
-        if (bgfx::isValid(mHandle)) {
-            if (stage == UINT_NULL) {
-                bgfx::setIndexBuffer(mHandle);
-            }
-            else {
-                bgfx::setBuffer(stage, mHandle, access);
-            }
+        if (bgfx::isValid(handle())) {
+            bgfx::setIndexBuffer(handle());
         }
     }
 
@@ -187,10 +177,16 @@ public:
      */
     void bind(uint firstIndex, uint numIndices) const
     {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::setIndexBuffer(mHandle, firstIndex, numIndices);
+        if (bgfx::isValid(handle())) {
+            bgfx::setIndexBuffer(handle(), firstIndex, numIndices);
         }
     }
+
+    // Prevent legacy compute-binding calls like `bind(stage,
+    // bgfx::Access::Read)` from silently converting the unscoped enum to `uint`
+    // and selecting `bind(firstIndex, numIndices)`. Use `bindCompute(stage,
+    // access)` instead.
+    void bind(uint stage, bgfx::Access::Enum access) const = delete;
 };
 
 } // namespace vcl

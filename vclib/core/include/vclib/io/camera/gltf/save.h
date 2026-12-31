@@ -8,13 +8,16 @@
 #ifndef VCL_IO_CAMERA_GLTF_SAVE_H
 #define VCL_IO_CAMERA_GLTF_SAVE_H
 
+#include <vclib/io/exceptions.h>
 #include <vclib/io/file_info.h>
+#include <vclib/io/gltf/detail/save_asset.h>
 
 #include <vclib/space/core.h>
 
-#include <tiny_gltf.h>
+#include <fastgltf/core.hpp>
+#include <fastgltf/types.hpp>
 
-#include <stdexcept>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -26,85 +29,61 @@ inline void saveCamerasGltf(
     const std::vector<CameraType>& cameras,
     const std::string&             filename)
 {
-    tinygltf::Model model;
+    const std::string ext = toLower(FileInfo::extension(filename));
+    if (ext != ".gltf" && ext != ".glb") {
+        throw UnknownFileFormatException(ext);
+    }
+    const bool isBinary = (ext == ".glb");
 
-    model.asset.version   = "2.0";
-    model.asset.generator = "vclib-tinygltf-exporter";
+    fastgltf::Asset asset = detail::initFastGltfAsset();
 
-    for (size_t i = 0; i < cameras.size(); ++i) {
+    for (std::size_t i = 0; i < cameras.size(); ++i) {
         const auto& cam = cameras[i];
 
-        tinygltf::Camera gltfCam;
+        fastgltf::Camera gltfCam;
         if (cam.projectionMode() == CameraType::ProjectionMode::PERSPECTIVE) {
-            gltfCam.type                    = "perspective";
-            gltfCam.perspective.yfov        = cam.fieldOfView() * M_PI / 180.0;
-            gltfCam.perspective.aspectRatio = cam.aspectRatio();
-            gltfCam.perspective.znear       = cam.nearPlane();
-            gltfCam.perspective.zfar        = cam.farPlane();
+            fastgltf::Camera::Perspective persp;
+            persp.yfov = static_cast<fastgltf::num>(
+                cam.fieldOfView() * std::numbers::pi / 180.0);
+            persp.aspectRatio = static_cast<fastgltf::num>(cam.aspectRatio());
+            persp.znear       = static_cast<fastgltf::num>(cam.nearPlane());
+            persp.zfar        = static_cast<fastgltf::num>(cam.farPlane());
+            gltfCam.camera    = persp;
         }
         else {
-            gltfCam.type = "orthographic";
+            fastgltf::Camera::Orthographic ortho;
             // ymag is half the vertical height
-            gltfCam.orthographic.ymag = cam.verticalHeight() / 2.0;
-            gltfCam.orthographic.xmag =
-                cam.verticalHeight() / 2.0 * cam.aspectRatio();
-            gltfCam.orthographic.znear = cam.nearPlane();
-            gltfCam.orthographic.zfar  = cam.farPlane();
+            ortho.ymag = static_cast<fastgltf::num>(cam.verticalHeight() / 2.0);
+            ortho.xmag = static_cast<fastgltf::num>(
+                cam.verticalHeight() / 2.0 * cam.aspectRatio());
+            ortho.znear    = static_cast<fastgltf::num>(cam.nearPlane());
+            ortho.zfar     = static_cast<fastgltf::num>(cam.farPlane());
+            gltfCam.camera = ortho;
         }
-        model.cameras.push_back(gltfCam);
+        asset.cameras.push_back(std::move(gltfCam));
 
-        tinygltf::Node node;
-        node.camera = static_cast<int>(i);
+        fastgltf::Node node;
+        node.cameraIndex = i;
 
-        // Calculate transformation matrix
-        // The camera view is defined by eye, forward, up.
-        // For glTF, camera points to -Z, Y is up, X is right in local space.
-        // So the node matrix is a transformation from the camera's local space
-        // to the world space. Local X maps to Right vector Local Y maps to Up
-        // vector Local Z maps to Backward (-Forward) vector Translation is the
-        // Eye position.
-
-        auto forward = (cam.center() - cam.eye()).normalized();
-        auto up      = cam.up().normalized();
-        auto right   = forward.cross(up).normalized();
-
-        node.matrix.resize(16, 0.0);
-        node.matrix[0]  = right.x();
-        node.matrix[1]  = right.y();
-        node.matrix[2]  = right.z();
-        node.matrix[3]  = 0;
-        node.matrix[4]  = up.x();
-        node.matrix[5]  = up.y();
-        node.matrix[6]  = up.z();
-        node.matrix[7]  = 0;
-        node.matrix[8]  = -forward.x();
-        node.matrix[9]  = -forward.y();
-        node.matrix[10] = -forward.z();
-        node.matrix[11] = 0;
-        node.matrix[12] = cam.eye().x();
-        node.matrix[13] = cam.eye().y();
-        node.matrix[14] = cam.eye().z();
-        node.matrix[15] = 1;
-
-        model.nodes.push_back(node);
-
-        if (model.scenes.empty()) {
-            model.scenes.push_back(tinygltf::Scene());
-            model.defaultScene = 0;
+        // The node transform maps the camera local space (looking down -Z,
+        // with Y up and X right) to world space: the inverse of the view
+        // matrix, whose frame is orthonormal also when the up vector is not
+        // perpendicular to the view direction.
+        const Matrix44d camToWorld =
+            cam.viewMatrix().template cast<double>().inverse();
+        fastgltf::math::nmat4x4 mat;
+        for (uint c = 0; c < 4; ++c) {
+            for (uint r = 0; r < 4; ++r) {
+                mat.col(c)[r] = static_cast<fastgltf::num>(camToWorld(r, c));
+            }
         }
-        model.scenes[0].nodes.push_back(static_cast<int>(i));
+        node.transform = mat;
+
+        asset.nodes.push_back(std::move(node));
+        asset.scenes[0].nodeIndices.push_back(i);
     }
 
-    tinygltf::TinyGLTF writer;
-    std::string        ext      = toLower(FileInfo::extension(filename));
-    bool               isBinary = (ext == ".glb");
-
-    // write to file
-    bool ret = writer.WriteGltfSceneToFile(
-        &model, filename, true, true, true, isBinary);
-    if (!ret) {
-        throw std::runtime_error("Failed to save glTF cameras to " + filename);
-    }
+    detail::writeFastGltfAsset(asset, filename, isBinary);
 }
 
 template<CameraConcept CameraType = Camera<float>>

@@ -116,8 +116,9 @@ public:
     void destroy()
     {
         if (bgfx::isValid(mTextureHandle)) {
-            assert(Context::isInitialized());
-            bgfx::destroy(mTextureHandle);
+            // after the context shutdown, bgfx has already freed it
+            if (Context::isInitialized())
+                bgfx::destroy(mTextureHandle);
             mTextureHandle = BGFX_INVALID_HANDLE;
         }
     }
@@ -139,6 +140,7 @@ public:
             !hasMips || (hasMips && imageHasAlreadyMips);
 
         destroy();
+        Context::instance(); // creates the context, if not done yet
 
         if (passDataDirectly) {
             const uint8_t* imageData = (uint8_t*) image.m_data;
@@ -230,6 +232,7 @@ public:
 
         const bgfx::Memory* mem = nullptr;
         if (data != nullptr) {
+            Context::instance(); // creates the context, if not done yet
             mem = bgfx::makeRef(data, sz, releaseFn);
         }
 
@@ -264,6 +267,7 @@ public:
     {
         destroy();
 
+        Context::instance(); // creates the context, if not done yet
         if (isCubemap)
             mTextureHandle = bgfx::createTextureCube(
                 size.x(), hasMips, nLayers, format, flags, texture);

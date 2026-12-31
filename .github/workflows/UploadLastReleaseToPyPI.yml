@@ -1,0 +1,43 @@
+name: Upload Last Release to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to upload (e.g. v1.0.0). Leave empty for latest release.'
+        required: false
+        type: string
+
+jobs:
+  pypi_publish:
+    name: Upload Wheels to PyPI
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/vclib
+    permissions:
+      id-token: write # Required for PyPI Trusted Publishing (OIDC)
+      contents: read  # Required to download release assets
+
+    steps:
+    - name: Download Wheels from Release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        RELEASE_TAG: ${{ inputs.release_tag }}
+      run: |
+        mkdir -p dist
+        if [ -n "$RELEASE_TAG" ]; then
+          gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern '*.whl' --dir dist
+        else
+          gh release download --repo "${{ github.repository }}" --pattern '*.whl' --dir dist
+        fi
+        ls -la dist
+        if ! compgen -G "dist/*.whl" > /dev/null; then
+          echo "ERROR: No .whl files found in the release." >&2
+          exit 1
+        fi
+
+    - name: Publish Wheels to PyPI
+      uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        packages-dir: dist/

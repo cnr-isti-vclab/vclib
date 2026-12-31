@@ -7,6 +7,7 @@
 
 #include "get_drawable_mesh.h"
 
+#include <vclib/render/application.h>
 #include <vclib/render/headless_mesh_viewer.h>
 
 #include <vclib/space/core.h>
@@ -15,7 +16,8 @@
 
 int main(int argc, char** argv)
 {
-    vcl::HeadlessMeshViewer mv("VCLib Headless Mesh Viewer");
+    vcl::HeadlessApplication app;
+    vcl::HeadlessMeshViewer  mv("VCLib Headless Mesh Viewer");
 
     // load and set up a drawable mesh
     auto mesh = getDrawableMesh<vcl::TriMesh>();
@@ -80,5 +82,5 @@ int main(int argc, char** argv)
     std::cout << "Rendering loop finished. Check " << screenshotFilename
               << " for the output." << std::endl;
 
-    return 0;
+    return app.exec();
 }

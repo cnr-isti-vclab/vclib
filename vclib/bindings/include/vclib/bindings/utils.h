@@ -14,9 +14,12 @@
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 
+#include <cstdint>
+#include <cstring>
 #include <optional>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 
 namespace vcl::bind {
 
@@ -222,6 +225,49 @@ void defArithmeticOperators(pybind11::class_<Class, Options...>& c)
         py::is_operator());
 }
 
+namespace detail {
+
+template<typename T, uint R, uint C>
+Eigen::Matrix<double, R, C, Eigen::RowMajor> readStridedBuffer(
+    const pybind11::buffer_info& info)
+{
+    Eigen::Matrix<double, R, C, Eigen::RowMajor> res;
+    const auto* base = static_cast<const char*>(info.ptr);
+
+    if constexpr (R == 1 || C == 1) {
+        constexpr uint          DIM    = (R == 1) ? C : R;
+        const pybind11::ssize_t stride = info.strides[0];
+        for (uint i = 0; i < DIM; ++i) {
+            T val;
+            std::memcpy(
+                &val,
+                base + static_cast<pybind11::ssize_t>(i) * stride,
+                sizeof(T));
+            res(i) = static_cast<double>(val);
+        }
+    }
+    else {
+        const pybind11::ssize_t rowStride = info.strides[0];
+        const pybind11::ssize_t colStride = info.strides[1];
+        for (uint i = 0; i < R; ++i) {
+            const char* rowPtr =
+                base + static_cast<pybind11::ssize_t>(i) * rowStride;
+            for (uint j = 0; j < C; ++j) {
+                T val;
+                std::memcpy(
+                    &val,
+                    rowPtr + static_cast<pybind11::ssize_t>(j) * colStride,
+                    sizeof(T));
+                res(i, j) = static_cast<double>(val);
+            }
+        }
+    }
+
+    return res;
+}
+
+} // namespace detail
+
 template<uint R, uint C>
 Eigen::Matrix<double, R, C, Eigen::RowMajor> pyBufferToEigen(
     const pybind11::buffer& b)
@@ -242,32 +288,35 @@ Eigen::Matrix<double, R, C, Eigen::RowMajor> pyBufferToEigen(
         }
     }
 
-    if (info.format == pybind11::format_descriptor<int>::format()) {
-        Eigen::Map<Eigen::Matrix<int, R, C, Eigen::RowMajor>> map(
-            static_cast<int*>(info.ptr));
-        return map.template cast<double>();
+    if (!info.ptr ||
+        info.strides.size() != static_cast<std::size_t>(info.ndim)) {
+        throw std::invalid_argument("Invalid buffer");
+    }
+
+    if (info.format == pybind11::format_descriptor<std::int32_t>::format()) {
+        return detail::readStridedBuffer<std::int32_t, R, C>(info);
+    }
+    else if (
+        info.format == pybind11::format_descriptor<std::int64_t>::format()) {
+        return detail::readStridedBuffer<std::int64_t, R, C>(info);
     }
     else if (info.format == pybind11::format_descriptor<long>::format()) {
-        Eigen::Map<Eigen::Matrix<long, R, C, Eigen::RowMajor>> map(
-            static_cast<long*>(info.ptr));
-        return map.template cast<double>();
+        return detail::readStridedBuffer<long, R, C>(info);
+    }
+    else if (info.format == pybind11::format_descriptor<long long>::format()) {
+        return detail::readStridedBuffer<long long, R, C>(info);
     }
     else if (info.format == pybind11::format_descriptor<float>::format()) {
-        Eigen::Map<Eigen::Matrix<float, R, C, Eigen::RowMajor>> map(
-            static_cast<float*>(info.ptr));
-        return map.template cast<double>();
+        return detail::readStridedBuffer<float, R, C>(info);
     }
     else if (info.format == pybind11::format_descriptor<double>::format()) {
-        return Eigen::Map<Eigen::Matrix<double, R, C, Eigen::RowMajor>>(
-            static_cast<double*>(info.ptr));
+        return detail::readStridedBuffer<double, R, C>(info);
     }
     else {
         throw std::invalid_argument(
             "Buffer type not supported (supported types are: int32, int64, "
             "float32, float64)");
     }
-
-    return Eigen::Matrix<double, R, C, Eigen::RowMajor>();
 }
 
 /**

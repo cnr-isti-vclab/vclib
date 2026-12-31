@@ -38,6 +38,7 @@ inline MeshInfo gltfFormatCapability()
     info.setVertexMaterialIndex();
 
     info.setFaceVertexReferences();
+    info.setFaceMaterialIndex();
 
     return info;
 }

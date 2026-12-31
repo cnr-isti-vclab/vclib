@@ -2,7 +2,23 @@ name: Core - Build and run Tests
 
 on:
   push:
+    paths: &paths
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'VERSION'
+      - 'cmake/**'
+      - '3rdparty/**'
+      - 'vclib/core/**'
+      - 'tests/CMakeLists.txt'
+      - 'tests/catch2.cmake'
+      - 'tests/core/**'
+      - 'examples/CMakeLists.txt'
+      - 'examples/core/**'
+      - 'assets/example_meshes/**'
+      - '.github/workflows/Core_BuildAndRunTests.yml'
   pull_request:
+    paths: *paths
+  workflow_dispatch:
   workflow_call:
     inputs:
       ref:
@@ -10,9 +26,14 @@ on:
         type: string
         description: "The commit SHA or ref to checkout. Defaults to the workflow trigger ref."
 
+concurrency:
+  group: core-ci-${{ github.event_name == 'workflow_call' && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   core_build_and_run_tests:
     name: Core - Build and run Tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -34,7 +55,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install cmake ninja-build libtbb-dev catch2
     - name: Install dependencies
-      if: runner.os == 'macOS'
+      if: matrix.os == 'macos-latest'
       shell: bash
       run: |
         brew install catch2
@@ -43,6 +64,7 @@ jobs:
       run: |
         choco install ninja ccache
     - name: Ccache
+      if: matrix.os != 'macos-26-intel'
       uses: hendrikmuhs/ccache-action@v1.2
       with:
         key: core-${{ matrix.os }}
@@ -51,8 +73,11 @@ jobs:
       shell: bash
       run: |
         mkdir build
-        cmake -B build --preset=vclib-core-ci \
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        CCACHE_ARGS=""
+        if [ "${{ matrix.os }}" != "macos-26-intel" ]; then
+          CCACHE_ARGS="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+        fi
+        cmake -B build --preset=vclib-core-ci $CCACHE_ARGS
         cmake --build build --parallel
     - name: Run Tests
       shell: bash

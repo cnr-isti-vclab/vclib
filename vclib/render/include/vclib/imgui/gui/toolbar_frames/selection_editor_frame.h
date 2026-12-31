@@ -8,6 +8,8 @@
 #ifndef VCL_IMGUI_GUI_TOOLBAR_FRAMES_SELECTION_EDITOR_FRAME_H
 #define VCL_IMGUI_GUI_TOOLBAR_FRAMES_SELECTION_EDITOR_FRAME_H
 
+#include "../../icons_codicons.h"
+#include "../../imgui_helpers.h"
 #include "../editor_frame.h"
 
 #include <vclib/render/editors/selection_editor.h>
@@ -40,7 +42,7 @@ public:
         bool vSel = selSettings.selectVertices;
         bool fSel = selSettings.selectFaces;
 
-        if (ImGui::Button(vSel ? "[V Sel]" : " V Sel ")) {
+        if (ImGui::ToggleButton(ICON_CI_CIRCLE_FILLED "##VSel", vSel)) {
             vSel                       = !vSel;
             selSettings.selectVertices = vSel;
             mEditor->setActive(vSel || fSel);
@@ -50,7 +52,7 @@ public:
             ImGui::SetTooltip("Vertex Selection");
 
         ImGui::SameLine(0, 2);
-        if (ImGui::Button(fSel ? "[F Sel]" : " F Sel ")) {
+        if (ImGui::ToggleButton(ICON_CI_SYMBOL_STRUCTURE "##FSel", fSel)) {
             fSel                    = !fSel;
             selSettings.selectFaces = fSel;
             mEditor->setActive(vSel || fSel);
@@ -61,7 +63,7 @@ public:
 
         // small settings popup button
         ImGui::SameLine(0, 2);
-        if (ImGui::Button("v##SelSettings")) {
+        if (ImGui::Button(ICON_CI_CHEVRON_DOWN "##SelSettings")) {
             ImGui::OpenPopup("##SelSettingsPopup");
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
@@ -82,8 +84,7 @@ private:
         static const char* editModeNames[] = {
             "None", "Selected Object", "Visible Objects", "All Objects"};
         int currentMode = vcl::toUnderlying(sts.editMode);
-        ImGui::Text("Apply to:");
-        ImGui::SameLine();
+        ImGui::RowLabel("Apply to:");
         ImGui::SetNextItemWidth(130);
         if (ImGui::BeginCombo("##SelEditMode", editModeNames[currentMode])) {
             for (int n = 0; n < IM_ARRAYSIZE(editModeNames); n++) {

@@ -37,9 +37,15 @@ void elementContainerStaticAsserts()
     VertexContainer vc;
 
     static_assert(
-        std::random_access_iterator<decltype(vc.begin())>,
-        "The VertexIterator of VertexContainer is not a random access "
+        std::bidirectional_iterator<decltype(vc.begin())>,
+        "The VertexIterator of VertexContainer is not a bidirectional "
         "iterator");
+    static_assert(
+        std::same_as<
+            std::iterator_traits<decltype(vc.begin())>::iterator_category,
+            std::input_iterator_tag>,
+        "The proxy VertexIterator must declare input_iterator_tag for "
+        "iterator_category");
 
     static_assert(
         mesh::ElementContainerConcept<FaceContainer>,

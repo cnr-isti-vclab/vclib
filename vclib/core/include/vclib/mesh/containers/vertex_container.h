@@ -16,6 +16,8 @@
 
 #include <vclib/base.h>
 
+#include <array>
+
 namespace vcl::mesh {
 
 /**
@@ -141,6 +143,11 @@ public:
      * @brief Adds a new vertex into the Vertex container, returning the index
      * of the added vertex.
      *
+     * @note Reallocation of the vertex container preserves existing vertex
+     * indices and `Vertex` handles, but invalidates direct references and
+     * component views (e.g., `position()`, `adjVertexIndices()`,
+     * `adjVertices()`) pointing into this container's storage.
+     *
      * @return The index of the new vertex.
      */
     Index addVertex() { return Base::addElement(); }
@@ -149,13 +156,17 @@ public:
      * @brief Adds a new vertex with the given position into the vertex
      * container, returning the index of the added vertex.
      *
+     * Safe even if `p` references an existing vertex position in this same
+     * container.
+     *
      * @param[in] p: position of the new vertex.
      * @return The index of the new vertex.
      */
     Index addVertex(const PositionType& p)
     {
-        Index vid              = addVertex();
-        vertex(vid).position() = p;
+        const PositionType pos = p;
+        Index              vid = addVertex();
+        vertex(vid).position() = pos;
         return vid;
     }
 
@@ -190,16 +201,22 @@ public:
     Index addVertices(const PositionType& p, const VC&... v)
         requires (std::is_constructible_v<PositionType, VC> && ...)
     {
+        const std::array<PositionType, sizeof...(VC) + 1> positions = {
+            p, PositionType(v)...};
         Index vid = vertexContainerSize();
-        reserveVertices(vid + sizeof...(VC) + 1);
-        addVertex(p);
-        (addVertex(v), ...);
+        reserveVertices(vid + positions.size());
+        for (const auto& pos : positions) {
+            addVertex(pos);
+        }
         return vid;
     }
 
     /**
      * @brief Adds an arbitrary number of vertices with the positions contained
      * in the given range, returning the index of the first added vertex.
+     *
+     * @warning `range` must not reference storage owned by this same vertex
+     * container unless sufficient capacity has been reserved beforehand.
      *
      * @param[in] range: the range of positions of the vertices to add.
      * @return The index of the first added vertex.

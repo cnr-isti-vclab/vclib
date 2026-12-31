@@ -14,6 +14,7 @@ $output v_color
 
 // Input buffers (bound as compute buffers for vertex shader access)
 BUFFER_RAW_RO(vertexPosBuffer, 0); // vertices
+DECLARE_FETCH_VEC2(getVertexPos, vertexPosBuffer)
 #ifdef SCREENSPACE_LINES_COLOR_PER_VERTEX
 BUFFER_RAW_RO(vertexColBuffer, 1); // vert colors
 #endif
@@ -51,8 +52,8 @@ void main()
 #endif
 
     // Fetch the two endpoints of this line
-    vec2 p0 = vec2(rawLoadFloat(vertexPosBuffer, vertexIndex0 * 2u), rawLoadFloat(vertexPosBuffer, vertexIndex0 * 2u + 1u));
-    vec2 p1 = vec2(rawLoadFloat(vertexPosBuffer, vertexIndex1 * 2u), rawLoadFloat(vertexPosBuffer, vertexIndex1 * 2u + 1u));
+    vec2 p0 = getVertexPos(vertexIndex0);
+    vec2 p1 = getVertexPos(vertexIndex1);
 
     // Quad expansion: map localVertex (0-5) to quad corners and UVs
     // Triangle 1: verts 0, 1, 2

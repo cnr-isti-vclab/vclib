@@ -49,22 +49,7 @@ void updateNormalsAndDirections(MeshType& mesh, const MatrixType& matrix)
 
     if constexpr (HasVertexTangent<MeshType>) {
         if (mesh.isVertexTangentAvailable()) {
-            multiplyNormalsByMatrix(
-                mesh.vertices() | vcl::views::tangents, matrix);
-
-            Matrix33<double> m33;
-            if constexpr (Matrix44Concept<MatrixType>) {
-                m33 = matrix.template cast<double>().block(0, 0, 3, 3);
-            }
-            else {
-                m33 = matrix.template cast<double>();
-            }
-
-            if (m33.determinant() < 0) {
-                for (auto v : mesh.vertices()) {
-                    v.tangentRightHanded() = !v.tangentRightHanded();
-                }
-            }
+            multiplyTangentsByMatrix(mesh.vertices().tangents(), matrix);
         }
     }
 

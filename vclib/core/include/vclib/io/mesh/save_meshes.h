@@ -8,7 +8,7 @@
 #ifndef VCL_IO_MESH_SAVE_MESHES_H
 #define VCL_IO_MESH_SAVE_MESHES_H
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include "gltf/save.h"
 #endif
 
@@ -31,7 +31,7 @@ inline std::set<FileFormat> saveMeshesFormats()
 {
     std::set<FileFormat> ff;
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     ff.insert(gltfFileFormat());
 #endif
 
@@ -66,7 +66,7 @@ void saveMeshes(
 {
     FileFormat ff = FileInfo::fileFormat(filename);
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     if (ff == gltfFileFormat()) {
         saveGltf(meshes, filename, settings, log);
     }

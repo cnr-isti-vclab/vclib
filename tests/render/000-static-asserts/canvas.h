@@ -13,14 +13,14 @@
 
 #ifdef VCLIB_WITH_QT
 #include <vclib/qt/widget_manager.h>
-#elif VCLIB_WITH_GLFW
+#elif defined(VCLIB_WITH_GLFW)
 #include <vclib/glfw/window_manager.h>
 #endif
 
 #ifdef VCLIB_WITH_QT
 template<typename DR>
 using WM = vcl::qt::WidgetManager<DR>;
-#elif VCLIB_WITH_GLFW
+#elif defined(VCLIB_WITH_GLFW)
 template<typename DR>
 using WM = vcl::glfw::WindowManager<DR>;
 #endif

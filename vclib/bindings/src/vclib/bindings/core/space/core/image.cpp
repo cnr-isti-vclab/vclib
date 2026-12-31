@@ -51,22 +51,23 @@ void initImage(pybind11::module& m)
 
     c.def_buffer(bufferGetter);
 
+    auto toNumpy = [bufferGetter](py::object self) {
+        const auto&     img  = self.cast<const Image&>();
+        py::buffer_info info = bufferGetter(img);
+        py::array       arr(info, self);
+        arr.attr("setflags")(py::arg("write") = false);
+        return arr;
+    };
+
     c.def(
         "__array__",
-        [bufferGetter](
-            py::object self, py::object /*dtype*/, py::object /*copy*/) {
-            const auto&     img  = self.cast<const Image&>();
-            py::buffer_info info = bufferGetter(img);
-            return py::array(info, self);
+        [toNumpy](py::object self, py::object /*dtype*/, py::object /*copy*/) {
+            return toNumpy(self);
         },
         py::arg("dtype") = py::none(),
         py::arg("copy")  = py::none());
 
-    c.def("to_numpy", [bufferGetter](py::object self) {
-        const auto&     img  = self.cast<const Image&>();
-        py::buffer_info info = bufferGetter(img);
-        return py::array(info, self);
-    });
+    c.def("to_numpy", toNumpy);
 
     c.def("is_null", &Image::isNull);
     c.def("height", &Image::height);

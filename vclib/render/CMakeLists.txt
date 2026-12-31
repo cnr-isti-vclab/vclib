@@ -14,6 +14,7 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS "include/vclib/render/*.h")
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "src/vclib/render/*.cpp")
 
 file(GLOB_RECURSE ASSETS CONFIGURE_DEPENDS "assets/*")
+list(FILTER ASSETS EXCLUDE REGEX "\\.qrc$")
 
 if(TARGET vclib-3rd-qt)
     file(GLOB_RECURSE RESOURCES CONFIGURE_DEPENDS "assets/*.qrc")
@@ -186,11 +187,52 @@ set_target_properties(
         VCLIB_RENDER_SHADER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
 )
 
+# Embed binary assets (fonts, icons, ...) into C headers in a backend-agnostic
+# way so both bgfx and opengl2 builds generate identical headers at build time.
+if(ASSETS)
+    source_group(
+        TREE ${CMAKE_CURRENT_SOURCE_DIR}
+        PREFIX "Asset Files"
+        FILES ${ASSETS}
+    )
+    target_sources(${PROJECT_NAME} PRIVATE ${ASSETS})
+
+    set(VCLIB_BIN2H_SCRIPT
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/bin2h.cmake"
+    )
+    set(VCLIB_ASSETS_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/include/vclib")
+    set(GENERATED_ASSET_HEADERS "")
+
+    foreach(ASSET ${ASSETS})
+        file(RELATIVE_PATH ASSET_REL "${CMAKE_CURRENT_SOURCE_DIR}" "${ASSET}")
+        get_filename_component(DIR_PATH "${ASSET_REL}" DIRECTORY)
+        get_filename_component(FILENAME "${ASSET}" NAME)
+        get_filename_component(FILENAME_WE "${ASSET}" NAME_WE)
+
+        set(OUT_HEADER
+            "${VCLIB_ASSETS_OUTPUT_DIR}/${DIR_PATH}/${FILENAME}.bin.h"
+        )
+        add_custom_command(
+            OUTPUT "${OUT_HEADER}"
+            COMMAND
+                ${CMAKE_COMMAND} -DINPUT_FILE=${ASSET}
+                -DOUTPUT_FILE=${OUT_HEADER} -DARRAY_NAME=${FILENAME_WE} -P
+                "${VCLIB_BIN2H_SCRIPT}"
+            DEPENDS "${ASSET}" "${VCLIB_BIN2H_SCRIPT}"
+            COMMENT "Embedding asset ${ASSET_REL}"
+            VERBATIM
+        )
+        list(APPEND GENERATED_ASSET_HEADERS "${OUT_HEADER}")
+    endforeach()
+
+    add_custom_target(${PROJECT_NAME}-assets DEPENDS ${GENERATED_ASSET_HEADERS})
+    add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}-assets)
+endif()
+
 if(VCLIB_RENDER_BACKEND STREQUAL "bgfx")
     target_compile_definitions(${PROJECT_NAME} PUBLIC VCLIB_RENDER_BACKEND_BGFX)
 
     vclib_build_shaders_to_headers(${SHADERS})
-    vclib_build_assets_to_headers(${ASSETS})
 
     # Add embedded programs from config files
     vclib_add_embedded_programs_from_file(

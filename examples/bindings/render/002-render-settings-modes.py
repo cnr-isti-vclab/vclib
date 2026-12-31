@@ -20,7 +20,7 @@ from paths import VCLIB_EXAMPLE_MESHES_PATH, VCLIB_PYTHON_RESULTS_PATH
 def render_spot_modes(viewer):
     spot = vcl.load_poly_mesh(
         f"{VCLIB_EXAMPLE_MESHES_PATH}/spot/spot_quadrangulated.obj",
-        load_texture_images=True,
+        load_texture_images=vcl.TextureLoadingMode.ALL,
     )
     vcl.update_vertex_and_face_normals(spot)
 
@@ -120,6 +120,8 @@ def main():
 
     os.makedirs(VCLIB_PYTHON_RESULTS_PATH, exist_ok=True)
 
+    app = vcl.HeadlessApplication(sys.argv)
+
     viewer = vcl.HeadlessMeshViewer("Render Modes", width=1024, height=768)
     viewer.background_color = vcl.Color(42, 46, 56)
 
@@ -127,7 +129,7 @@ def main():
     render_bimba_modes(viewer)
 
     print("\nExample completed successfully.")
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":

@@ -67,6 +67,25 @@ public:
 
     const std::string& operator[](uint i) const { return mSplitted[i]; }
 
+    /**
+     * @brief Returns the tokens from the given one to the last one, joined by
+     * single spaces. Use it to read a name that may contain spaces and ends
+     * with the line.
+     *
+     * @param[in] first: iterator to the first token to join.
+     * @return the joined tokens, an empty string if `first` is end().
+     */
+    std::string joinFrom(iterator first) const
+    {
+        std::string joined;
+        for (iterator it = first; it != end(); ++it) {
+            if (it != first)
+                joined += ' ';
+            joined += *it;
+        }
+        return joined;
+    }
+
 private:
     void split(const char* str, bool jumpEmptyTokens = true)
     {

@@ -15,7 +15,6 @@ if(VCLIB_ALLOW_DOWNLOAD_PYBIND)
         GIT_TAG v3.1.0
         EXCLUDE_FROM_ALL
     )
-
     FetchContent_MakeAvailable(pybind11)
 
     # get Python version
@@ -25,8 +24,9 @@ if(VCLIB_ALLOW_DOWNLOAD_PYBIND)
         PARENT_SCOPE
     )
 else()
-    message(
-        FATAL_ERROR
-        "pybind11 is required - please enable VCLIB_ALLOW_DOWNLOAD_PYBIND"
+    vclib_3rdparty_not_found(
+        "pybind11"
+        REQUIRED
+        MESSAGE "pybind11 is required - please enable VCLIB_ALLOW_DOWNLOAD_PYBIND"
     )
 endif()

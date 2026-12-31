@@ -13,7 +13,7 @@
 #include "ply/load.h"
 #include "stl/load.h"
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
 #include "gltf/load.h"
 #endif
 
@@ -50,7 +50,7 @@ inline std::set<FileFormat> loadMeshFormats()
     ff.insert(plyFileFormat());
     ff.insert(stlFileFormat());
 
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     ff.insert(gltfFileFormat());
 #endif
 
@@ -100,7 +100,7 @@ MeshInfo loadMeshWithInfo(
     else if (ff == stlFileFormat()) {
         loadStl(m, filename, loadedInfo, settings, log);
     }
-#ifdef VCLIB_WITH_TINYGLTF
+#ifdef VCLIB_WITH_FASTGLTF
     else if (ff == gltfFileFormat()) {
         loadGltf(m, filename, loadedInfo, settings, log);
     }

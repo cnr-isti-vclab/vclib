@@ -28,6 +28,8 @@ void initFileFormat(pybind11::module& m)
         py::arg("extensions"),
         py::arg("description") = "");
 
+    py::implicitly_convertible<py::str, vcl::FileFormat>();
+
     c.def("description", &vcl::FileFormat::description);
     c.def("extensions", &vcl::FileFormat::extensions);
     c.def("match_extension", &vcl::FileFormat::matchExtension);

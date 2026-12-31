@@ -130,6 +130,11 @@ void initMaterial(pybind11::module& m)
         "texture_type_to_color_space",
         &Material::textureTypeToColorSpace,
         "texture_type"_a);
+
+    c.def_static(
+        "texture_type_is_normal_map",
+        &Material::textureTypeIsNormalMap,
+        "texture_type"_a);
 }
 
 } // namespace vcl::bind

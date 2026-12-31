@@ -5,37 +5,42 @@
 # v. 2.0. If a copy of the MPL was not distributed with this file, You can
 # obtain one at https://mozilla.org/MPL/2.0/.
 
-find_package(Boost QUIET)
+set(BOOST_VERSION 1.91.0)
+string(REPLACE "." "_" BOOST_VERSION_UNDERSCORE "${BOOST_VERSION}")
 
-if(VCLIB_ALLOW_SYSTEM_BOOST AND TARGET Boost::boost)
-    message(STATUS "- boost - using system-provided library")
-    set(VCLIB_USED_SYSTEM_BOOST ON CACHE INTERNAL "")
+vclib_find_system_3rdparty(NAME BOOST PACKAGE Boost TARGET Boost::boost)
 
-    add_library(vclib-3rd-boost INTERFACE)
-    target_link_libraries(vclib-3rd-boost INTERFACE Boost::boost)
+if(VCLIB_USED_SYSTEM_BOOST)
+    message(STATUS "- Boost - using system-provided library")
 
-    list(APPEND VCLIB_EXTERNAL_OPTIONAL_SYSTEM_LIBRARIES vclib-3rd-boost)
-
-    target_compile_definitions(vclib-3rd-boost INTERFACE VCLIB_WITH_BOOST)
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-boost
+        MODULE EXTERNAL
+        SYSTEM
+        LINK_LIBRARIES Boost::boost
+        COMPILE_DEFINITIONS VCLIB_WITH_BOOST
+    )
 elseif(VCLIB_ALLOW_DOWNLOAD_BOOST)
-    message(STATUS "- boost - using downloaded source")
+    message(STATUS "- Boost - using downloaded source")
 
     FetchContent_Declare(
         boost
-        URL https://archives.boost.io/release/1.91.0/source/boost_1_91_0.zip
+        URL
+            https://archives.boost.io/release/${BOOST_VERSION}/source/boost_${BOOST_VERSION_UNDERSCORE}.zip
         SOURCE_SUBDIR "include" # trick to avoid add_subdir
     )
-
     FetchContent_MakeAvailable(boost)
 
-    add_library(vclib-3rd-boost INTERFACE)
-    target_include_directories(vclib-3rd-boost INTERFACE "${boost_SOURCE_DIR}")
+    vclib_register_3rdparty_target(
+        NAME vclib-3rd-boost
+        MODULE EXTERNAL
+        SYSTEM_INCLUDES
+        INCLUDE_DIRECTORIES
+            $<BUILD_INTERFACE:${boost_SOURCE_DIR}>
+            $<INSTALL_INTERFACE:${VCLIB_3RDPARTY_INSTALL_INCLUDEDIR}>
+        COMPILE_DEFINITIONS VCLIB_WITH_BOOST
+    )
 
-    list(APPEND VCLIB_EXTERNAL_3RDPARTY_LIBRARIES vclib-3rd-boost)
-
-    target_compile_definitions(vclib-3rd-boost INTERFACE VCLIB_WITH_BOOST)
-
-    # Install
     if(VCLIB_ALLOW_INSTALL_BOOST)
         install(
             DIRECTORY "${boost_SOURCE_DIR}/boost"
@@ -43,5 +48,5 @@ elseif(VCLIB_ALLOW_DOWNLOAD_BOOST)
         )
     endif()
 else()
-    message(STATUS "- boost - not found, skipping")
+    vclib_3rdparty_not_found("Boost")
 endif()

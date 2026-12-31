@@ -29,10 +29,10 @@ def mesh_texture_and_texcoords():
     print("1. Loading mesh with vertex texture coordinates...")
     mesh_vertex_texcoords = vcl.TriMesh()
 
-    # note: by default, the texture images are not loaded when loading a mesh
-    # only the texture paths will be available
-    # To load the texture images, you can set the 'load_texture_images' option of
-    # the LoadSettings object to True, that can be passed to the load function.
+    # note: by default (EMBEDDED_ONLY), external texture images are not loaded
+    # when loading a mesh: only the texture paths will be available.
+    # To load external texture images too, set 'load_texture_images' to
+    # vcl.TextureLoadingMode.ALL.
     # example of loading also the textures shown below (wedges)
     vcl.load_mesh(mesh_vertex_texcoords, f"{VCLIB_EXAMPLE_MESHES_PATH}/bunny_verttexcoords.ply")
 
@@ -57,7 +57,11 @@ def mesh_texture_and_texcoords():
     print("\n2. Loading mesh with wedge texture coordinates...")
     mesh_wedge_texcoords = vcl.TriMesh()
 
-    vcl.load_mesh(mesh_wedge_texcoords, f"{VCLIB_EXAMPLE_MESHES_PATH}/bunny_textured.ply", load_texture_images = True)
+    vcl.load_mesh(
+        mesh_wedge_texcoords,
+        f"{VCLIB_EXAMPLE_MESHES_PATH}/bunny_textured.ply",
+        load_texture_images=vcl.TextureLoadingMode.ALL,
+    )
 
     print(f"   Loaded {mesh_wedge_texcoords.vertex_count()} vertices, "
           f"{mesh_wedge_texcoords.face_count()} faces")
@@ -93,6 +97,10 @@ def mesh_texture_and_texcoords():
         # access to the base_color texture descriptor
         texture = mesh_wedge_texcoords.material(i).base_color_texture_descriptor()
         print(f"     Base Color Texture {i}: {texture.path()}")
+        # the images embedded in the mesh file (e.g. in a glb) have no file on
+        # disk: their path is a name that starts with a prefix
+        print(f"       Embedded (path starts with '{vcl.TextureDescriptor.EMBEDDED_PREFIX}'): "
+              f"{texture.embedded()}")
         # if the images are not loaded, they will be empty
         # (width and height will be 0)
         image = mesh_wedge_texcoords.texture_image(texture.path())
