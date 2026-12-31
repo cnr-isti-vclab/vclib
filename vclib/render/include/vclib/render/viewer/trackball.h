@@ -335,11 +335,19 @@ public:
 
     void changeScale(Scalar factor) { mTransform.prescale(factor); }
 
+    /**
+     * @brief Sets the rotation around the current center, that doesn't move.
+     * @param[in] rotation: the new rotation, that replaces the current one.
+     */
     void setRotation(const Quaternion<Scalar>& rotation)
     {
+        const Point3<Scalar> pivot = center();
+
         Affine3<Scalar> tx = Affine3<Scalar>::Identity();
         tx.rotate(rotation).scale(scale());
         mTransform.linear() = tx.linear();
+
+        setCenter(pivot);
     }
 
     void setRotation(const Point3<Scalar>& axis, Scalar angle)
