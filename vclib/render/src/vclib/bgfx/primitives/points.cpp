@@ -15,10 +15,10 @@
 namespace vcl {
 
 Points::Points(
-    uint                           vertexCount,
-    OwnedOrRefBuffer<VertexBuffer> verts,
-    OwnedOrRefBuffer<VertexBuffer> normals,
-    OwnedOrRefBuffer<VertexBuffer> vertColors)
+    uint                vertexCount,
+    OwnedOrRefRawBuffer verts,
+    OwnedOrRefRawBuffer normals,
+    OwnedOrRefRawBuffer vertColors)
 {
     setVertices(vertexCount, std::move(verts));
     if (normals.isValid()) {
@@ -29,25 +29,21 @@ Points::Points(
     }
 }
 
-void Points::setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts)
+void Points::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
     mVerPosCount           = vertexCount;
     mVertexPositions       = std::move(verts);
     mIsUpdateProgramNeeded = true;
 }
 
-void Points::setVertexNormals(
-    uint                           vNorCount,
-    OwnedOrRefBuffer<VertexBuffer> vertNormals)
+void Points::setVertexNormals(uint vNorCount, OwnedOrRefRawBuffer vertNormals)
 {
     mVerNorCount           = vNorCount;
     mVertexNormals         = std::move(vertNormals);
     mIsUpdateProgramNeeded = true;
 }
 
-void Points::setVertexColors(
-    uint                           vColsCount,
-    OwnedOrRefBuffer<VertexBuffer> vertColors)
+void Points::setVertexColors(uint vColsCount, OwnedOrRefRawBuffer vertColors)
 {
     mVerColCount           = vColsCount;
     mVertexColors          = std::move(vertColors);
@@ -90,17 +86,14 @@ void Points::draw(bgfx::ViewId viewId, uint64_t state) const
 
     // Bind the position buffer as a compute buffer (SSBO) for vertex shader
     // access. The point positions are read by the vertex pulling mechanism.
-    mVertexPositions.get().bindCompute(
-        POINTS_POSITIONS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
-    if (mVertexNormals.isValid()) {
-        mVertexNormals.get().bindCompute(
-            POINTS_NORMALS_STAGE, bgfx::Access::Read);
+    if (hasNormals()) {
+        mVertexNormals.bindCompute(POINTS_NORMALS_STAGE, bgfx::Access::Read);
     }
 
-    if (mVertexColors.isValid()) {
-        mVertexColors.get().bindCompute(
-            POINTS_COLORS_STAGE, bgfx::Access::Read);
+    if (hasColors()) {
+        mVertexColors.bindCompute(POINTS_COLORS_STAGE, bgfx::Access::Read);
     }
 
     if (mSettings.selectionVisibility) {
@@ -139,8 +132,7 @@ void Points::drawId(bgfx::ViewId viewId, uint32_t id, uint64_t state) const
 
     // Bind the position buffer as a compute buffer (SSBO) for vertex shader
     // access. The point positions are read by the vertex pulling mechanism.
-    mVertexPositions.get().bindCompute(
-        POINTS_POSITIONS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
     bgfx::setVertexCount(mVerPosCount * 6);
 
@@ -165,11 +157,14 @@ void Points::checkAndUpdateProgram() const
         return;
     }
 
+    detail::checkComputeReadable(
+        mVertexPositions, "Points", "Vertex positions");
+
     if (mSettings.colorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasColors()) {
             throw std::runtime_error(
-                "Points: PER_VERTEX color setting requires a valid vertex "
-                "color buffer.");
+                "Points: PER_VERTEX color setting requires a valid "
+                "compute-readable vertex color buffer.");
         }
         if (mVerColCount != mVerPosCount) {
             throw std::runtime_error(
@@ -178,10 +173,10 @@ void Points::checkAndUpdateProgram() const
         }
     }
     if (mSettings.shading == Shading::PER_VERTEX) {
-        if (!mVertexNormals.isValid()) {
+        if (!hasNormals()) {
             throw std::runtime_error(
-                "Points: PER_VERTEX shading setting requires a valid vertex "
-                "normal buffer.");
+                "Points: PER_VERTEX shading setting requires a valid "
+                "compute-readable vertex normal buffer.");
         }
         if (mVerNorCount != mVerPosCount) {
             throw std::runtime_error(

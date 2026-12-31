@@ -15,6 +15,7 @@
 #include <vclib/bgfx/screenspace/primitives/screenspace_points.h>
 
 #include <concepts>
+#include <ranges>
 #include <vector>
 #endif
 
@@ -55,6 +56,56 @@ void primitivesStaticAsserts()
     static_assert(
         std::constructible_from<ScreenSpaceLines, const Points2&>,
         "ScreenSpaceLines is not constructible from the positions only");
+
+    // Buffer-based construction (RawBuffer and VertexBuffer interchangeability)
+    auto checkPrimitiveBufferCtors = []<typename PrimT>() {
+        static_assert(
+            std::constructible_from<PrimT, uint, const VertexBuffer&>,
+            "Primitive must accept const VertexBuffer&");
+        static_assert(
+            std::constructible_from<PrimT, uint, VertexBuffer&&>,
+            "Primitive must accept VertexBuffer&&");
+        static_assert(
+            std::constructible_from<PrimT, uint, const RawBuffer&>,
+            "Primitive must accept const RawBuffer&");
+        static_assert(
+            std::constructible_from<PrimT, uint, RawBuffer&&>,
+            "Primitive must accept RawBuffer&&");
+        static_assert(
+            !std::constructible_from<PrimT, uint, const VertexBuffer&&>,
+            "Primitive must reject const VertexBuffer&&");
+        static_assert(
+            !std::constructible_from<PrimT, uint, const RawBuffer&&>,
+            "Primitive must reject const RawBuffer&&");
+    };
+
+    checkPrimitiveBufferCtors.template operator()<Points>();
+    checkPrimitiveBufferCtors.template operator()<Lines>();
+    checkPrimitiveBufferCtors.template operator()<ScreenSpacePoints>();
+    checkPrimitiveBufferCtors.template operator()<ScreenSpaceLines>();
+
+    // Move-only color views (e.g. std::ranges::owning_view) must instantiate
+    // cleanly through setVertexColors / setLineColors ->
+    // detail::colorRawBuffer. A `requires` expression would only check the
+    // template signature without instantiating the body; an uninvoked lambda
+    // forces full instantiation at compile time without touching bgfx/GPU at
+    // runtime.
+    [[maybe_unused]] auto checkMoveOnlyColorViews = []() {
+        using MoveOnlyColors = std::ranges::owning_view<Colors>;
+        MoveOnlyColors    lv(Colors {});
+        Points            p;
+        Lines             l;
+        ScreenSpacePoints sp;
+        ScreenSpaceLines  sl;
+        p.setVertexColors(lv);
+        p.setVertexColors(MoveOnlyColors(Colors {}));
+        l.setVertexColors(lv);
+        l.setLineColors(lv);
+        sp.setVertexColors(lv);
+        sp.setVertexColors(MoveOnlyColors(Colors {}));
+        sl.setVertexColors(lv);
+        sl.setLineColors(lv);
+    };
 #endif
 }
 

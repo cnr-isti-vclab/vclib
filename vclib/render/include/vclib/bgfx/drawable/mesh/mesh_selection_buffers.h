@@ -249,7 +249,7 @@ public:
     bool vertexSelection(
         const SelectionParameters& params,
         const Matrix44f&           model,
-        const VertexBuffer&        vertPosBuf)
+        const ComputeBuffer&       vertPosBuf)
     {
         using enum SelectionDragAction;
 
@@ -283,8 +283,8 @@ public:
     bool faceSelection(
         const SelectionParameters&    params,
         const Matrix44f&              model,
-        const VertexBuffer&           vertPosBuf,
-        const IndexBuffer&            triIdxBuf,
+        const ComputeBuffer&          vertPosBuf,
+        const ComputeBuffer&          triIdxBuf,
         const MeshPolyMappingBuffers& polyMapping)
     {
         using enum SelectionDragAction;
@@ -602,7 +602,7 @@ private:
     bool vertexSelectionNonAtomic(
         const SelectionParameters& params,
         const Matrix44f&           model,
-        const VertexBuffer&        vertPosBuf)
+        const ComputeBuffer&       vertPosBuf)
     {
         if (params.box.isNull()) {
             return false;
@@ -667,8 +667,8 @@ private:
     bool faceSelectionNonAtomic(
         const SelectionParameters&    params,
         const Matrix44f&              model,
-        const VertexBuffer&           vertPosBuf,
-        const IndexBuffer&            triIdxBuf,
+        const ComputeBuffer&          vertPosBuf,
+        const ComputeBuffer&          triIdxBuf,
         const MeshPolyMappingBuffers& polyMapping)
     {
         if (params.box.isNull()) {
@@ -697,7 +697,7 @@ private:
         mFaceSelection.bind(
             VCL_MRB_PRIMITIVE_SELECTION_BUFFER, bgfx::Access::ReadWrite);
         vertPosBuf.bindCompute(0, bgfx::Access::Read);
-        triIdxBuf.bind(5, bgfx::Access::Read);
+        triIdxBuf.bindCompute(5, bgfx::Access::Read);
         polyMapping.bindTriToPolyBuffer();
         polyMapping.bindPolyToTriBeginBuffer();
         polyMapping.bindPolyToTriCountBuffer();

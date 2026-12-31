@@ -76,9 +76,9 @@ private:
 
     Settings mSettings;
 
-    OwnedOrRefBuffer<VertexBuffer>  mVertexPositions;
-    OwnedOrRefBuffer<VertexBuffer>  mVertexNormals;
-    OwnedOrRefBuffer<VertexBuffer>  mVertexColors;
+    OwnedOrRefRawBuffer             mVertexPositions;
+    OwnedOrRefRawBuffer             mVertexNormals;
+    OwnedOrRefRawBuffer             mVertexColors;
     OwnedOrRefBuffer<BooleanBuffer> mSelectionBuffer;
 
     mutable bool                mIsUpdateProgramNeeded = true;
@@ -137,26 +137,26 @@ public:
     }
 
     /**
-     * @brief Constructs a point set from existing VertexBuffers.
+     * @brief Constructs a point set from existing ComputeBuffers (e.g.
+     * RawBuffer or VertexBuffer).
      *
      * @param[in] vertexCount: Number of points.
-     * @param[in] verts: VertexBuffer containing point positions, with the
-     * layout described in setVertices(uint, OwnedOrRefBuffer<VertexBuffer>).
-     * @param[in] normals: Optional VertexBuffer containing per-point normals,
-     * with the layout described in setVertexNormals(uint,
-     * OwnedOrRefBuffer<VertexBuffer>).
-     * @param[in] vertColors: Optional VertexBuffer containing per-point colors,
-     * with the layout described in setVertexColors(uint,
-     * OwnedOrRefBuffer<VertexBuffer>).
+     * @param[in] verts: Buffer containing point positions, with the layout
+     * described in setVertices(uint, OwnedOrRefRawBuffer).
+     * @param[in] normals: Optional buffer containing per-point normals, with
+     * the layout described in setVertexNormals(uint, OwnedOrRefRawBuffer).
+     * @param[in] vertColors: Optional buffer containing per-point colors, with
+     * the layout described in setVertexColors(uint, OwnedOrRefRawBuffer).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
-     * referenced and must remain valid for the lifetime of this object.
+     * referenced and must remain valid for the lifetime of this object. All
+     * buffers must be created with `BGFX_BUFFER_COMPUTE_READ`.
      */
     Points(
-        uint                           vertexCount,
-        OwnedOrRefBuffer<VertexBuffer> verts,
-        OwnedOrRefBuffer<VertexBuffer> normals    = {},
-        OwnedOrRefBuffer<VertexBuffer> vertColors = {});
+        uint                vertexCount,
+        OwnedOrRefRawBuffer verts,
+        OwnedOrRefRawBuffer normals    = {},
+        OwnedOrRefRawBuffer vertColors = {});
 
     /**
      * @brief Returns the width of point splats.
@@ -219,21 +219,21 @@ public:
      *
      * @return True if vertex positions are valid; false otherwise.
      */
-    bool hasPositions() const { return mVertexPositions.isValid(); }
+    bool hasPositions() const { return mVertexPositions.canComputeRead(); }
 
     /**
      * @brief Returns whether the point set has valid vertex normals.
      *
      * @return True if vertex normals are valid; false otherwise.
      */
-    bool hasNormals() const { return mVertexNormals.isValid(); }
+    bool hasNormals() const { return mVertexNormals.canComputeRead(); }
 
     /**
      * @brief Returns whether the point set has valid vertex colors.
      *
      * @return True if vertex colors are valid; false otherwise.
      */
-    bool hasColors() const { return mVertexColors.isValid(); }
+    bool hasColors() const { return mVertexColors.canComputeRead(); }
 
     /**
      * @brief Returns the number of points in the set.
@@ -258,16 +258,15 @@ public:
     requires Point3Concept<std::ranges::range_value_t<R>>
     void setVertices(R&& verts)
     {
-        setVertices(
-            std::ranges::size(verts),
-            detail::pointVertexBuffer(verts, bgfx::Attrib::Position));
+        setVertices(std::ranges::size(verts), detail::pointRawBuffer(verts));
     }
 
     /**
-     * @brief Sets point positions from an existing VertexBuffer.
+     * @brief Sets point positions from an existing ComputeBuffer (e.g.
+     * RawBuffer or VertexBuffer).
      *
-     * @param[in] vertexCount: Number of points in the VertexBuffer.
-     * @param[in] verts: VertexBuffer containing point positions.
+     * @param[in] vertexCount: Number of points in the buffer.
+     * @param[in] verts: Buffer containing point positions.
      * Expected layout: an array of `float` with 3 components per point (x, y,
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
      * yn-1, zn-1].
@@ -275,7 +274,7 @@ public:
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts);
+    void setVertices(uint vertexCount, OwnedOrRefRawBuffer verts);
 
     /**
      * @brief Sets per-point normals from a range of 3D points.
@@ -295,14 +294,15 @@ public:
     {
         setVertexNormals(
             std::ranges::size(vertNormals),
-            detail::pointVertexBuffer(vertNormals, bgfx::Attrib::Normal));
+            detail::pointRawBuffer(vertNormals));
     }
 
     /**
-     * @brief Sets per-point normals from an existing VertexBuffer.
+     * @brief Sets per-point normals from an existing ComputeBuffer (e.g.
+     * RawBuffer or VertexBuffer).
      *
-     * @param[in] vNorCount: Number of normals in the VertexBuffer.
-     * @param[in] vertNormals: VertexBuffer containing per-point normals.
+     * @param[in] vNorCount: Number of normals in the buffer.
+     * @param[in] vertNormals: Buffer containing per-point normals.
      * Expected layout: an array of `float` with 3 components per normal (x, y,
      * z), stored as consecutive floats: [x0, y0, z0, x1, y1, z1, ..., xn-1,
      * yn-1, zn-1].
@@ -310,9 +310,7 @@ public:
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexNormals(
-        uint                           vNorCount,
-        OwnedOrRefBuffer<VertexBuffer> vertNormals);
+    void setVertexNormals(uint vNorCount, OwnedOrRefRawBuffer vertNormals);
 
     /**
      * @brief Sets per-point colors from a range of Color elements.
@@ -326,24 +324,22 @@ public:
     void setVertexColors(R&& vertColors)
     {
         setVertexColors(
-            std::ranges::size(vertColors),
-            detail::colorVertexBuffer(vertColors));
+            std::ranges::size(vertColors), detail::colorRawBuffer(vertColors));
     }
 
     /**
-     * @brief Sets per-point colors from an existing VertexBuffer.
+     * @brief Sets per-point colors from an existing ComputeBuffer (e.g.
+     * RawBuffer or VertexBuffer).
      *
-     * @param[in] vColsCount: Number of colors in the VertexBuffer.
-     * @param[in] vertColors: VertexBuffer containing per-point colors.
+     * @param[in] vColsCount: Number of colors in the buffer.
+     * @param[in] vertColors: Buffer containing per-point colors.
      * Expected layout: an array of `uint` with 4 channels per color in ABGR
      * order (packed as a single 32-bit integer).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexColors(
-        uint                           vColsCount,
-        OwnedOrRefBuffer<VertexBuffer> vertColors);
+    void setVertexColors(uint vColsCount, OwnedOrRefRawBuffer vertColors);
 
     /**
      * @brief Sets per-point selection state from a range of booleans.

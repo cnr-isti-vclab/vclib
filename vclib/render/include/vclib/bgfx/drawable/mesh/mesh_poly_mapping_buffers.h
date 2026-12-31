@@ -36,9 +36,9 @@ class MeshPolyMappingBuffers
 {
     // Polygon-to-triangle mapping buffers for polygon-level face selection and
     // face ID
-    IndexBuffer mTriToPolyBuffer;
-    IndexBuffer mPolyToTriBeginBuffer;
-    IndexBuffer mPolyToTriCountBuffer;
+    RawBuffer mTriToPolyBuffer;
+    RawBuffer mPolyToTriBeginBuffer;
+    RawBuffer mPolyToTriCountBuffer;
 
     bool mIsMappingTrivial = false;
 

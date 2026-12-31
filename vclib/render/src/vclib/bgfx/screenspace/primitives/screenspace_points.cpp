@@ -14,9 +14,9 @@
 namespace vcl {
 
 ScreenSpacePoints::ScreenSpacePoints(
-    uint                           vertexCount,
-    OwnedOrRefBuffer<VertexBuffer> verts,
-    OwnedOrRefBuffer<VertexBuffer> vertColors)
+    uint                vertexCount,
+    OwnedOrRefRawBuffer verts,
+    OwnedOrRefRawBuffer vertColors)
 {
     setVertices(vertexCount, std::move(verts));
     if (vertColors.isValid()) {
@@ -24,9 +24,7 @@ ScreenSpacePoints::ScreenSpacePoints(
     }
 }
 
-void ScreenSpacePoints::setVertices(
-    uint                           vertexCount,
-    OwnedOrRefBuffer<VertexBuffer> verts)
+void ScreenSpacePoints::setVertices(uint vertexCount, OwnedOrRefRawBuffer verts)
 {
     mVerPosCount           = vertexCount;
     mVertexPositions       = std::move(verts);
@@ -34,8 +32,8 @@ void ScreenSpacePoints::setVertices(
 }
 
 void ScreenSpacePoints::setVertexColors(
-    uint                           vColsCount,
-    OwnedOrRefBuffer<VertexBuffer> vertColors)
+    uint                vColsCount,
+    OwnedOrRefRawBuffer vertColors)
 {
     mVerColCount           = vColsCount;
     mVertexColors          = std::move(vertColors);
@@ -66,12 +64,10 @@ void ScreenSpacePoints::draw(bgfx::ViewId viewId) const
 
     // Bind the points buffer as a compute buffer (SSBO) for vertex shader
     // access
-    mVertexPositions.get().bindCompute(
-        POINTS_POSITIONS_STAGE, bgfx::Access::Read);
+    mVertexPositions.bindCompute(POINTS_POSITIONS_STAGE, bgfx::Access::Read);
 
-    if (mVertexColors.isValid()) {
-        mVertexColors.get().bindCompute(
-            POINTS_COLORS_STAGE, bgfx::Access::Read);
+    if (hasColors()) {
+        mVertexColors.bindCompute(POINTS_COLORS_STAGE, bgfx::Access::Read);
     }
 
     // Set the number of vertices to generate procedurally
@@ -99,11 +95,14 @@ void ScreenSpacePoints::checkAndUpdateProgram() const
         return;
     }
 
+    detail::checkComputeReadable(
+        mVertexPositions, "ScreenSpacePoints", "Vertex positions");
+
     if (mColorSetting == ColorSetting::PER_VERTEX) {
-        if (!mVertexColors.isValid()) {
+        if (!hasColors()) {
             throw std::runtime_error(
                 "ScreenSpacePoints: PER_VERTEX color setting requires a valid "
-                "vertex color buffer.");
+                "compute-readable vertex color buffer.");
         }
         if (mVerColCount != mVerPosCount) {
             throw std::runtime_error(

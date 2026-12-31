@@ -8,26 +8,41 @@
 #ifndef VCL_BGFX_BUFFERS_OWNED_OR_REF_BUFFER_H
 #define VCL_BGFX_BUFFERS_OWNED_OR_REF_BUFFER_H
 
+#include <concepts>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <variant>
 
 namespace vcl {
 
+namespace detail {
+
+template<typename U, typename OwnedT, typename WrapperT>
+concept MovableIntoOwnedBuffer =
+    std::same_as<U, std::remove_cvref_t<U>> && (!std::same_as<U, WrapperT>) &&
+    (!std::same_as<U, OwnedT>) && std::constructible_from<OwnedT, U&&>;
+
+} // namespace detail
+
 /**
- * @brief A class template to manage a buffer that can be either owned (T) or
- * referenced (const T*).
+ * @brief A class template to manage a buffer that can be either owned
+ * (`OwnedT`) or referenced (`const RefT*`).
  *
- * This class wraps a std::variant<T, const T*> and provides a unified
+ * This class wraps a `std::variant<OwnedT, const RefT*>` and provides a unified
  * interface for both cases. Copy constructor and assignment are deleted to
  * match the semantics of other buffers in the library.
  *
- * @tparam T The type of the buffer (e.g., VertexBuffer).
+ * @tparam OwnedT The type stored when the buffer is owned (e.g., `RawBuffer`,
+ * `BooleanBuffer`).
+ * @tparam RefT The base type stored by pointer when the buffer is referenced
+ * (defaults to `OwnedT`; e.g., `ComputeBuffer` when `OwnedT` is `RawBuffer`).
  */
-template<typename T>
+template<typename OwnedT, typename RefT = OwnedT>
+requires std::derived_from<OwnedT, RefT>
 class OwnedOrRefBuffer
 {
-    std::variant<T, const T*> mBuffer;
+    std::variant<OwnedT, const RefT*> mBuffer;
 
 public:
     /// Default constructor creates an empty (invalid) buffer.
@@ -52,26 +67,39 @@ public:
      * function that takes an OwnedOrRefBuffer by value owns the temporaries and
      * references the other buffers.
      */
-    OwnedOrRefBuffer(T&& owned) : mBuffer(std::move(owned)) {}
+    OwnedOrRefBuffer(OwnedT&& owned) : mBuffer(std::move(owned)) {}
+
+    /**
+     * @brief Construct with an owned buffer, move-converted from a temporary
+     * of another compatible type (e.g., `VertexBuffer&&` into `RawBuffer`).
+     */
+    template<typename U>
+    requires detail::MovableIntoOwnedBuffer<U, OwnedT, OwnedOrRefBuffer>
+    OwnedOrRefBuffer(U&& owned) : mBuffer(OwnedT(std::move(owned)))
+    {
+    }
 
     /**
      * @brief Construct with a referenced (non-owned) buffer, that must outlive
      * this object.
      */
-    OwnedOrRefBuffer(const T& ref) : mBuffer(&ref) {}
+    OwnedOrRefBuffer(const RefT& ref) : mBuffer(&ref) {}
+
+    // Forbid binding a const rvalue as a non-owning reference (would dangle)
+    OwnedOrRefBuffer(const RefT&&) = delete;
 
     /**
      * @brief Get a const reference to the underlying buffer.
      * @return A const reference to the buffer (dereferenced if referenced).
      * @throws std::runtime_error if the buffer is not valid.
      */
-    const T& operator()() const
+    const RefT& operator()() const
     {
-        if (std::holds_alternative<T>(mBuffer)) {
-            return std::get<T>(mBuffer);
+        if (std::holds_alternative<OwnedT>(mBuffer)) {
+            return std::get<OwnedT>(mBuffer);
         }
         else {
-            const T* ptr = std::get<const T*>(mBuffer);
+            const RefT* ptr = std::get<const RefT*>(mBuffer);
             if (!ptr) {
                 throw std::runtime_error {"OwnedOrRefBuffer: buffer is null"};
             }
@@ -84,7 +112,7 @@ public:
      * @return A const reference to the buffer (dereferenced if referenced).
      * @throws std::runtime_error if the buffer is not valid.
      */
-    const T& get() const { return operator()(); }
+    const RefT& get() const { return operator()(); }
 
     /**
      * @brief Check if the buffer is currently valid (either owned or referenced
@@ -95,25 +123,25 @@ public:
     /**
      * @brief Check if the buffer is currently owned (as a value).
      */
-    bool isOwned() const { return std::holds_alternative<T>(mBuffer); }
+    bool isOwned() const { return std::holds_alternative<OwnedT>(mBuffer); }
 
     /**
      * @brief Check if the buffer is currently referenced.
      */
     bool isReferenced() const
     {
-        return std::holds_alternative<const T*>(mBuffer);
+        return std::holds_alternative<const RefT*>(mBuffer);
     }
 
     /**
      * @brief Set as owned.
      */
-    void setOwned(T&& val = T()) { mBuffer = std::move(val); }
+    void setOwned(OwnedT&& val = OwnedT()) { mBuffer = std::move(val); }
 
     /**
      * @brief Set as referenced.
      */
-    void setReferenced(const T* ptr) { mBuffer = ptr; }
+    void setReferenced(const RefT* ptr) { mBuffer = ptr; }
 
     /**
      * @brief Check if the buffer is valid (either owned and valid, or
@@ -122,11 +150,11 @@ public:
      */
     bool isValid() const
     {
-        if (std::holds_alternative<T>(mBuffer)) {
-            return std::get<T>(mBuffer).isValid();
+        if (std::holds_alternative<OwnedT>(mBuffer)) {
+            return std::get<OwnedT>(mBuffer).isValid();
         }
         else {
-            const T* ptr = std::get<const T*>(mBuffer);
+            const RefT* ptr = std::get<const RefT*>(mBuffer);
             if (ptr)
                 return ptr->isValid();
             return false;
