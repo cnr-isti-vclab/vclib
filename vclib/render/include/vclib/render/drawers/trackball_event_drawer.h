@@ -108,10 +108,13 @@ public:
         return mTrackball.projectionMatrix();
     }
 
+    /**
+     * @brief Resets the view to the last fitted scene, and the directional
+     * light to its default direction.
+     */
     void reset()
     {
-        mTrackball.reset(
-            mDefaultTrackBallCenter, 1.5 / mDefaultTrackBallRadius);
+        mTrackball.reset(mDefaultTrackBallCenter, defaultScale());
         requestUpdate();
     }
 
@@ -121,12 +124,19 @@ public:
         requestUpdate();
     }
 
+    /**
+     * @brief Resets the view to frame the given sphere, leaving the directional
+     * light as it is.
+     * @param[in] center: The center of the sphere.
+     * @param[in] radius: The radius of the sphere.
+     */
     void fitScene(const Point3<Scalar>& center, Scalar radius)
     {
         mDefaultTrackBallCenter = center;
         mDefaultTrackBallRadius = radius;
 
-        reset();
+        mTrackball.resetView(mDefaultTrackBallCenter, defaultScale());
+        requestUpdate();
     }
 
     void fitView(const Point3<Scalar>& center)
@@ -434,6 +444,9 @@ protected:
     void requestUpdate() { derived()->update(); }
 
 private:
+    // the scale that frames the last fitted scene
+    Scalar defaultScale() const { return 1.5 / mDefaultTrackBallRadius; }
+
     void resizeViewer(uint w, uint h)
     {
         mWidth  = w;

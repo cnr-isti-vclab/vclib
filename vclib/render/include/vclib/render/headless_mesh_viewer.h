@@ -347,7 +347,8 @@ public:
     void trackballRoll(float angleRad) { mApp.trackballRoll(angleRad); }
 
     /**
-     * @brief Resets the camera/trackball to the fitted scene state.
+     * @brief Resets the camera/trackball to the fitted scene state, and the
+     * directional light to its default direction.
      */
     void resetCamera() { mApp.reset(); }
 

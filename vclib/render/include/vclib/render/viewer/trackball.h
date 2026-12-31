@@ -147,25 +147,40 @@ private:
 public:
     TrackBall() { mCamera.setFieldOfViewAdaptingEyeDistance(DEFAULT_FOV_DEG); }
 
-    void reset()
+    /**
+     * @brief Resets the view to a given center and scale, and the directional
+     * light to its default direction.
+     * @param[in] center: The new center of the trackball.
+     * @param[in] scale: The new scale of the trackball.
+     */
+    void reset(
+        const Point3<Scalar>& center = Point3<Scalar>(),
+        Scalar                scale  = 1)
+    {
+        resetView(center, scale);
+        resetDirectionalLight();
+    }
+
+    /**
+     * @brief Resets the view to a given center and scale, leaving the
+     * directional light as it is.
+     * @param[in] center: The new center of the trackball.
+     * @param[in] scale: The new scale of the trackball.
+     */
+    void resetView(
+        const Point3<Scalar>& center = Point3<Scalar>(),
+        Scalar                scale  = 1)
     {
         auto screenSize        = mScreenSize;
         auto currMousePosition = mCurrMousePosition;
         auto prevMousePosition = mPrevMousePosition;
+        auto lightTransform    = mDirectionalLightTransform;
         *this                  = TrackBall();
         setScreenSize(screenSize);
-        mCurrMousePosition = currMousePosition;
-        mPrevMousePosition = prevMousePosition;
-    }
+        mCurrMousePosition         = currMousePosition;
+        mPrevMousePosition         = prevMousePosition;
+        mDirectionalLightTransform = lightTransform;
 
-    /**
-     * @brief Reset the manipulator to a given center and scale.
-     * @param center
-     * @param scale
-     */
-    void reset(const Point3<Scalar>& center, Scalar scale)
-    {
-        reset();
         mTransform.scale(scale);
         mTransform.translate(-center);
     }
@@ -207,14 +222,14 @@ public:
      *
      * The function sets the trackball to match the provided camera.
      * The function does not change the aspect ratio of the trackball camera,
-     * as it may be different from the provided camera.
+     * as it may be different from the provided camera, nor the light.
      *
      * @param[in] cam: The camera to set.
      */
     void setCamera(const Camera<Scalar>& cam)
     {
         // FIXME? check what to do with the aspect ratio (if != 1.0)
-        this->reset();
+        resetView();
         mCamera.projectionMode()     = cam.projectionMode();
         Scalar correctiveScaleFactor = 1.0;
         if (mCamera.projectionMode() ==
