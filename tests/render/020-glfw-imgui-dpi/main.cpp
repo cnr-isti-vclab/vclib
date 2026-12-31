@@ -135,6 +135,10 @@ bool checkViewerDpiAndMouse(Viewer& viewer, double rawX, double rawY)
         return false;
     }
 
+    // a focused window takes the position of the real mouse at each frame
+    if (glfwGetWindowAttrib(win, GLFW_FOCUSED))
+        glfwGetCursorPos(win, &rawX, &rawY);
+
     enterCb(win, GLFW_TRUE);
     cursorCb(win, rawX, rawY);
     viewer.paint();
@@ -204,7 +208,7 @@ bool checkPolledMousePosition(Viewer& viewer)
     glfwSetCursorPosCallback(win, cursorCb);
 
     // Make the last queued logical position equal the next raw polled sample.
-    // ImGui would filter the raw sample before the wrapper could scale it.
+    // ImGui filters the raw sample, that must not count as the last position.
     enterCb(win, GLFW_FALSE);
     cursorCb(win, (rawPixelX + 0.5) * sx, (rawPixelY + 0.5) * sy);
     viewer.paint();
