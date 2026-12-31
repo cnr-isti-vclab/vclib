@@ -59,11 +59,11 @@ private:
     ColorSetting mColorSetting = ColorSetting::GENERAL;
     Color        mGeneralColor = Color::Black;
 
-    OwnedOrRefBuffer<VertexBuffer> mVertexPositions;
-    OwnedOrRefBuffer<VertexBuffer> mVertexColors;
+    OwnedOrRefRawBuffer mVertexPositions;
+    OwnedOrRefRawBuffer mVertexColors;
 
-    OwnedOrRefBuffer<IndexBuffer> mIndices;
-    OwnedOrRefBuffer<IndexBuffer> mLineColors;
+    OwnedOrRefRawBuffer mIndices;
+    OwnedOrRefRawBuffer mLineColors;
 
     mutable bool                mIsUpdateProgramNeeded = true;
     mutable bgfx::ProgramHandle mProgram               = BGFX_INVALID_HANDLE;
@@ -91,16 +91,18 @@ public:
     }
 
     /**
-     * @brief Constructs a line set from an existing VertexBuffer.
+     * @brief Constructs a line set from an existing ComputeBuffer (e.g.
+     * RawBuffer or VertexBuffer).
      *
      * @param[in] vertexCount: Number of vertices.
-     * @param[in] verts: VertexBuffer containing vertex positions, with the
-     * layout described in setVertices(uint, OwnedOrRefBuffer<VertexBuffer>).
+     * @param[in] verts: Buffer containing vertex positions, with the layout
+     * described in setVertices(uint, OwnedOrRefRawBuffer).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
-     * referenced and must remain valid for the lifetime of this object.
+     * referenced and must remain valid for the lifetime of this object. All
+     * buffers must be created with `BGFX_BUFFER_COMPUTE_READ`.
      */
-    ScreenSpaceLines(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts);
+    ScreenSpaceLines(uint vertexCount, OwnedOrRefRawBuffer verts);
 
     /**
      * @brief Returns the width of line segments.
@@ -114,28 +116,28 @@ public:
      *
      * @return True if vertex positions are valid; false otherwise.
      */
-    bool hasPositions() const { return mVertexPositions.isValid(); }
+    bool hasPositions() const { return mVertexPositions.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid indices.
      *
      * @return True if indices are valid; false otherwise.
      */
-    bool hasIndices() const { return mIndices.isValid(); }
+    bool hasIndices() const { return mIndices.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid vertex colors.
      *
      * @return True if vertex colors are valid; false otherwise.
      */
-    bool hasVertexColors() const { return mVertexColors.isValid(); }
+    bool hasVertexColors() const { return mVertexColors.canComputeRead(); }
 
     /**
      * @brief Returns whether the line set has valid line colors.
      *
      * @return True if line colors are valid; false otherwise.
      */
-    bool hasLineColors() const { return mLineColors.isValid(); }
+    bool hasLineColors() const { return mLineColors.canComputeRead(); }
 
     /**
      * @brief Returns the number of vertices in the set.
@@ -187,23 +189,22 @@ public:
     requires Point2Concept<std::ranges::range_value_t<R>>
     void setVertices(R&& verts)
     {
-        setVertices(
-            std::ranges::size(verts),
-            detail::pointVertexBuffer(verts, bgfx::Attrib::Position));
+        setVertices(std::ranges::size(verts), detail::pointRawBuffer(verts));
     }
 
     /**
-     * @brief Sets vertex positions from an existing VertexBuffer.
+     * @brief Sets vertex positions from an existing ComputeBuffer (e.g.
+     * RawBuffer or VertexBuffer).
      *
-     * @param[in] vertexCount: Number of vertices in the VertexBuffer.
-     * @param[in] verts: VertexBuffer containing vertex positions.
+     * @param[in] vertexCount: Number of vertices in the buffer.
+     * @param[in] verts: Buffer containing vertex positions.
      * Expected layout: an array of `float` with 2 components per vertex (x, y),
      * stored as consecutive floats: [x0, y0, x1, y1, ..., xn-1, yn-1].
      *
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertices(uint vertexCount, OwnedOrRefBuffer<VertexBuffer> verts);
+    void setVertices(uint vertexCount, OwnedOrRefRawBuffer verts);
 
     /**
      * @brief Sets line indices from a range of unsigned integers.
@@ -223,14 +224,15 @@ public:
     void setIndices(R&& indices)
     {
         setIndices(
-            std::ranges::size(indices), detail::uintIndexBuffer(indices));
+            std::ranges::size(indices), detail::uintRawBuffer(indices));
     }
 
     /**
-     * @brief Sets line indices from an existing IndexBuffer.
+     * @brief Sets line indices from an existing ComputeBuffer (e.g. RawBuffer
+     * or IndexBuffer).
      *
-     * @param[in] indexCount: Number of indices in the IndexBuffer.
-     * @param[in] indices: IndexBuffer to use for lines.
+     * @param[in] indexCount: Number of indices in the buffer.
+     * @param[in] indices: Buffer to use for lines.
      * The interpretation of indices depends on the topology:
      * - For LINES topology, each pair of indices defines one line segment.
      * - For LINE_STRIP topology, each index after the first forms a line
@@ -239,7 +241,7 @@ public:
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
      */
-    void setIndices(uint indexCount, OwnedOrRefBuffer<IndexBuffer> indices);
+    void setIndices(uint indexCount, OwnedOrRefRawBuffer indices);
 
     /**
      * @brief Sets per-vertex colors from a range of Color elements.
@@ -256,24 +258,22 @@ public:
     void setVertexColors(R&& vertColors)
     {
         setVertexColors(
-            std::ranges::size(vertColors),
-            detail::colorVertexBuffer(vertColors));
+            std::ranges::size(vertColors), detail::colorRawBuffer(vertColors));
     }
 
     /**
-     * @brief Sets per-vertex colors from an existing VertexBuffer.
+     * @brief Sets per-vertex colors from an existing ComputeBuffer (e.g.
+     * RawBuffer or VertexBuffer).
      *
-     * @param[in] vColsCount: Number of vertex colors in the VertexBuffer.
-     * @param[in] vertexColors: VertexBuffer containing per-vertex colors.
+     * @param[in] vColsCount: Number of vertex colors in the buffer.
+     * @param[in] vertexColors: Buffer containing per-vertex colors.
      * Expected layout: an array of `uint` with 4 channels per color in
      * ABGR order (A, B, G, R packed as a single 32-bit integer).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
      */
-    void setVertexColors(
-        uint                           vColsCount,
-        OwnedOrRefBuffer<VertexBuffer> vertexColors);
+    void setVertexColors(uint vColsCount, OwnedOrRefRawBuffer vertexColors);
 
     /**
      * @brief Sets per-line colors from a range of Color elements.
@@ -290,23 +290,22 @@ public:
     void setLineColors(R&& linColors)
     {
         setLineColors(
-            std::ranges::size(linColors), detail::colorIndexBuffer(linColors));
+            std::ranges::size(linColors), detail::colorRawBuffer(linColors));
     }
 
     /**
-     * @brief Sets per-line colors from an existing IndexBuffer.
+     * @brief Sets per-line colors from an existing ComputeBuffer (e.g.
+     * RawBuffer or IndexBuffer).
      *
-     * @param[in] lColorCount: Number of line colors in the IndexBuffer.
-     * @param[in] lineColors: IndexBuffer containing per-line colors.
+     * @param[in] lColorCount: Number of line colors in the buffer.
+     * @param[in] lineColors: Buffer containing per-line colors.
      * Expected layout: an array of `uint` with 4 channels per color in
      * ABGR order (A, B, G, R packed as a single 32-bit integer).
      *
      * @note A temporary buffer is moved into this object, any other buffer is
      * referenced and must remain valid for the lifetime of this object.
      */
-    void setLineColors(
-        uint                          lColorCount,
-        OwnedOrRefBuffer<IndexBuffer> lineColors);
+    void setLineColors(uint lColorCount, OwnedOrRefRawBuffer lineColors);
 
     /**
      * @brief Sets the width of line segments (in screen-space pixels).

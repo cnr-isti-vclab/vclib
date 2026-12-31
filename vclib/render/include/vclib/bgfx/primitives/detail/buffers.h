@@ -17,16 +17,32 @@
 #include <concepts>
 #include <cstddef>
 #include <ranges>
+#include <stdexcept>
+#include <string>
 
 // Buffers of the Lines, Points, ScreenSpaceLines and ScreenSpacePoints
 // primitives, built from ranges.
 namespace vcl::detail {
 
-// A float vertex buffer (positions or normals) of a range of 2D or 3D points,
+// Throws std::runtime_error if the buffer is valid but was not created with
+// BGFX_BUFFER_COMPUTE_READ.
+inline void checkComputeReadable(
+    const OwnedOrRefRawBuffer& buf,
+    const char*                primitiveName,
+    const char*                bufferName)
+{
+    if (buf.isValid() && !buf.canComputeRead()) {
+        throw std::runtime_error(
+            std::string(primitiveName) + ": " + bufferName +
+            " buffer must be created with BGFX_BUFFER_COMPUTE_READ.");
+    }
+}
+
+// A float raw buffer (positions or normals) of a range of 2D or 3D points,
 // with DIM components per point.
 template<Range R>
 requires PointConcept<std::ranges::range_value_t<R>>
-VertexBuffer pointVertexBuffer(R&& points, bgfx::Attrib::Enum attrib)
+RawBuffer pointRawBuffer(R&& points)
 {
     constexpr uint DIM = std::ranges::range_value_t<R>::DIM;
 
@@ -41,40 +57,15 @@ VertexBuffer pointVertexBuffer(R&& points, bgfx::Attrib::Enum attrib)
         ++i;
     }
 
-    VertexBuffer vb;
-    vb.create(buffer, n, attrib, DIM, PrimitiveType::FLOAT, releaseFn);
-    return vb;
+    RawBuffer rb;
+    rb.create(buffer, n * DIM, PrimitiveType::FLOAT, releaseFn);
+    return rb;
 }
 
-// A vertex buffer of ABGR colors of a range of colors.
-template<Range R>
-requires ColorConcept<std::ranges::range_value_t<R>>
-VertexBuffer colorVertexBuffer(R&& colors)
-{
-    const uint n = std::ranges::size(colors);
-
-    auto [buffer, releaseFn] = Context::getAllocatedBufferAndReleaseFn<uint>(n);
-
-    for (std::size_t i = 0; const auto& c : colors) {
-        buffer[i++] = c.abgr();
-    }
-
-    VertexBuffer vb;
-    vb.create(
-        buffer,
-        n,
-        bgfx::Attrib::Color0,
-        4,
-        PrimitiveType::UCHAR,
-        true,
-        releaseFn);
-    return vb;
-}
-
-// An index buffer of uint of a range of values convertible to uint.
+// A raw buffer of uint of a range of values convertible to uint.
 template<Range R>
 requires std::convertible_to<std::ranges::range_value_t<R>, uint>
-IndexBuffer uintIndexBuffer(R&& values)
+RawBuffer uintRawBuffer(R&& values)
 {
     const uint n = std::ranges::size(values);
 
@@ -84,18 +75,19 @@ IndexBuffer uintIndexBuffer(R&& values)
         buffer[i++] = static_cast<uint>(v);
     }
 
-    IndexBuffer ib;
-    ib.create(buffer, n, releaseFn);
-    return ib;
+    RawBuffer rb;
+    rb.create(buffer, n, PrimitiveType::UINT, releaseFn);
+    return rb;
 }
 
-// An index buffer of ABGR colors of a range of colors.
+// A raw buffer of ABGR colors of a range of colors.
 template<Range R>
 requires ColorConcept<std::ranges::range_value_t<R>>
-IndexBuffer colorIndexBuffer(R&& colors)
+RawBuffer colorRawBuffer(R&& colors)
 {
-    return uintIndexBuffer(
-        colors | std::views::transform([](const auto& c) { return c.abgr(); }));
+    return uintRawBuffer(
+        std::ranges::ref_view(colors) |
+        std::views::transform([](const auto& c) { return c.abgr(); }));
 }
 
 // A boolean buffer of a range of values convertible to bool.

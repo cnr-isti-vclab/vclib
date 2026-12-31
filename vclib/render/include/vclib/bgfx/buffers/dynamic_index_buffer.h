@@ -47,14 +47,14 @@ public:
         destroy();
         if (size != 0) {
             Context::instance(); // creates the context, if not done yet
-            mHandle = bgfx::createDynamicIndexBuffer(size, flags);
+            setHandle(bgfx::createDynamicIndexBuffer(size, flags), flags);
         }
     }
 
     void update(uint startIndex, const bgfx::Memory* data)
     {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::update(mHandle, startIndex, data);
+        if (bgfx::isValid(handle())) {
+            bgfx::update(handle(), startIndex, data);
         }
     }
 
@@ -63,8 +63,8 @@ public:
      */
     void bind() const
     {
-        if (bgfx::isValid(mHandle)) {
-            bgfx::setIndexBuffer(mHandle);
+        if (bgfx::isValid(handle())) {
+            bgfx::setIndexBuffer(handle());
         }
     }
 };
