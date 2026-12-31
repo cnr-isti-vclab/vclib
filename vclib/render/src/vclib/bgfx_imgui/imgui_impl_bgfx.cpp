@@ -314,8 +314,8 @@ struct OcornutImguiContext
 						const uint16_t xx = uint16_t(bx::max(clipRect.x, 0.0f) );
 						const uint16_t yy = uint16_t(bx::max(clipRect.y, 0.0f) );
 						encoder->setScissor(xx, yy
-								, uint16_t(bx::min(clipRect.z, 65535.0f)-xx)
-								, uint16_t(bx::min(clipRect.w, 65535.0f)-yy)
+								, uint16_t(bx::min(clipRect.z + 0.5f, 65535.0f)-xx)
+								, uint16_t(bx::min(clipRect.w + 0.5f, 65535.0f)-yy)
 								);
 
 						encoder->setState(state);
