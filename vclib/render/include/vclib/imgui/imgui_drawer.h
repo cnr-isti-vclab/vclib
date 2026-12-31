@@ -22,7 +22,7 @@
 
 // Include the event backend imgui implementations
 #ifdef VCLIB_WITH_GLFW
-#include <imgui/backends/imgui_impl_glfw.h>
+#include <vclib/glfw_imgui/imgui_impl_glfw.h>
 #endif
 #ifdef VCLIB_WITH_QT
 #include <vclib/qt_imgui/imgui_impl_qt.h>
@@ -104,10 +104,10 @@ public:
             GLFWwindow* mWindow = derived()->glfwWindow();
             // setup platform/RenderApp backends (GLFW and ImGui)
 #ifdef VCLIB_RENDER_BACKEND_OPENGL2
-            ImGui_ImplGlfw_InitForOpenGL(mWindow, true);
+            glfw::imguiInitForOpenGL(mWindow, true);
             ImGui_ImplOpenGL2_Init();
 #elif defined(VCLIB_RENDER_BACKEND_BGFX)
-            ImGui_ImplGlfw_InitForOther(mWindow, true);
+            glfw::imguiInitForOther(mWindow, true);
             ImGui_ImplBgfx_Init();
 #endif // VCLIB_RENDER_BACKEND_*
         }
@@ -138,7 +138,7 @@ public:
 #endif // VCLIB_RENDER_BACKEND_*
 #ifdef VCLIB_WITH_GLFW
         if constexpr (DRA::WINDOW_MANAGER_ID == WindowManagerId::GLFW_WINDOW) {
-            ImGui_ImplGlfw_Shutdown();
+            glfw::imguiShutdown();
         }
 #endif // VCLIB_WITH_GLFW
 #ifdef VCLIB_WITH_QT
@@ -176,7 +176,7 @@ public:
 #endif // VCLIB_RENDER_BACKEND_*
 #ifdef VCLIB_WITH_GLFW
         if constexpr (DRA::WINDOW_MANAGER_ID == WindowManagerId::GLFW_WINDOW) {
-            ImGui_ImplGlfw_NewFrame();
+            glfw::imguiNewFrame();
         }
 #endif // VCLIB_WITH_GLFW
 #ifdef VCLIB_WITH_QT
