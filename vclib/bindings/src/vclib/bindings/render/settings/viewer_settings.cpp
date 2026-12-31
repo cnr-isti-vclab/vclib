@@ -17,6 +17,7 @@ void initViewerSettings(pybind11::module& m)
     py::enum_<RenderMode>(m, "RenderMode")
         .value("CLASSIC", RenderMode::CLASSIC)
         .value("PBR", RenderMode::PBR)
+        .value("GAUSSIAN_SPLAT", RenderMode::GAUSSIAN_SPLAT)
         .export_values();
 
     py::class_<ViewerSettings> c(m, "ViewerSettings");

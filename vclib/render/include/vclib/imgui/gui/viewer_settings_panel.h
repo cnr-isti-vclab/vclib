@@ -69,6 +69,13 @@ public:
             settings.renderMode = vcl::RenderMode::PBR;
             changed             = true;
         }
+        ImGui::SameLine();
+        if (ImGui::RadioButton(
+                "Gaussian Splat",
+                settings.renderMode == vcl::RenderMode::GAUSSIAN_SPLAT)) {
+            settings.renderMode = vcl::RenderMode::GAUSSIAN_SPLAT;
+            changed             = true;
+        }
 
         // Exposure slider
         float exposure = settings.exposure;

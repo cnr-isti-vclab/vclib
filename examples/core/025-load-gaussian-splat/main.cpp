@@ -18,7 +18,7 @@ int main()
     // left empty for tests
 
     vcl::LoadSettings lS;
-    lS.loadTextureImages = true;
+    lS.loadTextureImages = vcl::LoadSettings::TextureLoadingMode::ALL;
 
     std::cout << "Loading Bonsai Gaussian Splat Point Cloud..." << std::endl;
 
