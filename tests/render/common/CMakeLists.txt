@@ -8,7 +8,9 @@
 project(common)
 
 set(HEADERS
+    font_probe.h
     opengl2_textures.h
+    qt_wait.h
     run_render_test.h
     shared_objects.h
     test_application.h

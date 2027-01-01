@@ -5,6 +5,7 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "qt_wait.h"
 #include "window_test.h"
 
 #include <vclib/imgui/imgui_drawer.h>
@@ -18,10 +19,8 @@
 #include <imgui/imgui.h>
 
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMouseEvent>
-#include <QThread>
 
 #include <iostream>
 #include <set>
@@ -117,20 +116,6 @@ public:
         return false;
     }
 };
-
-// repaints the viewer until the condition holds (or a timeout expires)
-template<typename App, typename Condition>
-bool waitFor(App& viewer, Condition condition)
-{
-    QElapsedTimer timer;
-    timer.start();
-    while (!condition() && timer.elapsed() < 3000) {
-        viewer.update();
-        QCoreApplication::processEvents();
-        QThread::msleep(5);
-    }
-    return condition();
-}
 
 // native codes of a key, as the Qt platform plugin stores them in the events
 struct NativeKey

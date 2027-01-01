@@ -5,13 +5,13 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "font_probe.h"
 #include "opengl2_textures.h"
 #include "window_test.h"
 
 #include <vclib/algorithms/mesh/update/color.h>
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
-#include <vclib/imgui/imgui_drawer.h>
 #include <vclib/opengl2/drawable/draw_objects2.h>
 #include <vclib/opengl2/drawable/draw_objects3.h>
 #include <vclib/opengl2/gizmos/directional_light_gizmo_opengl2.h>
@@ -20,8 +20,6 @@
 #include <vclib/render/canvas.h>
 #include <vclib/render/drawers/plain_drawer.h>
 #include <vclib/render/render_app.h>
-
-#include <imgui/imgui.h>
 
 #include <GLFW/glfw3.h>
 
@@ -41,26 +39,17 @@ bool     contextCurrent = true; // the context of the window was current
 // GLFW errors, e.g. a destroyed window made current
 unsigned glfwErrors = 0;
 
-// records the ImGui font texture of a viewer, and its close
+// records also the close of a viewer
 template<typename App>
-class FontProbe : public vcl::imgui::ImGuiDrawer<App>
+class CloseProbe : public FontProbe<App>
 {
-    using Base = vcl::imgui::ImGuiDrawer<App>;
+    using Base = FontProbe<App>;
 
 protected:
     using Base::derived;
 
 public:
     using Base::Base;
-
-    GLuint fontTexture = 0;
-
-    void onPostDraw() override
-    {
-        // renders the frame, which uploads the font texture
-        Base::onPostDraw();
-        fontTexture = GLuint(ImGui::GetIO().Fonts->TexRef.GetTexID());
-    }
 
     void onClose() override
     {
@@ -70,7 +59,8 @@ public:
     }
 };
 
-using Viewer = vcl::RenderApp<vcl::glfw::WindowManager, vcl::Canvas, FontProbe>;
+using Viewer =
+    vcl::RenderApp<vcl::glfw::WindowManager, vcl::Canvas, CloseProbe>;
 
 // owns another window, destroyed when this one is closed
 template<typename App>
@@ -82,11 +72,6 @@ public:
 
     void onClose() override { preview.reset(); }
 };
-
-// textures with unusual sizes, so that they are not mistaken for other ones
-constexpr TextureSize TEST_TEXTURE_SIZE  = {3, 5};
-constexpr TextureSize MESH_TEXTURE_SIZE  = {7, 11};
-constexpr TextureSize OTHER_TEXTURE_SIZE = {13, 3};
 
 GLuint createTestTexture()
 {

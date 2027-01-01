@@ -5,71 +5,30 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "font_probe.h"
 #include "opengl2_textures.h"
+#include "qt_wait.h"
 #include "window_test.h"
 
-#include <vclib/imgui/imgui_drawer.h>
 #include <vclib/opengl2/shared_context.h>
 #include <vclib/qt/application.h>
 #include <vclib/qt/widget_manager.h>
 #include <vclib/render/canvas.h>
 #include <vclib/render/render_app.h>
 
-#include <imgui/imgui.h>
-
 #ifdef VCLIB_WITH_GLFW
 #include <GLFW/glfw3.h>
 #endif
 
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
-#include <QThread>
 
 #include <iostream>
 #include <memory>
 #include <stdexcept>
 
-// records the ImGui font texture of a viewer
-template<typename App>
-class FontProbe : public vcl::imgui::ImGuiDrawer<App>
-{
-    using Base = vcl::imgui::ImGuiDrawer<App>;
-
-public:
-    using Base::Base;
-
-    GLuint fontTexture = 0;
-
-    void onPostDraw() override
-    {
-        // renders the frame, which uploads the font texture
-        Base::onPostDraw();
-        fontTexture = GLuint(ImGui::GetIO().Fonts->TexRef.GetTexID());
-    }
-};
-
 using Viewer = vcl::RenderApp<vcl::qt::WidgetManager, vcl::Canvas, FontProbe>;
-
-// textures with unusual sizes, so that they are not mistaken for other ones
-constexpr TextureSize TEST_TEXTURE_SIZE  = {3, 5};
-constexpr TextureSize MESH_TEXTURE_SIZE  = {7, 11};
-constexpr TextureSize OTHER_TEXTURE_SIZE = {13, 3};
-
-// repaints the viewer until the condition holds (or a timeout expires)
-template<typename Condition>
-bool waitFor(Viewer& viewer, Condition condition)
-{
-    QElapsedTimer timer;
-    timer.start();
-    while (!condition() && timer.elapsed() < 3000) {
-        viewer.update();
-        QCoreApplication::processEvents();
-        QThread::msleep(5);
-    }
-    return condition();
-}
 
 void releaseCurrentContext()
 {

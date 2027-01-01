@@ -33,6 +33,11 @@
 
 using TextureSize = std::pair<GLint, GLint>;
 
+// textures with unusual sizes, so that they are not mistaken for other ones
+constexpr TextureSize TEST_TEXTURE_SIZE  = {3, 5};
+constexpr TextureSize MESH_TEXTURE_SIZE  = {7, 11};
+constexpr TextureSize OTHER_TEXTURE_SIZE = {13, 3};
+
 // size of a texture in the current context, {0, 0} if there is no texture
 // with that name
 inline TextureSize textureSize(GLuint texture)
