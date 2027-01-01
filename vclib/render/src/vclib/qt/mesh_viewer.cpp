@@ -287,7 +287,7 @@ MeshViewer::~MeshViewer()
 
 uint MeshViewer::selectedDrawableObject() const
 {
-    return mUI->drawVectorTree->selectedDrawableObject();
+    return viewer().drawableObjectVector().selectedObjectId();
 }
 
 std::shared_ptr<vcl::DrawableObject> MeshViewer::drawableObject(uint i)
@@ -408,7 +408,7 @@ void MeshViewer::updateGUI()
 
     mUI->drawVectorTree->update();
 
-    uint selected = mUI->drawVectorTree->selectedDrawableObject();
+    uint selected = selectedDrawableObject();
 
     if (selected != UINT_NULL) {
         auto m = std::dynamic_pointer_cast<AbstractDrawableMesh>(
@@ -500,7 +500,7 @@ void MeshViewer::setupSettingsButton()
 void MeshViewer::visibilityDrawableObjectChanged()
 {
     // get the selected drawable object
-    uint i = mUI->drawVectorTree->selectedDrawableObject();
+    uint i = selectedDrawableObject();
     if (i != UINT_NULL) {
         auto m = std::dynamic_pointer_cast<AbstractDrawableMesh>(
             mDrawableObjectVector->at(i));
@@ -555,7 +555,7 @@ void MeshViewer::selectedDrawableObjectChanged(uint i)
 void MeshViewer::meshRenderSettingsUpdated()
 {
     // The user changed the RenderSettings of the ith object.
-    uint i = mUI->drawVectorTree->selectedDrawableObject();
+    uint i = selectedDrawableObject();
     if (i != UINT_NULL && mDrawableObjectVector->size() > 0) {
         // The selected object must always be a AbstractDrawableMesh, because
         // the RenderSettingsFrame (which called this member function) is
@@ -583,7 +583,7 @@ void MeshViewer::meshRenderSettingsUpdated()
 void MeshViewer::applyToAllToggled(bool checked)
 {
     if (!checked) {
-        uint i = mUI->drawVectorTree->selectedDrawableObject();
+        uint i = selectedDrawableObject();
         if (i != UINT_NULL && mDrawableObjectVector->size() > 0) {
             auto m = std::dynamic_pointer_cast<AbstractDrawableMesh>(
                 mDrawableObjectVector->at(i));
