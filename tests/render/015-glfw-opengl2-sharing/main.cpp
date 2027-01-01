@@ -8,6 +8,7 @@
 #include "opengl2_textures.h"
 #include "window_test.h"
 
+#include <vclib/algorithms/mesh/update/color.h>
 #include <vclib/glfw/application.h>
 #include <vclib/glfw/window_manager.h>
 #include <vclib/imgui/imgui_drawer.h>
@@ -404,6 +405,36 @@ vcl::DrawableMesh<MeshType> faceMesh(const std::vector<vcl::Point3d>& points)
     return vcl::DrawableMesh<MeshType>(mesh);
 }
 
+// Lights the objects from behind, with no ambient light: what is lit is black.
+void lightFromBehind()
+{
+    const GLfloat black[] = {0, 0, 0, 1};
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, black);
+    glEnable(GL_LIGHT0);
+    glEnable(GL_COLOR_MATERIAL);
+}
+
+// Shows a viewer and makes its OpenGL context the current one, to draw on the
+// whole window. Returns the size in pixels.
+vcl::Point2i drawOn(Viewer& viewer)
+{
+    viewer.show();
+    glfwPollEvents();
+    glfwMakeContextCurrent(viewer.glfwWindow());
+    vcl::Point2i size;
+    glfwGetFramebufferSize(viewer.glfwWindow(), &size.x(), &size.y());
+    glViewport(0, 0, size.x(), size.y());
+    return size;
+}
+
+std::vector<uint32_t> readPixels(const vcl::Point2i& size)
+{
+    std::vector<uint32_t> pixels(size.x() * size.y());
+    glReadPixels(
+        0, 0, size.x(), size.y(), GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    return pixels;
+}
+
 // The points, the surface and the wireframe are drawn once, whichever of them
 // are visible, and each one is lit only if it has a shading.
 int checkPrimitives(int& argc, char** argv)
@@ -413,11 +444,7 @@ int checkPrimitives(int& argc, char** argv)
     vcl::glfw::Application app(argc, argv);
     glfwMakeContextCurrent(app.openGLShareWindow());
 
-    // the light is behind the triangle: what is lit is black
-    const GLfloat black[] = {0, 0, 0, 1};
-    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, black);
-    glEnable(GL_LIGHT0);
-    glEnable(GL_COLOR_MATERIAL);
+    lightFromBehind();
 
     auto mesh = faceMesh<vcl::TriMesh>({
         {0, 0, 0},
@@ -488,8 +515,7 @@ int checkWireframe(int& argc, char** argv)
         {0,  .5, 0}
     });
     mesh.enableVertexColor();
-    for (auto v : mesh.vertices())
-        v.color() = vcl::Color::Green;
+    vcl::setVertexColor(mesh, vcl::Color::Green);
     mesh.updateBuffers();
 
     auto settings = mesh.renderSettings();
@@ -524,11 +550,7 @@ int checkEdges(int& argc, char** argv)
     vcl::glfw::Application app(argc, argv);
     glfwMakeContextCurrent(app.openGLShareWindow());
 
-    // the light is behind the edges: what is lit is black
-    const GLfloat black[] = {0, 0, 0, 1};
-    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, black);
-    glEnable(GL_LIGHT0);
-    glEnable(GL_COLOR_MATERIAL);
+    lightFromBehind();
 
     vcl::EdgeMesh edges;
     edges.enableVertexColor();
@@ -539,14 +561,12 @@ int checkEdges(int& argc, char** argv)
     edges.addEdge(0, 1);
     edges.addEdge(1, 2);
     edges.color() = vcl::Color::Magenta;
-    for (auto v : edges.vertices()) {
-        v.color()  = vcl::Color::Green;
+    vcl::setVertexColor(edges, vcl::Color::Green);
+    vcl::setEdgeColor(edges, vcl::Color::Blue);
+    for (auto v : edges.vertices())
         v.normal() = vcl::Point3d(0, 0, -1);
-    }
-    for (auto e : edges.edges()) {
-        e.color()  = vcl::Color::Blue;
+    for (auto e : edges.edges())
         e.normal() = vcl::Point3d(0, 0, -1);
-    }
     vcl::DrawableMesh<vcl::EdgeMesh> mesh(edges);
 
     bool ok    = true;
@@ -712,22 +732,14 @@ int checkGizmoLines(int& argc, char** argv)
 {
     vcl::glfw::Application app(argc, argv);
     Viewer                 viewer("Gizmos", 200, 150);
-    viewer.show();
-    glfwPollEvents();
-    glfwMakeContextCurrent(viewer.glfwWindow());
-    int width = 0, height = 0;
-    glfwGetFramebufferSize(viewer.glfwWindow(), &width, &height);
-    glViewport(0, 0, width, height);
+    const vcl::Point2i     size = drawOn(viewer);
     glClearColor(0, 0, 0, 1);
 
     auto draw = [&](vcl::AbstractGizmo& gizmo, float lineWidth) {
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glLineWidth(lineWidth);
         gizmo.draw(0);
-        std::vector<uint32_t> pixels(width * height);
-        glReadPixels(
-            0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-        return pixels;
+        return readPixels(size);
     };
 
     vcl::TrackballGizmoOpenGL2        trackball;
@@ -747,7 +759,7 @@ int checkGizmoLines(int& argc, char** argv)
     for (const auto& [gizmo, name] : gizmos) {
         gizmo->setVisibility(true);
         const auto pixels = draw(*gizmo, 1);
-        if (std::ranges::count(pixels, pixels[0]) == width * height) {
+        if (std::ranges::count(pixels, pixels[0]) == std::ssize(pixels)) {
             std::cerr << "The " << name << " gizmo is not drawn\n";
             ok = false;
         }
@@ -768,12 +780,7 @@ int checkDepths(int& argc, char** argv)
 
     vcl::glfw::Application app(argc, argv);
     Viewer                 viewer("Depths", 200, 150);
-    viewer.show();
-    glfwPollEvents();
-    glfwMakeContextCurrent(viewer.glfwWindow());
-    int width = 0, height = 0;
-    glfwGetFramebufferSize(viewer.glfwWindow(), &width, &height);
-    glViewport(0, 0, width, height);
+    const vcl::Point2i     size = drawOn(viewer);
     glEnable(GL_DEPTH_TEST);
 
     struct Frame
@@ -800,15 +807,14 @@ int checkDepths(int& argc, char** argv)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         mesh.draw();
 
-        std::vector<uint32_t> pixels(width * height);
-        glReadPixels(
-            0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        const std::vector<uint32_t> pixels = readPixels(size);
+
         Frame frame;
         frame.points = std::ranges::count(pixels, pointColor.abgr());
         frame.lines  = std::ranges::count(pixels, lineColor.abgr());
         glReadPixels(
-            width / 2,
-            height / 2,
+            size.x() / 2,
+            size.y() / 2,
             1,
             1,
             GL_DEPTH_COMPONENT,

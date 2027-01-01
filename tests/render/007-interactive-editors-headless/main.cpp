@@ -10,10 +10,34 @@
 
 #include <vclib/algorithms/mesh/create.h>
 #include <vclib/algorithms/mesh/update/normal.h>
+#include <vclib/algorithms/mesh/update/transform.h>
 
 #include <functional>
+#include <memory>
+#include <ranges>
 
 static const std::string TEST_NAME = "007-interactive-editors-headless";
+
+// The first object of the viewer, that must be a mesh.
+static std::shared_ptr<vcl::DrawableMesh<vcl::TriMesh>> firstMesh(
+    vcl::HeadlessMeshViewer& mv)
+{
+    auto mesh = std::dynamic_pointer_cast<vcl::DrawableMesh<vcl::TriMesh>>(
+        mv.drawableObject(0));
+    REQUIRE(mesh != nullptr);
+    return mesh;
+}
+
+// Drags the mouse with the left button.
+static void drag(
+    vcl::HeadlessMeshViewer& mv,
+    const vcl::Point2d&      from,
+    const vcl::Point2d&      to)
+{
+    mv.simulateMousePress(vcl::MouseButton::LEFT, from.x(), from.y());
+    mv.simulateMouseMove(to.x(), to.y());
+    mv.simulateMouseRelease(vcl::MouseButton::LEFT, to.x(), to.y());
+}
 
 static void testFaceInfo()
 {
@@ -52,22 +76,10 @@ static void testFaceSelection()
             auto selectionEditor = mv.pushEditor<vcl::SelectionEditor>(true);
             selectionEditor->settings().selectFaces = true;
 
-            mv.simulateMousePress(vcl::MouseButton::Enum::LEFT, 1046, 384);
-            mv.simulateMouseMove(1219, 621);
-            mv.simulateMouseRelease(vcl::MouseButton::Enum::LEFT, 1219, 621);
+            drag(mv, {1046, 384}, {1219, 621});
 
-            auto mesh =
-                std::dynamic_pointer_cast<vcl::DrawableMesh<vcl::TriMesh>>(
-                    mv.drawableObject(0));
-            REQUIRE(mesh != nullptr);
-
-            vcl::uint selectedFaces = 0;
-            for (const auto& f : mesh->faces()) {
-                if (f.selected()) {
-                    ++selectedFaces;
-                }
-            }
-            REQUIRE(selectedFaces > 0);
+            auto mesh = firstMesh(mv);
+            REQUIRE(!std::ranges::empty(mesh->faces() | vcl::views::selected));
         });
 }
 
@@ -83,8 +95,7 @@ static vcl::Image renderNormals(
 
     for (double x : {-1.5, 1.5}) {
         auto mesh = vcl::createIcosahedron<vcl::TriMesh>(true);
-        for (auto&& v : mesh.vertices())
-            v.position().x() += x;
+        vcl::translate(mesh, vcl::Point3d(x, 0, 0));
         vcl::updateVertexAndFaceNormals(mesh);
         mv.pushDrawableObject(vcl::DrawableMesh<vcl::TriMesh>(mesh));
     }
@@ -163,23 +174,11 @@ TEST_CASE("Selection Editor Rendering")
                     mv.pushEditor<vcl::SelectionEditor>(true);
                 selectionEditor->settings().selectVertices = true;
 
-                mv.simulateMousePress(vcl::MouseButton::Enum::LEFT, 628, 911);
-                mv.simulateMouseMove(1285, 634);
-                mv.simulateMouseRelease(
-                    vcl::MouseButton::Enum::LEFT, 1285, 634);
+                drag(mv, {628, 911}, {1285, 634});
 
-                auto mesh =
-                    std::dynamic_pointer_cast<vcl::DrawableMesh<vcl::TriMesh>>(
-                        mv.drawableObject(0));
-                REQUIRE(mesh != nullptr);
-
-                vcl::uint selectedVertices = 0;
-                for (const auto& v : mesh->vertices()) {
-                    if (v.selected()) {
-                        ++selectedVertices;
-                    }
-                }
-                REQUIRE(selectedVertices > 0);
+                auto mesh = firstMesh(mv);
+                REQUIRE(!std::ranges::empty(
+                    mesh->vertices() | vcl::views::selected));
             });
     }
 
@@ -207,23 +206,11 @@ TEST_CASE("Selection Editor Rendering")
                 selectionEditor->settings().selectFaces = true;
                 selectionEditor->settings().onlyVisible = true;
 
-                mv.simulateMousePress(vcl::MouseButton::Enum::LEFT, 769, 225);
-                mv.simulateMouseMove(1242, 436);
-                mv.simulateMouseRelease(
-                    vcl::MouseButton::Enum::LEFT, 1242, 436);
+                drag(mv, {769, 225}, {1242, 436});
 
-                auto mesh =
-                    std::dynamic_pointer_cast<vcl::DrawableMesh<vcl::TriMesh>>(
-                        mv.drawableObject(0));
-                REQUIRE(mesh != nullptr);
-
-                vcl::uint selectedFaces = 0;
-                for (const auto& f : mesh->faces()) {
-                    if (f.selected()) {
-                        ++selectedFaces;
-                    }
-                }
-                REQUIRE(selectedFaces > 0);
+                auto mesh = firstMesh(mv);
+                REQUIRE(
+                    !std::ranges::empty(mesh->faces() | vcl::views::selected));
 
                 if (rotateBack) {
                     mv.trackballRotate(
@@ -256,10 +243,7 @@ TEST_CASE("The normals follow the objects that change")
     SECTION("the normals of an object are changed in place")
     {
         change = [](vcl::HeadlessMeshViewer& mv) {
-            auto mesh =
-                std::dynamic_pointer_cast<vcl::DrawableMesh<vcl::TriMesh>>(
-                    mv.drawableObject(0));
-            REQUIRE(mesh != nullptr);
+            auto mesh = firstMesh(mv);
             for (auto&& v : mesh->vertices())
                 v.normal() = vcl::Point3d(0, 1, 0);
             mesh->updateBuffers();
