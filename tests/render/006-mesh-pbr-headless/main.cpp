@@ -11,6 +11,7 @@
 #include <vclib/algorithms/mesh.h>
 
 #include <optional>
+#include <ranges>
 
 static const std::string TEST_NAME = "006-mesh-pbr-headless";
 
@@ -142,6 +143,64 @@ TEST_CASE("PBR Environment Sharing")
             CHECK(mv.environment() == nullptr);
             CHECK(mv.viewerSettings().panoramaPath.empty());
         });
+    }
+}
+
+// The shaders have fewer stages than the texture types of a material: the
+// textures that don't fit must not take the stages of the environment.
+TEST_CASE("Material with all the texture types")
+{
+    // renders a sphere with a neutral texture for each of the first types
+    auto render = [](uint textureTypes, bool imageBasedLighting) {
+        testApplication();
+        auto mesh = vcl::createSphereSpherifiedCube<vcl::TriMesh>(
+            vcl::Sphered(vcl::Point3d(0, 0, 0), 1.0), 8);
+        vcl::updateVertexAndFaceNormals(mesh);
+        mesh.enableVertexTexCoord();
+        for (auto&& v : mesh.vertices())
+            v.texCoord() = {v.position().x(), v.position().y()};
+        vcl::vertexMaterialIndicesFromRange(
+            mesh, std::views::repeat(0u, mesh.vertexCount()));
+
+        vcl::Material material;
+        material.roughness() = 0.3f;
+        for (uint i = 0; i < textureTypes; ++i) {
+            const auto type = static_cast<vcl::Material::TextureType>(i);
+            material.textureDescriptor(i).path() =
+                vcl::Material::textureTypeIsNormalMap(type) ? "normal.png" :
+                                                              "white.png";
+        }
+        mesh.pushMaterial(material);
+        const uint32_t white = 0xFFFFFFFF, normal = 0xFFFF8080;
+        mesh.pushTextureImage("white.png", vcl::Image(&white, 1, 1));
+        mesh.pushTextureImage("normal.png", vcl::Image(&normal, 1, 1));
+
+        vcl::HeadlessMeshViewer mv("Headless Mesh Viewer", 320, 240);
+        mv.pushDrawableObject(vcl::makeDrawable(std::move(mesh)));
+        mv.setEnvironment(sharedEnvironment(
+            std::string(VCLIB_ASSETS_PATH) + "/panoramas/pisa.hdr"));
+
+        auto settings               = mv.viewerSettings();
+        settings.renderMode         = vcl::RenderMode::PBR;
+        settings.imageBasedLighting = imageBasedLighting;
+        mv.setViewerSettings(settings);
+        mv.fitScene();
+
+        vcl::Image image;
+        mv.screenshot(image);
+        REQUIRE_FALSE(image.isNull());
+        return image;
+    };
+
+    // the last types (anisotropy, specular, specular color) don't change this
+    // material when their texture is white
+    using enum vcl::Material::TextureType;
+    const uint all   = vcl::toUnderlying(COUNT);
+    const uint first = vcl::toUnderlying(ANISOTROPY);
+
+    for (bool ibl : {true, false}) {
+        CAPTURE(ibl);
+        CHECK(render(all, ibl).isAlmostEqual(render(first, ibl), 2, 0.001f));
     }
 }
 

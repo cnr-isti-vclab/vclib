@@ -14,7 +14,7 @@
 
 /* Stages */
 
-// first 10 stages for 2d textures, then 3 for cubemaps, and 2 buffers
+// first 9 stages for 2d textures, then 3 for cubemaps, and 3 for buffers
 #define VCL_MRB_MAX_TEXTURES 9
 
 #define VCL_MRB_CUBEMAP0 9

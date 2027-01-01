@@ -288,18 +288,25 @@ public:
 
     /**
      * @brief Binds the textures associated to the material of the given
-     * triangle chunk. Returns the number of bound textures.
+     * triangle chunk, starting from the stage 0. Returns the number of bound
+     * textures.
+     *
+     * A material can have more textures than the available stages: the ones
+     * that don't fit, which are the last types of Material::TextureType, are
+     * not used.
      *
      * @param[in] mrs: the mesh render settings, needed to identify the material
      * index to use (per vertex or per face)
      * @param[in] chunkNumber: the triangle chunk number
      * @param[in] m: the mesh
+     * @param[in] maxTextures: the number of available stages
      * @return the number of bound textures
      */
     uint bindTextures(
         const MeshRenderSettings& mrs,
         uint                      chunkNumber,
-        const MeshType&           m) const
+        const MeshType&           m,
+        uint                      maxTextures) const
     {
         ushort materialId = Base::materialIndex(mrs, chunkNumber);
 
@@ -309,7 +316,8 @@ public:
             DrawableMeshUniforms::TextureType::BASE_COLOR;
 
         if (materialId != USHORT_NULL) {
-            for (uint j = 0; j < N_TEXTURE_TYPES; ++j) {
+            for (uint j = 0; j < N_TEXTURE_TYPES && boundTextures < maxTextures;
+                 ++j) {
                 const auto& td = m.material(materialId).textureDescriptor(j);
                 const std::string& path = td.path();
                 if (!path.empty()) {

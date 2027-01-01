@@ -220,8 +220,12 @@ public:
 
             const bool pbr = settings.renderMode == RenderMode::PBR;
 
-            bool iblEnabled =
-                settings.imageBasedLighting && env != nullptr && env->canDraw();
+            const bool iblEnabled = pbr && settings.imageBasedLighting &&
+                                    env != nullptr && env->canDraw();
+
+            // the BRDF table of the environment needs one of the 2D stages
+            const uint maxTextures =
+                VCL_MRB_MAX_TEXTURES - (iblEnabled ? 1 : 0);
 
             for (uint i = 0; i < mMRB.triangleChunksNumber(); ++i) {
                 // Bind textures before vertex buffers!!
@@ -230,8 +234,8 @@ public:
                 DrawableMeshUniforms::resetTextureStages();
                 // tStage is the first stage from which we can bind new 2D
                 // textures
-                uint tStage = mMRB.bindTextures(mMRS, i, *this);
-                if (pbr && iblEnabled) {
+                uint tStage = mMRB.bindTextures(mMRS, i, *this, maxTextures);
+                if (iblEnabled) {
                     using enum DrawableEnvironment::TextureType;
                     env->bindTexture(BRDF_LUT, tStage);
 
