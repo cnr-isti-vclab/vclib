@@ -66,9 +66,9 @@ class MeshRenderSettings
     float mPointWidth          = 3;
     float mPointUserColor[4]   = {1, 1, 0, 1}; // TODO: change to uint?
     uint  mSurfUserColor       = 0xFF808080;   // abgr
-    int   mWrfWidth            = 1;
+    float mWrfWidth            = 1;
     float mWrfUserColor[4]     = {0, 0, 0, 1}; // TODO: change to uint?
-    int   mEdgesWidth          = 1;
+    float mEdgesWidth          = 1;
     uint  mEdgesUserColor      = 0xFF000000; // abgr
     uint  mPointSelectionColor = 0x88FF9732; // abgr
     uint  mSurfSelectionColor  = 0x88FF9732; // abgr
@@ -296,7 +296,7 @@ public:
         return is<MRI::Primitive::WIREFRAME>(w);
     }
 
-    int wireframeWidth() const { return mWrfWidth; }
+    float wireframeWidth() const { return mWrfWidth; }
 
     vcl::Color wireframeUserColor() const
     {
@@ -330,7 +330,7 @@ public:
         return is<MRI::Primitive::EDGES>(e);
     }
 
-    int edgesWidth() const { return mEdgesWidth; }
+    float edgesWidth() const { return mEdgesWidth; }
 
     vcl::Color edgesUserColor() const
     {
@@ -604,7 +604,7 @@ public:
         }
     }
 
-    bool setWireframeWidth(int width)
+    bool setWireframeWidth(float width)
     {
         if (canWireframe(MRI::Wireframe::VISIBLE)) {
             mWrfWidth = width;
@@ -681,7 +681,7 @@ public:
         return true;
     }
 
-    bool setEdgesWidth(int width)
+    bool setEdgesWidth(float width)
     {
         if (canEdges(MRI::Edges::VISIBLE)) {
             mEdgesWidth = width;
