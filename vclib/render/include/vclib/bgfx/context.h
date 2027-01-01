@@ -52,6 +52,9 @@ class Context
     FontManager*    mFontManager    = nullptr;
     ProgramManager* mProgramManager = nullptr;
 
+    bgfx::TextureHandle mEmptyTexture = BGFX_INVALID_HANDLE;
+    bgfx::TextureHandle mEmptyCubemap = BGFX_INVALID_HANDLE;
+
     inline static bgfx::RendererType::Enum sRenderType =
         bgfx::RendererType::Count;
 
@@ -233,6 +236,18 @@ public:
     FontManager& fontManager();
 
     ProgramManager& programManager();
+
+    /**
+     * @brief Returns a white 2D texture of one pixel, for the stages that a
+     * shader declares but a draw does not use.
+     */
+    bgfx::TextureHandle emptyTexture() const { return mEmptyTexture; }
+
+    /**
+     * @brief Returns a white cubemap of one pixel per face, for the stages that
+     * a shader declares but a draw does not use.
+     */
+    bgfx::TextureHandle emptyCubemap() const { return mEmptyCubemap; }
 
     /**
      * @brief Registers a static uniform, that the context will destroy just

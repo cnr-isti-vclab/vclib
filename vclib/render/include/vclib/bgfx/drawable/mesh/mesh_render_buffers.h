@@ -83,6 +83,14 @@ class MeshRenderBuffers : public MeshRenderData
                 };
             }(std::make_index_sequence<N_TEXTURE_TYPES> {});
 
+    // samplers of the cubemaps of the environment, used when there is none
+    static inline StaticUniform sIrradianceSamplerUniform {
+        "s_irradiance",
+        bgfx::UniformType::Sampler};
+    static inline StaticUniform sSpecularSamplerUniform {
+        "s_specular",
+        bgfx::UniformType::Sampler};
+
 public:
     MeshRenderBuffers() = default;
 
@@ -310,7 +318,9 @@ public:
                         uint flags = Texture::samplerFlagsFromTexture(td);
                         tex.bind(
                             boundTextures,
-                            sTextureSamplerUniforms[j].get().handle(),
+                            sTextureSamplerUniforms[boundTextures]
+                                .get()
+                                .handle(),
                             flags);
 
                         tt = static_cast<DrawableMeshUniforms::TextureType>(j);
@@ -322,6 +332,36 @@ public:
             }
         }
         return boundTextures;
+    }
+
+    /**
+     * @brief Binds an empty texture to the stages that the surface shaders
+     * declare, but the current draw does not use. Some backends (e.g. Metal)
+     * require a texture in every declared stage, also if it is never sampled.
+     *
+     * @param[in] firstStage: the first stage without a 2D texture
+     * @param[in] cubemaps: if true, also the cubemaps are not used
+     */
+    void bindEmptyTextures(uint firstStage, bool cubemaps) const
+    {
+        const Context& ctx = Context::instance();
+
+        for (uint i = firstStage; i < VCL_MRB_MAX_TEXTURES; ++i) {
+            bgfx::setTexture(
+                i,
+                sTextureSamplerUniforms[i].get().handle(),
+                ctx.emptyTexture());
+        }
+        if (cubemaps) {
+            bgfx::setTexture(
+                VCL_MRB_CUBEMAP0,
+                sIrradianceSamplerUniform.get().handle(),
+                ctx.emptyCubemap());
+            bgfx::setTexture(
+                VCL_MRB_CUBEMAP1,
+                sSpecularSamplerUniform.get().handle(),
+                ctx.emptyCubemap());
+        }
     }
 
     void updateEdgeSettings(const MeshRenderSettings& mrs)

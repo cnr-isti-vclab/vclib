@@ -218,6 +218,8 @@ public:
         if (mMRS.isSurface(MRI::Surface::VISIBLE)) {
             const DrawableEnvironment* env = settings.environment;
 
+            const bool pbr = settings.renderMode == RenderMode::PBR;
+
             bool iblEnabled =
                 settings.imageBasedLighting && env != nullptr && env->canDraw();
 
@@ -229,16 +231,18 @@ public:
                 // tStage is the first stage from which we can bind new 2D
                 // textures
                 uint tStage = mMRB.bindTextures(mMRS, i, *this);
-                if (settings.renderMode == RenderMode::PBR && iblEnabled) {
+                if (pbr && iblEnabled) {
                     using enum DrawableEnvironment::TextureType;
                     env->bindTexture(BRDF_LUT, tStage);
 
                     DrawableMeshUniforms::setTextureStage(
                         DrawableMeshUniforms::TextureType::BRDF_LUT, tStage);
+                    ++tStage;
 
                     env->bindTexture(IRRADIANCE, VCL_MRB_CUBEMAP0);
                     env->bindTexture(SPECULAR, VCL_MRB_CUBEMAP1);
                 }
+                mMRB.bindEmptyTextures(tStage, pbr && !iblEnabled);
 
                 /* BUFFERS */
                 mMRB.bindVertexBuffers(mMRS);

@@ -16,6 +16,8 @@
 #include <vclib/bgfx/read_from_gpu_buffer.h>
 #include <vclib/bgfx/uniform.h>
 
+#include <array>
+
 namespace vcl {
 
 void Context::init(
@@ -526,6 +528,25 @@ Context::Context(
     mFontManager    = new FontManager();
     mProgramManager = new ProgramManager(bgfx::getCaps()->rendererType);
 
+    // a white pixel, and a white pixel for each face
+    std::array<uint32_t, 6> white;
+    white.fill(0xFFFFFFFF);
+    mEmptyTexture = bgfx::createTexture2D(
+        1,
+        1,
+        false,
+        1,
+        bgfx::TextureFormat::RGBA8,
+        BGFX_TEXTURE_NONE,
+        bgfx::copy(white.data(), sizeof(uint32_t)));
+    mEmptyCubemap = bgfx::createTextureCube(
+        1,
+        false,
+        1,
+        bgfx::TextureFormat::RGBA8,
+        BGFX_TEXTURE_NONE,
+        bgfx::copy(white.data(), sizeof(white)));
+
     sRenderType = bgfx::getCaps()->rendererType;
 }
 
@@ -550,6 +571,8 @@ Context::~Context()
     mWaitingViews.clear();
     delete mFontManager;
     delete mProgramManager;
+    bgfx::destroy(mEmptyTexture);
+    bgfx::destroy(mEmptyCubemap);
     for (auto& uRef : mStaticUniforms) {
         uRef.get().destroy();
     }
