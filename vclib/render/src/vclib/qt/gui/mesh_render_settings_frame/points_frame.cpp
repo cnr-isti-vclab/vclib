@@ -66,9 +66,9 @@ PointsFrame::PointsFrame(MeshRenderSettings& settings, QWidget* parent) :
 
     connect(
         mUI->sizeSlider,
-        SIGNAL(valueChanged(int)),
+        SIGNAL(valueChanged(float)),
         this,
-        SLOT(onSizeChanged(int)));
+        SLOT(onSizeChanged(float)));
 
     connect(
         mUI->selectionVisibilityCheckBox,
@@ -103,7 +103,10 @@ void PointsFrame::updateFrameFromSettings()
         mUI->shapePixelRadioButton->setChecked(mMRS.isPoints(SHAPE_PIXEL));
 
         updateColorComboBoxFromSettings();
-        mUI->sizeSlider->setValue((uint) mMRS.pointWidth());
+        // the slider rounds and limits the width: showing it must not change it
+        const bool b = mUI->sizeSlider->blockSignals(true);
+        mUI->sizeSlider->setValue(mMRS.pointWidth());
+        mUI->sizeSlider->blockSignals(b);
 
         mUI->selectionVisibilityCheckBox->setEnabled(true);
         mUI->selectionVisibilityCheckBox->setChecked(mMRS.isPoints(SELECTION));
@@ -217,7 +220,7 @@ void PointsFrame::onUserColorChanged(const QColor& c)
     emit settingsUpdated();
 }
 
-void PointsFrame::onSizeChanged(int value)
+void PointsFrame::onSizeChanged(float value)
 {
     mMRS.setPointsWidth(value);
     emit settingsUpdated();

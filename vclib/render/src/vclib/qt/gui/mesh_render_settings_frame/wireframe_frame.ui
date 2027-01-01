@@ -120,12 +120,18 @@
     </widget>
    </item>
    <item row="4" column="1" colspan="2">
-    <widget class="QSlider" name="sizeSlider">
+    <widget class="vcl::qt::FloatSlider" name="sizeSlider">
      <property name="minimum">
       <number>1</number>
      </property>
      <property name="maximum">
       <number>10</number>
+     </property>
+     <property name="singleStep">
+      <number>10</number>
+     </property>
+     <property name="pageStep">
+      <number>100</number>
      </property>
      <property name="orientation">
       <enum>Qt::Orientation::Horizontal</enum>
@@ -191,6 +197,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>vcl::qt::FloatSlider</class>
+   <extends>QSlider</extends>
+   <header>vclib/qt/gui/float_slider.h</header>
+  </customwidget>
   <customwidget>
    <class>vcl::qt::ColorPushButton</class>
    <extends>QPushButton</extends>

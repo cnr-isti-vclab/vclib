@@ -60,9 +60,9 @@ EdgesFrame::EdgesFrame(MeshRenderSettings& settings, QWidget* parent) :
 
     connect(
         mUI->sizeSlider,
-        SIGNAL(valueChanged(int)),
+        SIGNAL(valueChanged(float)),
         this,
-        SLOT(onSizeChanged(int)));
+        SLOT(onSizeChanged(float)));
 }
 
 EdgesFrame::~EdgesFrame()
@@ -84,7 +84,10 @@ void EdgesFrame::updateFrameFromSettings()
         mUI->shadingNoneRadioButton->setChecked(mMRS.isEdges(SHADING_NONE));
 
         updateColorComboBoxFromSettings();
+        // the slider rounds and limits the width: showing it must not change it
+        const bool b = mUI->sizeSlider->blockSignals(true);
         mUI->sizeSlider->setValue(mMRS.edgesWidth());
+        mUI->sizeSlider->blockSignals(b);
     }
     else {
         this->setEnabled(false);
@@ -189,7 +192,7 @@ void EdgesFrame::onUserColorChanged(const QColor& c)
     emit settingsUpdated();
 }
 
-void EdgesFrame::onSizeChanged(int value)
+void EdgesFrame::onSizeChanged(float value)
 {
     mMRS.setEdgesWidth(value);
     emit settingsUpdated();
