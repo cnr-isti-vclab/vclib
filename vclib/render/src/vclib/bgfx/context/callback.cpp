@@ -100,11 +100,13 @@ void Callback::screenShot(
     uint32_t                  size,
     bool                      yflip)
 {
-    vcl::Color::Format colorFormat = vcl::Color::Format::BGRA;
+    // bgfx names the channels in memory order, Color from the most significant
+    // byte of the integer
+    vcl::Color::Format colorFormat = vcl::Color::Format::ARGB;
     switch (format) {
     case bgfx::TextureFormat::BGRA8: break;
     case bgfx::TextureFormat::RGBA8:
-        colorFormat = vcl::Color::Format::ARGB;
+        colorFormat = vcl::Color::Format::ABGR;
         break;
     default:
         std::cerr << "Unsupported texture format for screenshot: " << std::endl;
