@@ -136,8 +136,6 @@ public:
     vcl::Point2<vcl::uint> lastResize = {0, 0};
     vcl::uint              resizes    = 0;
 
-    vcl::uint canvasViewId() const { return App::DRW::canvasViewId(derived()); }
-
     vcl::Point2<vcl::uint> canvasSize() const
     {
         return App::DRW::canvasSize(derived());
@@ -768,65 +766,4 @@ TEST_CASE(
         // HeadlessApplication shuts down Context immediately with the waiting
         // readback still pending.
     }
-}
-
-TEST_CASE(
-    "Closing a canvas of a parent mid-frame preserves queued draws and "
-    "defers view-ID recycling")
-{
-    vcl::HeadlessApplication app;
-    auto&                    ctx = vcl::Context::instance();
-
-    constexpr vcl::uint     W         = 128;
-    constexpr vcl::uint     H         = 128;
-    bgfx::FrameBufferHandle sharedFbh = ctx.createOffscreenFramebuffer(W, H);
-    REQUIRE(bgfx::isValid(sharedFbh));
-
-    // Frame 1: fill sharedFbh with Blue so we have a known baseline.
-    {
-        PlainApp baseline("Baseline", 0, 0);
-        baseline.giveParentSurface({
-            {W, H},
-            {0, 0, W, H},
-            sharedFbh
-        });
-        baseline.setClearColor(vcl::Color::Blue);
-        baseline.paintOnce();
-        ctx.submitFrame();
-    }
-    ctx.submitFrame();
-
-    // Frame 2: paint Red into sharedFbh, close the canvas BEFORE the frame,
-    // and immediately allocate a new canvas before submission.
-    vcl::uint closedViewId = BGFX_INVALID_VIEW;
-    {
-        PlainApp closing("Closing Mid-Frame", 0, 0);
-        closing.giveParentSurface({
-            {W, H},
-            {0, 0, W, H},
-            sharedFbh
-        });
-        closing.setClearColor(vcl::Color::Red);
-        closedViewId = closing.canvasViewId();
-        closing.paintOnce();
-    }
-
-    PlainApp replacement("Replacement", 0, 0);
-    // The waiting view ID must NOT have been recycled before the frame.
-    REQUIRE(replacement.canvasViewId() != closedViewId);
-
-    ctx.submitFrame();
-
-    // The queued Red clear must have rendered into sharedFbh rather than being
-    // detached to the default backbuffer.
-    const auto pixels =
-        readBackBGRA8Texture(bgfx::getTexture(sharedFbh, 0), W, H);
-    const vcl::Color center = pixelAt(pixels, W, W / 2, H / 2);
-    REQUIRE(center.red() > 240);
-    REQUIRE(center.green() < 15);
-    REQUIRE(center.blue() < 15);
-
-    bgfx::destroy(sharedFbh);
-    bgfx::frame();
-    bgfx::frame();
 }

@@ -105,9 +105,11 @@ public:
 
         auto& ctx = Context::instance();
         mReads.close();
-        ctx.releaseViewAfterFrame(
-            std::exchange(mTarget.viewId, BGFX_INVALID_VIEW),
-            mOwnSurface.release());
+        ctx.releaseViewId(std::exchange(mTarget.viewId, BGFX_INVALID_VIEW));
+
+        const bgfx::FrameBufferHandle own = mOwnSurface.release();
+        if (bgfx::isValid(own))
+            bgfx::destroy(own);
 
         // the native window must live until bgfx has stopped using it
         if (!mHasParent) {

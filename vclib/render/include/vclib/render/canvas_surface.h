@@ -71,6 +71,9 @@ struct CanvasRect
  * The canvas always clears all that is its own, and draws nothing outside it.
  * The parent draws on its surface before the canvases, or it would erase them:
  * with bgfx, its view must have a lower id than the ones of the canvases.
+ *
+ * The parent closes a canvas after having submitted the frame, not between the
+ * paint of the canvas and the frame: what it has drawn may be lost.
  */
 struct ParentSurface
 {

@@ -362,48 +362,29 @@ void Context::releaseReadbackAfterFrame(
     if (!readback)
         return;
 
-    std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
+    std::lock_guard<std::mutex> lock(mWaitingReadbacksMutex);
     mWaitingReadbacks.push_back(std::move(readback));
-}
-
-void Context::releaseViewAfterFrame(
-    bgfx::ViewId            viewId,
-    bgfx::FrameBufferHandle fbh)
-{
-    if (!isValidViewId(viewId) && !bgfx::isValid(fbh))
-        return;
-
-    std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
-    mWaitingViews.push_back(
-        WaitingView {
-            viewId,
-            fbh,
-            mLastFrame,
-            mHasLastFrame,
-        });
 }
 
 uint32_t Context::submitFrame()
 {
     const uint32_t frame = bgfx::frame();
-    releaseWaitingResources(frame);
+    releaseWaitingReadbacks(frame);
     return frame;
 }
 
 uint32_t Context::lastFrame() const
 {
-    std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
+    std::lock_guard<std::mutex> lock(mWaitingReadbacksMutex);
     return mLastFrame;
 }
 
 // currentFrame is the last submitted frame
-void Context::releaseWaitingResources(uint32_t currentFrame)
+void Context::releaseWaitingReadbacks(uint32_t currentFrame)
 {
     std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> doneReadbacks;
-    std::vector<WaitingView>                                doneViews;
     {
-        std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
-        mHasLastFrame = true;
+        std::lock_guard<std::mutex> lock(mWaitingReadbacksMutex);
         if (currentFrame > mLastFrame)
             mLastFrame = currentFrame;
 
@@ -422,35 +403,9 @@ void Context::releaseWaitingResources(uint32_t currentFrame)
             }
             mWaitingReadbacks.resize(writeIdx);
         }
-
-        if (!mWaitingViews.empty()) {
-            std::size_t writeIdx = 0;
-            for (std::size_t i = 0; i < mWaitingViews.size(); ++i) {
-                auto& v = mWaitingViews[i];
-                if (!v.hasLastFrame || currentFrame > v.lastFrame) {
-                    doneViews.push_back(v);
-                }
-                else {
-                    if (writeIdx != i)
-                        mWaitingViews[writeIdx] = v;
-                    ++writeIdx;
-                }
-            }
-            mWaitingViews.resize(writeIdx);
-        }
     }
 
-    // Completed views and readbacks are cleaned up here, outside
-    // mWaitingResourcesMutex.
-    for (const auto& v : doneViews) {
-        if (isValidViewId(v.viewId)) {
-            bgfx::setViewFrameBuffer(v.viewId, BGFX_INVALID_HANDLE);
-            releaseViewId(v.viewId);
-        }
-        if (bgfx::isValid(v.fbh)) {
-            bgfx::destroy(v.fbh);
-        }
-    }
+    // doneReadbacks are destroyed here, outside mWaitingReadbacksMutex
 }
 
 Context::Context(
@@ -561,16 +516,6 @@ Context::~Context()
         bgfx::frame();
         mWaitingReadbacks.clear();
     }
-    for (const auto& v : mWaitingViews) {
-        if (isValidViewId(v.viewId)) {
-            bgfx::setViewFrameBuffer(v.viewId, BGFX_INVALID_HANDLE);
-            releaseViewId(v.viewId);
-        }
-        if (bgfx::isValid(v.fbh)) {
-            bgfx::destroy(v.fbh);
-        }
-    }
-    mWaitingViews.clear();
     delete mFontManager;
     delete mProgramManager;
     bgfx::destroy(mEmptyTexture);

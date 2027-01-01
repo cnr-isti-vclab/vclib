@@ -115,7 +115,8 @@ public:
                 std::make_unique<ReadFromGPUBuffer>(std::move(*mRequest)));
         }
         mRequest.reset();
-        ctx.releaseViewAfterFrame(std::exchange(mViewId, BGFX_INVALID_VIEW));
+        if (mViewId != BGFX_INVALID_VIEW)
+            ctx.releaseViewId(std::exchange(mViewId, BGFX_INVALID_VIEW));
     }
 };
 
