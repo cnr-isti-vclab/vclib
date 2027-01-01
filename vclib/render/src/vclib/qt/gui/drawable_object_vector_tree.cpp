@@ -72,7 +72,7 @@ DrawableObjectVectorTree::~DrawableObjectVectorTree()
 void DrawableObjectVectorTree::setIconFunction(const IconFunction& f)
 {
     mIconFunction = f;
-    updateDrawableVectorTree();
+    update();
 }
 
 void DrawableObjectVectorTree::setRenameFunction(const RenameFunction& f)
@@ -99,28 +99,7 @@ void DrawableObjectVectorTree::clearCustomContextMenuActions()
 
 uint DrawableObjectVectorTree::selectedDrawableObject() const
 {
-    auto sItems = mUI->treeWidget->selectedItems();
-    if (sItems.size() > 0) {
-        // emit the index of the selected item
-        return mUI->treeWidget->indexOfTopLevelItem(sItems.first());
-    }
-    return UINT_NULL;
-}
-
-void DrawableObjectVectorTree::update()
-{
-    uint selected = mDrawList ? mDrawList->selectedObjectId() : UINT_NULL;
-    updateDrawableVectorTree();
-    if (selected == UINT_NULL && mDrawList && mDrawList->size() > 0) {
-        selected = 0;
-    }
-
-    if (selected != UINT_NULL && mDrawList && selected < mDrawList->size()) {
-        auto item = mUI->treeWidget->topLevelItem(selected);
-        if (item) {
-            mUI->treeWidget->setCurrentItem(item);
-        }
-    }
+    return mDrawList ? mDrawList->selectedObjectId() : UINT_NULL;
 }
 
 void DrawableObjectVectorTree::updateSelectionCounters()
@@ -154,10 +133,7 @@ void DrawableObjectVectorTree::setDrawableObjectVector(
     const std::shared_ptr<DrawableObjectVector>& v)
 {
     mDrawList = v;
-    updateDrawableVectorTree();
-    if (mDrawList->size() > 0) {
-        mUI->treeWidget->topLevelItem(0)->setSelected(true);
-    }
+    update();
 }
 
 bool DrawableObjectVectorTree::eventFilter(QObject* obj, QEvent* event)
@@ -220,7 +196,7 @@ bool DrawableObjectVectorTree::eventFilter(QObject* obj, QEvent* event)
     return QFrame::eventFilter(obj, event);
 }
 
-void DrawableObjectVectorTree::updateDrawableVectorTree()
+void DrawableObjectVectorTree::update()
 {
     std::map<void*, std::set<QString>> expandedStates;
 
@@ -296,25 +272,30 @@ void DrawableObjectVectorTree::updateDrawableVectorTree()
         mUI->treeWidget->setColumnWidth(0, maxWidth);
     }
 
-    // update the selection logic now that the tree is fully rebuilt
-    itemSelectionChanged();
+    // the tree is fully rebuilt: show again the object selected in the list
+    if (auto* item = mUI->treeWidget->topLevelItem(selectedDrawableObject())) {
+        mUI->treeWidget->setCurrentItem(item);
+    }
 }
 
 void DrawableObjectVectorTree::itemSelectionChanged()
 {
     auto sItems = mUI->treeWidget->selectedItems();
     if (sItems.size() > 0) {
-        // emit the index of the selected item
+        // select the object in the list, and emit its index
         int selectedIndex =
             mUI->treeWidget->indexOfTopLevelItem(sItems.first());
         if (selectedIndex >= 0) {
+            mDrawList->setSelectedObjectId(selectedIndex);
             emit drawableObjectSelectionChanged(selectedIndex);
         }
     }
     else {
-        // if no item is selected, select the first one
-        if (mUI->treeWidget->topLevelItemCount() > 0) {
-            mUI->treeWidget->topLevelItem(0)->setSelected(true);
+        // a click on an info row, that can't be selected, clears the selection:
+        // take back the object selected in the list
+        if (auto* item =
+                mUI->treeWidget->topLevelItem(selectedDrawableObject())) {
+            item->setSelected(true);
         }
     }
 }

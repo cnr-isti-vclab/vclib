@@ -76,6 +76,10 @@ public:
     void setDrawableObjectVector(
         const std::shared_ptr<vcl::DrawableObjectVector>& v);
 
+    /**
+     * @brief Returns the index of the object selected in the list, `UINT_NULL`
+     * if there is none.
+     */
     uint selectedDrawableObject() const;
 
     void update(); // todo: rename this to refresh
@@ -90,9 +94,6 @@ signals:
 
 protected:
     bool eventFilter(QObject* obj, QEvent* event) override;
-
-private:
-    void updateDrawableVectorTree();
 
 private slots:
     void itemSelectionChanged();
