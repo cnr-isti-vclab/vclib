@@ -59,7 +59,7 @@ DrawableObjectVectorTree::DrawableObjectVectorTree(QWidget* parent) :
 
 DrawableObjectVectorTree::DrawableObjectVectorTree(
     const std::shared_ptr<DrawableObjectVector>& v,
-    QWidget*                                     parent)
+    QWidget* parent) : DrawableObjectVectorTree(parent)
 {
     setDrawableObjectVector(v);
 }
