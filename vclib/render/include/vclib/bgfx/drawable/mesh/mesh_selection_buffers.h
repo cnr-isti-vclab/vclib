@@ -381,7 +381,6 @@ public:
         polyMapping.bindTriToPolyBuffer();
         polyMapping.bindPolyToTriBeginBuffer();
         polyMapping.bindPolyToTriCountBuffer();
-        bgfx::setTransform(model.data());
         bgfx::dispatch(
             params.pass2ViewId,
             computeProg,
