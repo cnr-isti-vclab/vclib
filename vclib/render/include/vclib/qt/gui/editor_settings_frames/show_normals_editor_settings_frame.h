@@ -51,7 +51,7 @@ private slots:
     void onFaceNormalColorChanged(const QColor& c);
 
     void onNormalLengthRatioChanged(double value);
-    void onLinesWidthSliderValueChanged(int value);
+    void onLinesWidthSliderValueChanged(float value);
 
     void onResetDefaultClicked();
 };

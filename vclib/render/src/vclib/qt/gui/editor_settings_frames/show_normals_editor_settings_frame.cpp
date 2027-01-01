@@ -61,7 +61,7 @@ ShowNormalsEditorSettingsFrame::ShowNormalsEditorSettingsFrame(
 
     connect(
         mUI->linesWidthSlider,
-        &QSlider::valueChanged,
+        &FloatSlider::valueChanged,
         this,
         &ShowNormalsEditorSettingsFrame::onLinesWidthSliderValueChanged);
 
@@ -100,7 +100,7 @@ void ShowNormalsEditorSettingsFrame::updateGUI()
         QColor(fc.red(), fc.green(), fc.blue(), fc.alpha()));
 
     mUI->normalLengthRatioSpinBox->setValue(mSettings.normalLengthRatio);
-    mUI->linesWidthSlider->setValue(int(mSettings.thickness));
+    mUI->linesWidthSlider->setValue(mSettings.thickness);
 
     mUI->editModeFrame->blockSignals(b1);
     mUI->showVertexNormalsCheckBox->blockSignals(b2);
@@ -153,9 +153,9 @@ void ShowNormalsEditorSettingsFrame::onNormalLengthRatioChanged(double value)
     emit settingsUpdated();
 }
 
-void ShowNormalsEditorSettingsFrame::onLinesWidthSliderValueChanged(int value)
+void ShowNormalsEditorSettingsFrame::onLinesWidthSliderValueChanged(float value)
 {
-    mSettings.thickness = float(value);
+    mSettings.thickness = value;
     emit settingsUpdated();
 }
 

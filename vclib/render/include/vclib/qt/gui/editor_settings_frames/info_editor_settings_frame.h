@@ -38,7 +38,7 @@ signals:
     void settingsUpdated();
 
 private slots:
-    void onLinesWidthSliderValueChanged(int value);
+    void onLinesWidthSliderValueChanged(float value);
 
     void onColorChanged(const QColor& c);
 

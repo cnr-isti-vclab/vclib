@@ -31,7 +31,7 @@ BoundingBoxEditorSettingsFrame::BoundingBoxEditorSettingsFrame(
 
     connect(
         mUI->linesWidthSlider,
-        &QSlider::valueChanged,
+        &FloatSlider::valueChanged,
         this,
         &BoundingBoxEditorSettingsFrame::onLinesWidthSliderValueChanged);
 
@@ -65,7 +65,7 @@ void BoundingBoxEditorSettingsFrame::updateGUI()
     float thickness = mSettings.thickness;
 
     mUI->editModeFrame->setEditMode(mSettings.editMode);
-    mUI->linesWidthSlider->setValue(int(thickness));
+    mUI->linesWidthSlider->setValue(thickness);
     mUI->colorPushButton->setBackgroundColor(
         QColor(c.red(), c.green(), c.blue(), c.alpha()));
 
@@ -83,9 +83,9 @@ void BoundingBoxEditorSettingsFrame::editModeChanged(int index)
     emit settingsUpdated();
 }
 
-void BoundingBoxEditorSettingsFrame::onLinesWidthSliderValueChanged(int value)
+void BoundingBoxEditorSettingsFrame::onLinesWidthSliderValueChanged(float value)
 {
-    mSettings.thickness = float(value);
+    mSettings.thickness = value;
     emit settingsUpdated();
 }
 

@@ -40,7 +40,7 @@ signals:
 private slots:
     void editModeChanged(int index);
 
-    void onLinesWidthSliderValueChanged(int value);
+    void onLinesWidthSliderValueChanged(float value);
 
     void onColorChanged(const QColor& c);
 

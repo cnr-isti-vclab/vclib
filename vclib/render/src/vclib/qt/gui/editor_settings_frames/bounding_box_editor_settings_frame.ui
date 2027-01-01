@@ -32,12 +32,18 @@
     </widget>
    </item>
    <item row="1" column="1">
-    <widget class="QSlider" name="linesWidthSlider">
+    <widget class="vcl::qt::FloatSlider" name="linesWidthSlider">
      <property name="minimum">
       <number>1</number>
      </property>
      <property name="maximum">
       <number>10</number>
+     </property>
+     <property name="singleStep">
+      <number>10</number>
+     </property>
+     <property name="pageStep">
+      <number>100</number>
      </property>
      <property name="value">
       <number>2</number>
@@ -88,6 +94,11 @@
   </layout>
  </widget>
  <customwidgets>
+  <customwidget>
+   <class>vcl::qt::FloatSlider</class>
+   <extends>QSlider</extends>
+   <header>vclib/qt/gui/float_slider.h</header>
+  </customwidget>
   <customwidget>
    <class>vcl::qt::EditModeSettingsFrame</class>
    <extends>QFrame</extends>
