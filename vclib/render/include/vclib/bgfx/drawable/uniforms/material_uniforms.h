@@ -21,7 +21,7 @@ namespace vcl {
  * uniforms related to a material.
  *
  * It provides a static interface to set the uniform data based on the
- * current material data and to bind the uniforms to the shader programs.
+ * current material data and to bind the uniforms to the next draw call.
  */
 class MaterialUniforms
 {

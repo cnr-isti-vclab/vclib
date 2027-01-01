@@ -241,8 +241,8 @@ public:
      * positions buffer is required.
      *
      * @param[in] params: Selection parameters (box, mode, view id, …).
-     * @param[in] model: Mesh model matrix (used to build modelViewProj in
-     * shader).
+     * @param[in] model: Mesh model matrix (used to compute the
+     * modelViewProj given to the shader).
      * @param[in] vertPosBuf: Vertex positions buffer (only used for
      * box-based selection).
      */
@@ -272,8 +272,8 @@ public:
      * positions and triangle index buffers are required.
      *
      * @param[in] params: Selection parameters (box, mode, view id, …).
-     * @param[in] model: Mesh model matrix (used to build modelViewProj in
-     * shader).
+     * @param[in] model: Mesh model matrix (used to compute the
+     * modelViewProj given to the shader).
      * @param[in] vertPosBuf: Vertex positions buffer (only used for
      * box-based selection).
      * @param[in] triIdxBuf: Triangle index buffer (only used for
@@ -595,8 +595,8 @@ private:
      * Returns false if the selection box is not yet fully defined.
      *
      * @param[in] params: Selection parameters (box, mode, view id, …).
-     * @param[in] model: Mesh model matrix (used to build modelViewProj in
-     * shader).
+     * @param[in] model: Mesh model matrix (used to compute the
+     * modelViewProj given to the shader).
      * @param[in] vertPosBuf: Vertex positions buffer (read-only in the shader).
      */
     bool vertexSelectionNonAtomic(
@@ -658,8 +658,8 @@ private:
      * Returns false if the selection box is not yet fully defined.
      *
      * @param[in] params: Selection parameters.
-     * @param[in] model: Mesh model matrix (used to build modelViewProj in
-     * shader).
+     * @param[in] model: Mesh model matrix (used to compute the
+     * modelViewProj given to the shader).
      * @param[in] vertPosBuf: Vertex positions buffer.
      * @param[in] triIdxBuf: Triangle index buffer.
      * @param[in] polyMapping: Polygon mapping buffers.

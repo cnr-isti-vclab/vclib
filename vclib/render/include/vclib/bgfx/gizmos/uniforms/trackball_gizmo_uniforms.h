@@ -19,7 +19,7 @@ namespace vcl::detail {
  * shader uniforms related to a trackball gizmo.
  *
  * It provides a static interface to set the uniform data based on the
- * current dragging status and to bind the uniforms to the shader programs.
+ * current dragging status and to bind the uniforms to the next draw call.
  */
 class TrackballGizmoUniforms
 {

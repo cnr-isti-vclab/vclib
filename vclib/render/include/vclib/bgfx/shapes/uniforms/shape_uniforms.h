@@ -19,7 +19,7 @@ namespace vcl::detail {
  * uniforms related to basic shapes.
  *
  * It provides an interface to set the uniform data based on the current shape
- * data and to bind the uniforms to the shader programs.
+ * data and to bind the uniforms to the next draw call.
  */
 class ShapeUniforms
 {

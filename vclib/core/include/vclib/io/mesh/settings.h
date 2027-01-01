@@ -97,8 +97,10 @@ struct SaveSettings
 
     /**
      * @brief If true, and if the Mesh has the Materials component, the saving
-     * function will save the texture images to the paths stored in the
-     * Materials component (or embed them for binary formats such as GLB).
+     * function will save the texture images in the folder of the mesh (or embed
+     * them for binary formats such as GLB). The relative paths stored in the
+     * Materials component are kept, if they do not leave that folder; the other
+     * images (absolute paths, embedded images) get a new path inside it.
      * Otherwise, only external texture paths will be saved (meaning that the
      * file will contain the paths to the textures, but the texture images will
      * not be saved).

@@ -6,7 +6,8 @@
 # obtain one at https://mozilla.org/MPL/2.0/.
 
 # The release of the version that bgfx imports (1.93.1 WIP, docking branch, see
-# vclib/bgfx_imgui/README.md), fetched from upstream for the platform backends.
+# vclib/render/include/vclib/bgfx_imgui/README.md), fetched from upstream for
+# the platform backends.
 set(IMGUI_VERSION v1.93.1-docking)
 
 if(VCLIB_ALLOW_DOWNLOAD_IMGUI)

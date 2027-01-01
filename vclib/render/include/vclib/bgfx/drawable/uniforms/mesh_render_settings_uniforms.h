@@ -20,7 +20,7 @@ namespace vcl {
  * shader uniforms related to mesh render settings.
  *
  * It provides a static interface to set the uniform data based on the
- * current mesh render settings and to bind the uniforms to the shader programs.
+ * current mesh render settings and to bind the uniforms to the next draw call.
  */
 class MeshRenderSettingsUniforms
 {

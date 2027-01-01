@@ -18,7 +18,7 @@ namespace vcl {
  * shader uniforms related to a drawable mesh.
  *
  * It provides a static interface to set the uniform data based on the
- * current mesh data and to bind the uniforms to the shader programs.
+ * current mesh data and to bind the uniforms to the next draw call.
  */
 class DrawableMeshUniforms
 {

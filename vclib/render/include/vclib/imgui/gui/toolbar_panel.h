@@ -54,7 +54,7 @@ public:
      * @brief Draws the toolbar inside the current ImGui window.
      *
      * @tparam ViewerAppT A viewer type exposing axis, trackball and editor
-     * event toggles (e.g. a `RenderApp` with `ViewerDrawer`).
+     * event toggles (e.g. a viewer drawer).
      * @param[in,out] viewer: Target viewer whose visibility/editor flags are
      * toggled.
      * @param[in] horizontal: true to lay out the controls in a row, false in a

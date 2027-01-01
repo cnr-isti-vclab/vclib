@@ -549,8 +549,8 @@ private:
     }
 
     // Binds the texture of a material. As in bgfx, a material without a texture
-    // is drawn with its base color, and the triangles without a material (or
-    // with a material added after the last update) in white.
+    // is drawn with its base color, and the triangles without a material in
+    // white.
     void bindMaterial(uint materialId) const
     {
         uint  texture = 0;

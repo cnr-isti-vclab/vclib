@@ -24,7 +24,8 @@ namespace vcl::detail {
  * uniforms related to mesh selection.
  *
  * It provides a static interface to set the uniform data based on the
- * current selection data and to bind the uniforms to the shader programs.
+ * current selection data and to bind the uniforms to the next draw call
+ * or dispatch.
  */
 class SelectionUniforms
 {

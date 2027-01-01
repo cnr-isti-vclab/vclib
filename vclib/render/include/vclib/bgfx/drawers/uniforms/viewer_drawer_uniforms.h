@@ -29,7 +29,7 @@ class ViewerDrawerUniforms
         1.0,                             // exposure
         std::bit_cast<float>(ACES_HILL), // tone mapping
         0.0,                             // specular mip levels
-        0.0                              // unused
+        0.0                              // image based lighting (0 or 1)
     };
 
     static inline StaticUniform sDataUniform {
