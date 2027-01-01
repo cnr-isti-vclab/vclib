@@ -545,7 +545,7 @@ private:
             [&] { return settings.wireframeWidth(); },
             [&](float v) { settings.setWireframeWidth(v); },
             1.0f,
-            32.0f);
+            10.0f);
 
         ImGui::EndDisabled();
     }
@@ -662,7 +662,7 @@ private:
             [&] { return settings.edgesWidth(); },
             [&](float v) { settings.setEdgesWidth(v); },
             1.0f,
-            32.0f);
+            10.0f);
 
         ImGui::EndDisabled();
     }
