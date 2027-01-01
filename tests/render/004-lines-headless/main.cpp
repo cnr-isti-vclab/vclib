@@ -248,12 +248,12 @@ TEST_CASE("Lines Small Counts")
                     vcl::Color::Yellow,
                     vcl::Color::Cyan};
 
-                for (double y = 0; uint n : {1, 2, 5}) {
+                for (double y = 0; vcl::uint n : {1, 2, 5}) {
                     // two vertices per line
                     std::vector<vcl::Point3d> left, right;
                     std::vector<vcl::Point3d> vertNormals, lineNormals;
                     std::vector<vcl::Color>   vertColors;
-                    for (uint i = 0; i < n; ++i, y += 1.0) {
+                    for (vcl::uint i = 0; i < n; ++i, y += 1.0) {
                         const auto normal =
                             vcl::Point3d(0.0, double(i), 2.0).normalized();
 
@@ -295,8 +295,8 @@ TEST_CASE("Lines Small Counts")
             TEST_NAME, "small_counts_mesh", [](vcl::HeadlessMeshViewer& mv) {
                 vcl::EdgeMesh em;
                 em.enableEdgeNormal();
-                for (uint i = 0; i < 5; ++i) {
-                    const uint v = em.addVertices(
+                for (vcl::uint i = 0; i < 5; ++i) {
+                    const vcl::uint v = em.addVertices(
                         vcl::Point3d(0.0, i, 0.0), vcl::Point3d(5.0, i, 0.0));
                     em.edge(em.addEdge(v, v + 1)).normal() =
                         vcl::Point3d(0.0, i, 2.0).normalized();

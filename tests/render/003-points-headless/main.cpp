@@ -278,10 +278,10 @@ TEST_CASE("Points Small Counts")
                     vcl::Color::Yellow,
                     vcl::Color::Cyan};
 
-                for (double y = 0; uint n : {1, 2, 5}) {
+                for (double y = 0; vcl::uint n : {1, 2, 5}) {
                     std::vector<vcl::Point3d> positions;
                     std::vector<vcl::Point3d> normals;
-                    for (uint i = 0; i < n; ++i) {
+                    for (vcl::uint i = 0; i < n; ++i) {
                         positions.push_back({double(i), y, 0.0});
                         normals.push_back(
                             vcl::Point3d(0.0, double(i), 2.0).normalized());
