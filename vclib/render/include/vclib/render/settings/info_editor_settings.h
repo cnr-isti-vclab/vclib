@@ -16,6 +16,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <stdexcept>
+
 namespace vcl {
 
 enum class InfoEditorAction { SELECT_ELEMENT };

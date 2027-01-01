@@ -14,6 +14,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <stdexcept>
+
 namespace vcl {
 
 enum class ObjectSelectorAction { SELECT_OBJECT };

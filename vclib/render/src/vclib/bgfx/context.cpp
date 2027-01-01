@@ -17,6 +17,7 @@
 #include <vclib/bgfx/uniform.h>
 
 #include <array>
+#include <stdexcept>
 
 namespace vcl {
 

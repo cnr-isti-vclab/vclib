@@ -23,6 +23,7 @@
 #include <vclib/render/settings/viewer_settings.h>
 
 #include <ranges>
+#include <utility>
 
 namespace vcl::imgui {
 

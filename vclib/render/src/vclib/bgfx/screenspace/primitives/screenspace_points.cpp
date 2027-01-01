@@ -11,6 +11,8 @@
 #include <vclib/bgfx/programs/vert_frag_loader.h>
 #include <vclib/bgfx/screenspace/primitives/uniforms/screenspace_points_uniforms.h>
 
+#include <stdexcept>
+
 namespace vcl {
 
 ScreenSpacePoints::ScreenSpacePoints(

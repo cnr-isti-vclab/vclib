@@ -10,6 +10,7 @@
 
 #include <vclib/space/core.h>
 
+#include <stdexcept>
 #include <string>
 
 namespace vcl {

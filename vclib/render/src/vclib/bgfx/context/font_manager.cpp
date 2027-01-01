@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <stdexcept>
 #include <vector>
 
 namespace vcl {

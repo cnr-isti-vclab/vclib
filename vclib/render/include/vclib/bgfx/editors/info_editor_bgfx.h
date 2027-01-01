@@ -21,6 +21,7 @@
 #include <vclib/space/complex.h>
 
 #include <optional>
+#include <stdexcept>
 
 namespace vcl {
 

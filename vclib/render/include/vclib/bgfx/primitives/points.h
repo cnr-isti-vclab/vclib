@@ -11,9 +11,6 @@
 #include <vclib/bgfx/buffers.h>
 #include <vclib/bgfx/primitives/detail/buffers.h>
 
-#include <vclib/base.h>
-#include <vclib/space/core.h>
-
 namespace vcl {
 
 /**

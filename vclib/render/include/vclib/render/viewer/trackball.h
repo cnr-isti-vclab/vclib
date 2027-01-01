@@ -13,6 +13,7 @@
 #include <vclib/algorithms/core.h>
 #include <vclib/space/core.h>
 
+#include <stdexcept>
 #include <variant>
 
 namespace vcl {

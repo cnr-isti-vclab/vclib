@@ -9,7 +9,8 @@
 #define VCL_BGFX_DRAWABLE_UNIFORMS_ENVIRONMENT_GENERATION_UNIFORMS_H
 
 #include <vclib/bgfx/static_uniform.h>
-#include <vclib/render/settings/viewer_settings.h>
+
+#include <array>
 
 namespace vcl::detail {
 
