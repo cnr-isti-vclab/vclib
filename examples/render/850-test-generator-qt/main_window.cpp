@@ -176,7 +176,7 @@ void MainWindow::setupUI()
     mSpinAngle->setSingleStep(15.0);
     mSpinZoom = new QDoubleSpinBox();
     mSpinZoom->setRange(-1000.0, 1000.0);
-    mSpinZoom->setValue(-60);
+    mSpinZoom->setValue(60);
     mSpinZoom->setSingleStep(60);
 
     QHBoxLayout* axisLayout = new QHBoxLayout();
