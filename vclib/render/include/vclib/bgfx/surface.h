@@ -79,8 +79,8 @@ public:
 
         mHidden = true;
         bgfx::destroy(release());
-        bgfx::frame();
-        bgfx::frame();
+        Context::instance().submitFrame();
+        Context::instance().submitFrame();
     }
 
     /**
