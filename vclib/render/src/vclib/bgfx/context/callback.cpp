@@ -113,6 +113,8 @@ void Callback::screenShot(
         return;
     }
 
+    // TODO: check the pitch. Image reads the rows as contiguous, so the picture
+    // is wrong when they are padded
     vcl::Image img(data, width, height, yflip, colorFormat);
     vcl::saveImage(img, filePath);
 }
