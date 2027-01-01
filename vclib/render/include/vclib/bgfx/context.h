@@ -68,16 +68,16 @@ class Context
 
     struct WaitingView
     {
-        bgfx::ViewId            viewId            = BGFX_INVALID_VIEW;
-        bgfx::FrameBufferHandle fbh               = BGFX_INVALID_HANDLE;
-        uint32_t                lastFrame         = 0;
-        bool                    hasLastFrame      = false;
+        bgfx::ViewId            viewId       = BGFX_INVALID_VIEW;
+        bgfx::FrameBufferHandle fbh          = BGFX_INVALID_HANDLE;
+        uint32_t                lastFrame    = 0;
+        bool                    hasLastFrame = false;
     };
 
-    std::vector<std::reference_wrapper<vcl::Uniform>>       mStaticUniforms;
-    mutable std::mutex mWaitingResourcesMutex;
-    uint32_t                                                mLastFrame    = 0;
-    bool                                                    mHasLastFrame = false;
+    std::vector<std::reference_wrapper<vcl::Uniform>> mStaticUniforms;
+    mutable std::mutex                                mWaitingResourcesMutex;
+    uint32_t                                          mLastFrame    = 0;
+    bool                                              mHasLastFrame = false;
     std::vector<std::unique_ptr<detail::ReadFromGPUBuffer>> mWaitingReadbacks;
     std::vector<WaitingView>                                mWaitingViews;
 

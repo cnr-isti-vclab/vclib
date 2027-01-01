@@ -827,8 +827,8 @@ TEST_CASE("glTF texture filters and wrap modes round-trip", "[io][gltf]")
         }
     }
 
-    TempDirGuard         tmpDir("vclib_test_gltf_samplers");
-    const std::string    path = (tmpDir.path / "samplers.gltf").string();
+    TempDirGuard      tmpDir("vclib_test_gltf_samplers");
+    const std::string path = (tmpDir.path / "samplers.gltf").string();
     vcl::saveMesh(mesh, path);
 
     const auto loaded = vcl::loadMesh<vcl::TriMesh>(path);
@@ -895,8 +895,8 @@ TEMPLATE_TEST_CASE(
             mesh.face(f).materialIndex() = materials[i];
     }
 
-    TempDirGuard         tmpDir("vclib_test_gltf_materials");
-    const std::string    path = (tmpDir.path / "materials.gltf").string();
+    TempDirGuard      tmpDir("vclib_test_gltf_materials");
+    const std::string path = (tmpDir.path / "materials.gltf").string();
     vcl::saveMesh(mesh, path);
 
     const auto [loaded, loadedInfo] = vcl::loadMeshWithInfo<TestType>(path);

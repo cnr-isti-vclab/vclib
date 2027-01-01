@@ -374,12 +374,13 @@ void Context::releaseViewAfterFrame(
         return;
 
     std::lock_guard<std::mutex> lock(mWaitingResourcesMutex);
-    mWaitingViews.push_back(WaitingView {
-        viewId,
-        fbh,
-        mLastFrame,
-        mHasLastFrame,
-    });
+    mWaitingViews.push_back(
+        WaitingView {
+            viewId,
+            fbh,
+            mLastFrame,
+            mHasLastFrame,
+        });
 }
 
 uint32_t Context::submitFrame()

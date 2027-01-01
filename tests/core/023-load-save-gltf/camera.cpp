@@ -194,8 +194,8 @@ TEMPLATE_TEST_CASE(
 
     SECTION("Load camera with TRS rotation")
     {
-        TempDirGuard         tmpDir("vclib_test_camera_trs");
-        const auto           gltfPath = tmpDir.path / "trs_camera.gltf";
+        TempDirGuard tmpDir("vclib_test_camera_trs");
+        const auto   gltfPath = tmpDir.path / "trs_camera.gltf";
 
         // +90 deg around Y rotates local forward (0, 0, -1) to (-1, 0, 0)
         const double s = std::sin(std::numbers::pi / 4.0);
