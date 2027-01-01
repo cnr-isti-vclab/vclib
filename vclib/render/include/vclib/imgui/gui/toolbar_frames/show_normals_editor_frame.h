@@ -121,24 +121,32 @@ private:
         ImGui::Separator();
 
         // Length Ratio
-        float lengthRatio = sts.normalLengthRatio;
         ImGui::RowLabel("Length Ratio:");
         ImGui::SetNextItemWidth(150);
-        if (ImGui::SliderFloat(
-                "##SNLengthRatio", &lengthRatio, 0.0f, 1.0f, "%.2f")) {
-            sts.normalLengthRatio = lengthRatio;
-            mEditor->refresh();
-        }
+        ImGui::SliderFloat(
+            "##SNLengthRatio",
+            [&] { return sts.normalLengthRatio; },
+            [&](float v) {
+                sts.normalLengthRatio = v;
+                mEditor->refresh();
+            },
+            0.0f,
+            1.0f,
+            "%.2f");
 
         // Lines width
-        float thickness = sts.thickness;
         ImGui::RowLabel("Lines Width:");
         ImGui::SetNextItemWidth(150);
-        if (ImGui::SliderFloat(
-                "##SNThickness", &thickness, 1.0f, 10.0f, "%.1f")) {
-            sts.thickness = thickness;
-            mEditor->refreshSettings();
-        }
+        ImGui::SliderFloat(
+            "##SNThickness",
+            [&] { return sts.thickness; },
+            [&](float v) {
+                sts.thickness = v;
+                mEditor->refreshSettings();
+            },
+            1.0f,
+            10.0f,
+            "%.1f");
 
         ImGui::Separator();
 

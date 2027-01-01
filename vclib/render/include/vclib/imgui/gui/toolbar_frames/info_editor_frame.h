@@ -64,14 +64,18 @@ private:
         vcl::InfoEditorSettings& sts = mEditor->settings();
 
         // Highlight width
-        float thickness = sts.thickness;
         ImGui::RowLabel("Highlight Width:");
         ImGui::SetNextItemWidth(130);
-        if (ImGui::SliderFloat(
-                "##InfoThickness", &thickness, 1.0f, 10.0f, "%.1f")) {
-            sts.thickness = thickness;
-            mEditor->refreshSettings();
-        }
+        ImGui::SliderFloat(
+            "##InfoThickness",
+            [&] { return sts.thickness; },
+            [&](float v) {
+                sts.thickness = v;
+                mEditor->refreshSettings();
+            },
+            1.0f,
+            10.0f,
+            "%.1f");
 
         // Highlight color
         ImGui::RowLabel("Highlight Color:");
@@ -84,13 +88,17 @@ private:
             },
             ImGuiColorEditFlags_NoInputs);
         // Text Size
-        int textSize = sts.textSize;
         ImGui::RowLabel("Text Size:");
         ImGui::SetNextItemWidth(130);
-        if (ImGui::SliderInt("##InfoTextSize", &textSize, 5, 100)) {
-            sts.textSize = textSize;
-            mEditor->refreshSettings();
-        }
+        ImGui::SliderInt(
+            "##InfoTextSize",
+            [&] { return sts.textSize; },
+            [&](int v) {
+                sts.textSize = v;
+                mEditor->refreshSettings();
+            },
+            5,
+            100);
 
         // Text Color
         ImGui::RowLabel("Text Color:");

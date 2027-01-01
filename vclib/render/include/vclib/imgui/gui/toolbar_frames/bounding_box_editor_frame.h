@@ -84,14 +84,18 @@ private:
         }
 
         // Lines width
-        float thickness = sts.thickness;
         ImGui::RowLabel("Lines Width:");
         ImGui::SetNextItemWidth(130);
-        if (ImGui::SliderFloat(
-                "##BBThickness", &thickness, 1.0f, 10.0f, "%.1f")) {
-            sts.thickness = thickness;
-            mEditor->refreshSettings();
-        }
+        ImGui::SliderFloat(
+            "##BBThickness",
+            [&] { return sts.thickness; },
+            [&](float v) {
+                sts.thickness = v;
+                mEditor->refreshSettings();
+            },
+            1.0f,
+            10.0f,
+            "%.1f");
 
         // Lines color
         ImGui::RowLabel("Lines Color:");

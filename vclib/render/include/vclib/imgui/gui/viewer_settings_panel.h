@@ -71,17 +71,14 @@ public:
         }
 
         // Exposure slider
-        float exposure = settings.exposure;
-        if (ImGui::SliderFloat(
-                "Exposure",
-                &exposure,
-                0.001f,
-                64.0f,
-                "%.3f",
-                ImGuiSliderFlags_Logarithmic)) {
-            settings.exposure = exposure;
-            changed           = true;
-        }
+        changed |= ImGui::SliderFloat(
+            "Exposure",
+            [&] { return settings.exposure; },
+            [&](float v) { settings.exposure = v; },
+            0.001f,
+            64.0f,
+            "%.3f",
+            ImGuiSliderFlags_Logarithmic);
 
         // Tone mapping combo box
         const uint  toneMapping = vcl::toUnderlying(settings.toneMapping);

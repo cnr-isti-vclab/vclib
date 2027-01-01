@@ -39,15 +39,47 @@ inline bool RadioButton(
     return ret;
 }
 
+/**
+ * @brief Slider that limits also the values typed in it: by default, ImGui
+ * accepts any of them.
+ */
 inline bool SliderFloat(
     const char*                label,
     std::function<float()>     get,
     std::function<void(float)> set,
     float                      vMin,
-    float                      vMax)
+    float                      vMax,
+    const char*                format = "%.3f",
+    ImGuiSliderFlags           flags  = 0)
 {
     float      value = get();
-    const bool ret   = ImGui::SliderFloat(label, &value, vMin, vMax);
+    const bool ret   = ImGui::SliderFloat(
+        label,
+        &value,
+        vMin,
+        vMax,
+        format,
+        flags | ImGuiSliderFlags_AlwaysClamp);
+    if (ret) {
+        set(value);
+    }
+    return ret;
+}
+
+/**
+ * @brief Slider that limits also the values typed in it: by default, ImGui
+ * accepts any of them.
+ */
+inline bool SliderInt(
+    const char*              label,
+    std::function<int()>     get,
+    std::function<void(int)> set,
+    int                      vMin,
+    int                      vMax)
+{
+    int        value = get();
+    const bool ret   = ImGui::SliderInt(
+        label, &value, vMin, vMax, "%d", ImGuiSliderFlags_AlwaysClamp);
     if (ret) {
         set(value);
     }
