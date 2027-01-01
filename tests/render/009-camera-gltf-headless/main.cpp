@@ -7,35 +7,17 @@
 
 #include "run_render_test.h"
 #include "shared_objects.h"
+#include "temp_dir_guard.h"
 
 #include <vclib/io.h>
 
 #include <catch2/catch_approx.hpp>
 
-#include <filesystem>
 #include <string>
 
 static const std::string TEST_NAME = "009-camera-gltf-headless";
 
 namespace {
-
-struct TempDirGuard
-{
-    std::filesystem::path path;
-
-    explicit TempDirGuard(const std::string& name) :
-            path(std::filesystem::temp_directory_path() / name)
-    {
-        std::filesystem::remove_all(path);
-        std::filesystem::create_directories(path);
-    }
-
-    ~TempDirGuard()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(path, ec);
-    }
-};
 
 void checkCameraEqual(
     const vcl::Camera<float>& actual,

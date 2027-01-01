@@ -5,7 +5,7 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
-#include "common.h"
+#include "temp_dir_guard.h"
 
 #include <vclib/io.h>
 #include <vclib/meshes.h>
@@ -240,7 +240,7 @@ TEST_CASE("glTF PBR extensions loading", "[io][gltf]")
 
 TEST_CASE("glTF textures, tangents and round-trip save/load", "[io][gltf]")
 {
-    GltfTestTempDirGuard tmpDir("vclib_test_gltf_roundtrip");
+    TempDirGuard tmpDir("vclib_test_gltf_roundtrip");
 
     vcl::LoadSettings loadSettings;
     loadSettings.loadTextureImages = vcl::LoadSettings::TextureLoadingMode::ALL;
@@ -827,7 +827,7 @@ TEST_CASE("glTF texture filters and wrap modes round-trip", "[io][gltf]")
         }
     }
 
-    GltfTestTempDirGuard tmpDir("vclib_test_gltf_samplers");
+    TempDirGuard         tmpDir("vclib_test_gltf_samplers");
     const std::string    path = (tmpDir.path / "samplers.gltf").string();
     vcl::saveMesh(mesh, path);
 
@@ -895,7 +895,7 @@ TEMPLATE_TEST_CASE(
             mesh.face(f).materialIndex() = materials[i];
     }
 
-    GltfTestTempDirGuard tmpDir("vclib_test_gltf_materials");
+    TempDirGuard         tmpDir("vclib_test_gltf_materials");
     const std::string    path = (tmpDir.path / "materials.gltf").string();
     vcl::saveMesh(mesh, path);
 
@@ -985,7 +985,7 @@ TEMPLATE_TEST_CASE(
         }
     }
 
-    GltfTestTempDirGuard tmpDir("vclib_test_gltf_shared_vert_materials");
+    TempDirGuard tmpDir("vclib_test_gltf_shared_vert_materials");
 
     for (const std::string& ext : {".gltf", ".glb"}) {
         const std::string path = (tmpDir.path / ("shared" + ext)).string();
@@ -1081,7 +1081,7 @@ TEST_CASE(
     "primitives",
     "[io][gltf]")
 {
-    GltfTestTempDirGuard tmpDir("vclib_test_gltf_points_shared_vb");
+    TempDirGuard tmpDir("vclib_test_gltf_points_shared_vb");
 
     // 2 point buffers of 1 vertex each (float32 x 3 = 12 bytes each):
     // buffer A at (0,0,0), buffer B at (10,0,0).

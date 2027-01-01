@@ -179,6 +179,10 @@ endif()
     endif()
 
     if(${ARG_TEST})
+        target_include_directories(
+            ${TARGET_NAME}
+            PRIVATE ${VCLIB_TESTS_DIR}/common
+        )
         set_target_properties(${TARGET_NAME} PROPERTIES FOLDER "tests")
         if(NOT ${TO_EXCLUDE})
             enable_testing()

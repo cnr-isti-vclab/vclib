@@ -5,6 +5,8 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "temp_dir_guard.h"
+
 #include <vclib/io.h>
 #include <vclib/meshes.h>
 
@@ -329,25 +331,7 @@ TEST_CASE(
         return vcl::Image(pixels.data(), 4, 4);
     };
 
-    struct TempDirGuard
-    {
-        fs::path path;
-
-        explicit TempDirGuard(fs::path p) : path(std::move(p))
-        {
-            fs::remove_all(path);
-            fs::create_directories(path);
-        }
-
-        ~TempDirGuard()
-        {
-            std::error_code ec;
-            fs::remove_all(path, ec);
-        }
-    };
-
-    TempDirGuard rootGuard(
-        fs::temp_directory_path() / "vclib_test_ply_save_textures");
+    TempDirGuard    rootGuard("vclib_test_ply_save_textures");
     const fs::path& root = rootGuard.path;
     const fs::path  dirA = root / "dirA";
     const fs::path  dirB = root / "dirB";

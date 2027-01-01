@@ -5,6 +5,8 @@
 // v. 2.0. If a copy of the MPL was not distributed with this file, You can
 // obtain one at https://mozilla.org/MPL/2.0/.
 
+#include "temp_dir_guard.h"
+
 #include <vclib/io.h>
 #include <vclib/meshes.h>
 #include <vclib/space.h>
@@ -19,24 +21,6 @@
 #include <vector>
 
 namespace {
-
-struct TempDirGuard
-{
-    std::filesystem::path path;
-
-    explicit TempDirGuard(const std::string& name) :
-            path(std::filesystem::temp_directory_path() / name)
-    {
-        std::filesystem::remove_all(path);
-        std::filesystem::create_directories(path);
-    }
-
-    ~TempDirGuard()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(path, ec);
-    }
-};
 
 vcl::Image makeTestImage(int w = 16, int h = 16)
 {

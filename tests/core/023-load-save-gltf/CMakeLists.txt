@@ -8,12 +8,10 @@
 get_filename_component(TEST_NAME ${CMAKE_CURRENT_SOURCE_DIR} NAME)
 project(vclib-core-test-${TEST_NAME})
 
-set(HEADERS common.h)
-
 set(SOURCES camera.cpp mesh.cpp)
 
 vclib_add_test(
     ${TEST_NAME}
-    SOURCES ${HEADERS} ${SOURCES}
+    SOURCES ${SOURCES}
     ${HEADER_ONLY_OPTION}
 )
