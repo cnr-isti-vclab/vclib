@@ -262,7 +262,7 @@ public:
         else {
             const auto& chunk = Base::triangleChunk(chunkToBind);
             mTriangleIndexBuffer.bind(
-                chunk.startIndex * 3, chunk.indexCount * 3);
+                chunk.firstTriangle * 3, chunk.triangleCount * 3);
         }
 
         mTriangleNormalBuffer.bind(VCL_MRB_PRIMITIVE_NORMAL_BUFFER);

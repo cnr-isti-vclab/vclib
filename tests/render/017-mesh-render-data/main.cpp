@@ -201,8 +201,8 @@ TEMPLATE_TEST_CASE(
         REQUIRE(rd.triangleChunksNumber() == 1);
 
         auto c0 = rd.triangleChunk(0);
-        REQUIRE(c0.startIndex == 0);
-        REQUIRE(c0.indexCount == 4);
+        REQUIRE(c0.firstTriangle == 0);
+        REQUIRE(c0.triangleCount == 4);
         REQUIRE(c0.vertMaterialId == vcl::USHORT_NULL);
         REQUIRE(c0.faceMaterialId == vcl::USHORT_NULL);
 
@@ -242,8 +242,8 @@ TEMPLATE_TEST_CASE(
         REQUIRE(rd.triangleChunksNumber() == 1);
 
         auto c0 = rd.triangleChunk(0);
-        REQUIRE(c0.startIndex == 0);
-        REQUIRE(c0.indexCount == 4);
+        REQUIRE(c0.firstTriangle == 0);
+        REQUIRE(c0.triangleCount == 4);
         REQUIRE(c0.vertMaterialId == vcl::USHORT_NULL);
         REQUIRE(c0.faceMaterialId == 2);
         REQUIRE(
@@ -267,19 +267,19 @@ TEMPLATE_TEST_CASE(
         REQUIRE(rd.triangleChunksNumber() == 3);
 
         auto c0 = rd.triangleChunk(0);
-        REQUIRE(c0.startIndex == 0);
-        REQUIRE(c0.indexCount == 2);
+        REQUIRE(c0.firstTriangle == 0);
+        REQUIRE(c0.triangleCount == 2);
         REQUIRE(c0.vertMaterialId == vcl::USHORT_NULL);
         REQUIRE(c0.faceMaterialId == 0);
 
         auto c1 = rd.triangleChunk(1);
-        REQUIRE(c1.startIndex == 2);
-        REQUIRE(c1.indexCount == 1);
+        REQUIRE(c1.firstTriangle == 2);
+        REQUIRE(c1.triangleCount == 1);
         REQUIRE(c1.faceMaterialId == 3);
 
         auto c2 = rd.triangleChunk(2);
-        REQUIRE(c2.startIndex == 3);
-        REQUIRE(c2.indexCount == 1);
+        REQUIRE(c2.firstTriangle == 3);
+        REQUIRE(c2.triangleCount == 1);
         REQUIRE(c2.faceMaterialId == vcl::USHORT_NULL);
 
         for (vcl::uint i = 0; i < 4; ++i) {
@@ -308,14 +308,14 @@ TEMPLATE_TEST_CASE(
         REQUIRE(rd.triPolyIndexMap().polygon(3) == 2);
 
         REQUIRE(rd.triangleChunksNumber() == 3);
-        REQUIRE(rd.triangleChunk(0).startIndex == 0);
-        REQUIRE(rd.triangleChunk(0).indexCount == 2);
+        REQUIRE(rd.triangleChunk(0).firstTriangle == 0);
+        REQUIRE(rd.triangleChunk(0).triangleCount == 2);
         REQUIRE(rd.triangleChunk(0).faceMaterialId == 0);
-        REQUIRE(rd.triangleChunk(1).startIndex == 2);
-        REQUIRE(rd.triangleChunk(1).indexCount == 1);
+        REQUIRE(rd.triangleChunk(1).firstTriangle == 2);
+        REQUIRE(rd.triangleChunk(1).triangleCount == 1);
         REQUIRE(rd.triangleChunk(1).faceMaterialId == 3);
-        REQUIRE(rd.triangleChunk(2).startIndex == 3);
-        REQUIRE(rd.triangleChunk(2).indexCount == 1);
+        REQUIRE(rd.triangleChunk(2).firstTriangle == 3);
+        REQUIRE(rd.triangleChunk(2).triangleCount == 1);
         REQUIRE(rd.triangleChunk(2).faceMaterialId == vcl::USHORT_NULL);
 
         // Triangles and per-triangle attributes must follow permuted order
@@ -377,13 +377,13 @@ TEMPLATE_TEST_CASE(
         TestMeshRenderData<TriMesh> rdSorted(m);
         REQUIRE(rdSorted.triPolyIndexMap().isMappingTrivial());
         REQUIRE(rdSorted.triangleChunksNumber() == 3);
-        REQUIRE(rdSorted.triangleChunk(0).indexCount == 1);
+        REQUIRE(rdSorted.triangleChunk(0).triangleCount == 1);
         REQUIRE(rdSorted.triangleChunk(0).vertMaterialId == 0);
         REQUIRE(rdSorted.triangleChunk(0).faceMaterialId == 1);
-        REQUIRE(rdSorted.triangleChunk(1).indexCount == 1);
+        REQUIRE(rdSorted.triangleChunk(1).triangleCount == 1);
         REQUIRE(rdSorted.triangleChunk(1).vertMaterialId == 0);
         REQUIRE(rdSorted.triangleChunk(1).faceMaterialId == 2);
-        REQUIRE(rdSorted.triangleChunk(2).indexCount == 2);
+        REQUIRE(rdSorted.triangleChunk(2).triangleCount == 2);
         REQUIRE(rdSorted.triangleChunk(2).vertMaterialId == 1);
         REQUIRE(rdSorted.triangleChunk(2).faceMaterialId == 0);
 
@@ -491,7 +491,7 @@ TEMPLATE_TEST_CASE(
         REQUIRE(rdNoMat.triPolyIndexMap().polygon(1) == 2);
         REQUIRE(rdNoMat.triPolyIndexMap().polygon(2) == 3);
         REQUIRE(rdNoMat.triangleChunksNumber() == 1);
-        REQUIRE(rdNoMat.triangleChunk(0).indexCount == 3);
+        REQUIRE(rdNoMat.triangleChunk(0).triangleCount == 3);
         REQUIRE(
             rdNoMat.triIndices ==
             std::vector<uint32_t> {0, 1, 2, 1, 3, 4, 1, 4, 2});
@@ -508,11 +508,11 @@ TEMPLATE_TEST_CASE(
         REQUIRE(rdMat.triPolyIndexMap().polygon(1) == 3);
         REQUIRE(rdMat.triPolyIndexMap().polygon(2) == 0);
         REQUIRE(rdMat.triangleChunksNumber() == 2);
-        REQUIRE(rdMat.triangleChunk(0).startIndex == 0);
-        REQUIRE(rdMat.triangleChunk(0).indexCount == 2);
+        REQUIRE(rdMat.triangleChunk(0).firstTriangle == 0);
+        REQUIRE(rdMat.triangleChunk(0).triangleCount == 2);
         REQUIRE(rdMat.triangleChunk(0).faceMaterialId == 1);
-        REQUIRE(rdMat.triangleChunk(1).startIndex == 2);
-        REQUIRE(rdMat.triangleChunk(1).indexCount == 1);
+        REQUIRE(rdMat.triangleChunk(1).firstTriangle == 2);
+        REQUIRE(rdMat.triangleChunk(1).triangleCount == 1);
         REQUIRE(rdMat.triangleChunk(1).faceMaterialId == 5);
     }
 
@@ -556,9 +556,9 @@ TEMPLATE_TEST_CASE(
         REQUIRE(rd.numTris() == 4);
         REQUIRE(rd.triangleChunksNumber() == 2);
         REQUIRE(rd.triangleChunk(0).faceMaterialId == 0);
-        REQUIRE(rd.triangleChunk(0).indexCount == 2);
+        REQUIRE(rd.triangleChunk(0).triangleCount == 2);
         REQUIRE(rd.triangleChunk(1).faceMaterialId == 2);
-        REQUIRE(rd.triangleChunk(1).indexCount == 2);
+        REQUIRE(rd.triangleChunk(1).triangleCount == 2);
 
         // Every triangle corner's duplicated vertex must carry the exact
         // position and wedge UV of its source face corner.
@@ -611,8 +611,8 @@ TEST_CASE(
         REQUIRE(rdNoMat.numTris() == 3);
         REQUIRE_FALSE(rdNoMat.triPolyIndexMap().isMappingTrivial());
         REQUIRE(rdNoMat.triangleChunksNumber() == 1);
-        REQUIRE(rdNoMat.triangleChunk(0).startIndex == 0);
-        REQUIRE(rdNoMat.triangleChunk(0).indexCount == 3);
+        REQUIRE(rdNoMat.triangleChunk(0).firstTriangle == 0);
+        REQUIRE(rdNoMat.triangleChunk(0).triangleCount == 3);
         REQUIRE(rdNoMat.triPolyIndexMap().polygon(0) == 0);
         REQUIRE(rdNoMat.triPolyIndexMap().polygon(1) == 0);
         REQUIRE(rdNoMat.triPolyIndexMap().polygon(2) == 1);
@@ -628,11 +628,11 @@ TEST_CASE(
         TestMeshRenderData<vcl::PolyMesh> rdMat(pm);
         REQUIRE(rdMat.numTris() == 3);
         REQUIRE(rdMat.triangleChunksNumber() == 2);
-        REQUIRE(rdMat.triangleChunk(0).startIndex == 0);
-        REQUIRE(rdMat.triangleChunk(0).indexCount == 1);
+        REQUIRE(rdMat.triangleChunk(0).firstTriangle == 0);
+        REQUIRE(rdMat.triangleChunk(0).triangleCount == 1);
         REQUIRE(rdMat.triangleChunk(0).faceMaterialId == 0);
-        REQUIRE(rdMat.triangleChunk(1).startIndex == 1);
-        REQUIRE(rdMat.triangleChunk(1).indexCount == 2);
+        REQUIRE(rdMat.triangleChunk(1).firstTriangle == 1);
+        REQUIRE(rdMat.triangleChunk(1).triangleCount == 2);
         REQUIRE(rdMat.triangleChunk(1).faceMaterialId == 2);
         REQUIRE(rdMat.triPolyIndexMap().polygon(0) == 1);
         REQUIRE(rdMat.triPolyIndexMap().polygon(1) == 0);
@@ -659,8 +659,8 @@ TEST_CASE(
         REQUIRE(rd.numTris() == 2);
         REQUIRE(rd.triIndices.size() == 6);
         REQUIRE(rd.triangleChunksNumber() == 1);
-        REQUIRE(rd.triangleChunk(0).startIndex == 0);
-        REQUIRE(rd.triangleChunk(0).indexCount == 2);
+        REQUIRE(rd.triangleChunk(0).firstTriangle == 0);
+        REQUIRE(rd.triangleChunk(0).triangleCount == 2);
     }
 
     SECTION("EdgeMesh compact and non-compact buffers")

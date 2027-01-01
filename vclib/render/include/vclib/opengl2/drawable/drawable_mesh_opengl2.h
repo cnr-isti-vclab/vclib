@@ -382,9 +382,10 @@ private:
                 const auto chunk = mMRD.triangleChunk(i);
                 bindMaterial(mMRD.materialIndex(mMRS, i));
                 drawTriangles(
-                    chunk.startIndex, chunk.indexCount, nothing, [&](uint vid) {
-                        glTexCoord2fv(texCoords + vid * 2);
-                    });
+                    chunk.firstTriangle,
+                    chunk.triangleCount,
+                    nothing,
+                    [&](uint vid) { glTexCoord2fv(texCoords + vid * 2); });
             }
             glBindTexture(GL_TEXTURE_2D, 0);
             glDisable(GL_TEXTURE_2D);

@@ -251,7 +251,7 @@ public:
 
                 /* UNIFORMS */
                 DrawableMeshUniforms::setFirstChunkIndex(
-                    mMRB.triangleChunk(i).startIndex);
+                    mMRB.triangleChunk(i).firstTriangle);
                 uint64_t materialState = updateAndBindMaterialUniforms(i);
 
                 bindUniforms();
