@@ -241,8 +241,8 @@ public:
      * positions buffer is required.
      *
      * @param[in] params: Selection parameters (box, mode, view id, …).
-     * @param[in] model: Mesh model matrix (used to compute the
-     * modelViewProj given to the shader).
+     * @param[in] model: Mesh model matrix (used to build modelViewProj in
+     * shader).
      * @param[in] vertPosBuf: Vertex positions buffer (only used for
      * box-based selection).
      */
@@ -272,8 +272,8 @@ public:
      * positions and triangle index buffers are required.
      *
      * @param[in] params: Selection parameters (box, mode, view id, …).
-     * @param[in] model: Mesh model matrix (used to compute the
-     * modelViewProj given to the shader).
+     * @param[in] model: Mesh model matrix (used to build modelViewProj in
+     * shader).
      * @param[in] vertPosBuf: Vertex positions buffer (only used for
      * box-based selection).
      * @param[in] triIdxBuf: Triangle index buffer (only used for
@@ -594,8 +594,8 @@ private:
      * Returns false if the selection box is not yet fully defined.
      *
      * @param[in] params: Selection parameters (box, mode, view id, …).
-     * @param[in] model: Mesh model matrix (used to compute the
-     * modelViewProj given to the shader).
+     * @param[in] model: Mesh model matrix (used to build modelViewProj in
+     * shader).
      * @param[in] vertPosBuf: Vertex positions buffer (read-only in the shader).
      */
     bool vertexSelectionNonAtomic(
@@ -618,8 +618,6 @@ private:
             Context::instance().programManager(), params.mode);
 
         detail::SelectionUniforms::setSelectionBox(params.box);
-        detail::SelectionUniforms::setModelViewProj(
-            params.viewProjMatrix * model);
         detail::SelectionUniforms::setSelectionWorkgroupSize(
             mVertexSelectionWorkgroupSize);
         detail::SelectionUniforms::setNumPrimitivesForSelection(
@@ -627,6 +625,7 @@ private:
         detail::SelectionUniforms::bind();
         mVertexSelection.bind(4, bgfx::Access::ReadWrite);
         vertPosBuf.bindCompute(0, bgfx::Access::Read);
+        bgfx::setTransform(model.data());
         dispatchVertexSelection(params.drawViewId, prog);
         return true;
     }
@@ -657,8 +656,8 @@ private:
      * Returns false if the selection box is not yet fully defined.
      *
      * @param[in] params: Selection parameters.
-     * @param[in] model: Mesh model matrix (used to compute the
-     * modelViewProj given to the shader).
+     * @param[in] model: Mesh model matrix (used to build modelViewProj in
+     * shader).
      * @param[in] vertPosBuf: Vertex positions buffer.
      * @param[in] triIdxBuf: Triangle index buffer.
      * @param[in] polyMapping: Polygon mapping buffers.
@@ -686,8 +685,6 @@ private:
             Context::instance().programManager(), params.mode);
 
         detail::SelectionUniforms::setSelectionBox(params.box);
-        detail::SelectionUniforms::setModelViewProj(
-            params.viewProjMatrix * model);
         detail::SelectionUniforms::setSelectionWorkgroupSize(
             mFaceSelectionWorkgroupSize);
         detail::SelectionUniforms::setNumPrimitivesForSelection(
@@ -700,6 +697,7 @@ private:
         polyMapping.bindTriToPolyBuffer();
         polyMapping.bindPolyToTriBeginBuffer();
         polyMapping.bindPolyToTriCountBuffer();
+        bgfx::setTransform(model.data());
         dispatchFaceSelection(params.drawViewId, prog);
         return true;
     }
