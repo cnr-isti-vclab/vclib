@@ -188,8 +188,9 @@ struct OcornutImguiContext
 		}
 
 		// Avoid rendering when minimized, scale coordinates for retina displays (screen coordinates != framebuffer coordinates)
-		int32_t dispWidth  = int32_t(_drawData->DisplaySize.x * _drawData->FramebufferScale.x);
-		int32_t dispHeight = int32_t(_drawData->DisplaySize.y * _drawData->FramebufferScale.y);
+		// Round like the OpenGL2 backend: undoing fractional DPI scaling can land just below the pixel count.
+		int32_t dispWidth  = int32_t(_drawData->DisplaySize.x * _drawData->FramebufferScale.x + 0.5f);
+		int32_t dispHeight = int32_t(_drawData->DisplaySize.y * _drawData->FramebufferScale.y + 0.5f);
 		if (dispWidth  <= 0
 		||  dispHeight <= 0)
 		{
@@ -313,8 +314,8 @@ struct OcornutImguiContext
 						const uint16_t xx = uint16_t(bx::max(clipRect.x, 0.0f) );
 						const uint16_t yy = uint16_t(bx::max(clipRect.y, 0.0f) );
 						encoder->setScissor(xx, yy
-								, uint16_t(bx::min(clipRect.z, 65535.0f)-xx)
-								, uint16_t(bx::min(clipRect.w, 65535.0f)-yy)
+								, uint16_t(bx::min(clipRect.z + 0.5f, 65535.0f)-xx)
+								, uint16_t(bx::min(clipRect.w + 0.5f, 65535.0f)-yy)
 								);
 
 						encoder->setState(state);

@@ -61,6 +61,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install cmake ninja-build libtbb-dev catch2 libgmp-dev libmpfr-dev
         sudo apt-get install freeglut3-dev libgl1-mesa-dev libxi-dev libxinerama-dev libxcursor-dev libxrandr-dev libglfw3-dev libwayland-dev wayland-protocols libxkbcommon-dev mesa-vulkan-drivers
+        sudo apt-get install xvfb xauth x11-xserver-utils
     - name: Install dependencies
       if: runner.os == 'macOS'
       shell: bash
@@ -102,6 +103,23 @@ jobs:
           export PATH=$(find "$PWD/_deps" -name "*.dll" -exec dirname {} \; | sort -u | tr '\n' ':')$PATH
         fi
         ctest --verbose
+        if [ "$RUNNER_OS" == "Windows" ]; then
+          # the display has no scale: the test forces it
+          VCLIB_SKIP_WINDOW_TESTS=0 ctest --verbose --no-tests=error -R 020-glfw-imgui-dpi
+        fi
+    - name: Run HiDPI Test (X11)
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        VCLIB_SKIP_WINDOW_TESTS: 0
+      run: |
+        cd build
+        # a display with a scale of 200%: without -noreset the server forgets it
+        xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24 -noreset" bash -c '
+          set -e
+          echo "Xft.dpi: 192" | xrdb -nocpp -merge
+          ctest --verbose --no-tests=error -R 020-glfw-imgui-dpi'
+        grep "Scale of the display 2, tested 2" Testing/Temporary/LastTest.log
     - name: Upload Test Results
       if: always() && matrix.render_backend == 'bgfx'
       uses: actions/upload-artifact@v7

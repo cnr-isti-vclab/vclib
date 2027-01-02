@@ -35,6 +35,10 @@ if(TARGET vclib-3rd-bgfx)
     endif()
 endif()
 
+if(TARGET vclib-3rd-glfw AND TARGET vclib-3rd-imgui)
+    add_subdirectory(020-glfw-imgui-dpi)
+endif()
+
 if(TARGET vclib-3rd-qt)
     add_subdirectory(012-qt-render-init)
     if(TARGET vclib-3rd-imgui)
