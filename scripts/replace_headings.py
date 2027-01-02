@@ -71,6 +71,8 @@ def replace_headers_in_dir(folder_path, exclude_paths = []):
 
     for file_path in glob.glob(os.path.join(folder_path, '*')):
         if os.path.isdir(file_path):
+            if os.path.basename(file_path) == 'build':
+                continue
             # for each string in exclude_paths, if the file_path contains the string, skip it
             if any(exclude in file_path for exclude in exclude_paths):
                 continue
@@ -91,8 +93,11 @@ def replace_cmake_headers_in_dir(folder_path, recursive=True):
         header_string = re.sub(r'^//', '#', header_string, flags=re.MULTILINE)
 
     for file_path in glob.glob(os.path.join(folder_path, '*')):
-        if os.path.isdir(file_path) and recursive:
-            replace_cmake_headers_in_dir(file_path)
+        if os.path.isdir(file_path):
+            if os.path.basename(file_path) == 'build':
+                continue
+            if recursive:
+                replace_cmake_headers_in_dir(file_path)
         elif file_path.endswith(('CMakeLists.txt', '.cmake')):
             replace_header(file_path, header_string, old_start='#*', old_end='*/', line_comment_prefix='#')
 
@@ -107,8 +112,11 @@ def replace_python_headers_in_dir(folder_path, recursive=True):
         header_string = re.sub(r'^//', '#', header_string, flags=re.MULTILINE)
 
     for file_path in glob.glob(os.path.join(folder_path, '*')):
-        if os.path.isdir(file_path) and recursive:
-            replace_python_headers_in_dir(file_path)
+        if os.path.isdir(file_path):
+            if os.path.basename(file_path) == 'build':
+                continue
+            if recursive:
+                replace_python_headers_in_dir(file_path)
         elif file_path.endswith(('.py',)):
             replace_header(file_path, header_string, old_start='#*', old_end='*/', line_comment_prefix='#')
 
@@ -122,6 +130,8 @@ def replace_shader_headers_in_dir(folder_path, exclude_paths = []):
 
     for file_path in glob.glob(os.path.join(folder_path, '*')):
         if os.path.isdir(file_path):
+            if os.path.basename(file_path) == 'build':
+                continue
             # for each string in exclude_paths, if the file_path contains the string, skip it
             if any(exclude in file_path for exclude in exclude_paths):
                 continue
@@ -130,6 +140,8 @@ def replace_shader_headers_in_dir(folder_path, exclude_paths = []):
             replace_header(file_path, header_string)
 
 if __name__ == "__main__":
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
     replace_headers_in_dir('../examples/')
     replace_headers_in_dir('../tests/')
     replace_headers_in_dir('../3rdparty/cmake/templates/')

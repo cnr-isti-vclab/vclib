@@ -1,5 +1,6 @@
 # this script replaces the past year in the header with the current year
 
+import os
 import re
 import datetime
 
@@ -28,4 +29,5 @@ def replace_header(file_path):
         file.write(file_string)
 
 if __name__ == '__main__':
-    replace_header('templates/headings.txt')
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    replace_header(os.path.join(script_dir, 'templates', 'headings.txt'))
